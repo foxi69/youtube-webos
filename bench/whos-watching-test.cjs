@@ -27,12 +27,13 @@ async function boot(cfg, opts = {}) {
   const seen = [];
   const keys = [];
   const infos = [];
+  // jsdom's "Not implemented: navigation": a reload (or a load of another address).
+  const navs = [];
   const Resolver = function Resolver() {};
   Resolver.instance = { resolveCommand: (command, extra) => { seen.push({ command, extra }); return 'app'; } };
   const { win } = bootPage({
     url: opts.url || 'https://www.youtube.com/tv#/',
-    ignoreNavigation: true,
-    onError: (text) => errors.push(text.replace(/^(?:jsdomError|console\.error): /, '')),
+    onError: (text) => (/Not implemented: navigation/.test(text) ? navs : errors).push(text.replace(/^(?:jsdomError|console\.error): /, '')),
     console: { info: (...args) => infos.push(args.join(' ')) },
     config: Object.assign({
       enableAdBlock: false, enableSponsorBlock: false, enableReturnYouTubeDislike: false,
@@ -52,7 +53,7 @@ async function boot(cfg, opts = {}) {
     }
   });
   await wait(60);
-  return { win, errors, seen, keys, infos, resolve: (c, x) => Resolver.instance.resolveCommand(c, x) };
+  return { win, errors, seen, keys, infos, navs, resolve: (c, x) => Resolver.instance.resolveCommand(c, x) };
 }
 
 run(async () => {
@@ -200,6 +201,7 @@ run(async () => {
     const away = async (cfg, { hide = true } = {}) => {
       const env = await boot(cfg, { session: { [KEY]: String(Date.now()) }, url: 'https://www.youtube.com/tv?v=abc&t=5#/watch?v=abc' });
       let hidden = false;
+      env.navsBefore = env.navs.length;
       Object.defineProperty(env.win.document, 'hidden', { get: () => hidden, configurable: true });
       if (hide) {
         hidden = true;
@@ -212,13 +214,14 @@ run(async () => {
     const back = await away(ASK);
     t(n('back from the background: Home, the session account dropped'), back.win.location.hash === '#/' &&
       back.win.location.search === '' && !back.win.sessionStorage.getItem(KEY), back.win.location.href);
-    t(n('...and a new start for the selector'), back.infos.some((l) => /Back from the background/.test(l)));
+    t(n('...and a new start for the selector: one reload'), back.navs.length - back.navsBefore === 1, back.navs.join(' | '));
     back.win.close();
     const notHidden = await away(ASK, { hide: false });
-    t(n('visible without having been hidden: the page stays'), /v=abc/.test(notHidden.win.location.href) && !!notHidden.win.sessionStorage.getItem(KEY), notHidden.win.location.href);
+    t(n('visible without having been hidden: the page stays'), /v=abc/.test(notHidden.win.location.href) && !!notHidden.win.sessionStorage.getItem(KEY) &&
+      notHidden.navs.length === notHidden.navsBefore, notHidden.win.location.href);
     notHidden.win.close();
     const autoAway = await away({ enableAutoLogin: true, autoSelectAccount: true });
-    t(n('Auto Login, back from the background: the page stays'), /v=abc/.test(autoAway.win.location.href), autoAway.win.location.href);
+    t(n('Auto Login, back from the background: the page stays'), /v=abc/.test(autoAway.win.location.href) && autoAway.navs.length === autoAway.navsBefore, autoAway.win.location.href);
     autoAway.win.close();
 
     const auto = await boot({ enableAutoLogin: true, autoSelectAccount: true }, { url: 'https://www.youtube.com/tv?v=abc#/' });
