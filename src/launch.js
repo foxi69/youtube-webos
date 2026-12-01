@@ -91,8 +91,20 @@ export function handleLaunch(params) {
 
   // Some launchers fill deeplinkingParams' $CONTENTID with "v=<id>", giving
   // "v=v=<id>", bare or inside a YouTube address (LG voice search, webOS 26).
+  // Only the first v is fixed; every other parameter stays, in its place.
   const videoId = ytURL.searchParams.get('v');
-  if (videoId && videoId.startsWith('v=')) ytURL.searchParams.set('v', videoId.substring(2));
+  if (videoId && videoId.startsWith('v=')) {
+    const fixed = new URLSearchParams();
+    let first = true;
+    ytURL.searchParams.forEach((value, key) => {
+      if (first && key === 'v') {
+        first = false;
+        value = value.substring(2);
+      }
+      fixed.append(key, value);
+    });
+    ytURL.search = fixed.toString();
+  }
 
   if (ytURL.searchParams.get('theme') === 'k') {
     ytURL.searchParams.delete('env_forceFullAnimation');

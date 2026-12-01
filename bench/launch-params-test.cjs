@@ -116,6 +116,14 @@ run(async () => {
       url.searchParams.getAll('v').join() === 'PEEOWZvXock' && ENV.every((k) => url.searchParams.get(k) === '1'), url && url.href);
   }
   {
+    // CodeRabbit on #263: only the first v is fixed, a second one stays.
+    const bare = go({ contentTarget: 'v=v=abc&v=def' });
+    const addr = go({ contentTarget: 'https://www.youtube.com/tv?v=v=abc&v=def&t=5#/watch' });
+    t(n('"v=v=" with a second v: both kept, the first fixed'), !!bare && !!addr &&
+      bare.searchParams.getAll('v').join() === 'abc,def' && addr.searchParams.getAll('v').join() === 'abc,def', (bare && bare.href) + ' ' + (addr && addr.href));
+    t(n('...the address keeps its order and hash'), !!addr && addr.href.indexOf('/tv?v=abc&v=def&t=5&') !== -1 && addr.hash === '#/watch', addr && addr.href);
+  }
+  {
     const url = go({ contentTarget: 'https://www.youtube.com/tv?env_enableVoice=0' });
     t(n('a flag the YouTube address sets itself is kept'), !!url && url.searchParams.getAll('env_enableVoice').join() === '0', url && url.href);
   }
