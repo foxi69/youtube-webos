@@ -196,6 +196,31 @@ run(async () => {
     t(n('chosen: a video in the address stays'), kept.win.location.search === '?v=abc' && !kept.win.sessionStorage.getItem(PENDING));
     kept.win.close();
 
+    // Quick Start+: the app sleeps in the background (TV off, another app); back, it asks again.
+    const away = async (cfg, { hide = true } = {}) => {
+      const env = await boot(cfg, { session: { [KEY]: String(Date.now()) }, url: 'https://www.youtube.com/tv?v=abc&t=5#/watch?v=abc' });
+      let hidden = false;
+      Object.defineProperty(env.win.document, 'hidden', { get: () => hidden, configurable: true });
+      if (hide) {
+        hidden = true;
+        env.win.document.dispatchEvent(new env.win.Event('visibilitychange'));
+      }
+      hidden = false;
+      env.win.document.dispatchEvent(new env.win.Event('visibilitychange'));
+      return env;
+    };
+    const back = await away(ASK);
+    t(n('back from the background: Home, the session account dropped'), back.win.location.hash === '#/' &&
+      back.win.location.search === '' && !back.win.sessionStorage.getItem(KEY), back.win.location.href);
+    t(n('...and a new start for the selector'), back.infos.some((l) => /Back from the background/.test(l)));
+    back.win.close();
+    const notHidden = await away(ASK, { hide: false });
+    t(n('visible without having been hidden: the page stays'), /v=abc/.test(notHidden.win.location.href) && !!notHidden.win.sessionStorage.getItem(KEY), notHidden.win.location.href);
+    notHidden.win.close();
+    const autoAway = await away({ enableAutoLogin: true, autoSelectAccount: true });
+    t(n('Auto Login, back from the background: the page stays'), /v=abc/.test(autoAway.win.location.href), autoAway.win.location.href);
+    autoAway.win.close();
+
     const auto = await boot({ enableAutoLogin: true, autoSelectAccount: true }, { url: 'https://www.youtube.com/tv?v=abc#/' });
     t(n('Auto Login: a video in the address stays'), auto.win.location.search === '?v=abc' && !auto.win.sessionStorage.getItem(PENDING));
     auto.win.close();

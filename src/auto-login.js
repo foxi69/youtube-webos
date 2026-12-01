@@ -344,6 +344,35 @@ function holdVideoUntilChosen() {
   } catch { /* no storage or history */ }
 }
 
+// "Always ask" also when the app comes back from the background: with Quick
+// Start+ the TV keeps the app running while off (webOS 26: hidden on power
+// off or another app, visible again when brought back, no reload), so the
+// selector of a new start never came. LG's voice search only blurs the app
+// (measured on webOS 26), so it is not caught here.
+let wasHidden = false;
+
+function askAfterBackground() {
+  if (document.hidden) {
+    wasHidden = true;
+    return;
+  }
+  if (!wasHidden) return;
+  wasHidden = false;
+  if (configRead('autoSelectAccount')) return;
+  try {
+    sessionStorage.removeItem(SESSION_KEY);
+  } catch { /* no storage */ }
+  console.info('[Auto Login] Back from the background: asking who is watching');
+  // Home, as on a new start: the page dates the selector back as it loads.
+  const url = new URL(window.location.href);
+  for (const key of ['v', 't', 'list', 'index']) url.searchParams.delete(key);
+  url.hash = '#/';
+  window.history.replaceState(null, '', url.href);
+  window.location.reload();
+}
+
+document.addEventListener('visibilitychange', askAfterBackground);
+
 // An account switch reloads the page: the video held back opens on this one.
 if (keepSessionAccount) openPendingVideo();
 else holdVideoUntilChosen();
