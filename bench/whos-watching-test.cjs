@@ -142,13 +142,14 @@ run(async () => {
     const cmd4 = selector();
     off.resolve(cmd4);
     t(n('Bypass Nag Screens off: passed on'), off.seen[off.seen.length - 1].command === cmd4);
+    t(n('...and the selector stays due'), !off.infos.some((l) => /chosen earlier in this session/.test(l)), off.infos.join(' | '));
     off.win.close();
 
     // A video the app starts with before an account is chosen waits for the pick.
     const held = await boot(ASK, { url: 'https://www.youtube.com/tv?env_enableVoice=1&v=abc&t=5#/' });
     const pending = held.win.sessionStorage.getItem(PENDING) || '';
     t(n('nothing chosen, a video in the address: taken out of it'), held.win.location.search === '?env_enableVoice=1', held.win.location.href);
-    t(n('...and kept for after the pick'), /[?&]v=abc(?:[&#]|$)/.test(pending) && /env_enableVoice=1/.test(pending) && !/[?&]t=5/.test(pending), pending);
+    t(n('...and kept for after the pick'), /[?&]v=abc(?:[&#]|$)/.test(pending) && /env_enableVoice=1/.test(pending) && /[?&]t=5/.test(pending), pending);
     const video = held.win.document.createElement('video');
     let paused = 0;
     Object.defineProperty(video, 'paused', { get: () => paused > 0 });
@@ -159,7 +160,7 @@ run(async () => {
     held.resolve(pick);
     await wait(1300);
     t(n('...the pick opens it (taken from the session)'), !held.win.sessionStorage.getItem(PENDING) &&
-      held.infos.some((l) => /opening the video held back/.test(l)), held.infos.join(' | '));
+      held.win.location.href === pending, held.win.location.href);
     held.win.close();
 
     const route = await boot(ASK, { url: 'https://www.youtube.com/tv#/watch?v=xyz' });

@@ -284,7 +284,7 @@ function accountChosenInSession() {
 }
 
 // Read once, as the page starts: initAccountSelection and the selector's hook use it.
-const keepSessionAccount = accountChosenInSession();
+const keepSessionAccount = configRead('enableAutoLogin') && accountChosenInSession();
 
 function openPendingVideo() {
   let href = null;
@@ -294,7 +294,9 @@ function openPendingVideo() {
   } catch { /* no storage */ }
   if (!href) return;
   console.info('[Auto Login] Account chosen: opening the video held back');
-  window.location.href = href;
+  // The address first, then a reload: a hash route alone would not reload.
+  window.history.replaceState(null, '', href);
+  window.location.reload();
 }
 
 function holdVideoUntilChosen() {
@@ -304,14 +306,13 @@ function holdVideoUntilChosen() {
     if (hasCastParams(url.search)) return;
     // YouTube may have turned ?v= into its own route before this runs.
     const route = /^#\/watch\?/.test(url.hash) ? new URLSearchParams(url.hash.slice(url.hash.indexOf('?') + 1)) : null;
-    const videoId = url.searchParams.get('v') || (route && route.get('v'));
-    if (!videoId) return;
+    if (!url.searchParams.get('v') && !(route && route.get('v'))) return;
+    // Kept whole (start time, playlist); Home is the address without the video.
+    sessionStorage.setItem(PENDING_VIDEO_KEY, url.href);
     const later = new URL(url.href);
     for (const key of ['v', 't', 'list', 'index']) later.searchParams.delete(key);
     later.hash = '#/';
     const home = later.href;
-    later.searchParams.set('v', videoId);
-    sessionStorage.setItem(PENDING_VIDEO_KEY, later.href);
     if (url.searchParams.has('v')) window.history.replaceState(window.history.state, '', home);
     // Only the route changes (no reload): YouTube shows Home under the selector.
     if (route) window.location.replace('#/');
