@@ -24,6 +24,7 @@ const cases = [
   [{ contentTarget: 'v=dQw4w9WgXcQ' }, ['v=dQw4w9WgXcQ']],
   [{ contentTarget: 'v=v=dQw4w9WgXcQ' }, ['v=dQw4w9WgXcQ']],
   [{ contentTarget: 'https://www.youtube.com/tv?v=abc&t=5' }, ['v=abc', 't=5']],
+  [{ contentTarget: 'https://www.youtube.com/tv?v=v=abc' }, ['v=abc&', 'env_enableVoice=1'], 'v=v'],
   [{ contentTarget: { intent: 'PlayContent', intentParam: 'lofi beats' } },
    ['inApp=true', 'vs=9', 'va=play', 'launch=voice', 'vq=lofi+beats']],
   [{ contentTarget: { intent: 'SearchContent', intentParam: 'cats' } },
