@@ -121,6 +121,10 @@ run(async () => {
     const addr = go({ contentTarget: 'https://www.youtube.com/tv?v=v=abc&v=def&t=5#/watch' });
     t(n('"v=v=" with a second v: both kept, the first fixed'), !!bare && !!addr &&
       bare.searchParams.getAll('v').join() === 'abc,def' && addr.searchParams.getAll('v').join() === 'abc,def', (bare && bare.href) + ' ' + (addr && addr.href));
+    // CodeRabbit on #263: a later change of the query (theme=k) must see the fix.
+    const kids = go({ contentTarget: 'v=v=abc&theme=k' });
+    t(n('"v=v=" with the kids theme: fixed, the flags removed'), !!kids && kids.searchParams.getAll('v').join() === 'abc' &&
+      !kids.searchParams.has('env_enableVoice'), kids && kids.href);
     t(n('...the address keeps its order and hash'), !!addr && addr.href.indexOf('/tv?v=abc&v=def&t=5&') !== -1 && addr.hash === '#/watch', addr && addr.href);
   }
   {

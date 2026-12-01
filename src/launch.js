@@ -94,16 +94,24 @@ export function handleLaunch(params) {
   // Only the first v is fixed; every other parameter stays, in its place.
   const videoId = ytURL.searchParams.get('v');
   if (videoId && videoId.startsWith('v=')) {
-    const fixed = new URLSearchParams();
+    const query = ytURL.searchParams;
+    const pairs = [];
     let first = true;
-    ytURL.searchParams.forEach((value, key) => {
+    query.forEach((value, key) => {
       if (first && key === 'v') {
         first = false;
         value = value.substring(2);
       }
-      fixed.append(key, value);
+      pairs.push([key, value]);
     });
-    ytURL.search = fixed.toString();
+    // Through searchParams: the legacy polyfill keeps its own copy of it and
+    // does not follow a write to url.search.
+    pairs.forEach((pair) => {
+      query.delete(pair[0]);
+    });
+    pairs.forEach((pair) => {
+      query.append(pair[0], pair[1]);
+    });
   }
 
   if (ytURL.searchParams.get('theme') === 'k') {
