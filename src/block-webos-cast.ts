@@ -11,7 +11,7 @@ import { FetchRegistry } from './hooks/fetch';
 // `dialLaunch`/`pairingCode` mark a DIAL launch, `cc2` a Cast Connect one.
 const CAST_LAUNCH_PARAMS = ['dialLaunch', 'pairingCode', 'cc2'];
 
-function hasCastParams(query: string) {
+export function hasCastParams(query: string) {
   try {
     const params = new URLSearchParams(query);
     return CAST_LAUNCH_PARAMS.some((key) => params.has(key));

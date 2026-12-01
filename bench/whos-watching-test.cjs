@@ -20,31 +20,37 @@ const { t, run } = createReporter();
 const NEXT = { browseEndpoint: { browseId: 'FEtopics' } };
 const selector = () => ({ startAccountSelectorCommand: { nextEndpoint: NEXT, other: 1 } });
 
-async function boot(cfg) {
+async function boot(cfg, opts = {}) {
   // The messages as they are, without the harness's 'jsdomError: ' and
   // 'console.error: ' in front.
   const errors = [];
   const seen = [];
   const keys = [];
+  const infos = [];
   const Resolver = function Resolver() {};
   Resolver.instance = { resolveCommand: (command, extra) => { seen.push({ command, extra }); return 'app'; } };
   const { win } = bootPage({
-    url: 'https://www.youtube.com/tv#/',
+    url: opts.url || 'https://www.youtube.com/tv#/',
     ignoreNavigation: true,
     onError: (text) => errors.push(text.replace(/^(?:jsdomError|console\.error): /, '')),
+    console: { info: (...args) => infos.push(args.join(' ')) },
     config: Object.assign({
       enableAdBlock: false, enableSponsorBlock: false, enableReturnYouTubeDislike: false,
       enableDeArrow: false, thumbnailQuality: 'off', checkForUpdates: false, showWhatsNew: false
     }, cfg),
     // Before the environment, which takes fetch away again on the legacy build.
-    setup: (w) => { w.fetch = () => new Promise(() => {}); },
+    // opts.session: sessionStorage as an earlier page of the app session left it.
+    setup: (w) => {
+      w.fetch = () => new Promise(() => {});
+      for (const [k, v] of Object.entries(opts.session || {})) w.sessionStorage.setItem(k, v);
+    },
     beforeEval: (w) => {
       w.addEventListener('keydown', (e) => keys.push(e.keyCode), true);
       w._yttv = { resolver: Resolver };
     }
   });
   await wait(60);
-  return { win, errors, seen, keys, resolve: (c, x) => Resolver.instance.resolveCommand(c, x) };
+  return { win, errors, seen, keys, infos, resolve: (c, x) => Resolver.instance.resolveCommand(c, x) };
 }
 
 run(async () => {
@@ -87,6 +93,87 @@ run(async () => {
     const last = env.seen[env.seen.length - 1];
     t(n('"always ask" on: the selector command is passed on'), last.command === cmd && last.extra === 'x', JSON.stringify(last.command));
     env.win.close();
+  }
+  // "Always ask" keeps the account once one is chosen in the app session (an
+  // hour from the last page): LG's search (webOS 26) loads the app again with
+  // the video, and YouTube opens the selector for it. Seen on the TV 2026-12-01.
+  {
+    const KEY = 'ytaf-account-chosen';
+    const PENDING = 'ytaf-pending-video';
+    const ASK = { enableAutoLogin: true, autoSelectAccount: false };
+    const pick = { onIdentityChanged: { isSameIdentity: false } };
+
+    const first = await boot(ASK);
+    const cmd = selector();
+    first.resolve(cmd);
+    t(n('"always ask", nothing chosen yet: the selector command is passed on'), first.seen[first.seen.length - 1].command === cmd);
+    first.resolve(pick, 'p');
+    const last = first.seen[first.seen.length - 1];
+    t(n('...a pick is passed on as it is'), last.command === pick && last.extra === 'p');
+    const at = Number(first.win.sessionStorage.getItem(KEY));
+    t(n('...and noted for the session'), Math.abs(at - Date.now()) < 5000, String(at));
+    first.win.close();
+
+    const later = await boot(ASK, { session: { [KEY]: String(Date.now() - 10 * 60000) } });
+    later.resolve(selector(), 'x');
+    const got = later.seen[later.seen.length - 1].command;
+    t(n('chosen 10 minutes ago: answered with the same account'),
+      !('startAccountSelectorCommand' in got) && !!got.onIdentityChanged && got.onIdentityChanged.isSameIdentity === true, JSON.stringify(got));
+    t(n('...and the hour starts again'), Math.abs(Number(later.win.sessionStorage.getItem(KEY)) - Date.now()) < 5000);
+    later.resolve(selector());
+    t(n('...once: opened again by the viewer, it is shown'), 'startAccountSelectorCommand' in later.seen[later.seen.length - 1].command);
+    t(n('...no page errors'), later.errors.length === 0, later.errors.join(' | '));
+    later.win.close();
+
+    const stale = await boot(ASK, { session: { [KEY]: String(Date.now() - 61 * 60000) } });
+    const cmd2 = selector();
+    stale.resolve(cmd2);
+    t(n('chosen over an hour ago: asked again'), stale.seen[stale.seen.length - 1].command === cmd2);
+    stale.win.close();
+
+    const cast = await boot(ASK, { session: { [KEY]: String(Date.now()) }, url: 'https://www.youtube.com/tv?dialLaunch=watch&v=abc#/' });
+    const cmd3 = selector();
+    cast.resolve(cmd3);
+    t(n('a cast in the same session: asked'), cast.seen[cast.seen.length - 1].command === cmd3);
+    t(n('...and its video is not held back'), cast.win.location.search.indexOf('v=abc') !== -1 && !cast.win.sessionStorage.getItem(PENDING));
+    cast.win.close();
+
+    const off = await boot({ enableAutoLogin: false, autoSelectAccount: false }, { session: { [KEY]: String(Date.now()) } });
+    const cmd4 = selector();
+    off.resolve(cmd4);
+    t(n('Bypass Nag Screens off: passed on'), off.seen[off.seen.length - 1].command === cmd4);
+    off.win.close();
+
+    // A video the app starts with before an account is chosen waits for the pick.
+    const held = await boot(ASK, { url: 'https://www.youtube.com/tv?env_enableVoice=1&v=abc&t=5#/' });
+    const pending = held.win.sessionStorage.getItem(PENDING) || '';
+    t(n('nothing chosen, a video in the address: taken out of it'), held.win.location.search === '?env_enableVoice=1', held.win.location.href);
+    t(n('...and kept for after the pick'), /[?&]v=abc(?:[&#]|$)/.test(pending) && /env_enableVoice=1/.test(pending) && !/[?&]t=5/.test(pending), pending);
+    const video = held.win.document.createElement('video');
+    let paused = 0;
+    Object.defineProperty(video, 'paused', { get: () => paused > 0 });
+    video.pause = () => { paused++; };
+    held.win.document.body.appendChild(video);
+    video.dispatchEvent(new held.win.Event('playing'));
+    t(n('...a player that starts meanwhile is paused'), paused === 1);
+    held.resolve(pick);
+    await wait(1300);
+    t(n('...the pick opens it (taken from the session)'), !held.win.sessionStorage.getItem(PENDING) &&
+      held.infos.some((l) => /opening the video held back/.test(l)), held.infos.join(' | '));
+    held.win.close();
+
+    const route = await boot(ASK, { url: 'https://www.youtube.com/tv#/watch?v=xyz' });
+    t(n('nothing chosen, YouTube already on the video route: back to Home'), route.win.location.hash === '#/', route.win.location.href);
+    t(n('...the video kept for after the pick'), /[?&]v=xyz/.test(route.win.sessionStorage.getItem(PENDING) || ''));
+    route.win.close();
+
+    const kept = await boot(ASK, { session: { [KEY]: String(Date.now()) }, url: 'https://www.youtube.com/tv?v=abc#/' });
+    t(n('chosen: a video in the address stays'), kept.win.location.search === '?v=abc' && !kept.win.sessionStorage.getItem(PENDING));
+    kept.win.close();
+
+    const auto = await boot({ enableAutoLogin: true, autoSelectAccount: true }, { url: 'https://www.youtube.com/tv?v=abc#/' });
+    t(n('Auto Login: a video in the address stays'), auto.win.location.search === '?v=abc' && !auto.win.sessionStorage.getItem(PENDING));
+    auto.win.close();
   }
   {
     const env = await boot({ enableAutoLogin: false, autoSelectAccount: true });

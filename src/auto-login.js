@@ -1,6 +1,7 @@
 import { configRead, configAddChangeListener } from './config.js';
 import { SELECTORS, REMOTE_KEYS, isGuestMode, sendKey, invalidateGuestModeCache } from './utils';
 import { ResolveCommandRegistry } from './app_api/index';
+import { hasCastParams } from './block-webos-cast';
 import './auto-login.css';
 
 const STORAGE_KEY = 'yt.leanback.default::recurring_actions';
@@ -40,7 +41,7 @@ function disableWhosWatching(enable = true) {
  * when the screen fires, so the value is re-applied every minute while active.
  * Same approach as TizenTube's "Permanently enable Who's Watching" option.
  */
-function setAlwaysAskWhosWatching(enable) {
+function setAlwaysAskWhosWatching(enable, keepAccount = false) {
   if (alwaysAskTimer) {
     clearInterval(alwaysAskTimer);
     alwaysAskTimer = null;
@@ -48,7 +49,12 @@ function setAlwaysAskWhosWatching(enable) {
   if (!enable) return;
 
   const apply = () => setWhosWatchingLastFired(Date.now() - WHOS_WATCHING_SHIFT_MS);
-  if (apply()) console.info('[Auto Login] "Who\'s watching" will be shown on every launch');
+  if (keepAccount) {
+    // Dated now, as if the screen had just been shown: not due on this page.
+    // The minute's refresh below dates it back again, for the next launch.
+    setWhosWatchingLastFired(Date.now());
+    console.info('[Auto Login] Account chosen earlier in this session: kept');
+  } else if (apply()) console.info('[Auto Login] "Who\'s watching" will be shown on every launch');
   alwaysAskTimer = setInterval(apply, ALWAYS_ASK_REFRESH_MS);
 }
 
@@ -253,6 +259,91 @@ function selectorLeft(force) {
     return true;
 }
 
+// "Always ask" asks until an account is chosen in the app session. After
+// that the pages of the same session keep it for an hour from the last one:
+// LG's search (webOS 26) loads the app's start page again with the video, an
+// account switch reloads the page. A cast still asks: someone else may be
+// casting. sessionStorage ends with the app; the hour covers a TV that keeps
+// the app running while it is off (Quick Start+).
+const SESSION_KEY = 'ytaf-account-chosen';
+const CHOSEN_FOR_MS = 60 * 60 * 1000;
+// A video the app was started with while no account was chosen yet: held
+// back, so it does not play behind the selector (on the last account), and
+// opened once an account is chosen.
+const PENDING_VIDEO_KEY = 'ytaf-pending-video';
+
+function accountChosenInSession() {
+  try {
+    const at = Number(sessionStorage.getItem(SESSION_KEY));
+    if (!at || Date.now() - at > CHOSEN_FOR_MS || hasCastParams(window.location.search)) return false;
+    sessionStorage.setItem(SESSION_KEY, String(Date.now()));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Read once, as the page starts: initAccountSelection and the selector's hook use it.
+const keepSessionAccount = accountChosenInSession();
+
+function openPendingVideo() {
+  let href = null;
+  try {
+    href = sessionStorage.getItem(PENDING_VIDEO_KEY);
+    sessionStorage.removeItem(PENDING_VIDEO_KEY);
+  } catch { /* no storage */ }
+  if (!href) return;
+  console.info('[Auto Login] Account chosen: opening the video held back');
+  window.location.href = href;
+}
+
+function holdVideoUntilChosen() {
+  if (!configRead('enableAutoLogin') || configRead('autoSelectAccount')) return;
+  try {
+    const url = new URL(window.location.href);
+    if (hasCastParams(url.search)) return;
+    // YouTube may have turned ?v= into its own route before this runs.
+    const route = /^#\/watch\?/.test(url.hash) ? new URLSearchParams(url.hash.slice(url.hash.indexOf('?') + 1)) : null;
+    const videoId = url.searchParams.get('v') || (route && route.get('v'));
+    if (!videoId) return;
+    const later = new URL(url.href);
+    for (const key of ['v', 't', 'list', 'index']) later.searchParams.delete(key);
+    later.hash = '#/';
+    const home = later.href;
+    later.searchParams.set('v', videoId);
+    sessionStorage.setItem(PENDING_VIDEO_KEY, later.href);
+    if (url.searchParams.has('v')) window.history.replaceState(window.history.state, '', home);
+    // Only the route changes (no reload): YouTube shows Home under the selector.
+    if (route) window.location.replace('#/');
+    // The player started on the route keeps playing, unseen: stopped while
+    // the video waits (media events do not bubble, but reach a capture listener).
+    const stop = (video) => {
+      try {
+        if (sessionStorage.getItem(PENDING_VIDEO_KEY) && video && typeof video.pause === 'function' && !video.paused) video.pause();
+      } catch { /* no storage */ }
+    };
+    document.addEventListener('playing', (evt) => stop(evt.target), true);
+    for (const video of document.querySelectorAll('video')) stop(video);
+    console.info('[Auto Login] No account chosen yet: the video waits for the selector');
+  } catch { /* no storage or history */ }
+}
+
+// An account switch reloads the page: the video held back opens on this one.
+if (keepSessionAccount) openPendingVideo();
+else holdVideoUntilChosen();
+
+// A pick on the selector (an account or the guest) reaches YouTube as
+// onIdentityChanged: passed on as it is, and noted for the session. A video
+// held back opens after it (the same account: no reload of YouTube's own).
+function noteAccountChosen(resolveCommand, payload, extra) {
+  try {
+    sessionStorage.setItem(SESSION_KEY, String(Date.now()));
+  } catch { /* no storage */ }
+  const result = resolveCommand(payload, extra);
+  setTimeout(openPendingVideo, 1000);
+  return result;
+}
+
 /**
  * "Who's watching?" answered before it is shown: YouTube opens the selector
  * with a startAccountSelectorCommand, and the answer a pick of the same
@@ -267,7 +358,10 @@ function answerAccountSelector(resolveCommand, payload, extra) {
   const command = payload.startAccountSelectorCommand;
   // Only in the window after a start or a relaunch, and once in it, as the
   // key presses: later, opening the selector is the viewer's choice.
-  if (!shouldAutoSelectAccount() || !command || typeof command !== 'object' || Date.now() > bypassUntil) {
+  // With "always ask", a later page of the session keeps the account too: a
+  // video from LG's search opens the selector even with the screen not due.
+  const keep = configRead('enableAutoLogin') && (configRead('autoSelectAccount') || keepSessionAccount);
+  if (!keep || !command || typeof command !== 'object' || Date.now() > bypassUntil) {
     return resolveCommand(payload, extra);
   }
   bypassUntil = 0;
@@ -285,7 +379,7 @@ function answerAccountSelector(resolveCommand, payload, extra) {
   });
 }
 
-ResolveCommandRegistry.setHooks({ startAccountSelectorCommand: answerAccountSelector })
+ResolveCommandRegistry.setHooks({ startAccountSelectorCommand: answerAccountSelector, onIdentityChanged: noteAccountChosen })
   .catch((err) => console.warn('[Auto Login] No command hook for the account selector:', err && err.message));
 
 export function attemptActiveBypass(force = false) {
@@ -356,7 +450,7 @@ function initAutoLogin() {
 }
 
 function initAccountSelection() {
-  if (!configRead('autoSelectAccount')) setAlwaysAskWhosWatching(true);
+  if (!configRead('autoSelectAccount')) setAlwaysAskWhosWatching(true, keepSessionAccount);
 }
 
 document.readyState === 'loading'
