@@ -264,8 +264,10 @@ function selectorLeft(force) {
 // load or pick (each restarts the hour):
 // LG's search (webOS 26) loads the app's start page again with the video, an
 // account switch reloads the page. A cast still asks: someone else may be
-// casting. sessionStorage ends with the app; the hour covers a TV that keeps
-// the app running while it is off (Quick Start+).
+// casting. sessionStorage ends with the app. A TV that keeps the app running
+// while it is off (Quick Start+) drops the mark on its return from the
+// background (askAfterBackground); the hour stays for a TV that does not
+// report the app hidden.
 const SESSION_KEY = 'ytaf-account-chosen';
 const CHOSEN_FOR_MS = 60 * 60 * 1000;
 // A video the app was started with while no account was chosen yet: held
