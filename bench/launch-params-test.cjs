@@ -106,7 +106,30 @@ run(async () => {
   }
   {
     const url = go({ contentTarget: 'https://www.youtube.com/tv?v=abc&t=5#/watch' });
-    t(n('a YouTube address: opened as it is'), !!url && url.href === 'https://www.youtube.com/tv?v=abc&t=5#/watch', url && url.href);
+    t(n('a YouTube address: its own parameters and hash, then the app flags'), !!url &&
+      url.href === 'https://www.youtube.com/tv?v=abc&t=5&' + envFlags().join('&') + '#/watch', url && url.href);
+  }
+  {
+    // LG voice search on webOS 26 (2026-12-01): deeplinkingParams with $CONTENTID = "v=<id>".
+    const url = go({ contentTarget: 'https://www.youtube.com/tv?v=v=PEEOWZvXock' });
+    t(n('"v=v=" inside a YouTube address: one v, and the voice flags'), !!url &&
+      url.searchParams.getAll('v').join() === 'PEEOWZvXock' && ENV.every((k) => url.searchParams.get(k) === '1'), url && url.href);
+  }
+  {
+    // CodeRabbit on #263: only the first v is fixed, a second one stays.
+    const bare = go({ contentTarget: 'v=v=abc&v=def' });
+    const addr = go({ contentTarget: 'https://www.youtube.com/tv?v=v=abc&v=def&t=5#/watch' });
+    t(n('"v=v=" with a second v: both kept, the first fixed'), !!bare && !!addr &&
+      bare.searchParams.getAll('v').join() === 'abc,def' && addr.searchParams.getAll('v').join() === 'abc,def', (bare && bare.href) + ' ' + (addr && addr.href));
+    // CodeRabbit on #263: a later change of the query (theme=k) must see the fix.
+    const kids = go({ contentTarget: 'v=v=abc&theme=k' });
+    t(n('"v=v=" with the kids theme: fixed, the flags removed'), !!kids && kids.searchParams.getAll('v').join() === 'abc' &&
+      !kids.searchParams.has('env_enableVoice'), kids && kids.href);
+    t(n('...the address keeps its order and hash'), !!addr && addr.href.indexOf('/tv?v=abc&v=def&t=5&') !== -1 && addr.hash === '#/watch', addr && addr.href);
+  }
+  {
+    const url = go({ contentTarget: 'https://www.youtube.com/tv?env_enableVoice=0' });
+    t(n('a flag the YouTube address sets itself is kept'), !!url && url.searchParams.getAll('env_enableVoice').join() === '0', url && url.href);
   }
   {
     const url = go({ contentTarget: 'https://evil.example/tv?v=abc' });

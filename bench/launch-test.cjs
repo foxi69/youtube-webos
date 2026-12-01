@@ -24,12 +24,15 @@ const cases = [
   [{ contentTarget: 'v=dQw4w9WgXcQ' }, ['v=dQw4w9WgXcQ']],
   [{ contentTarget: 'v=v=dQw4w9WgXcQ' }, ['v=dQw4w9WgXcQ']],
   [{ contentTarget: 'https://www.youtube.com/tv?v=abc&t=5' }, ['v=abc', 't=5']],
+  [{ contentTarget: 'https://www.youtube.com/tv?v=v=abc' }, ['v=abc&', 'env_enableVoice=1'], 'v=v'],
   [{ contentTarget: { intent: 'PlayContent', intentParam: 'lofi beats' } },
    ['inApp=true', 'vs=9', 'va=play', 'launch=voice', 'vq=lofi+beats']],
   [{ contentTarget: { intent: 'SearchContent', intentParam: 'cats' } },
    ['va=search', 'launch=voice', 'launch=search', 'vq=cats']],
   [{ contentTarget: { intent: 'PlayContent' } }, ['launch=voice'], 'vq='],
-  [{ contentTarget: 'theme=k' }, ['theme=k']]
+  [{ contentTarget: 'theme=k' }, ['theme=k']],
+  // CodeRabbit on #263: the legacy polyfill must see the fix before theme=k is handled.
+  [{ contentTarget: 'v=v=abc&theme=k' }, ['v=abc&theme=k'], 'v%3D']
 ];
 
 for (const [params, expects, forbidden] of cases) {
@@ -49,7 +52,8 @@ for (const [params, expects, forbidden] of cases) {
       get: function (t, k) {
         if (k === 'location') return __fakeLocation;
         var v = t[k];
-        return typeof v === 'function' ? v.bind(t) : v;
+        // URL unbound: polyfills.js patches URL.prototype.
+        return typeof v === 'function' && k !== 'URL' ? v.bind(t) : v;
       },
       set: function (t, k, v) { t[k] = v; return true; }
     });
@@ -58,6 +62,8 @@ for (const [params, expects, forbidden] of cases) {
 
   // Downgrade only after the Proxy shim is built (Proxy itself is Chrome 49).
   applyChrome38Downgrade(w);
+  // Chrome 38 has no url.searchParams either: polyfills.js adds its own.
+  delete w.URL.prototype.searchParams;
 
   try {
     // The newline ends a trailing //# sourceMappingURL comment (coverage builds).

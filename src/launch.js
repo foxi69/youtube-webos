@@ -61,10 +61,15 @@ export function handleLaunch(params) {
   if (typeof contentTarget === 'string') {
     const sameOrigin = sameOriginURL(contentTarget, ytURL.origin);
     if (sameOrigin) {
+      // A YouTube address (LG's deeplinkingParams, voice search) keeps its own
+      // parameters and hash and gets the flags above it lacks: without
+      // env_enableVoice YouTube hides the microphone button, also after an
+      // account switch, which reloads this address.
+      ytURL.searchParams.forEach((value, key) => {
+        if (!sameOrigin.searchParams.has(key)) sameOrigin.searchParams.set(key, value);
+      });
       ytURL = sameOrigin;
     } else {
-      if (contentTarget.startsWith('v=v=')) contentTarget = contentTarget.substring(2);
-
       concatSearchParams(ytURL.searchParams, new URLSearchParams(contentTarget));
     }
   } else if (contentTarget && typeof contentTarget === 'object') {
@@ -82,6 +87,31 @@ export function handleLaunch(params) {
     if (voiceContentIntent === 'search') search.append('launch', 'search');
     // The query; a voice launch without one carries no vq, not "undefined".
     if (intentParam != null) search.set('vq', intentParam);
+  }
+
+  // Some launchers fill deeplinkingParams' $CONTENTID with "v=<id>", giving
+  // "v=v=<id>", bare or inside a YouTube address (LG voice search, webOS 26).
+  // Only the first v is fixed; every other parameter stays, in its place.
+  const videoId = ytURL.searchParams.get('v');
+  if (videoId && videoId.startsWith('v=')) {
+    const query = ytURL.searchParams;
+    const pairs = [];
+    let first = true;
+    query.forEach((value, key) => {
+      if (first && key === 'v') {
+        first = false;
+        value = value.substring(2);
+      }
+      pairs.push([key, value]);
+    });
+    // Through searchParams: the legacy polyfill keeps its own copy of it and
+    // does not follow a write to url.search.
+    pairs.forEach((pair) => {
+      query.delete(pair[0]);
+    });
+    pairs.forEach((pair) => {
+      query.append(pair[0], pair[1]);
+    });
   }
 
   if (ytURL.searchParams.get('theme') === 'k') {
