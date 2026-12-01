@@ -303,7 +303,11 @@ function holdVideoUntilChosen() {
   if (!configRead('enableAutoLogin') || configRead('autoSelectAccount')) return;
   try {
     const url = new URL(window.location.href);
-    if (hasCastParams(url.search)) return;
+    if (hasCastParams(url.search)) {
+      // A cast supersedes a video still held back: not opened over it later.
+      sessionStorage.removeItem(PENDING_VIDEO_KEY);
+      return;
+    }
     // YouTube may have turned ?v= into its own route before this runs.
     const route = /^#\/watch\?/.test(url.hash) ? new URLSearchParams(url.hash.slice(url.hash.indexOf('?') + 1)) : null;
     if (!url.searchParams.get('v') && !(route && route.get('v'))) return;
@@ -324,7 +328,9 @@ function holdVideoUntilChosen() {
       } catch { /* no storage */ }
     };
     document.addEventListener('playing', (evt) => stop(evt.target), true);
-    for (const video of document.querySelectorAll('video')) stop(video);
+    // Indexed: webOS 3 has no NodeList iterator.
+    const videos = document.querySelectorAll('video');
+    for (let i = 0; i < videos.length; i++) stop(videos[i]);
     console.info('[Auto Login] No account chosen yet: the video waits for the selector');
   } catch { /* no storage or history */ }
 }

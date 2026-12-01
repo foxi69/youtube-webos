@@ -43,6 +43,8 @@ async function boot(cfg, opts = {}) {
     setup: (w) => {
       w.fetch = () => new Promise(() => {});
       for (const [k, v] of Object.entries(opts.session || {})) w.sessionStorage.setItem(k, v);
+      // opts.local: localStorage as YouTube left it.
+      for (const [k, v] of Object.entries(opts.local || {})) w.localStorage.setItem(k, v);
     },
     beforeEval: (w) => {
       w.addEventListener('keydown', (e) => keys.push(e.keyCode), true);
@@ -138,18 +140,32 @@ run(async () => {
     t(n('...and its video is not held back'), cast.win.location.search.indexOf('v=abc') !== -1 && !cast.win.sessionStorage.getItem(PENDING));
     cast.win.close();
 
-    const off = await boot({ enableAutoLogin: false, autoSelectAccount: false }, { session: { [KEY]: String(Date.now()) } });
+    // A video still held back when a cast comes: the cast wins (CodeRabbit on #264).
+    const castOver = await boot(ASK, { session: { [PENDING]: 'https://www.youtube.com/tv?v=old#/' },
+      url: 'https://www.youtube.com/tv?dialLaunch=watch&v=abc#/' });
+    castOver.resolve({ onIdentityChanged: { isSameIdentity: false } });
+    await wait(1300);
+    t(n('a cast over a held video: the held one dropped, the cast stays'), !castOver.win.sessionStorage.getItem(PENDING) &&
+      castOver.win.location.search.indexOf('v=abc') !== -1, castOver.win.location.href);
+    castOver.win.close();
+
+    // YouTube's record of the selector, last shown now: "always ask" dates it back.
+    const RECURRING = 'yt.leanback.default::recurring_actions';
+    const shownNow = () => JSON.stringify({ data: { data: { 'startup-screen-account-selector-with-guest': { lastFired: Date.now() } } } });
+    const lastFired = (w) => JSON.parse(w.localStorage.getItem(RECURRING)).data.data['startup-screen-account-selector-with-guest'].lastFired;
+    const off = await boot({ enableAutoLogin: false, autoSelectAccount: false },
+      { session: { [KEY]: String(Date.now()) }, local: { [RECURRING]: shownNow() } });
     const cmd4 = selector();
     off.resolve(cmd4);
     t(n('Bypass Nag Screens off: passed on'), off.seen[off.seen.length - 1].command === cmd4);
-    t(n('...and the selector stays due'), !off.infos.some((l) => /chosen earlier in this session/.test(l)), off.infos.join(' | '));
+    t(n('...and the selector stays due (dated back)'), Date.now() - lastFired(off.win) > 6 * 24 * 3600000, String(lastFired(off.win)));
     off.win.close();
 
     // A video the app starts with before an account is chosen waits for the pick.
     const held = await boot(ASK, { url: 'https://www.youtube.com/tv?env_enableVoice=1&v=abc&t=5#/' });
     const pending = held.win.sessionStorage.getItem(PENDING) || '';
     t(n('nothing chosen, a video in the address: taken out of it'), held.win.location.search === '?env_enableVoice=1', held.win.location.href);
-    t(n('...and kept for after the pick'), /[?&]v=abc(?:[&#]|$)/.test(pending) && /env_enableVoice=1/.test(pending) && /[?&]t=5/.test(pending), pending);
+    t(n('...and kept for after the pick'), /[?&]v=abc(?:[&#]|$)/.test(pending) && /env_enableVoice=1/.test(pending) && /[?&]t=5(?:[&#]|$)/.test(pending), pending);
     const video = held.win.document.createElement('video');
     let paused = 0;
     Object.defineProperty(video, 'paused', { get: () => paused > 0 });
