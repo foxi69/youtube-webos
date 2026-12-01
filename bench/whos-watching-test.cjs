@@ -133,6 +133,14 @@ run(async () => {
     t(n('chosen over an hour ago: asked again'), stale.seen[stale.seen.length - 1].command === cmd2);
     stale.win.close();
 
+    // A relaunch on the same page, the hour run out since it loaded: asked again.
+    const aged = await boot(ASK, { session: { [KEY]: String(Date.now()) } });
+    aged.win.sessionStorage.setItem(KEY, String(Date.now() - 61 * 60000));
+    const cmdAged = selector();
+    aged.resolve(cmdAged);
+    t(n('kept on load, the hour run out by the relaunch: asked again'), aged.seen[aged.seen.length - 1].command === cmdAged);
+    aged.win.close();
+
     const cast = await boot(ASK, { session: { [KEY]: String(Date.now()) }, url: 'https://www.youtube.com/tv?dialLaunch=watch&v=abc#/' });
     const cmd3 = selector();
     cast.resolve(cmd3);

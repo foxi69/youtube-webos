@@ -260,7 +260,8 @@ function selectorLeft(force) {
 }
 
 // "Always ask" asks until an account is chosen in the app session. After
-// that the pages of the same session keep it for an hour from the last one:
+// that the pages of the same session keep it for an hour from the last page
+// load or pick (each restarts the hour):
 // LG's search (webOS 26) loads the app's start page again with the video, an
 // account switch reloads the page. A cast still asks: someone else may be
 // casting. sessionStorage ends with the app; the hour covers a TV that keeps
@@ -272,10 +273,18 @@ const CHOSEN_FOR_MS = 60 * 60 * 1000;
 // opened once an account is chosen.
 const PENDING_VIDEO_KEY = 'ytaf-pending-video';
 
-function accountChosenInSession() {
+function chosenWithinHour() {
   try {
     const at = Number(sessionStorage.getItem(SESSION_KEY));
-    if (!at || Date.now() - at > CHOSEN_FOR_MS || hasCastParams(window.location.search)) return false;
+    return !!at && Date.now() - at <= CHOSEN_FOR_MS;
+  } catch {
+    return false;
+  }
+}
+
+function accountChosenInSession() {
+  try {
+    if (!chosenWithinHour() || hasCastParams(window.location.search)) return false;
     sessionStorage.setItem(SESSION_KEY, String(Date.now()));
     return true;
   } catch {
@@ -367,7 +376,9 @@ function answerAccountSelector(resolveCommand, payload, extra) {
   // key presses: later, opening the selector is the viewer's choice.
   // With "always ask", a later page of the session keeps the account too: a
   // video from LG's search opens the selector even with the screen not due.
-  const keep = configRead('enableAutoLogin') && (configRead('autoSelectAccount') || keepSessionAccount);
+  // The hour is checked again: a relaunch may come on the same page, later.
+  const keep = configRead('enableAutoLogin') &&
+    (configRead('autoSelectAccount') || (keepSessionAccount && chosenWithinHour()));
   if (!keep || !command || typeof command !== 'object' || Date.now() > bypassUntil) {
     return resolveCommand(payload, extra);
   }
