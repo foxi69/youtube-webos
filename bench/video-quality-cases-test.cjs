@@ -165,7 +165,7 @@ run(async () => {
     emit(1);
     t('playing below its best: paused for the switch', log.calls[0] === 'pause', log.calls.join());
     await wait(50);
-    t('the range set to the top, then played on', log.calls.join().indexOf('range:highres,quality:highres') !== -1 &&
+    t('the range set to the top, then played on', log.calls.join().indexOf('range:hd2160,quality:hd2160') !== -1 &&
       log.calls[log.calls.length - 1] === 'play', log.calls.join());
     await wait(600);
     t('once the player moved: "Video quality upgraded to 2160p60"', toasts().includes('Video quality upgraded to 2160p60'),
@@ -189,7 +189,7 @@ run(async () => {
     emit(3);
     await wait(50);
     t('listed while it buffers: the range is set then, without a pause',
-      log.calls.includes('range:highres') && !log.calls.includes('pause'), log.calls.join());
+      log.calls.includes('range:hd1440') && !log.calls.includes('pause'), log.calls.join());
     t('no jsdomError (upgrade)', errors.length === 0, errors[0]);
   }
 
@@ -241,7 +241,7 @@ run(async () => {
     t('changed mid-video: precondition: the change set a 600 ms settle timer', live().length === 1, String(live().length));
     t('changed mid-video: nothing applied before it runs', !log.calls.some((c) => c.startsWith('range')), log.calls.join());
     runLive();
-    t('changed mid-video: Max, once it runs the video playing goes to its best', log.calls.some((c) => c === 'range:highres'), log.calls.join());
+    t('changed mid-video: Max, once it runs the video playing goes to its best', log.calls.some((c) => c === 'range:hd2160'), log.calls.join());
     log.calls.length = 0;
     const row = Array.from(win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row'))
       .find((r) => r.querySelector('.shortcut-label')?.textContent.trim() === 'Force Max Quality');
@@ -437,7 +437,7 @@ run(async () => {
     const { log, s, emit } = boot({ forceQuality: 'max' }, { quality: 'hd720', state: 3, qualityThrows: true });
     await wait(50);
     t('range set, then a failure: precondition: the range went through, the next call threw',
-      log.calls.includes('range:highres') && log.calls.includes('quality-threw'), log.calls.join());
+      log.calls.includes('range:hd2160') && log.calls.includes('quality-threw'), log.calls.join());
     // Still reloading: the player reports the old level for a while.
     s.quality = 'hd720';
     log.calls.length = 0;
@@ -453,7 +453,7 @@ run(async () => {
     const { log, s, emit } = boot({ forceQuality: 'max' }, { quality: 'hd720', state: 1, qualityThrows: true });
     await wait(80);
     t('playing, range set, then a failure: precondition: paused, the range went through, the next call threw',
-      log.calls.includes('pause') && log.calls.includes('range:highres') && log.calls.includes('quality-threw'), log.calls.join());
+      log.calls.includes('pause') && log.calls.includes('range:hd2160') && log.calls.includes('quality-threw'), log.calls.join());
     t('playing, range set, then a failure: playback goes on after the failed call',
       log.calls.lastIndexOf('play') > log.calls.indexOf('quality-threw'), log.calls.join());
     s.quality = 'hd720';
@@ -574,17 +574,17 @@ run(async () => {
       toggle('Force Max Quality', true);
       t('off and on: it applies again, the pick released', live(applyTimers).length === 1, String(live(applyTimers).length));
       runLive(applyTimers);
-      t('off and on: the video goes to Max', log.calls.includes('range:highres'), log.calls.join());
+      t('off and on: the video goes to Max', log.calls.includes('range:hd2160'), log.calls.join());
     }
   }
-  // Max on a 2160p video: YouTube records 4320 with the level it came from
-  // (measured on webOS 25), which is not the 4320/4320 record this module writes.
-  for (const [quality, kept] of [[4320, false], [2160, true], [1080, true]]) {
+  // Max on a 2160p video names its best level, hd2160: YouTube records that
+  // level's 2160, as for Up to. A 4320 record then is no range of Max's.
+  for (const [quality, kept] of [[2160, false], [4320, true], [1080, true]]) {
     const { win, log, stored, toggle } = boot({}, { quality: 'hd720', state: 3 });
     await wait(50);
     const own = JSON.parse(win.localStorage.getItem('ytaf-force-record') || 'null');
     t(`Max, a ${quality}p record: precondition: the range was set and noted`,
-      log.calls.includes('range:highres') && own?.level === 'highres', `${log.calls.join()} ${JSON.stringify(own)}`);
+      log.calls.includes('range:hd2160') && own?.level === 'hd2160', `${log.calls.join()} ${JSON.stringify(own)}`);
     if (!own) continue;
     win.localStorage.setItem(KEY, JSON.stringify({
       data: JSON.stringify({ quality, previousQuality: 720 }), creation: own.at, expiration: own.at + YEAR
@@ -603,7 +603,7 @@ run(async () => {
     s.state = 3;
     await wait(400);
     t('a player without state events is polled: buffering below its best gets the range',
-      log.calls.includes('range:highres'), log.calls.join());
+      log.calls.includes('range:hd2160'), log.calls.join());
   }
   {
     // Polled, then the watch page left: the polling stops with the rest.
@@ -626,7 +626,7 @@ run(async () => {
     emit(3);
     s.quality = 'hd720';
     await wait(600);
-    t('the range set but the player still at 720p: no "upgraded" notice', log.calls.includes('range:highres') &&
+    t('the range set but the player still at 720p: no "upgraded" notice', log.calls.includes('range:hd2160') &&
       !toasts().some((x) => /upgraded/.test(x)), `${log.calls.join()} ${toasts().join(' | ')}`);
   }
   {
@@ -647,7 +647,7 @@ run(async () => {
     emit(-1);
     await wait(50);
     t('storage refused: a write was tried, and the range is set all the same',
-      refused > 0 && log.calls.includes('range:highres') && errors.length === 0, `${refused} writes, ${log.calls.join()} ${errors[0] || ''}`);
+      refused > 0 && log.calls.includes('range:hd2160') && errors.length === 0, `${refused} writes, ${log.calls.join()} ${errors[0] || ''}`);
   }
   {
     // The player mounts a second after the watch page.
@@ -655,7 +655,7 @@ run(async () => {
     await wait(600);
     t('no player yet: nothing', log.listeners === 0);
     await wait(900);
-    t('a player that mounts late is attached', log.listeners === 1 && log.calls.includes('range:highres'), log.calls.join());
+    t('a player that mounts late is attached', log.listeners === 1 && log.calls.includes('range:hd2160'), log.calls.join());
   }
   {
     // Leaving the watch page detaches; coming back attaches again.
@@ -843,7 +843,7 @@ run(async () => {
     // The first frame runs on the old player: the range set, the second frame queued.
     frames.shift()();
     t('between frames: the first ran on the old player and queued the second',
-      log.calls.includes('range:highres') && frames.length === 1, `${log.calls.join()} ${frames.length}`);
+      log.calls.includes('range:hd2160') && frames.length === 1, `${log.calls.join()} ${frames.length}`);
     const p2 = win.document.createElement('div');
     p2.id = p.id;
     for (const k of Object.keys(p)) p2[k] = p[k];

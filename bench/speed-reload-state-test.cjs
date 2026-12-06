@@ -255,7 +255,7 @@ run(async () => {
       log.ranges.length = 0;
       speed.setSpeed(1, { immediate: true });
       await sleep(900);
-      t('Force Max Quality on, no pick: back at 1x is Max, not the recorded 1080p cap', log.ranges.join() === 'highres',
+      t('Force Max Quality on, no pick: back at 1x is Max, not the recorded 1080p cap', log.ranges.join() === 'hd2160',
         log.ranges.join());
     }
     win.close();
@@ -935,7 +935,7 @@ run(async () => {
     p.videoId = 'nextvideo01';
     emit(-1); emit(3); emit(1); pump(); pump();
     t('the next video is not held back by the previous video quality override',
-      log.ranges.includes('highres'), log.ranges.join());
+      log.ranges.includes('hd2160'), log.ranges.join());
     trustedKey(win, 404);
     for (let i = 0; i < 20; i++) pump();
     // A choice row: Left from Max goes to Off, Right from Off back to Max.
@@ -955,9 +955,9 @@ run(async () => {
     emit(3); pump(); pump();
     // A state event while the row's settle timer is pending forces nothing;
     // the timer then applies Max to the video playing.
-    t('...precondition: nothing forced while the row may still move', !log.ranges.includes('highres'), log.ranges.join());
+    t('...precondition: nothing forced while the row may still move', !log.ranges.includes('hd2160'), log.ranges.join());
     t('explicitly enabling Force Max Quality releases the retained manual choice',
-      await until(() => log.ranges.includes('highres'), 2000), log.ranges.join());
+      await until(() => log.ranges.includes('hd2160'), 2000), log.ranges.join());
     win.close();
   }
   {
@@ -1094,7 +1094,7 @@ run(async () => {
     log.ranges.length = 0;
     pressKey(win);
     speed.setSpeed(1, { immediate: true });
-    t('Force Max Quality on, the cap recorded late: back at 1x is Max', log.ranges.join() === 'highres',
+    t('Force Max Quality on, the cap recorded late: back at 1x is Max', log.ranges.join() === 'hd2160',
       log.ranges.join());
     win.close();
   }
@@ -1148,7 +1148,7 @@ run(async () => {
     await sleep(50);
     log.ranges.length = 0;
     emit(-1); emit(3); emit(1); pump(); pump();
-    t('the same video opened again after leaving it gets Force Max Quality', log.ranges.includes('highres'),
+    t('the same video opened again after leaving it gets Force Max Quality', log.ranges.includes('hd2160'),
       log.ranges.join());
     win.close();
   }

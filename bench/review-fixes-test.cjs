@@ -238,13 +238,15 @@ run(async () => {
   // ---- Force Max Quality: a stream that falls on its own is put back up ----
   // A video that starts at its best level gets no range (it would reload),
   // and after a seek the stream fell to 1080p by itself (seen on webOS 25).
-  for (const variant of ['falls', 'byHand', 'throws', 'throwsAfter', 'alwaysThrows']) {
-    const win = await boot({ forceQuality: 'max' },
+  // maxOwn: the preference is the level Max named (hd1440), which is Max's own;
+  // upToOwn: the same with Up to 1440p, left as before (no put back up).
+  for (const variant of ['falls', 'byHand', 'throws', 'throwsAfter', 'alwaysThrows', 'maxOwn', 'upToOwn']) {
+    const win = await boot({ forceQuality: variant === 'upToOwn' ? 'up1440' : 'max' },
       { html: '<body class="WEB_PAGE_TYPE_WATCH"></body>', url: 'https://www.youtube.com/tv#/watch?v=' + VIDEO, speed: 20 });
     const player = makePlayer(win, -1);
     let quality = 'hd1440';
     // What YouTube's menu leaves when a level is picked there ('byHand').
-    let preference = variant === 'byHand' ? 'hd720' : 'auto';
+    let preference = variant === 'byHand' ? 'hd720' : /Own$/.test(variant) ? 'hd1440' : 'auto';
     // How often the levels were asked for: the quality handler ran.
     let levelsAsked = 0;
     // Every setPlaybackQualityRange call; with 'throws', the first one fails.
@@ -278,7 +280,7 @@ run(async () => {
     if (variant === 'falls') {
       t('Force Max Quality: a video that starts at its best level gets no range', ranges.length === 0, ranges.join());
       await fall('hd1080');
-      t('Force Max Quality: fallen to 1080p on its own, the range is set again', ranges.join() === 'highres', ranges.join());
+      t('Force Max Quality: fallen to 1080p on its own, the range is set again, at the best level by name', ranges.join() === 'hd1440', ranges.join());
       await fall('hd1080');
       t('Force Max Quality: put back up once per video, not again', ranges.length === 1, ranges.join());
     } else if (variant === 'byHand') {
@@ -288,7 +290,13 @@ run(async () => {
       // case above was left alone for the preference, not for want of a handler.
       preference = 'auto';
       await fall('hd1080');
-      t('Force Max Quality: back on auto, the same video is put back up', ranges.join() === 'highres', ranges.join());
+      t('Force Max Quality: back on auto, the same video is put back up', ranges.join() === 'hd1440', ranges.join());
+    } else if (variant === 'maxOwn') {
+      await fall('hd1080');
+      t('Force Max Quality: the level Max named as the preference: put back up', ranges.join() === 'hd1440', ranges.join());
+    } else if (variant === 'upToOwn') {
+      await fall('hd1080');
+      t('Force Max Quality: Up to with its level as the preference: left as before', ranges.length === 0, ranges.join());
     } else if (variant === 'alwaysThrows') {
       // Every try fails before the range is set: two tries, then no more.
       const counts = [];
