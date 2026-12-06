@@ -127,6 +127,8 @@ run feed-features-test "$B"
 run video-formats-test "$B" legacy
 run settings-backup-test "$B" legacy
 run caption-style-test "$B" legacy
+run subtitle-look-test "$B" legacy
+run oled-gradients-test "$B" legacy
 run speed-remember-test "$B" legacy
 run sponsorblock-extras-test "$B" legacy
 run audio-only-test "$B" legacy
@@ -220,7 +222,7 @@ run appinfo-test
 # Chrome 87 environment (webOS 22). Left out: dependency-test (the emoji
 # fix), speed-legacy-install-test and emoji-loop-test, legacy-only modules.
 for t in smoke adblock-test panel-test module-behaviour-test upstream-fixes-test \
-  new-features-test feed-features-test video-formats-test settings-backup-test caption-style-test speed-remember-test sponsorblock-extras-test audio-only-test queue-shelf-test dislike-timing-test per-account-test \
+  new-features-test feed-features-test video-formats-test settings-backup-test caption-style-test subtitle-look-test oled-gradients-test speed-remember-test sponsorblock-extras-test audio-only-test queue-shelf-test dislike-timing-test per-account-test \
   pivot-filters-test settings-reset-test preview-handover-test speed-preview-test \
   whats-new-test guide-fit-test keyboard-search-test screensaver-test quality-tag-test \
   watch-time-test search-filter-test low-memory-style-test review-fixes-test \

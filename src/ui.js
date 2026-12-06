@@ -1,4 +1,4 @@
-import { aiVideoModes, subtitlesAtStartModes, logoStyles, timeRemainingModes, thumbnailQualityModes, videoCodecModes, uiThemes, clockModes, startPageModes, minVideoLengthModes, seekStepModes, maxVideoAgeModes, searchUploadDateModes, dearrowTitleFormats, dearrowThumbnailFallbacks, forceQualityModes, subtitlePositionModes, subtitleDelayModes, sbMinSegmentLengthModes, searchDurationModes, searchTypeModes, searchFeatureModes } from './config.js';
+import { aiVideoModes, subtitlesAtStartModes, logoStyles, timeRemainingModes, thumbnailQualityModes, videoCodecModes, uiThemes, clockModes, startPageModes, minVideoLengthModes, seekStepModes, maxVideoAgeModes, searchUploadDateModes, dearrowTitleFormats, dearrowThumbnailFallbacks, forceQualityModes, subtitlePositionModes, subtitleDelayModes, subtitleTextColorModes, subtitleOutlineModes, subtitleBackgroundModes, subtitleOpacityModes, sbMinSegmentLengthModes, searchDurationModes, searchTypeModes, searchFeatureModes } from './config.js';
 import { configAddChangeListener, configRead, configWrite, configGetDesc, segmentTypes, configGetDefault, shortcutActions, sbModes, sbModesHighlight, videoPreviewModes, videoQualityDisplayModes, configGetProfileStatus, configResetCounters } from './config.js';
 import './ui.css';
 import './auto-login.js';
@@ -1116,7 +1116,8 @@ function createOptionsPanel() {
   configAddChangeListener('enablePlaybackSpeed', updateRememberSpeedRow);
   updateRememberSpeedRow();
   // --- Page 2: Player ---
-  makePage(1).appendChild(createSection('Video Player',
+  const pagePlayer = makePage(1);
+  pagePlayer.appendChild(createSection('Video Player',
   [createAlignedCycleControl('forceQuality', forceQualityModes),
   createElement('div', { text: 'Up to: the best quality up to that size; applies at once (raised while paused: when it plays on)', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
   createConfigCheckbox('removeUpscaledFormats'),
@@ -1130,7 +1131,7 @@ function createOptionsPanel() {
   createAlignedCycleControl('subtitlesAtStart', subtitlesAtStartModes),
   createElement('div', { text: 'Off: no subtitles until you turn them on. Translated: only the Auto-Translate Subtitles language above', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
   createAlignedCycleControl('subtitlePosition', subtitlePositionModes),
-  createElement('div', { text: 'Lifts the subtitles, for a TV or soundbar that covers the bottom of the picture. Their font, size and colours are in YouTube\'s own settings, and are kept now', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
+  createElement('div', { text: 'Lifts the subtitles, for a TV or soundbar that covers the bottom of the picture', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
   createAlignedCycleControl('subtitleDelay', subtitleDelayModes),
   createElement('div', { text: 'For subtitles out of step with the sound. Applies to the next subtitles loaded: turn them off and on again', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
   createConfigCheckbox('forceOriginalAudio'),
@@ -1144,6 +1145,14 @@ function createOptionsPanel() {
   createConfigCheckbox('enableScrollSeek'),
   createAlignedCycleControl('seekStep', seekStepModes),
   createConfigCheckbox('enableReturnYouTubeDislike')]));
+  pagePlayer.appendChild(createSection('Subtitle Look', [
+    createAlignedCycleControl('subtitleTextColor', subtitleTextColorModes),
+    createAlignedCycleControl('subtitleOutline', subtitleOutlineModes),
+    createAlignedCycleControl('subtitleBackground', subtitleBackgroundModes),
+    createElement('div', { text: "Custom text colours and backgrounds override YouTube's choices. Pick YouTube's Default to use its subtitle settings again", style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
+    createAlignedCycleControl('subtitleOpacity', subtitleOpacityModes),
+    createElement('div', { text: 'Dims the subtitles: lower is fainter, easier on the eyes in the dark', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } })
+  ]));
   // The logo in the header also cycles the theme, but a remote cannot focus
   // it, so the setting needs a row of its own to be reachable on a TV.
   // Keep the Clock On During Playback and Show Watch Time mean nothing with the clock off.
@@ -2785,6 +2794,366 @@ window.addEventListener('keydown', eventHandler, true);
 
 // --- Initialization & CSS Injection ---
 
+// YouTube TV's minified CSS (2026-12) leaves some backdrops grey in OLED-Care.
+// Keep the original direction, stops and fallback order, with the grey stops
+// replaced by black. A stop is [position, black alpha or literal CSS colour].
+// An empty position uses the gradient's implicit stop position.
+function oledGradientCss() {
+  const directions = {
+    'to right': ['left', 'left top,right top'],
+    'to bottom': ['top', 'left top,left bottom'],
+    '180deg': ['top', 'left top,left bottom'],
+    'to left': ['right', 'right top,left top'],
+    '270deg': ['right', 'right top,left top'],
+    'to top': ['bottom', 'left bottom,left top'],
+    '0deg': ['bottom', 'left bottom,left top']
+  };
+  const stopColor = (color) => /^[.\d]+$/.test(color) ? `rgba(0,0,0,${color})` : color;
+  const cssStops = (stops) => stops.map(([position, color]) =>
+    position ? `${stopColor(color)} ${position}` : stopColor(color)).join(',');
+
+  function linear(direction, stops) {
+    const [side, points] = directions[direction];
+    const webkitStops = stops.map(([position, value], i) => {
+      const color = stopColor(value);
+      if (i === 0 && (position === '0' || !position)) return `from(${color})`;
+      if (i === stops.length - 1 && (position === '100%' || !position)) return `to(${color})`;
+      return position ? `color-stop(${position},${color})` : `color-stop(${color})`;
+    }).join(',');
+    const values = cssStops(stops);
+    return {
+      legacy: `-webkit-gradient(linear,${points},${webkitStops})`,
+      prefixed: `-webkit-linear-gradient(${side},${values})`,
+      standard: `linear-gradient(${direction},${values})`
+    };
+  }
+
+  function radial(size, position, stops) {
+    const values = cssStops(stops);
+    const standard = `radial-gradient(${size} at ${position},${values})`;
+    return {
+      legacy: standard,
+      prefixed: `-webkit-radial-gradient(${position},${size},${values})`,
+      standard
+    };
+  }
+
+  const transparentToBlack = [['', 'transparent'], ['', '#000']];
+  const steepBannerFade = [
+    ['38.64%', '0'], ['39.5%', '.0290826'], ['40.2%', '.0597672'],
+    ['40.8%', '.0929231'], ['41.34%', '.12942'], ['41.84%', '.170126'],
+    ['42.34%', '.215912'], ['42.9%', '.267647'], ['43.54%', '.326199'],
+    ['44.3%', '.39244'], ['45.23%', '.467236'], ['46.36%', '.551459'],
+    ['47.73%', '.645978'], ['49.37%', '.751661'], ['51.33%', '.869379'],
+    ['53.65%', '1']
+  ];
+  const bannerCornerFade = [
+    ['28.92%', '0'], ['30.53%', '.0290826'], ['31.86%', '.0597672'],
+    ['32.99%', '.0929231'], ['33.99%', '.12942'], ['34.93%', '.170126'],
+    ['35.89%', '.215912'], ['36.93%', '.267647'], ['38.13%', '.326199'],
+    ['39.57%', '.39244'], ['41.31%', '.467236'], ['43.43%', '.551459'],
+    ['46%', '.645978'], ['49.1%', '.751661'], ['52.78%', '.869379'],
+    ['57.14%', '1']
+  ];
+  const fullBannerFade = [
+    ['.15%', '0'], ['8.21%', '.00552296'], ['15.67%', '.0217837'],
+    ['22.61%', '.04832'], ['29.15%', '.0846696'], ['35.36%', '.13037'],
+    ['41.34%', '.18496'], ['47.18%', '.247976'], ['52.97%', '.318957'],
+    ['58.82%', '.39744'], ['64.79%', '.482963'], ['71%', '.575064'],
+    ['77.54%', '.67328'], ['84.49%', '.77715'], ['91.94%', '.88621'],
+    ['100%', '1']
+  ];
+  const wideBannerCornerFade = [
+    ['42.91%', '0'], ['43.89%', '.0208296'], ['44.77%', '.0439704'],
+    ['45.59%', '.0704'], ['46.37%', '.101096'], ['47.17%', '.137037'],
+    ['48.01%', '.1792'], ['48.94%', '.228563'], ['49.98%', '.286104'],
+    ['51.19%', '.3528'], ['52.59%', '.42963'], ['54.22%', '.51757'],
+    ['56.12%', '.6176'], ['58.33%', '.730696'], ['60.88%', '.857837'],
+    ['63.81%', '1']
+  ];
+  const extendedBannerFade = [
+    ['-11.85%', '0'], ['-3.79%', '.00552296'], ['3.67%', '.0217837'],
+    ['10.61%', '.04832'], ['17.15%', '.0846696'], ['23.36%', '.13037'],
+    ['29.34%', '.18496'], ['35.18%', '.247976'], ['40.97%', '.318957'],
+    ['46.82%', '.39744'], ['52.79%', '.482963'], ['59%', '.575064'],
+    ['65.54%', '.67328'], ['72.49%', '.77715'], ['79.94%', '.88621'],
+    ['88%', '1']
+  ];
+  const lowerBannerFade = [
+    ['33.23%', '0'], ['34.29%', '.01'], ['35.17%', '.03'],
+    ['35.9%', '.06'], ['36.51%', '.11'], ['37.02%', '.16'],
+    ['37.48%', '.22'], ['37.91%', '.29'], ['38.33%', '.37'],
+    ['38.78%', '.45'], ['39.3%', '.54'], ['39.9%', '.63'],
+    ['40.62%', '.72'], ['41.49%', '.82'], ['42.54%', '.91'],
+    ['43.8%', '1']
+  ];
+  const bannerSideFade = [
+    ['77.48%', '0'], ['78.54%', '.01'], ['79.42%', '.03'],
+    ['80.15%', '.06'], ['80.76%', '.11'], ['81.28%', '.16'],
+    ['81.73%', '.22'], ['82.16%', '.29'], ['82.58%', '.37'],
+    ['83.03%', '.45'], ['83.55%', '.54'], ['84.15%', '.63'],
+    ['84.87%', '.72'], ['85.74%', '.82'], ['86.79%', '.91'],
+    ['88.05%', '1']
+  ];
+  const lowerBannerCornerFade = [
+    ['47.73%', '0'], ['48.36%', '.01'], ['48.89%', '.02'],
+    ['49.35%', '.05'], ['49.76%', '.09'], ['50.12%', '.14'],
+    ['50.46%', '.19'], ['50.79%', '.26'], ['51.14%', '.33'],
+    ['51.52%', '.41'], ['51.94%', '.49'], ['52.43%', '.59'],
+    ['53%', '.68'], ['53.67%', '.78'], ['54.45%', '.89'],
+    ['55.37%', '1']
+  ];
+  const bottomBannerFade = [['87.02%', '#000'], ['100%', '0']];
+  const narrowBannerCornerFade = [
+    ['28.92%', '0'], ['30.53%', '.03'], ['31.86%', '.06'],
+    ['32.99%', '.09'], ['33.99%', '.13'], ['34.93%', '.17'],
+    ['35.89%', '.22'], ['36.93%', '.27'], ['38.14%', '.33'],
+    ['39.57%', '.39'], ['41.31%', '.47'], ['43.43%', '.55'],
+    ['46%', '.65'], ['49.1%', '.75'], ['52.78%', '.87'],
+    ['57.14%', '1']
+  ];
+  const translucentBannerFade = [['59.02%', '1'], ['72.55%', '.5'], ['100%', '.1']];
+  const spotlightFade = [['0', '0'], ['100%', '#000']];
+
+  // Keep the prefixed and standard forms where YouTube omitted -webkit-gradient.
+  // Entries may have several layers that need the corresponding syntax together.
+  const gradients = [
+    [['.md0WFc:before'], [linear('to right', transparentToBlack)]],
+    [
+      ['.Vdm04.awrNff:before', '.Vdm04.Xo9vGf:before', '.Vdm04.ZQBeUc:before'],
+      [
+        linear('180deg', steepBannerFade),
+        radial('180.27% 129.81%', '110% -6.48%', bannerCornerFade)
+      ]
+    ],
+    [
+      ['.Vdm04.awrNff:after', '.Vdm04.Xo9vGf:after', '.Vdm04.IFZMkd:after', '.Vdm04.izle0c:after'],
+      [
+        linear('180deg', [
+          ['0', '1'], ['4.7%', '.97917'], ['8.9%', '.95603'],
+          ['12.8%', '.9296'], ['16.56%', '.898904'], ['20.37%', '.862963'],
+          ['24.4%', '.8208'], ['28.83%', '.771437'], ['33.84%', '.713896'],
+          ['39.6%', '.6472'], ['46.3%', '.57037'], ['54.1%', '.48243'],
+          ['63.2%', '.3824'], ['73.76%', '.269304'], ['85.97%', '.142163'],
+          ['100%', '0']
+        ])
+      ]
+    ],
+    [
+      ['.Vdm04.ZQBeUc.dhkBlb:before'],
+      [
+        linear('180deg', steepBannerFade),
+        radial('180.27% 129.81%', '-10% -6.48%', bannerCornerFade)
+      ]
+    ],
+    [
+      ['.Vdm04.CGTfzb:before'],
+      [
+        linear('180deg', fullBannerFade),
+        radial('149.96% 473.95%', '102% 0', wideBannerCornerFade)
+      ]
+    ],
+    [
+      ['.Vdm04.CGTfzb.dhkBlb:before'],
+      [
+        linear('180deg', fullBannerFade),
+        radial('149.96% 473.95%', '-2% 0', wideBannerCornerFade)
+      ]
+    ],
+    [
+      ['.Vdm04.aHsoBd:before'],
+      [
+        linear('180deg', extendedBannerFade),
+        radial('149.96% 473.95%', '108% 0', wideBannerCornerFade)
+      ]
+    ],
+    [
+      ['.Vdm04.aHsoBd.dhkBlb:before'],
+      [
+        linear('180deg', extendedBannerFade),
+        radial('149.96% 473.95%', '-8% 0', wideBannerCornerFade)
+      ]
+    ],
+    [
+      ['.Vdm04.z279Wd:before'],
+      [
+        linear('180deg', lowerBannerFade),
+        linear('270deg', bannerSideFade),
+        radial('180.27% 129.81%', '100% -6.48%', lowerBannerCornerFade)
+      ]
+    ],
+    [
+      ['.Vdm04.z279Wd.dhkBlb:before'],
+      [
+        linear('180deg', lowerBannerFade),
+        linear('270deg', bannerSideFade),
+        radial('180.27% 129.81%', '0 -6.48%', lowerBannerCornerFade)
+      ]
+    ],
+    [
+      ['.Vdm04.Yg7Od:before'],
+      [
+        linear('0deg', bottomBannerFade),
+        radial('151.8% 129.81%', '100% -6.48%', narrowBannerCornerFade)
+      ]
+    ],
+    [
+      ['.Vdm04.Yg7Od.dhkBlb:before'],
+      [
+        linear('0deg', bottomBannerFade),
+        radial('151.8% 129.81%', '0 -6.48%', narrowBannerCornerFade)
+      ]
+    ],
+    [
+      ['.Vdm04.Ry3Ro:before'],
+      [
+        linear('0deg', translucentBannerFade),
+        radial('151.8% 129.81%', '100% -6.48%', narrowBannerCornerFade)
+      ]
+    ],
+    [
+      ['.Vdm04.Ry3Ro.dhkBlb:before'],
+      [
+        linear('0deg', translucentBannerFade),
+        radial('151.8% 129.81%', '0 -6.48%', narrowBannerCornerFade)
+      ]
+    ],
+    [
+      ['.Vdm04.KECKYc:before', '.eUm39d'],
+      [
+        linear('180deg', [
+          ['77.28%', '.6'], ['79%', '.6116'], ['80.4%', '.6239'],
+          ['81.6%', '.6372'], ['82.68%', '.6518'], ['83.68%', '.6681'],
+          ['84.68%', '.6864'], ['85.8%', '.7071'], ['87.08%', '.7305'],
+          ['88.6%', '.757'], ['90.46%', '.7869'], ['92.72%', '.8206'],
+          ['95.46%', '.8584'], ['98.74%', '.9007'], ['100%', '.9158']
+        ]),
+        radial('180.27% 259.62%', '100% -12.96%', bannerCornerFade)
+      ]
+    ],
+    [['.Vdm04.KWY3Me:before'], [radial('67.97% 120.83%', '22.81% 33.89%', spotlightFade)], false],
+    [['.Vdm04.KWY3Me.dhkBlb:before'], [radial('67.97% 120.83%', '77.19% 33.89%', spotlightFade)], false],
+    [
+      [
+        '.Vdm04.IFZMkd:before',
+        '.Vdm04.izle0c:before',
+        '.Vdm04.jxtlY:before',
+        '.Vdm04.RHayA:before',
+        '.Vdm04.fB5tAb:before'
+      ],
+      [
+        linear('180deg', steepBannerFade),
+        radial('180.27% 129.81%', '100% -6.48%', bannerCornerFade)
+      ]
+    ],
+    [
+      ['.Vdm04.qjAaSb:before'],
+      [
+        linear('180deg', fullBannerFade),
+        radial('149.96% 473.95%', '100% 0', wideBannerCornerFade)
+      ]
+    ],
+    [
+      ['.Vdm04.qjAaSb.dhkBlb:before'],
+      [
+        linear('180deg', fullBannerFade),
+        radial('149.96% 473.95%', '0 0', wideBannerCornerFade)
+      ]
+    ],
+    [
+      ['.Vdm04.RHayA.dhkBlb:before', '.Vdm04.fB5tAb.dhkBlb:before'],
+      [
+        linear('180deg', steepBannerFade),
+        radial('180.27% 129.81%', '0 -6.48%', bannerCornerFade)
+      ]
+    ],
+    [
+      ['.leUgff'],
+      [
+        linear('180deg', [['76.16%', 'transparent'], ['100%', '#000']]),
+        linear('270deg', [
+          ['38.14%', 'transparent'], ['53.75%', '#030303'], ['90%', '#000'],
+          ['100%', '#000']
+        ])
+      ]
+    ],
+    [['.YHA8m', '.hsdF6b', '.RYo6Fb .hsdF6b'], [linear('to left', transparentToBlack)]],
+    [['.IVkfVe'], [linear('to bottom', [['', '#212121'], ['', '#000']])], false],
+    [['.Cy4KMb'], [linear('to right', [['', 'transparent'], ['', '#000'], ['', 'transparent']])]],
+    [
+      ['.mEwOgb .YagQS.G9vpyc .iBziif', '.mEwOgb .uhVihf .k9yTyc'],
+      [
+        linear('180deg', [['10.18%', '0'], ['36.79%', '.8'], ['74.7%', '#000']])
+      ]
+    ],
+    [
+      ['.iX9MIc'],
+      [
+        linear('to bottom', [['42%', 'transparent'], ['94%', '#000']]),
+        linear('to left', [['44%', 'transparent'], ['96%', '#000']])
+      ]
+    ],
+    [
+      ['.rG1Nic:after'],
+      [
+        linear('to bottom', [
+          ['0', '#0b0b0b'], ['30%', '#0b0b0b'], ['65%', '#010101'],
+          ['75%', '#000'], ['100%', '#000']
+        ])
+      ], false
+    ],
+    [['.app-quality-root .uEOtr'], [linear('to top', [['12.75rem', '#000'], ['12.75rem', 'transparent']])]],
+    [
+      ['.VfrfUd:before'],
+      [
+        linear('0deg', [
+          ['0', '1'], ['11.87%', '.869037'], ['21.53%', '.756106'],
+          ['29.34%', '.659165'], ['35.61%', '.576173'], ['40.7%', '.505087'],
+          ['44.93%', '.443868'], ['48.65%', '.390473'], ['52.18%', '.34286'],
+          ['55.86%', '.298989'], ['60.03%', '.256817'], ['65.03%', '.214304'],
+          ['71.19%', '.169407'], ['78.85%', '.120085'], ['88.34%', '.0642963'],
+          ['100%', '0']
+        ])
+      ]
+    ],
+    [['.gxbkCd:before', '.taUyAc:before'], [linear('180deg', [['50%', '0'], ['75%', '.6'], ['', '#000']])]],
+    [['.QlX6kb:before'], [linear('to right', [['', 'transparent'], ['90%', '#000']])]]
+  ];
+
+  const underOledCare = (selectors) => selectors.map((sel) => `html.oled-theme-active ${sel}`).join(',\n');
+  const rules = [];
+  for (const [selectors, layers, includeLegacy = true] of gradients) {
+    const under = underOledCare(selectors);
+    const variants = includeLegacy ? ['legacy', 'prefixed', 'standard'] : ['prefixed', 'standard'];
+    for (const variant of variants) {
+      const images = layers.map((layer) => layer[variant]).join(',');
+      rules.push(`${under} { background-image: ${images} !important; }`);
+    }
+  }
+
+  // Shorts tile fade and opaque fills under scrolled channel rows and posts.
+  rules.push(`${underOledCare(['.bel0Db'])} { background-image: linear-gradient(to bottom,transparent 50%,#000 100%) !important; }`);
+  const fills = [
+    '.Vdm04.IFZMkd:before',
+    '.Vdm04.KECKYc:before',
+    '.Vdm04.KWY3Me:before',
+    '.Vdm04.KWY3Me.dhkBlb:before',
+    '.Vdm04.RHayA:before',
+    '.Vdm04.RHayA.dhkBlb:before',
+    '.Vdm04.ZQBeUc:before',
+    '.Vdm04.ZQBeUc.dhkBlb:before',
+    '.Vdm04.awrNff:before',
+    '.Vdm04.fB5tAb:before',
+    '.Vdm04.fB5tAb.dhkBlb:before',
+    '.Vdm04.jxtlY:before',
+    '.IF1t9e',
+    // Any page with a thumbnail URL. Placeholders and loading skeletons keep their grey.
+    'ytlr-thumbnail-details[style*="url("]'
+  ];
+  rules.push(`${underOledCare(fills)} { background-color: #000 !important; }`);
+  return rules.join('\n');
+}
+
 function initGlobalStyles() {
     // Static stylesheet — written once, never rebuilt. Toggling a class on the
     // <html> element activates/deactivates each section. We use documentElement
@@ -2835,6 +3204,9 @@ function initGlobalStyles() {
         html.oled-theme-active ytlr-surface-page { background-image: none !important; background-color: #000 !important; }
         html.oled-theme-active.oled-transparent-shelf .UGcxnc .dxLAmd,
         html.oled-theme-active.oled-transparent-shelf .UGcxnc .Dc2Zic .JkDfAc { background-color: rgba(0, 0, 0, 0) !important; }
+
+        /* OLED-Care gradients and fills from YouTube TV */
+        ${oledGradientCss()}
 
         /* The .app-quality-root rules below restyle YouTube's low-memory
            black boxes. With Remove Black Text Boxes on (app-quality-fix.js)
