@@ -376,8 +376,8 @@ The actions each key can take are listed under [Remote control](#-remote-control
 | UI Brightness (dims menus and thumbnails, never the video) | 100% |
 | Video Previews (Default, Off, Without sound, With sound; Off and the sound ones set YouTube's own setting) | Default |
 | Open Playing Previews Without Reloading (OK on a playing preview carries it on, full screen) | Off |
-| Previews Open the Video (a preview left playing opens its video after about 40 s; with Force Max Quality on, usually loaded again at that quality; carried on with Open Playing Previews Without Reloading on) | Off |
-| Previews on Playlist Rows (Watch Later and other playlists; webOS 25 plays them behind the page, heard, not seen) | Off |
+| Previews Open the Video (a preview left playing opens its video after about 40 s; with Force Max Quality on, usually loaded again at that quality; carried on with Open Playing Previews Without Reloading on; applies to pages loaded after the change) | Off |
+| Previews on Playlist Rows (Watch Later and other playlists; webOS 25 plays them behind the page, heard, not seen; applies to playlists loaded after the change) | Off |
 | Fix Black Tile Previews (for a preview that plays its sound over a black tile; no change where the picture shows anyway; always on with OLED-Care Mode) | On |
 | Fit Page Beside Open Menu | Off |
 | Remove Black Text Boxes | On |
