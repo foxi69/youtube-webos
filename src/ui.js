@@ -1252,6 +1252,10 @@ function createOptionsPanel() {
   	  createElement('div', { text: 'Default leaves the previews to YouTube\'s own setting. Off and With sound set it; Without sound turns previews on and mutes them. No effect where YouTube shows no previews', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
   	  createConfigCheckbox('continuePreviews'),
   	  createElement('div', { text: 'OK on a tile whose preview is playing carries that playback on, full screen, instead of loading the video again', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
+  	  createConfigCheckbox('previewsOpenVideo'),
+  	  createElement('div', { text: 'A preview left playing opens its video full screen after about 40 s, as YouTube does. With Force Max Quality on, the video is loaded again at that quality instead of carrying the preview\'s on, unless Open Playing Previews Without Reloading is on', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
+  	  createConfigCheckbox('playlistPreviews'),
+  	  createElement('div', { text: 'Previews on the rows of Watch Later and other playlists. Some TVs (webOS 25) play them behind the page: heard, not seen', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
   	  fixPreviews,
   	  createElement('div', { text: 'Shows the picture of a tile preview that plays its sound over a black tile. No change on a TV that shows it anyway. Always on with OLED-Care Mode, whose black background would cover the preview',style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
   	  // Left out where it cannot run (webOS 3 and 4, guide-fit.js).

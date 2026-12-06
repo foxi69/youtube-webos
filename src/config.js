@@ -461,6 +461,10 @@ const configOptions = new Map([
   ['videoPreviews', { default: 'default', desc: 'Video Previews' }],
   // OK on a playing preview carries it on instead of loading the video again (adblock.js).
   ['continuePreviews', { default: false, desc: 'Open Playing Previews Without Reloading' }],
+  // Off: a playlist page's rows get no preview, and no preview opens the
+  // video by itself (adblock.js, fixPreviewCommands).
+  ['playlistPreviews', { default: false, desc: 'Previews on Playlist Rows' }],
+  ['previewsOpenVideo', { default: false, desc: 'Previews Open the Video' }],
   // Every webOS (preview-fix.js, #67).
   ['fixBlackPreviews', { default: true, desc: 'Fix Black Tile Previews' }],
   // About tab (about.js).

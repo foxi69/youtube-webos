@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## Added
+
++ **Previews on Playlist Rows** and **Previews Open the Video** (UI Tweaks, both off by default, as the app has worked so far). Asked for on a webOS 26 TV, where a playlist row's preview shows on the row and YouTube opened a preview left playing by itself (NicholasBly#220, #226). Previews on Playlist Rows keeps the preview on the rows of Watch Later and other playlists; on a webOS 25 TV it plays behind the page, heard but not seen, which is why it is off. Previews Open the Video lets YouTube open a preview left playing full screen after about 40 s. With Force Max Quality on, the video is then loaded again at that quality, instead of carrying the preview on: a preview carried on kept the preview's lower quality for about 30 s, as Force Max Quality leaves it alone so as not to load it again (NicholasBly#236). On a webOS 26 TV (2026-12-06): with Force Max Quality off, 2 of 2 previews were carried on and stayed at the preview's 1080p or 1440p for as long as watched (up to 34 s); with Max, 4 of 5 opened by loading the video again, a pause of 2 to 7 s, and played at 2160p 0 to 13 s later. With Open Playing Previews Without Reloading on, the preview is carried on as before.
+
 ## Fixed
 
 + **Playback Speed Control on webOS 4-6** (#97): a soft hiss with a light crackle under it, like an old vinyl record, was heard for the whole video at every speed but 1×. These TVs decode YouTube's AAC at 44.1 kHz, while the TV's sound runs at another rate (most likely 48 kHz). The speed's audio is played as pieces of about 0.1 s, and the browser converted each piece to that rate on its own, so every join between two pieces, ten a second, got a small step. The audio is now converted to the TV's rate in one stream before it is cut into pieces, and the pieces join sample for sample. Any TV whose sound runs at another rate than the video's audio gets the same fix. Reported by DreamcastGZ.

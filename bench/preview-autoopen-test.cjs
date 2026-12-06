@@ -1,17 +1,20 @@
 /**
- * Tile previews never open full screen by themselves: every preview command's
- * autotransitionDelayMs becomes -1 and its forceSeamlessAutotransition false,
- * with no setting and every other use of the JSON.parse hook off
- * (adblock.js, stopPreviewAutoOpen). A playlist page's rows (Watch Later) get no
- * preview at all, as the TV plays it unseen behind the page there. And Video Previews, Without sound, mutes again when
- * YouTube unmutes the video on a volume change (mute-previews.js).
+ * Tile previews do not open full screen by themselves: with Previews Open the
+ * Video off (the default) every preview command's autotransitionDelayMs
+ * becomes -1 and its forceSeamlessAutotransition false, with every other use
+ * of the JSON.parse hook off (adblock.js, fixPreviewCommands). On, both stay,
+ * but the seamless flag goes with Force Max Quality on. With Previews on
+ * Playlist Rows off (the default) a playlist page's rows (Watch Later) get no
+ * preview at all, as a webOS 25 TV plays it unseen behind the page there.
+ * Both switches also from the panel. And Video Previews, Without sound, mutes
+ * again when YouTube unmutes the video on a volume change (mute-previews.js).
  *
  * The field values are a webOS 25 TV's (2026-11-14): the preview starts 3 s
  * after focus, opens the video at 39 s and ends at 40 s.
  *
  * Usage: node bench/preview-autoopen-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, UA } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, UA } = require('./harness.cjs');
 
 // Every setting that once kept the JSON.parse hook installed, off.
 const ALL_OFF = {
@@ -240,7 +243,88 @@ async function mute() {
   t('control, With sound: no page errors', offRun.errors.length === 0, offRun.errors.join(' | '));
 }
 
+// A Watch Later page whose rows carry a preview command each.
+const playlistPage = (ids) => ({ responseContext: { _pad: pad },
+  contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { twoColumnRenderer: {
+    rightColumn: { playlistVideoListRenderer: { playlistId: 'WL', contents: ids.map((id) => tile(id, 39000, true, 0)) } }
+  } } } } } } });
+
+// Opens the panel (the green button) and returns the checkbox of each row named.
+function panelSwitches(win, labels) {
+  trustedKey(win, 404);
+  for (const tab of win.document.querySelectorAll('.ytaf-tab-btn')) tab.click();
+  const all = [...win.document.querySelectorAll('label')];
+  return labels.map((label) => all.filter((l) => l.textContent.indexOf(label) !== -1)
+    .map((l) => l.querySelector('input[type=checkbox]'))[0]);
+}
+
+// Previews Open the Video and Previews on Playlist Rows switched on.
+async function switches() {
+  const timers = (obj) => commands(obj).map((c) => [c.autotransitionDelayMs, c.forceSeamlessAutotransition]);
+  {
+    const { win, errors } = boot(Object.assign({}, ALL_OFF, { previewsOpenVideo: true, forceQuality: 'off' }));
+    const P = (obj) => win.JSON.parse(win.JSON.stringify(obj));
+    const home = timers(P(browse([tile('aaaaaaaaaa1', 39000, true, 0), tile('aaaaaaaaaa2', 39000, true, 3)])));
+    t('opens the video, Force Max Quality off: the delay and the seamless flag stay',
+      home.length === 2 && home.every(([d, s]) => d === 39000 && s === true), JSON.stringify(home));
+    const wl = P(playlistPage(['wwwwwwwwww1']));
+    t('opens the video, playlist rows off: the rows still lose the preview', commands(wl).length === 0,
+      JSON.stringify(commands(wl)).slice(0, 120));
+    t('opens the video: no page errors', errors.length === 0, errors.join(' | '));
+  }
+  for (const mode of ['max', 'up1080']) {
+    const { win, errors } = boot(Object.assign({}, ALL_OFF, { previewsOpenVideo: true, forceQuality: mode }));
+    const home = timers(win.JSON.parse(win.JSON.stringify(browse([tile('aaaaaaaaaa1', 39000, true, 0)]))));
+    t(`opens the video, Force Max Quality ${mode}: the delay stays, the seamless flag goes`,
+      home.length === 1 && home[0][0] === 39000 && home[0][1] === false, JSON.stringify(home));
+    t(`opens the video, Force Max Quality ${mode}: no page errors`, errors.length === 0, errors.join(' | '));
+  }
+  {
+    const { win, errors } = boot(Object.assign({}, ALL_OFF, { playlistPreviews: true }));
+    const wl = win.JSON.parse(win.JSON.stringify(playlistPage(['wwwwwwwwww1', 'wwwwwwwwww2'])));
+    const c = commands(wl);
+    t('playlist rows on: each row keeps its preview command', c.length === 2 &&
+      c.every((x, i) => x.playbackEndpoint.watchEndpoint.videoId === 'wwwwwwwwww' + (i + 1)), JSON.stringify(c).slice(0, 160));
+    t('playlist rows on, opening off: their timers are still stopped',
+      c.length === 2 && c.every((x) => x.autotransitionDelayMs === -1 && x.forceSeamlessAutotransition === false), JSON.stringify(timers(wl)));
+    t('playlist rows on: no page errors', errors.length === 0, errors.join(' | '));
+  }
+  {
+    // Both on, Force Max Quality and the hand-over off: nothing to walk for.
+    const { win, errors } = boot(Object.assign({}, ALL_OFF, { playlistPreviews: true, previewsOpenVideo: true, forceQuality: 'off' }));
+    const raw = playlistPage(['wwwwwwwwww1']);
+    raw.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.twoColumnRenderer.leftColumn = shelves([
+      tile('aaaaaaaaaa1', 39000, true, 0), tile('aaaaaaaaaa2', 39000, true, 0), tile('aaaaaaaaaa3', 39000, true, 0)]);
+    const parsed = win.JSON.parse(win.JSON.stringify(raw));
+    t('both on: the response is left as it came', JSON.stringify(parsed) === JSON.stringify(raw),
+      JSON.stringify(timers(parsed)));
+    t('both on: no page errors', errors.length === 0, errors.join(' | '));
+  }
+  {
+    // Switched in the panel: the next response follows.
+    const { win, errors } = boot(Object.assign({}, ALL_OFF, { forceQuality: 'off' }));
+    const P = (obj) => win.JSON.parse(win.JSON.stringify(obj));
+    const [open, rows] = panelSwitches(win, ['Previews Open the Video', 'Previews on Playlist Rows']);
+    t('panel: both switches are there, off', !!open && !!rows && !open.checked && !rows.checked);
+    if (open && rows) {
+      open.click();
+      rows.click();
+      const home = timers(P(browse([tile('aaaaaaaaaa1', 39000, true, 0)])));
+      t('panel, switched on: the next preview keeps its timer', home.length === 1 && home[0][0] === 39000 && home[0][1] === true,
+        JSON.stringify(home));
+      t('panel, switched on: the next playlist page keeps its rows\' previews', commands(P(playlistPage(['wwwwwwwwww1']))).length === 1);
+      open.click();
+      rows.click();
+      const off = timers(P(browse([tile('aaaaaaaaaa1', 39000, true, 0)])));
+      t('panel, switched off again: the timer is stopped', off.length === 1 && off[0][0] === -1 && off[0][1] === false, JSON.stringify(off));
+      t('panel, switched off again: the rows lose the preview', commands(P(playlistPage(['wwwwwwwwww1']))).length === 0);
+    }
+    t('panel: no page errors', errors.length === 0, errors.join(' | '));
+  }
+}
+
 run(async () => {
   await responses();
+  await switches();
   await mute();
 });

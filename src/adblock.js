@@ -1,4 +1,4 @@
-import { configGetAll, configAddChangeListener, forceQualityLines } from './config';
+import { configGetAll, configAddChangeListener, forceQualityLines, forceQualityOn } from './config';
 import { streamsAudioOnly, makeAudioOnly } from './audio-only.js';
 import { isShortsPage, isSearchPage } from './utils';
 import { getWebOSVersion } from './webos-utils';
@@ -97,7 +97,9 @@ const CONFIG_KEYS = {
   DEARROW: 'enableDeArrow',
   ORIGINAL_TITLES: 'dearrowUntranslatedTitles',
   HIDDEN_SIDEBAR: 'hiddenSidebarEntries',
-  PREVIEW_HANDOVER: 'continuePreviews'
+  PREVIEW_HANDOVER: 'continuePreviews',
+  PLAYLIST_PREVIEWS: 'playlistPreviews',
+  PREVIEW_AUTO_OPEN: 'previewsOpenVideo'
 };
 
 // A video counts as watched from this much of its red progress bar.
@@ -288,7 +290,13 @@ const cfgFlags = {
   // Hide Left Menu Entries (sidebar.js): an entry hidden, or none learnt yet.
   sidebar: false,
   // Open Playing Previews Without Reloading (fixPreviewCommands).
-  continuePreviews: false
+  continuePreviews: false,
+  // Previews on Playlist Rows off: the rows' preview commands go.
+  dropPlaylistPreviews: true,
+  // Previews Open the Video off: the timer goes. The seamless flag goes then,
+  // and with Force Max Quality on too (fixPreviewCommands).
+  stopAutoOpen: true,
+  stopSeamless: true
 };
 
 // Set per response by filterResponse(): the pages that list videos because
@@ -373,6 +381,9 @@ function recomputeFilterFlags() {
   // A UI setting, not a filter: on with Ad Blocking off too.
   cfgFlags.sidebar = sidebarHookRequired();
   cfgFlags.continuePreviews = !!cfgSnapshot[CONFIG_KEYS.PREVIEW_HANDOVER];
+  cfgFlags.dropPlaylistPreviews = !cfgSnapshot[CONFIG_KEYS.PLAYLIST_PREVIEWS];
+  cfgFlags.stopAutoOpen = !cfgSnapshot[CONFIG_KEYS.PREVIEW_AUTO_OPEN];
+  cfgFlags.stopSeamless = cfgFlags.stopAutoOpen || forceQualityOn(cfgSnapshot[CONFIG_KEYS.FORCE_QUALITY]);
 
   fallbackFiltersEnabled = !!(
     cfgFlags.enableAdBlock ||
@@ -842,12 +853,13 @@ function filterResponse(data, text) {
   raiseRowsAhead(data, responseType);
   // The left menu, whatever else is on.
   if (cfgFlags.sidebar) applySidebar(data);
-  // No setting for the auto-open: one native search of the text, only a
+  // One native search of the text per switch that wants the walk: only a
   // response with previews has these. A playlist page is walked whatever its
   // preview commands hold.
-  if (text.indexOf(AUTOTRANSITION_KEY) !== -1 || text.indexOf(PLAYLIST_LIST_KEY) !== -1 ||
+  if ((cfgFlags.stopSeamless && text.indexOf(AUTOTRANSITION_KEY) !== -1) ||
+    (cfgFlags.dropPlaylistPreviews && text.indexOf(PLAYLIST_LIST_KEY) !== -1) ||
     (cfgFlags.continuePreviews && BLOCK_ADOPTION_RE.test(text)))
-    fixPreviewCommands(data, cfgFlags.continuePreviews);
+    fixPreviewCommands(data, cfgFlags);
   // Audio-Only Mode streaming the sound alone, whatever else is on.
   if (streamsAudioOnly()) makeAudioOnly(data);
   if (!anyResponseFilterEnabled) return;
@@ -1892,13 +1904,25 @@ function dropFormats(formats, shouldDrop, fits) {
   return true;
 }
 
-// Tile previews never open full screen by themselves. Each preview's command
+// Previews Open the Video, off by default. Each preview's command
 // (startInlinePlaybackCommand) carries autotransitionDelayMs, 39000 on a webOS
 // 25 TV: that long after the tile is focused YouTube opens the video, and
-// forceSeamlessAutotransition lets the preview carry on as it. -1 is YouTube's
-// own "no timer"; without the seamless flag the preview fades out and stops at
-// its durationMs (40 s), as YouTube's previews without it do. Searched by name
-// through the whole response: where it sits is not in any schema here.
+// forceSeamlessAutotransition lets the preview carry on as it. Off, the delay
+// becomes -1, YouTube's own "no timer", and the preview fades out and stops at
+// its durationMs (40 s). On, the timer stays; with Force Max Quality on the
+// seamless flag still goes. A preview carried on keeps its quality, as Force
+// Max Quality leaves it alone (video-quality.js), and YouTube raises it only
+// about 25 s in (NicholasBly#236). Without the flag YouTube's code takes the
+// TV's blockAdoption as it is (a snapshot of 2026-11-14: Orb returns
+// blockAdoption unless the open is the timer's and the flag is set), so the
+// timer opens the video by loading it again, which Force Max Quality forces.
+// Not with Open Playing Previews Without Reloading on: blockAdoption is
+// cleared then, and the preview is carried on all the same.
+// On a webOS 26 TV (2026-12-06) 4 of 5 opens without the flag loaded the
+// video again and played 2160p within 13 s; 2 of 2 with it carried the
+// preview on at its 1080p or 1440p.
+// Searched by name through the whole response: where it sits is not in any
+// schema here.
 //
 // Open Playing Previews Without Reloading. YouTube can hand a tile preview
 // that is playing over to the watch page: the same playback carries on, full
@@ -1908,26 +1932,28 @@ function dropFormats(formats, shouldDrop, fits) {
 // response has it, however deep: where it sits is not in any schema here.
 // (From Zucchiniii's fork, fork watch #139.)
 //
-// A playlist page (Watch Later and every other VL... list) gets a preview
-// command on each of its rows too, but the TV app does not put the player on
-// the row there: it plays full screen behind the page, unseen, while the
-// row's time counts down (heard, with Video Previews With sound). The rows'
-// preview command is dropped, and their focus command with it when that was
-// all it held (as on a webOS 25 TV, 2026-11-19).
+// Previews on Playlist Rows, off by default. A playlist page (Watch Later and
+// every other VL... list) gets a preview command on each of its rows too. On
+// a webOS 25 TV the app does not put the player on the row there: it plays
+// full screen behind the page, unseen, while the row's time counts down
+// (heard, with Video Previews With sound). A webOS 26 TV shows it
+// (NicholasBly#220, #226). Off, the rows' preview command is dropped, and
+// their focus command with it when that was all it held (as on a webOS 25
+// TV, 2026-11-19).
 const AUTOTRANSITION_KEY = '"autotransitionDelayMs"';
 // playlistVideoListRenderer and playlistVideoListContinuation.
 const PLAYLIST_LIST_KEY = '"playlistVideoList';
 const BLOCK_ADOPTION_RE = /"blockAdoption"\s*:\s*true/;
 const PREVIEW_MAX_DEPTH = 40;
 
-function fixPreviewCommands(data, allowHandover) {
+function fixPreviewCommands(data, flags) {
   // Flat queue, as in findObjects: [obj, depth, obj, depth, ...]
   const queue = [data, 0];
   let idx = 0;
   while (idx < queue.length) {
     const obj = queue[idx++];
     const depth = queue[idx++];
-    const playlist = obj.playlistVideoListRenderer || obj.playlistVideoListContinuation;
+    const playlist = flags.dropPlaylistPreviews && (obj.playlistVideoListRenderer || obj.playlistVideoListContinuation);
     if (playlist && Array.isArray(playlist.contents)) {
       for (const row of playlist.contents) {
         const tile = row && row.tileRenderer;
@@ -1937,10 +1963,10 @@ function fixPreviewCommands(data, allowHandover) {
         if (!Object.keys(focus).length) delete tile.onFocusCommand;
       }
     }
-    if (allowHandover && obj.blockAdoption === true) obj.blockAdoption = false;
+    if (flags.continuePreviews && obj.blockAdoption === true) obj.blockAdoption = false;
     if (obj.autotransitionDelayMs !== undefined) {
-      obj.autotransitionDelayMs = -1;
-      if (obj.forceSeamlessAutotransition) obj.forceSeamlessAutotransition = false;
+      if (flags.stopAutoOpen) obj.autotransitionDelayMs = -1;
+      if (flags.stopSeamless && obj.forceSeamlessAutotransition) obj.forceSeamlessAutotransition = false;
     }
     if (depth >= PREVIEW_MAX_DEPTH) continue;
     for (const k in obj) {
@@ -1993,9 +2019,9 @@ function findObjects(haystack, needlesArray, maxDepth = 10) {
 
 /**
  * Installs the JSON.parse hook, once, when the module loads. It stays in for
- * good: besides the filters that have a setting it keeps tile previews from
- * opening by themselves (fixPreviewCommands), which has none, and every
- * setting it reads is looked up on each response (cfgFlags).
+ * good: besides the filters it keeps tile previews from opening by
+ * themselves (fixPreviewCommands), whose switches are off by default, and
+ * every setting it reads is looked up on each response (cfgFlags).
  */
 function initAdblock() {
   if (DEBUG) console.info('[AdBlock] Initializing hybrid hook (Debug Mode: ' + DEBUG + ')');
