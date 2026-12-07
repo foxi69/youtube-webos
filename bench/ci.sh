@@ -135,6 +135,7 @@ run audio-only-test "$B" legacy
 run queue-shelf-test "$B" legacy
 run pivot-filters-test "$B"
 run settings-reset-test "$B"
+run clear-player-data-test "$B"
 run upstream-fixes-test "$B"
 run preview-handover-test "$B"
 run dearrow-test "$B" legacy
@@ -223,7 +224,7 @@ run appinfo-test
 # fix), speed-legacy-install-test and emoji-loop-test, legacy-only modules.
 for t in smoke adblock-test panel-test module-behaviour-test upstream-fixes-test \
   new-features-test feed-features-test video-formats-test settings-backup-test caption-style-test subtitle-look-test oled-gradients-test speed-remember-test sponsorblock-extras-test audio-only-test queue-shelf-test dislike-timing-test per-account-test \
-  pivot-filters-test settings-reset-test preview-handover-test speed-preview-test \
+  pivot-filters-test settings-reset-test clear-player-data-test preview-handover-test speed-preview-test \
   whats-new-test guide-fit-test keyboard-search-test screensaver-test quality-tag-test \
   watch-time-test search-filter-test low-memory-style-test review-fixes-test \
   search-font-test preview-autoopen-test preview-countdown-test preview-history-test sponsorblock-skip-test \

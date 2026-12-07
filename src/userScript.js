@@ -7,6 +7,8 @@ import './perf_mon.js';
 // otherwise sent as "[object Object]".
 import './polyfills.js';
 import 'whatwg-fetch';
+// Before YouTube reads its player data (see the module).
+import './clear-player-data.js';
 // Early: YouTube's caption style record is renewed before the player reads it.
 import './caption-style.js';
 import './subtitle-look.js';

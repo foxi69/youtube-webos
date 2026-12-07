@@ -34,6 +34,7 @@
  */
 import { configRead, configAddChangeListener, configResetAll, CONFIG_KEY } from './config.js';
 import { showNotification } from './notifications.js';
+import { clearPlayerData } from './clear-player-data.js';
 import { VERSION_LABEL } from './version.js';
 import { REMOTE_KEYS } from './utils.js';
 import { lunaCall } from './webos-utils.js';
@@ -565,36 +566,46 @@ function openUpdateDialog(latest, ipk, homebrew) {
  * Fills the About page. `h` is ui.js's createElement, `checkbox` its
  * createConfigCheckbox and `section` its createSection.
  */
-const RESET_LABEL = 'Reset All Settings';
-const RESET_CONFIRM_MS = 6000;
+const CONFIRM_MS = 6000;
 
-/** A second press within a few seconds resets: one OK too many must not do it. */
-function resetButton(h) {
+/** A second press within a few seconds runs `action`: one OK too many must not do it. */
+function confirmButton(h, label, action) {
   let timer = null;
   const disarm = () => {
     clearTimeout(timer);
     timer = null;
-    button.textContent = RESET_LABEL;
+    button.textContent = label;
   };
   const button = h('button', {
     class: 'ytaf-list-btn ytaf-list-action',
-    text: RESET_LABEL,
+    text: label,
     tabIndex: 0,
     events: {
       blur: disarm,
       click: () => {
         if (timer === null) {
-          button.textContent = 'Press Again to Reset All Settings';
-          timer = setTimeout(disarm, RESET_CONFIRM_MS);
+          button.textContent = 'Press Again to ' + label;
+          timer = setTimeout(disarm, CONFIRM_MS);
           return;
         }
         disarm();
-        configResetAll();
-        showNotification('All settings are back to their defaults');
+        action();
       }
     }
   });
   return button;
+}
+
+function resetButton(h) {
+  return confirmButton(h, 'Reset All Settings', () => {
+    configResetAll();
+    showNotification('All settings are back to their defaults');
+  });
+}
+
+// Clears YouTube's stored player data and reloads (clear-player-data.js).
+function clearPlayerDataButton(h) {
+  return confirmButton(h, 'Clear YouTube\'s Player Data', clearPlayerData);
 }
 
 export function buildAboutPage(page, h, checkbox, section) {
@@ -663,7 +674,14 @@ export function buildAboutPage(page, h, checkbox, section) {
     checkbox('showWhatsNew')
   ]));
 
-  page.appendChild(section('Settings', [resetButton(h)]));
+  page.appendChild(section('Settings', [
+    resetButton(h),
+    clearPlayerDataButton(h),
+    h('div', {
+      class: 'ytaf-about-line',
+      text: 'For a TV that gets only low resolutions or buffers until the app is reinstalled: clears what YouTube keeps about its player and the TV, and restarts the app. Your settings and signed-in accounts stay.'
+    })
+  ]));
 
   // Without the service bridge (webOS 25) the app cannot start the browser.
   const canOpenBrowser = typeof window.PalmServiceBridge === 'function';
