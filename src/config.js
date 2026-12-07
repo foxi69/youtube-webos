@@ -132,6 +132,7 @@ export const shortcutActions = {
   oled_toggle: 'Toggle OLED Black Overlay',
   sleep_timer: 'Sleep Timer (15/30/60/90/120 min, off)',
   audio_only: 'Toggle Audio-Only Mode',
+  video_zoom: 'Video Zoom (Fit / Fill)',
   repeat_video: 'Repeat Video (on/off)',
   sb_manual_skip: 'Manual Skip / Jump to Highlight',
   sb_whitelist_channel: 'SponsorBlock: Never Skip on This Channel (on/off)',
@@ -298,6 +299,12 @@ export function subtitleDelayMs(mode) {
   return (match[1] === 'm' ? -1 : 1) * Number(match[2]);
 }
 
+/** Video Zoom (video-zoom.js): Fit shows the whole picture, Fill crops it to fill the screen. */
+export const videoZoomModes = {
+  fit: 'Fit',
+  fill: 'Fill'
+};
+
 /** Subtitle Position (caption-style.js). */
 export const subtitlePositionModes = {
   default: 'Default',
@@ -427,6 +434,7 @@ const configOptions = new Map([
   // audio-only.js: Audio-Only Mode asks the player for the sound alone.
   ['audioOnlyStream', { default: false, desc: 'Audio-Only Mode Streams Audio Only' }],
   // caption-style.js: the subtitles lifted above where YouTube puts them.
+  ['videoZoom', { default: 'fit', desc: 'Video Zoom' }],
   ['subtitlePosition', { default: 'default', desc: 'Subtitle Position' }],
   // caption-style.js: the subtitles' times moved (subtitleDelayModes).
   ['subtitleDelay', { default: 'off', desc: 'Subtitle Delay' }],

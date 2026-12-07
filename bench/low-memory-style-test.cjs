@@ -15,6 +15,7 @@ const { createReporter, bootPage, trustedKey, wait, UA } = require('./harness.cj
 
 const GREEN = 404;
 const CLS = 'app-quality-root';
+const STRIPPED = 'ytaf-quality-stripped';
 
 function boot(cfg) {
   const { win, errors } = bootPage({
@@ -31,6 +32,10 @@ function boot(cfg) {
     fetch: 'pending'
   });
   const has = () => win.document.body.classList.contains(CLS);
+  // On <html> while the class is taken off: yt-fixes.css then keeps the
+  // playlist page's background visible (NicholasBly discussion 220;
+  // chromium-smoke checks the computed layer).
+  const marked = () => win.document.documentElement.classList.contains(STRIPPED);
   const openPanel = () => {
     trustedKey(win, GREEN);
     const tab = [...win.document.querySelectorAll('.ytaf-tab-btn')].find((b) => b.textContent.trim() === 'UI Tweaks');
@@ -46,16 +51,17 @@ function boot(cfg) {
     box.dispatchEvent(new win.Event('change', { bubbles: true }));
     return true;
   };
-  return { win, errors, has, openPanel, setBox };
+  return { win, errors, has, marked, openPanel, setBox };
 }
 
 const { t, run } = createReporter();
 
 run(async () => {
   {
-    const { win, errors, has, openPanel, setBox } = boot({});
+    const { win, errors, has, marked, openPanel, setBox } = boot({});
     await wait(20);
     t('on by default: the class is off <body> at start', !has());
+    t('...and <html> is marked for the playlist background rule', marked());
     t('the page\'s own classes stay', win.document.body.classList.contains('WEB_PAGE_TYPE_BROWSE'));
 
     // YouTube writes body.className whole on navigation.
@@ -73,12 +79,14 @@ run(async () => {
     setBox(false);
     await wait(20);
     t('turned off: YouTube gets its class back', has());
+    t('...and <html> is no longer marked', !marked());
     win.document.body.className = `WEB_PAGE_TYPE_BROWSE ${CLS}`;
     await wait(20);
     t('and keeps it after a rewrite', has());
     setBox(true);
     await wait(20);
     t('turned on again: the class goes', !has());
+    t('...and <html> is marked again', marked());
     win.document.body.className = `WEB_PAGE_TYPE_BROWSE ${CLS}`;
     await wait(20);
     t('and stays off after a rewrite', !has());
@@ -86,9 +94,10 @@ run(async () => {
   }
 
   {
-    const { win, errors, has } = boot({ removeLowMemoryStyle: false });
+    const { win, errors, has, marked } = boot({ removeLowMemoryStyle: false });
     await wait(20);
     t('off from the start: the class stays', has());
+    t('off from the start: <html> is not marked', !marked());
     win.document.body.className = 'WEB_PAGE_TYPE_WATCH';
     await wait(20);
     t('and is not put on a body that has none', !has());

@@ -47,6 +47,20 @@ ytlr-tile-renderer[style*='width: 12.75rem; height: 21.25rem;']
 	top: 12rem !important;
 }
 
+/*
+ * Stats for nerds: a see-through dark grey, rounded panel with some room
+ * around the text, in the look of YouTube's own chips, instead of a square
+ * near-black box with the text on its edges (NicholasBly discussion 220).
+ * OLED-Care keeps it black.
+ */
+html:not(.oled-theme-active) .html5-video-player .html5-video-info-panel {
+  background-color: rgba(40, 40, 40, 0.8);
+}
+.html5-video-player .html5-video-info-panel {
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+
 /**
  * Dirty hack to fix offset <video> on shorts on older webOS versions.
  * This shouldn't work but it does 😵‍💫.
@@ -80,4 +94,22 @@ html.ytaf-pfix-clear img.ytaf-pfix-cleared,
 html.ytaf-pfix-clear canvas.ytaf-pfix-cleared,
 html.ytaf-pfix-clear svg.ytaf-pfix-cleared {
   opacity: 0 !important;
+}
+
+/* Video Zoom, Fill (video-zoom.js): the picture crops to fill the screen.
+   Not on Shorts, whose upright picture it would blow up. */
+html.ytaf-video-fill body:not(.WEB_PAGE_TYPE_SHORTS) .html5-video-player video.html5-main-video {
+  object-fit: cover !important;
+}
+
+/*
+ * Remove Black Text Boxes (app-quality-fix.js): with app-quality-root taken
+ * off <body>, the full-screen near-black layer over a page's background (a
+ * playlist page's thumbnail in memory saving mode) stays off, as the class
+ * had it (.app-quality-root .Vdm04.YW4uOd::before { background: none }, in
+ * YouTube's CSS of 2026-12). Without it the playlist page was black.
+ */
+html.ytaf-quality-stripped .Vdm04.YW4uOd::before,
+html.ytaf-quality-stripped .Vdm04.K0BWPd::before {
+  background: none;
 }

@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: 💬 Questions and ideas
+    url: https://github.com/foxi69/youtube-webos/discussions
+    about: Ask a question, share an idea or tell us how the app works on your TV. Bugs go in an issue.
   - name: 📦 Download and install
     url: https://github.com/foxi69/youtube-webos#-installation
     about: Which package fits your TV, and the Homebrew Channel repository links.

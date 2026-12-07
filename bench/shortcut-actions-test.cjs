@@ -1453,6 +1453,21 @@ run(async () => {
       taken === true && sleeping() === 1 && /Sleep timer: 15 min/.test(env.toasts()), `taken=${taken} timers=${sleeping()} ${env.toasts()}`);
   }
   {
+    // Video Zoom (video-zoom.js): the key switches Fit and Fill; Fill marks
+    // <html> for the rule in yt-fixes.css (object-fit: cover on the video).
+    const env = await boot({ shortcut_key_5: 'video_zoom' });
+    const fill = () => env.doc.documentElement.classList.contains('ytaf-video-fill');
+    t(n('Video Zoom: Fit by default, <html> not marked'), !fill());
+    const taken = await env.press(D(5));
+    t(n('...the key sets Fill, marks <html> and says so'), taken === true && fill() && /Video Zoom: Fill/.test(env.toasts()),
+      `taken=${taken} fill=${fill()} ${env.toasts()}`);
+    await env.press(D(5));
+    t(n('...pressed again: Fit, the mark goes'), !fill() && /Video Zoom: Fit/.test(env.toasts()), `fill=${fill()} ${env.toasts()}`);
+    const started = await boot({ videoZoom: 'fill' });
+    t(n('...set to Fill before the start: <html> marked at once'),
+      started.doc.documentElement.classList.contains('ytaf-video-fill'));
+  }
+  {
     // A binding the settings no longer offer (an older version's action).
     const env = await boot({ shortcut_key_5: 'retired_action' });
     const taken = await env.press(D(5));

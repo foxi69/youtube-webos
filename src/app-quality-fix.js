@@ -17,12 +17,21 @@ import { configRead, configAddChangeListener } from './config.js';
  * class goes back if YouTube had put it there, and the multiline title rule (ui.js)
  * and New Liquid Glass UI style the boxes again as before.
  *
+ * YouTube's memory saving also gives a playlist page its first video's
+ * thumbnail as background, and under the class takes away the full-screen
+ * near-black layer YouTube draws over a page's background: without the class
+ * that layer came back and the playlist page was black (NicholasBly
+ * discussion 220, seen on a webOS 26 TV). While the class is off, <html> gets
+ * STRIPPED_CLASS and yt-fixes.css takes that layer off as the class did. The
+ * class's other page rules (the gradients behind the text) stay off.
+ *
  * webosbrew's ui.js did the same from 2024 (applyUIFixes, after TizenTube);
  * NicholasBly's 0.4.9 commented its call out and 0.6.1 removed it.
  */
 
 const QUALITY_CLASS = 'app-quality-root';
 const CONFIG_KEY = 'removeLowMemoryStyle';
+const STRIPPED_CLASS = 'ytaf-quality-stripped';
 // How long to wait for <body> at most: 300 x 100 ms.
 const BODY_WAIT_MS = 100;
 const BODY_WAIT_TRIES = 300;
@@ -38,6 +47,7 @@ function strip() {
   const body = document.body;
   if (!body || !body.classList.contains(QUALITY_CLASS)) return;
   body.classList.remove(QUALITY_CLASS);
+  document.documentElement.classList.add(STRIPPED_CLASS);
   stripped = true;
 }
 
@@ -65,6 +75,7 @@ function stop() {
     observer = null;
   }
   if (stripped && document.body) document.body.classList.add(QUALITY_CLASS);
+  document.documentElement.classList.remove(STRIPPED_CLASS);
   stripped = false;
 }
 

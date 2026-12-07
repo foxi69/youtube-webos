@@ -7,11 +7,14 @@ ytlr-watch-metadata ytlr-video-metadata-line::after {
      its left margin pushed it in. A table shrinks to the label. */
   display: table;
   margin-top: 0.3em;
-  padding: 0 0.45em;
-  border: 0.08em solid rgba(255, 255, 255, 0.6);
-  border-radius: 0.3em;
-  font-weight: 700;
+  /* Shaped like YouTube's own badges (the 4K tag: 0.25rem corners, no
+     border), on a see-through grey with white text over the video
+     (NicholasBly discussion 220). */
+  padding: 0 0.4em;
+  border-radius: 0.25rem;
+  background-color: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-weight: 500;
   line-height: 1.4;
   white-space: nowrap;
-  opacity: 0.9;
 }

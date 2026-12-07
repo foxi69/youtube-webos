@@ -1,4 +1,4 @@
-import { aiVideoModes, subtitlesAtStartModes, logoStyles, timeRemainingModes, thumbnailQualityModes, videoCodecModes, uiThemes, clockModes, startPageModes, minVideoLengthModes, seekStepModes, maxVideoAgeModes, searchUploadDateModes, dearrowTitleFormats, dearrowThumbnailFallbacks, forceQualityModes, subtitlePositionModes, subtitleDelayModes, sbMinSegmentLengthModes, searchDurationModes, searchTypeModes, searchFeatureModes } from './config.js';
+import { aiVideoModes, subtitlesAtStartModes, logoStyles, timeRemainingModes, thumbnailQualityModes, videoCodecModes, uiThemes, clockModes, startPageModes, minVideoLengthModes, seekStepModes, maxVideoAgeModes, searchUploadDateModes, dearrowTitleFormats, dearrowThumbnailFallbacks, forceQualityModes, subtitlePositionModes, videoZoomModes, subtitleDelayModes, sbMinSegmentLengthModes, searchDurationModes, searchTypeModes, searchFeatureModes } from './config.js';
 import { configAddChangeListener, configRead, configWrite, configGetDesc, segmentTypes, configGetDefault, shortcutActions, sbModes, sbModesHighlight, videoPreviewModes, videoQualityDisplayModes, configGetProfileStatus, configResetCounters } from './config.js';
 import './ui.css';
 import './auto-login.js';
@@ -184,6 +184,7 @@ const ACTION_SCOPES = {
     sb_skip_prev: 'VIDEO',
     sb_manual_skip: 'VIDEO',
     audio_only: 'VIDEO',
+    video_zoom: 'VIDEO',
     repeat_video: 'VIDEO',
     jump_to_live: 'VIDEO',
     speed_up: 'VIDEO',
@@ -1126,6 +1127,8 @@ function createOptionsPanel() {
   createConfigCheckbox('enablePlaybackSpeed'),
   elRememberSpeed,
   createVideoCodecControl(),
+  createAlignedCycleControl('videoZoom', videoZoomModes),
+  createElement('div', { text: 'Fill crops the picture to fill the screen, for a 4:3 video or another shape than the screen. It does not look for black bars: bars inside a 16:9 video stay, bars inside a 4:3 one may be cropped with the rest. Not on Shorts. Tested on webOS 26; an older TV may ignore it. Also a shortcut action', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
   createAlignedCycleControl('subtitleTranslateLang', subtitleTranslateLanguages),
   createAlignedCycleControl('subtitlesAtStart', subtitlesAtStartModes),
   createElement('div', { text: 'Off: no subtitles until you turn them on. Translated: only the Auto-Translate Subtitles language above', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
@@ -1253,7 +1256,7 @@ function createOptionsPanel() {
   	  createConfigCheckbox('continuePreviews'),
   	  createElement('div', { text: 'OK on a tile whose preview is playing carries that playback on, full screen, instead of loading the video again', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
   	  createConfigCheckbox('previewsOpenVideo'),
-  	  createElement('div', { text: 'A preview left playing opens its video full screen after about 40 s, as YouTube does. With Force Max Quality on, YouTube then usually loads the video again at that quality instead of carrying the preview\'s on; with Open Playing Previews Without Reloading on, it carries it on. Applies to pages loaded after the change: restart the app for one already shown', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
+  	  createElement('div', { text: 'A preview left playing opens its video full screen after about 40 s, as YouTube does. With Force Max Quality on, YouTube then usually loads the video again at that quality instead of carrying the preview\'s on; with Open Playing Previews Without Reloading on, it carries it on. Off, a channel page\'s header buttons play no preview, as YouTube opens its video 8 s into one. Applies to pages loaded after the change: restart the app for one already shown', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
   	  createConfigCheckbox('playlistPreviews'),
   	  createElement('div', { text: 'Previews on the rows of Watch Later and other playlists. Some TVs (webOS 25) play them behind the page: heard, not seen. Applies to playlists loaded after the change: restart the app for one already opened', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
   	  fixPreviews,
@@ -2621,6 +2624,12 @@ function handleShortcutAction(action) {
     case 'audio_only':
         toggleAudioOnly();
         break;
+    case 'video_zoom': {
+        const fill = configRead('videoZoom') !== 'fill';
+        configWrite('videoZoom', fill ? 'fill' : 'fit');
+        showNotification('Video Zoom: ' + (fill ? 'Fill' : 'Fit'));
+        break;
+    }
     case 'sb_manual_skip':
         try {
           if (window.sponsorblock) {

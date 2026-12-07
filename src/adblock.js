@@ -857,6 +857,7 @@ function filterResponse(data, text) {
   // response with previews has these. A playlist page is walked whatever its
   // preview commands hold.
   if ((cfgFlags.stopSeamless && text.indexOf(AUTOTRANSITION_KEY) !== -1) ||
+    (cfgFlags.stopAutoOpen && text.indexOf(INLINE_PLAYBACK_KEY) !== -1) ||
     (cfgFlags.dropPlaylistPreviews && text.indexOf(PLAYLIST_LIST_KEY) !== -1) ||
     (cfgFlags.continuePreviews && BLOCK_ADOPTION_RE.test(text)))
     fixPreviewCommands(data, cfgFlags);
@@ -1941,10 +1942,27 @@ function dropFormats(formats, shouldDrop, fits) {
 // their focus command with it when that was all it held (as on a webOS 25
 // TV, 2026-11-19).
 const AUTOTRANSITION_KEY = '"autotransitionDelayMs"';
+// Previews Open the Video, off: a button's focus preview (a channel page's
+// header, its focused Play button) opens its video 8 s in, whatever the
+// command says: YouTube's button renderer gives its preview a fixed 8000 ms
+// (ytlr-button-renderer, uz: 8E3, webOS 26 TV, 2026-12-06), and the command
+// has no autotransitionDelayMs. Off, such a button gets no preview; pressed,
+// it does what it did.
+const INLINE_PLAYBACK_KEY = '"startInlinePlaybackCommand"';
 // playlistVideoListRenderer and playlistVideoListContinuation.
 const PLAYLIST_LIST_KEY = '"playlistVideoList';
 const BLOCK_ADOPTION_RE = /"blockAdoption"\s*:\s*true/;
 const PREVIEW_MAX_DEPTH = 40;
+
+// Takes the preview command out of a renderer's focus command, and the focus
+// command with it when that was all it did (its logging fields aside).
+const COMMAND_LOGGING = ['clickTrackingParams', 'commandMetadata'];
+function dropFocusPreview(renderer) {
+  const focus = renderer && renderer.onFocusCommand;
+  if (!focus || !focus.startInlinePlaybackCommand) return;
+  delete focus.startInlinePlaybackCommand;
+  if (Object.keys(focus).every((k) => COMMAND_LOGGING.indexOf(k) !== -1)) delete renderer.onFocusCommand;
+}
 
 function fixPreviewCommands(data, flags) {
   // Flat queue, as in findObjects: [obj, depth, obj, depth, ...]
@@ -1955,14 +1973,9 @@ function fixPreviewCommands(data, flags) {
     const depth = queue[idx++];
     const playlist = flags.dropPlaylistPreviews && (obj.playlistVideoListRenderer || obj.playlistVideoListContinuation);
     if (playlist && Array.isArray(playlist.contents)) {
-      for (const row of playlist.contents) {
-        const tile = row && row.tileRenderer;
-        const focus = tile && tile.onFocusCommand;
-        if (!focus || !focus.startInlinePlaybackCommand) continue;
-        delete focus.startInlinePlaybackCommand;
-        if (!Object.keys(focus).length) delete tile.onFocusCommand;
-      }
+      for (const row of playlist.contents) dropFocusPreview(row && row.tileRenderer);
     }
+    if (flags.stopAutoOpen && obj.buttonRenderer) dropFocusPreview(obj.buttonRenderer);
     if (flags.continuePreviews && obj.blockAdoption === true) obj.blockAdoption = false;
     if (obj.autotransitionDelayMs !== undefined) {
       if (flags.stopAutoOpen) obj.autotransitionDelayMs = -1;

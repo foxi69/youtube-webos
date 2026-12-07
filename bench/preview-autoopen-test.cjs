@@ -70,6 +70,21 @@ function commands(node, out = []) {
   return out;
 }
 
+// A channel page with its header's buttons, as a webOS 26 TV gets it
+// (2026-12-06): the focused Play button has a preview command without
+// autotransitionDelayMs (YouTube's button renderer opens its video 8 s in);
+// the other button's focus command holds something else.
+const channelPage = (id) => ({
+  responseContext: { _pad: pad },
+  header: { tvSurfaceHeaderRenderer: { content: { channelHeaderRenderer: { buttons: [
+    { buttonRenderer: {
+      navigationEndpoint: { watchEndpoint: { videoId: id } },
+      onFocusCommand: { clickTrackingParams: 'ct', startInlinePlaybackCommand: {
+        muted: false, delayMs: 3000, blockAdoption: false, playbackEndpoint: { watchEndpoint: { videoId: id } } } } } },
+    { buttonRenderer: { onFocusCommand: { updateEntityButtonDetailsCommand: { selectedIndex: 1 } } } }
+  ] } } } }
+});
+
 function boot(cfg, early) {
   let nativeParse;
   const { win, errors } = bootPage({
@@ -174,6 +189,17 @@ async function responses() {
   t('seamless flag already false: stays false', off.length === 1 && off[0].forceSeamlessAutotransition === false &&
     off[0].autotransitionDelayMs === -1, JSON.stringify(off[0]));
 
+  // A channel page's header: the Play button loses its preview (and the focus
+  // command, which held nothing else to do); it still opens its video. The
+  // other button's focus command stays.
+  const channel = P(channelPage('cccccccccc1'));
+  const [play, other] = channel.header.tvSurfaceHeaderRenderer.content.channelHeaderRenderer.buttons.map((b) => b.buttonRenderer);
+  t('channel header: the Play button gets no preview, nor a focus command left with only its logging',
+    commands(channel).length === 0 && !('onFocusCommand' in play), JSON.stringify(play.onFocusCommand));
+  t('...the button still opens its video', play.navigationEndpoint.watchEndpoint.videoId === 'cccccccccc1');
+  t("...another button's focus command stays", JSON.stringify(other.onFocusCommand) === '{"updateEntityButtonDetailsCommand":{"selectedIndex":1}}',
+    JSON.stringify(other.onFocusCommand));
+
   // Controls: a response without the field, and a stored value that is no response.
   const plain = browse([{ tileRenderer: { contentId: 'pppppppppp1', forceSeamlessAutotransition: true } }]);
   const parsedPlain = P(plain);
@@ -270,6 +296,9 @@ async function switches() {
     const wl = P(playlistPage(['wwwwwwwwww1']));
     t('opens the video, playlist rows off: the rows still lose the preview', commands(wl).length === 0,
       JSON.stringify(commands(wl)).slice(0, 120));
+    const channel = P(channelPage('cccccccccc1'));
+    t("opens the video: the channel header's Play button keeps its preview", commands(channel).length === 1 &&
+      commands(channel)[0].delayMs === 3000 && !('autotransitionDelayMs' in commands(channel)[0]), JSON.stringify(commands(channel)));
     t('opens the video: no page errors', errors.length === 0, errors.join(' | '));
   }
   for (const mode of ['max', 'up1080']) {

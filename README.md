@@ -179,7 +179,7 @@ Every coloured button and number key can be set to any of these actions on the *
   SponsorBlock Segment, **Never Skip on This Channel** (the channel playing goes on the list, or off it)
 - **Panels:** Toggle Subtitles, Toggle Comments, Toggle Description, Save / Watch Later, **Like Video** (the
   thumbs-up under the player; pressed again, the like is taken back)
-- **Screen:** Toggle OLED Black Overlay, **Toggle Audio-Only Mode** (hides the picture and keeps the sound; ends
+- **Screen:** Toggle OLED Black Overlay, **Video Zoom (Fit / Fill)** (switches the Video Zoom setting), **Toggle Audio-Only Mode** (hides the picture and keeps the sound; ends
   when you leave the video), **Sleep Timer** (each press steps 15/30/60/90/120 min, then off; pauses the video
   when it runs out)
 - **App:** Open/Close Settings, Refresh Page, Play Next in Queue, Clear Queue, **Open Long-Press Menu** (the
@@ -248,6 +248,7 @@ and search alone.
 | Remember Playback Speed | Off |
 | Auto-Translate Subtitles (pick a language) | Off |
 | Subtitles When a Video Starts (YouTube's Choice, Off, Translated: only the Auto-Translate Subtitles language) | YouTube's Choice |
+| Video Zoom (Fit, Fill: crops the picture to fill the screen, for a 4:3 video or another shape than the screen; bars inside a 16:9 video stay, bars inside a 4:3 one may be cropped; not on Shorts; tested on webOS 26, an older TV may keep the bars) | Fit |
 | Subtitle Position (Default, Higher, Highest) | Default |
 | Subtitle Delay (0.25 to 2 s earlier or later) | Off |
 | Prefer Original Audio over Dubbed | Off |
@@ -376,7 +377,7 @@ The actions each key can take are listed under [Remote control](#-remote-control
 | UI Brightness (dims menus and thumbnails, never the video) | 100% |
 | Video Previews (Default, Off, Without sound, With sound; Off and the sound ones set YouTube's own setting) | Default |
 | Open Playing Previews Without Reloading (OK on a playing preview carries it on, full screen) | Off |
-| Previews Open the Video (a preview left playing opens its video after about 40 s; with Force Max Quality on, usually loaded again at that quality; carried on with Open Playing Previews Without Reloading on; applies to pages loaded after the change) | Off |
+| Previews Open the Video (a preview left playing opens its video after about 40 s; with Force Max Quality on, usually loaded again at that quality; carried on with Open Playing Previews Without Reloading on; off, a channel page's header buttons play no preview, as YouTube opens its video 8 s into one; applies to pages loaded after the change) | Off |
 | Previews on Playlist Rows (Watch Later and other playlists; webOS 25 plays them behind the page, heard, not seen; applies to playlists loaded after the change) | Off |
 | Fix Black Tile Previews (for a preview that plays its sound over a black tile; no change where the picture shows anyway; always on with OLED-Care Mode) | On |
 | Fit Page Beside Open Menu | Off |

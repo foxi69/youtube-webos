@@ -163,7 +163,7 @@ function levelNamed(lines) {
   return levelUpTo(names, lines);
 }
 
-// The level to force: 'highres' for Max; with Up to the best level the video
+// The level to force: for Max the video's best level by name; with Up to the best level the video
 // lists up to that size, else its smallest (no hard limit, as with the
 // formats). A video read before Up to was set lists them all; one read with
 // it lists only those, so its best is that level.
@@ -512,7 +512,9 @@ function onVideoResize(evt) {
     const tries = relockTries.get(videoId) || 0;
     if (!videoId || !qualitySetForVideo.has(videoId) || tries >= MAX_RELOCK_TRIES) return;
     const preference = player.getUserPlaybackQualityPreference?.() || 'auto';
-    if (preference !== 'auto' && preference !== 'highres') return;
+    // Max's own level, which it names now, is no pick either. Up to is left as it was.
+    const maxLevel = forceQualityLines(configRead('forceQuality')) ? null : targetLevel();
+    if (preference !== 'auto' && preference !== 'highres' && preference !== maxLevel) return;
     if (!levelsListed() || isQualityAlreadyMax()) return;
     relockTries.set(videoId, tries + 1);
     DEBUG && console.info('[VideoQuality] Fell to', player.getPlaybackQuality?.(), '- setting the range again');
