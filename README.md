@@ -419,7 +419,7 @@ subscribed channels or Home, once YouTube has loaded the menu; a ticked one is g
 The tab shows the version and has a **Check for Updates Now** button. **Reset All Settings** needs a second press
 within a few seconds, and puts every setting back to its default, apart from Separate Settings for Each Account itself and SponsorBlock's
 time saved. With that on, it
-resets this account's settings and the ones the whole TV shares; the other accounts keep theirs. **Support** has the
+resets this account's settings and the ones the whole TV shares; the other accounts keep theirs. **Clear YouTube's Player Data** (also two presses) is for a TV that gets only low resolutions or buffers until the app is reinstalled: it clears what YouTube keeps about its player and the TV (bandwidth estimate, quality cap, video server, visitor id) and restarts the app; this app's settings and the signed-in accounts stay. YouTube's server cookies stay too, so it may not help as much as a reinstall. **Support** has the
 Ko-fi and project pages as QR codes. The settings are kept twice on the TV: when YouTube empties its storage, the app takes
 them back from the second copy at its next start.
 </details>
