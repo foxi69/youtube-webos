@@ -299,6 +299,40 @@ export function subtitleDelayMs(mode) {
   return (match[1] === 'm' ? -1 : 1) * Number(match[2]);
 }
 
+/** Subtitle Text Colour (subtitle-look.js). */
+export const subtitleTextColorModes = {
+  default: "YouTube's Default",
+  white: 'White',
+  lightGrey: 'Light Grey',
+  grey: 'Grey',
+  darkGrey: 'Dark Grey',
+  yellow: 'Yellow',
+  orange: 'Orange',
+  red: 'Red',
+  lightRed: 'Light Red'
+};
+
+/** Subtitle Outline (subtitle-look.js). */
+export const subtitleOutlineModes = {
+  default: "YouTube's Default",
+  soft: 'Outline (soft)',
+  sharp: 'Outline (sharp)',
+  bold: 'Outline (bold)'
+};
+
+/** Subtitle Background (subtitle-look.js). */
+export const subtitleBackgroundModes = {
+  default: "YouTube's Default",
+  none: 'None',
+  black50: 'Black 50%',
+  black75: 'Black 75%',
+  black100: 'Black 100%'
+};
+
+/** Subtitle Opacity (subtitle-look.js): 100% to 5%. */
+export const subtitleOpacityModes = { default: '100%' };
+for (let pct = 95; pct >= 5; pct -= 5) subtitleOpacityModes[`p${pct}`] = `${pct}%`;
+
 /** Video Zoom (video-zoom.js): Fit shows the whole picture, Fill crops it to fill the screen. */
 export const videoZoomModes = {
   fit: 'Fit',
@@ -438,6 +472,11 @@ const configOptions = new Map([
   ['subtitlePosition', { default: 'default', desc: 'Subtitle Position' }],
   // caption-style.js: the subtitles' times moved (subtitleDelayModes).
   ['subtitleDelay', { default: 'off', desc: 'Subtitle Delay' }],
+  // subtitle-look.js: colour, outline and background of the subtitles.
+  ['subtitleTextColor', { default: 'default', desc: 'Subtitle Text Colour' }],
+  ['subtitleOutline', { default: 'default', desc: 'Subtitle Outline' }],
+  ['subtitleBackground', { default: 'default', desc: 'Subtitle Background' }],
+  ['subtitleOpacity', { default: 'default', desc: 'Subtitle Opacity' }],
   // caption-style.js: YouTube's own caption style record, kept. Not shown in the panel.
   ['captionStyleBackup', { default: {}, desc: 'Subtitle style kept' }],
   ['seekStep', { default: '0', desc: 'Left/Right Seek Step (Controls Hidden)' }],

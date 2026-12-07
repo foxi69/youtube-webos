@@ -213,6 +213,75 @@ const t = (name, ok, extra) => {
   t(n('a Request object goes through the hook to the network'), other === 'reached 204' &&
     requested.some((u) => /probe=1/.test(u)), other);
 
+  // Chromium applies the selector specificity that decides which fill wins.
+  const previewFill = await page.evaluate(() => {
+    const root = document.documentElement;
+    const classes = ['oled-theme-active', 'ytaf-pfix-clear'];
+    const added = classes.filter((cls) => !root.classList.contains(cls));
+    root.classList.add(...added);
+    const thumbnail = document.createElement('ytlr-thumbnail-details');
+    thumbnail.style.backgroundImage = 'url(thumbnail.png)';
+    document.querySelector('ytlr-app').appendChild(thumbnail);
+    const background = () => getComputedStyle(thumbnail).backgroundColor;
+    const before = background();
+    thumbnail.classList.add('ytaf-pfix-cleared');
+    const during = background();
+    thumbnail.classList.remove('ytaf-pfix-cleared');
+    const after = background();
+    thumbnail.remove();
+    root.classList.remove(...added);
+    return { before, during, after };
+  });
+  t(n('OLED-Care clears the fill for a preview and restores it afterwards'),
+    previewFill.before === 'rgb(0, 0, 0)' &&
+    previewFill.during === 'rgba(0, 0, 0, 0)' &&
+    previewFill.after === 'rgb(0, 0, 0)', JSON.stringify(previewFill));
+
+  const banner = await page.evaluate(() => {
+    const root = document.documentElement;
+    const oledClass = 'oled-theme-active';
+    const wasEnabled = root.classList.contains(oledClass);
+    // A channel backdrop with the grey linear and radial layers YouTube supplies.
+    const siteStyle = document.createElement('style');
+    siteStyle.textContent = [
+      '.Vdm04.awrNff::before {',
+      '  content: "";',
+      '  background-color: #0f0f0f;',
+      '  background-image: linear-gradient(180deg, transparent 38.64%, #0f0f0f 53.65%),',
+      '    radial-gradient(180.27% 129.81% at 110% -6.48%, transparent 28.92%, #0f0f0f 57.14%);',
+      '}'
+    ].join('\n');
+    document.head.appendChild(siteStyle);
+    const backdrop = document.createElement('div');
+    backdrop.className = 'Vdm04 awrNff';
+    document.querySelector('ytlr-app').appendChild(backdrop);
+    const readBackground = () => {
+      const style = getComputedStyle(backdrop, '::before');
+      return { color: style.backgroundColor, image: style.backgroundImage };
+    };
+    root.classList.remove(oledClass);
+    const off = readBackground();
+    root.classList.add(oledClass);
+    const on = readBackground();
+    root.classList.toggle(oledClass, wasEnabled);
+    backdrop.remove();
+    siteStyle.remove();
+    return { off, on };
+  });
+  const hasBannerLayers = ({ color, image }, expectedColor) => {
+    const layers = image.split(/,\s*(?=(?:linear|radial)-gradient\()/);
+    // Chromium can omit the default 180deg direction when it serializes the layer.
+    return color === expectedColor && layers.length === 2 &&
+      /^linear-gradient\((?:180deg,\s*)?(?:transparent|rgba\(0, 0, 0, 0\)) 38\.64%,/.test(layers[0]) &&
+      layers[0].endsWith(expectedColor + ' 53.65%)') &&
+      layers[1].startsWith('radial-gradient(') && layers[1].includes('180.27% 129.81% at 110% -6.48%,') &&
+      /, (?:transparent|rgba\(0, 0, 0, 0\)) 28\.92%,/.test(layers[1]) && layers[1].endsWith(expectedColor + ' 57.14%)');
+  };
+  t(n('channel banner has both grey gradient layers with OLED-Care off'),
+    hasBannerLayers(banner.off, 'rgb(15, 15, 15)'), JSON.stringify(banner.off));
+  t(n('channel banner has both black gradient layers with OLED-Care on'),
+    hasBannerLayers(banner.on, 'rgb(0, 0, 0)'), JSON.stringify(banner.on));
+
   t(n('no page error after all of it'), errors.length === 0, errors.slice(0, 3).join(' || '));
   const outside = requested.filter((u) => !/^https:\/\/www\.youtube\.com\//.test(u));
   console.log(`[info] requests answered here: ${requested.length} (${outside.length} to other hosts)`);
