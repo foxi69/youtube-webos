@@ -159,6 +159,28 @@ const t = (name, ok, extra) => {
     layer.classOff && layer.layers.every((c) => c === 'rgba(0, 0, 0, 0)') &&
     layer.unmarked.every((c) => c === 'rgb(3, 3, 3)'), JSON.stringify(layer));
 
+  // The now-playing equalizer (NicholasBly#226): YouTube's keyframes, added
+  // after the bundle as on the TV, run on the bars while the video plays
+  // (WqyNac on ytlr-equalizer) and not while it is paused.
+  const eq = await page.evaluate(() => {
+    const yt = document.createElement('style');
+    yt.textContent = [1, 2, 3].map((i) => '@keyframes yt-equalizer-bar' + i + '-scale { from { transform: scaleY(0.2); } to { transform: scaleY(1); } }').join('');
+    document.head.appendChild(yt);
+    const host = document.createElement('ytlr-equalizer');
+    for (let i = 0; i < 3; i++) host.appendChild(document.createElement('div'));
+    document.body.appendChild(host);
+    const names = () => [...host.children].map((b) => getComputedStyle(b).animationName);
+    const paused = names();
+    host.className = 'WqyNac FKJMbd';
+    const playing = names();
+    host.remove();
+    yt.remove();
+    return { paused, playing };
+  });
+  t(n('the playlist equalizer bars move while the video plays'),
+    eq.playing.join() === 'yt-equalizer-bar1-scale,yt-equalizer-bar2-scale,yt-equalizer-bar3-scale' &&
+    eq.paused.every((a) => a === 'none'), JSON.stringify(eq));
+
   // The settings panel: opened with the green key, a trusted key press with
   // the remote's code (404), sent as the browser's own input.
   const cdp = await context.newCDPSession(page);
