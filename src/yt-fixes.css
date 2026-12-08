@@ -120,13 +120,17 @@ html.ytaf-quality-stripped .Vdm04.K0BWPd::before {
  * WqyNac on it while the video plays. Its stylesheet (2026-12) has the
  * bars' keyframes, yt-equalizer-bar1/2/3-scale, but no rule that uses them,
  * so the bars stood still. The 1 s cycle is ours: YouTube's CSS gives none.
+ * -webkit-animation for webOS 3 (Chrome 38); YouTube ships both keyframe forms.
  */
 ytlr-equalizer.WqyNac > :nth-child(1) {
+  -webkit-animation: yt-equalizer-bar1-scale 1s linear infinite;
   animation: yt-equalizer-bar1-scale 1s linear infinite;
 }
 ytlr-equalizer.WqyNac > :nth-child(2) {
+  -webkit-animation: yt-equalizer-bar2-scale 1s linear infinite;
   animation: yt-equalizer-bar2-scale 1s linear infinite;
 }
 ytlr-equalizer.WqyNac > :nth-child(3) {
+  -webkit-animation: yt-equalizer-bar3-scale 1s linear infinite;
   animation: yt-equalizer-bar3-scale 1s linear infinite;
 }
