@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## Changed
 
 + **Show Video Quality, Under Title**: the tag looks like YouTube's own badges (the 4K tag): a see-through grey background with white text and slightly rounded corners, instead of a white outline (NicholasBly discussion 220).
-+ **Stats for nerds**: a see-through dark grey panel with rounded corners and room around the text, instead of a square near-black box with the text on its edges (NicholasBly discussion 220). With OLED-Care on it stays black, with the same corners and room.
++ **Stats for nerds**: a see-through dark grey panel with rounded corners and room around the text, instead of a square near-black box with the text on its edges (NicholasBly discussion 220). Also when it is opened from YouTube's gear menu (Stats), where the panel sits outside the player and stayed a black box; that one moves slightly to the right so the room around the text does not push it against the screen edge. With OLED-Care on it stays black, with the same corners and room.
 + **Clock in UI** (and Show Watch Time With the Clock): a see-through dark grey box with white text, as the Stats for nerds panel, with a little more room at the sides, so it stays readable over a bright video too (NicholasBly discussion 220). With OLED-Care on it keeps the old box. The new setting **Clock Background** (Interface, Glass by default) brings back the old, almost clear box with Faint. Checked on webOS 26 on 2026-12-09.
 + **README**: voice search not working on webOS 26 is listed under Troubleshooting as a known issue.
 

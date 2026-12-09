@@ -145,6 +145,31 @@ const t = (name, ok, extra) => {
     clock.bg === 'rgba(40, 40, 40, 0.8)' && clock.color === 'rgb(255, 255, 255)' &&
     clock.oled === 'rgba(15, 15, 15, 0.3)' && clock.faint === 'rgba(15, 15, 15, 0.3)', JSON.stringify(clock));
 
+  // Stats for nerds opened from YouTube's gear menu: the panel sits outside
+  // the player, under .iLKnN, with YouTube's near-black box (added after the
+  // bundle, as on the TV). It is grey and rounded too; OLED-Care keeps it black.
+  const sfn = await page.evaluate(() => {
+    const yt = document.createElement('style');
+    yt.textContent = '.iLKnN .html5-video-info-panel { background-color: rgb(3, 3, 3); position: absolute; }';
+    document.head.appendChild(yt);
+    const host = document.createElement('div');
+    host.className = 'ExC9Fb iLKnN';
+    const panel = document.createElement('div');
+    panel.className = 'html5-video-info-panel ytp-sfn';
+    host.appendChild(panel);
+    document.body.appendChild(host);
+    const cs = getComputedStyle(panel);
+    const out = { bg: cs.backgroundColor, radius: cs.borderRadius };
+    document.documentElement.classList.add('oled-theme-active');
+    out.oled = getComputedStyle(panel).backgroundColor;
+    document.documentElement.classList.remove('oled-theme-active');
+    host.remove();
+    yt.remove();
+    return out;
+  });
+  t(n('Stats for nerds from the gear menu: grey and rounded, black with OLED-Care'),
+    sfn.bg === 'rgba(40, 40, 40, 0.8)' && sfn.radius !== '0px' && sfn.oled === 'rgb(3, 3, 3)', JSON.stringify(sfn));
+
   // Remove Black Text Boxes (on by default) takes YouTube's memory saving
   // class off <body>; the full-screen near-black layer YouTube draws over a
   // page's background (a playlist page's thumbnail) must stay off, as under
