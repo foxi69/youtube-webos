@@ -145,12 +145,35 @@ const t = (name, ok, extra) => {
     document.documentElement.classList.remove('oled-theme-active');
     el.classList.add('ytaf-clock-faint');
     out.faint = getComputedStyle(el).backgroundColor;
+    el.classList.remove('ytaf-clock-faint');
+    el.classList.add('ytaf-clock-left');
+    out.left = getComputedStyle(el).left;
+    out.right = getComputedStyle(el).right;
     el.remove();
     return out;
   });
   t(n('the clock has the see-through dark grey box, the old one with OLED-Care or Faint'),
     clock.bg === 'rgba(40, 40, 40, 0.8)' && clock.color === 'rgb(255, 255, 255)' &&
     clock.oled === 'rgba(15, 15, 15, 0.3)' && clock.faint === 'rgba(15, 15, 15, 0.3)', JSON.stringify(clock));
+  t(n('on a playlist page the clock sits on the left'), clock.left === '0px' && clock.right !== '0px', JSON.stringify(clock));
+
+  // Show Video Quality's tag under the title: the clock's see-through dark
+  // grey, rounded; OLED-Care keeps the old light grey.
+  const qtag = await page.evaluate(() => {
+    const tray = document.createElement('ytlr-video-title-tray');
+    const line = document.createElement('ytlr-video-metadata-line');
+    tray.appendChild(line);
+    document.body.appendChild(tray);
+    const read = () => { const cs = getComputedStyle(line, '::after'); return cs.backgroundColor + ' ' + cs.borderTopLeftRadius; };
+    const out = { normal: read() };
+    document.documentElement.classList.add('oled-theme-active');
+    out.oled = read();
+    document.documentElement.classList.remove('oled-theme-active');
+    tray.remove();
+    return out;
+  });
+  t(n('the quality tag is dark grey and rounded, light grey with OLED-Care'),
+    qtag.normal === 'rgba(40, 40, 40, 0.8) 8px' && qtag.oled.indexOf('rgba(255, 255, 255, 0.2) ') === 0, JSON.stringify(qtag));
 
   // The wheel over the settings panel never reaches YouTube's listener on
   // document, which turns each notch into an arrow key; elsewhere it does.

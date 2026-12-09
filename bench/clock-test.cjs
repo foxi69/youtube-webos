@@ -215,6 +215,20 @@ run(async () => {
     t(n('Clock Background: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
 
+  // ---- A playlist page: top left ----
+  {
+    const env = boot({ clockMode: 'time' }, MID);
+    await sleep(100);
+    const left = () => env.doc.querySelector('.webOs-watch').classList.contains('ytaf-clock-left');
+    t(n('the clock is not on the left on Home'), !left());
+    for (const [hash, want] of [['#/browse?c=VLWL', true], ['#/browse?c=FEtopics', false], ['#/browse?c=VLPLabc&list=x', true], ['#/watch?v=abc&list=PLabc', false]]) {
+      env.win.location.hash = hash;
+      await sleep(50);
+      t(n('...' + hash + (want ? ': left' : ': not left')), left() === want);
+    }
+    t(n('playlist page: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+  }
+
   // ---- Off ----
   {
     const env = boot({}, MID);
