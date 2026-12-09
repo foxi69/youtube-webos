@@ -124,8 +124,8 @@ const t = (name, ok, extra) => {
   t(n('Video Zoom: Fill crops the video, not on Shorts'),
     zoom.fit !== 'cover' && zoom.fill === 'cover' && zoom.shorts !== 'cover', JSON.stringify(zoom));
 
-  // The clock (and its watch time): a see-through grey with white text, like
-  // YouTube's 4K badge; OLED-Care keeps the darker box.
+  // The clock (and its watch time): a see-through dark grey with white text,
+  // as the Stats for nerds panel; OLED-Care keeps the old box.
   const clock = await page.evaluate(() => {
     const el = document.createElement('div');
     el.className = 'webOs-watch';
@@ -139,8 +139,8 @@ const t = (name, ok, extra) => {
     el.remove();
     return out;
   });
-  t(n('the clock has the see-through grey badge look, darker with OLED-Care'),
-    clock.bg === 'rgba(255, 255, 255, 0.2)' && clock.color === 'rgb(255, 255, 255)' &&
+  t(n('the clock has the see-through dark grey box, the old one with OLED-Care'),
+    clock.bg === 'rgba(40, 40, 40, 0.8)' && clock.color === 'rgb(255, 255, 255)' &&
     clock.oled === 'rgba(15, 15, 15, 0.3)', JSON.stringify(clock));
 
   // Remove Black Text Boxes (on by default) takes YouTube's memory saving

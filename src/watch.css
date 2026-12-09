@@ -11,11 +11,12 @@
   z-index: 1199;
 }
 
-/* The look of YouTube's own badges (the 4K tag) and of Show Video Quality:
-   a see-through grey with white text (NicholasBly discussion 220).
-   OLED-Care keeps the darker box. */
+/* A see-through dark grey, as the Stats for nerds panel (NicholasBly
+   discussion 220). Dark, not the 4K badge's light grey: the clock also shows
+   over the video, and white text on a light box vanishes in a bright scene.
+   OLED-Care keeps the old box. */
 html:not(.oled-theme-active) .webOs-watch {
   padding: 0.4rem 0.75rem;
-  background-color: rgba(255, 255, 255, 0.2);
+  background-color: rgba(40, 40, 40, 0.8);
   color: #fff;
 }
