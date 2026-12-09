@@ -42,6 +42,9 @@ class Watch {
     this.setBackground = this.setBackground.bind(this);
     configAddChangeListener('clockBackground', this.setBackground);
     this.setBackground();
+    this.placeByPage = this.placeByPage.bind(this);
+    window.addEventListener('hashchange', this.placeByPage);
+    this.placeByPage();
 
     // Initial check
     this.updateVisibility();
@@ -58,6 +61,15 @@ class Watch {
   /** Faint: the old box, almost clear (watch.css). */
   setBackground() {
     this._watch.classList.toggle('ytaf-clock-faint', configRead('clockBackground') === 'faint');
+  }
+
+  /**
+   * Top left on a playlist page (#/browse?c=VL..., Watch Later and Liked
+   * too): top right it covered the titles of the list's first rows
+   * (NicholasBly discussion 220).
+   */
+  placeByPage() {
+    this._watch.classList.toggle('ytaf-clock-left', /^#\/browse\?(?:[^#]*&)?c=VL/.test(location.hash));
   }
 
   /** Time only, or the date with it; shown at once. */
@@ -157,6 +169,7 @@ class Watch {
     configRemoveChangeListener('clockDuringPlayback', this.updateVisibility);
     configRemoveChangeListener('showWatchTime', this.refreshText);
     configRemoveChangeListener('clockBackground', this.setBackground);
+    window.removeEventListener('hashchange', this.placeByPage);
     
     if (this.boundStateChange) {
         window.removeEventListener('yt-player-state-change', this.boundStateChange);

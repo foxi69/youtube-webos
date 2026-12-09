@@ -20,3 +20,8 @@ html:not(.oled-theme-active) .webOs-watch:not(.ytaf-clock-faint) {
   background-color: rgba(40, 40, 40, 0.8);
   color: #fff;
 }
+
+.webOs-watch.ytaf-clock-left {
+  right: auto;
+  left: 0;
+}

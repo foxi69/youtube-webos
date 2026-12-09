@@ -7,14 +7,21 @@ ytlr-watch-metadata ytlr-video-metadata-line::after {
      its left margin pushed it in. A table shrinks to the label. */
   display: table;
   margin-top: 0.3em;
-  /* Shaped like YouTube's own badges (the 4K tag: 0.25rem corners, no
-     border), on a see-through grey with white text over the video
-     (NicholasBly discussion 220). */
-  padding: 0 0.4em;
-  border-radius: 0.25rem;
-  background-color: rgba(255, 255, 255, 0.2);
+  /* A see-through dark grey with rounded corners, as the clock and the
+     Stats for nerds panel, so it reads over a bright video too (NicholasBly
+     discussion 220). OLED-Care keeps the old light grey, below. */
+  padding: 0.05em 0.5em;
+  border-radius: 0.5rem;
+  background-color: rgba(40, 40, 40, 0.8);
   color: #fff;
   font-weight: 500;
   line-height: 1.4;
   white-space: nowrap;
+}
+
+html.oled-theme-active ytlr-video-title-tray ytlr-video-metadata-line::after,
+html.oled-theme-active ytlr-watch-metadata ytlr-video-metadata-line::after {
+  padding: 0 0.4em;
+  border-radius: 0.25rem;
+  background-color: rgba(255, 255, 255, 0.2);
 }
