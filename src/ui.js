@@ -1,4 +1,5 @@
-import { aiVideoModes, subtitlesAtStartModes, logoStyles, timeRemainingModes, thumbnailQualityModes, videoCodecModes, uiThemes, clockModes, clockBackgroundModes, startPageModes, minVideoLengthModes, seekStepModes, maxVideoAgeModes, searchUploadDateModes, dearrowTitleFormats, dearrowThumbnailFallbacks, forceQualityModes, subtitlePositionModes, videoZoomModes, subtitleDelayModes, subtitleTextColorModes, subtitleOutlineModes, subtitleBackgroundModes, subtitleOpacityModes, sbMinSegmentLengthModes, searchDurationModes, searchTypeModes, searchFeatureModes } from './config.js';
+import { aiVideoModes, subtitlesAtStartModes, logoStyles, timeRemainingModes, thumbnailQualityModes, videoCodecModes, uiThemes, clockModes, clockBackgroundModes, startPageModes, minVideoLengthModes, seekStepModes, maxVideoAgeModes, searchUploadDateModes, dearrowTitleFormats, dearrowThumbnailFallbacks, forceQualityModes, subtitlePositionModes, videoZoomModes, subtitleDelayModes, subtitleTextColorModes, subtitleOutlineModes, subtitleBackgroundModes, subtitleOpacityModes, sbMinSegmentLengthModes, searchDurationModes, searchTypeModes, searchFeatureModes, tileSizeModes } from './config.js';
+import { tileSizeSupported } from './tile-size.js';
 import { configAddChangeListener, configRead, configWrite, configGetDesc, segmentTypes, configGetDefault, shortcutActions, sbModes, sbModesHighlight, videoPreviewModes, videoQualityDisplayModes, configGetProfileStatus, configResetCounters } from './config.js';
 import './ui.css';
 import './auto-login.js';
@@ -1324,7 +1325,11 @@ function createOptionsPanel() {
     // page, which has room, as the Interface page is full.
     pageUITweaks.appendChild(createSection('Browsing', [
       createAlignedCycleControl('startPage', startPageModes),
-      createConfigCheckbox('extendLongPressMenu')
+      createConfigCheckbox('extendLongPressMenu'),
+      ...(tileSizeSupported ? [
+        createAlignedCycleControl('thumbnailSize', tileSizeModes),
+        createElement('div', { text: 'Smaller tiles on Home, the other browse pages and Search, so more fit in a row. 100% is the size YouTube draws', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } })
+      ] : [])
     ]));
 
     pageUITweaks.appendChild(createSidebarSection());

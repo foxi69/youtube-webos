@@ -187,6 +187,9 @@ export const videoPreviewModes = {
 
 
 /** The page the app opens on (start-page.js). */
+/** Thumbnail Size (tile-size.js): 100% is YouTube's own. */
+export const tileSizeModes = { 100: '100%', 90: '90%', 80: '80%', 70: '70%', 60: '60%' };
+
 export const startPageModes = {
   home: 'Home',
   subscriptions: 'Subscriptions',
@@ -557,6 +560,8 @@ const configOptions = new Map([
   // per-account profile code below.
   ['perAccountSettings', { default: false, desc: 'Separate Settings for Each Account' }],
   ['startPage', { default: 'home', desc: 'Start Page' }],
+  // tile-size.js: smaller tiles on the browse pages and Search, more in a row.
+  ['thumbnailSize', { default: '100', desc: 'Thumbnail Size' }],
   // "Not interested", "Don't recommend channel" and "Block channel" in the
   // long-press menu of a video (long-press-menu.js).
   ['extendLongPressMenu', { default: false, desc: 'More Options in the Long-Press Menu' }],
@@ -636,7 +641,9 @@ const DEVICE_KEYS = new Set([
   // YouTube keeps its caption style once for the TV, not per account.
   'captionStyleBackup',
   // Read when the app starts, before "Who's watching" picks an account.
-  'startPage'
+  'startPage',
+  // A matter of the screen's size, not of the account.
+  'thumbnailSize'
 ]);
 const IDENTITY_KEY = 'yt.leanback.default::last-identity-used';
 // Ids first; names and e-mail only when the record has no id, as a rename

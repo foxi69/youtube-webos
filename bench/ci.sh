@@ -176,6 +176,7 @@ run whos-watching-test "$B" legacy
 run about-test "$B" legacy
 run launch-params-test "$B" legacy
 run clock-test "$B" legacy
+run tile-size-test "$B" legacy
 run sponsorblock-bar-test "$B" legacy
 run sponsorblock-lifecycle-test "$B" legacy
 run dislike-panel-test "$B" legacy
@@ -230,7 +231,7 @@ for t in smoke adblock-test panel-test module-behaviour-test upstream-fixes-test
   search-font-test preview-autoopen-test preview-countdown-test preview-history-test sponsorblock-skip-test \
   panel-nav-test fetch-hook-test most-replayed-bundle-test preview-fix-test \
   screensaver-cases-test subtitle-translate-test auto-login-test about-test \
-  launch-params-test clock-test sponsorblock-bar-test sponsorblock-lifecycle-test \
+  launch-params-test clock-test tile-size-test sponsorblock-bar-test sponsorblock-lifecycle-test \
   dislike-panel-test keyboard-search-cases-test adblock-cases-test shortcut-actions-test \
   page-bridge-test comments-fix-test rows-ahead-test settings-dependencies-test lang-settings-fix-test app-quality-fix-test \
   emoji-font-test ai-filter-cases-test speed-cases-test thumbnail-quality-test \

@@ -131,6 +131,31 @@ const t = (name, ok, extra) => {
   t(n('Video Zoom: Fill crops the video, not on Shorts'),
     zoom.fit !== 'cover' && zoom.fill === 'cover' && zoom.shorts !== 'cover', JSON.stringify(zoom));
 
+  // Thumbnail Size (tile-size.js): with the class and the scale on <html>,
+  // the engine zooms a browse page's list and widens it to fill the screen.
+  const tiles = await page.evaluate(() => {
+    const root = document.documentElement;
+    document.body.classList.add('WEB_PAGE_TYPE_BROWSE');
+    const section = document.createElement('ytlr-section-list-renderer');
+    const list = document.createElement('yt-virtual-list');
+    section.appendChild(list);
+    document.body.appendChild(section);
+    try {
+      const before = getComputedStyle(list).zoom;
+      root.classList.add('ytaf-tile-size');
+      root.style.setProperty('--ytaf-thumb-scale', '0.6');
+      const cs = getComputedStyle(list);
+      return { before, zoom: cs.zoom, width: parseFloat(cs.width), vw: window.innerWidth };
+    } finally {
+      root.classList.remove('ytaf-tile-size');
+      root.style.removeProperty('--ytaf-thumb-scale');
+      document.body.classList.remove('WEB_PAGE_TYPE_BROWSE');
+      section.remove();
+    }
+  });
+  t(n('Thumbnail Size: the browse list is zoomed and widened to fill the screen'),
+    tiles.before === '1' && tiles.zoom === '0.6' && Math.abs(tiles.width - tiles.vw / 0.6) < 1, JSON.stringify(tiles));
+
   // The clock (and its watch time): a see-through dark grey with white text,
   // as the Stats for nerds panel; OLED-Care keeps the old box.
   const clock = await page.evaluate(() => {
