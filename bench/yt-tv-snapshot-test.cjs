@@ -90,12 +90,17 @@ t('build: a name that is only a text in a response is not a key it holds',
 fs.writeFileSync(path.join(asTextDir, '03.json'), '{"heatmapRenderer" : {}}');
 t('build: a key with a space before its colon counts',
   JSON.stringify(build(asTextDir, ours).serverNames) === '["heatmapRenderer","tileRenderer"]');
-// A snapshot written into the capture's own folder, as its usage line does.
-const besideDir = capture('beside', command());
-fs.writeFileSync(path.join(besideDir, 'old.json'),
-  JSON.stringify(Object.assign({}, withHeat, { serverNames: ['heatmapRenderer', 'tileRenderer'] }), null, 2));
-const beside = build(besideDir, ours);
+// A snapshot written into the capture's own folder, as its usage line does:
+// the old one holds forceSeamlessAutotransition as a key (its preview
+// command's fields), the new responses do not, so read as a response it
+// would bring the name back.
+const besideDir = capture('beside', command({ forceSeamlessAutotransition: undefined }));
+const oursBeside = { tileRenderer: ['a.js'], forceSeamlessAutotransition: ['b.js'] };
+const oldSnap = build(capture('beside-old', command()), oursBeside);
+fs.writeFileSync(path.join(besideDir, 'old.json'), JSON.stringify(oldSnap, null, 2));
+const beside = build(besideDir, oursBeside);
 t('build: a snapshot beside the responses brings no name back',
+  /"forceSeamlessAutotransition":/.test(fs.readFileSync(path.join(besideDir, 'old.json'), 'utf8')) &&
   JSON.stringify(beside.serverNames) === '["tileRenderer"]', JSON.stringify(beside.serverNames));
 
 const split = build(bundles('split', { 'b0-main.js': 'var q=1;', 'b1-main.js': CODE, 'b2-main.js': 'z.graftPlayback(y);' }));
