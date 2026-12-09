@@ -126,6 +126,8 @@ const t = (name, ok, extra) => {
 
   // The wheel over the settings panel never reaches YouTube's listener on
   // document, which turns each notch into an arrow key; elsewhere it does.
+  // The events are cancelable and must stay uncanceled: a preventDefault
+  // would stop the page under the pointer from scrolling.
   const wheel = await page.evaluate(() => {
     const seen = [];
     const listen = (e) => seen.push(e.target.id);
@@ -136,14 +138,14 @@ const t = (name, ok, extra) => {
     const outside = document.createElement('div');
     outside.id = 'outside';
     document.body.append(panel, outside);
-    for (const id of ['in-panel', 'outside']) document.getElementById(id).dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 120 }));
+    const uncanceled = ['in-panel', 'outside'].map((id) => document.getElementById(id).dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120 })));
     document.removeEventListener('wheel', listen);
     panel.remove();
     outside.remove();
-    return seen;
+    return { seen, uncanceled };
   });
   t(n('the wheel over the settings panel does not reach YouTube'),
-    wheel.length === 1 && wheel[0] === 'outside', JSON.stringify(wheel));
+    wheel.seen.length === 1 && wheel.seen[0] === 'outside' && wheel.uncanceled.every(Boolean), JSON.stringify(wheel));
 
   // Stats for nerds opened from YouTube's gear menu: the panel sits outside
   // the player, under .iLKnN, with YouTube's near-black box (added after the
