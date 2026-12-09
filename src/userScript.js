@@ -22,6 +22,7 @@ import './hooks/json-stringify';
 import './force-codec.js';
 import './subtitle-translate.js';
 import './early-browse.js';
+import './tile-size.js';
 
 import { SELECTORS } from './utils';
 import { handleLaunch, extractLaunchParams } from './launch.js';

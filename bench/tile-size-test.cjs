@@ -1,0 +1,223 @@
+/**
+ * Thumbnail Size (src/tile-size.js): a horizontal row on a browse page is
+ * given a size divided by the scale, so YouTube draws the tiles that now fit;
+ * props YouTube sets later keep the scale; a vertical list is left alone; a
+ * redraw that keeps throwing puts the row back and the setting off, one refused once is tried again; 100% changes nothing; and without CSS
+ * variables (webOS 3) the setting is neither applied nor offered.
+ *
+ *   node bench/tile-size-test.cjs <bundle> [legacy|modern]
+ *
+ * The rows are stand-ins with YouTube's virtual-list shape (`__instance` with
+ * props.size in rem, props.getSize and the redraw `A`), as the TV client has
+ * it in 2026-12.
+ */
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait: sleep } = require('./harness.cjs');
+
+const { modern } = flavorFromArgs();
+const code = readBundle();
+const { t, run } = createReporter();
+const GREEN = 404;
+
+function boot(cfg, cssVars) {
+  return bootPage({
+    code,
+    raf: 'timer',
+    config: Object.assign({
+      enableAdBlock: false, enableSponsorBlock: false, enableReturnYouTubeDislike: false, enableDeArrow: false,
+      thumbnailQuality: 'off', enableAutoLogin: false, checkForUpdates: false, showWhatsNew: false
+    }, cfg),
+    setup(win) {
+      // jsdom has no CSS.supports; the TV's engine answers for CSS variables
+      // from Chrome 49 on.
+      win.CSS = { supports: (prop) => cssVars && String(prop).indexOf('--') === 0 };
+    }
+  });
+}
+
+/** A browse page with one vertical list holding one horizontal row. */
+function page(win, doc, { throwOnRedraw = false, noRedraw = false } = {}) {
+  doc.body.className = 'WEB_PAGE_TYPE_BROWSE';
+  const section = doc.createElement('ytlr-section-list-renderer');
+  const vertical = doc.createElement('yt-virtual-list');
+  const shelf = doc.createElement('ytlr-horizontal-list-renderer');
+  const row = doc.createElement('yt-virtual-list');
+  const make = (layout, size) => {
+    const inst = { redraws: 0, A() { this.redraws++; if (throwOnRedraw === true || this.redraws <= throwOnRedraw) throw new Error('ih'); } };
+    if (noRedraw) delete inst.A;
+    inst.props = { size, layout, items: [1, 2, 3], getSize: () => 1 };
+    return inst;
+  };
+  vertical.__instance = make('vertical', 40);
+  row.__instance = make('horizontal', 80);
+  shelf.appendChild(row);
+  vertical.appendChild(shelf);
+  section.appendChild(vertical);
+  doc.body.appendChild(section);
+  return { row: row.__instance, vertical: vertical.__instance };
+}
+
+/** The panel's Thumbnail Size row (its later pages are built after it opens). */
+async function panelRows(win, doc) {
+  trustedKey(win, GREEN);
+  await sleep(300);
+  const labels = [...doc.querySelectorAll('.ytaf-ui-container .shortcut-control-row')].map((r) => r.textContent);
+  trustedKey(win, GREEN);
+  return labels.filter((l) => /Thumbnail Size/.test(l));
+}
+
+run(async () => {
+  const f = modern ? 'modern' : 'legacy';
+  const n = (s) => `${f}: ${s}`;
+
+  {
+    const { win, doc, errors } = boot({ thumbnailSize: '60' }, true);
+    const { row, vertical } = page(win, doc);
+    await sleep(120);
+    t(n('60%: the row is drawn for the width that now fits (80 / 0.6 rem)'),
+      Math.abs(row.props.size - 80 / 0.6) < 1e-9 && row.redraws === 1, JSON.stringify({ size: row.props.size, redraws: row.redraws }));
+    t(n('...the vertical list is left alone'), vertical.props.size === 40 && vertical.redraws === 0);
+    t(n('...<html> carries the class and the scale'),
+      doc.documentElement.classList.contains('ytaf-tile-size') &&
+      doc.documentElement.style.getPropertyValue('--ytaf-thumb-scale') === '0.6');
+    row.props = { size: 90, layout: 'horizontal', items: [1, 2], getSize: () => 1 };
+    t(n('...props YouTube sets later keep the scale'), Math.abs(row.props.size - 90 / 0.6) < 1e-9, String(row.props.size));
+    const rows = await panelRows(win, doc);
+    t(n('...its row in the panel (UI Tweaks)'), rows.length === 1, JSON.stringify(rows));
+    t(n('...no page errors'), errors.length === 0, errors.join(' | '));
+  }
+
+  {
+    const { win, doc } = boot({ thumbnailSize: '60' }, true);
+    const { row } = page(win, doc, { throwOnRedraw: true });
+    // Polled: the class goes only when giveUp runs, after the tenth refusal.
+    for (let i = 0; i < 60 && doc.documentElement.classList.contains('ytaf-tile-size'); i++) await sleep(50);
+    t(n('a redraw that keeps throwing: the row keeps YouTube\'s size'), row.props.size === 80, String(row.props.size));
+    t(n('...and the page is not zoomed'), !doc.documentElement.classList.contains('ytaf-tile-size'));
+  }
+
+  {
+    // YouTube refuses an update while the row's last one runs (Error "ih").
+    const { win, doc } = boot({ thumbnailSize: '60' }, true);
+    const { row } = page(win, doc, { throwOnRedraw: 2 });
+    await sleep(300);
+    t(n('a redraw refused twice (an update still running): tried again, the row is resized'),
+      Math.abs(row.props.size - 80 / 0.6) < 1e-9 && row.redraws === 3 &&
+      doc.documentElement.classList.contains('ytaf-tile-size'), JSON.stringify({ size: row.props.size, redraws: row.redraws }));
+  }
+
+  {
+    // A preview playing as the size changes keeps YouTube's place for the old
+    // tile: when a tile has the focus back, the player goes onto its thumbnail.
+    const { win, doc } = boot({ thumbnailSize: '60' }, true);
+    page(win, doc);
+    const player = doc.createElement('ytlr-player');
+    player.id = 'player-container';
+    player.style.transform = 'translateX(660px) translateY(261px) scaleX(0.275) scaleY(0.275)';
+    Object.defineProperty(player, 'offsetWidth', { value: 1920 });
+    Object.defineProperty(player, 'offsetHeight', { value: 1080 });
+    const tile = doc.createElement('ytlr-tile-renderer');
+    tile.tabIndex = 0;
+    const pic = doc.createElement('ytlr-thumbnail-details');
+    pic.getBoundingClientRect = () => ({ left: 434, top: 229, width: 480, height: 270 });
+    tile.appendChild(pic);
+    doc.body.appendChild(player);
+    doc.body.appendChild(tile);
+    await sleep(60);
+    tile.focus();
+    t(n('a preview playing through a size change goes onto the focused tile\'s thumbnail'),
+      player.style.transform === 'translateX(434px) translateY(229px) scaleX(0.25) scaleY(0.25)', player.style.transform);
+  }
+
+  {
+    // Refusals count per row: twelve rows refused once each all get resized.
+    const { win, doc } = boot({ thumbnailSize: '60' }, true);
+    page(win, doc);
+    const shelf = doc.querySelector('ytlr-horizontal-list-renderer');
+    const rows = [];
+    for (let i = 0; i < 12; i++) {
+      const list = doc.createElement('yt-virtual-list');
+      list.__instance = { redraws: 0, A() { if (++this.redraws === 1) throw new Error('ih'); }, props: { size: 80, layout: 'horizontal' } };
+      shelf.appendChild(list);
+      rows.push(list.__instance);
+    }
+    await sleep(300);
+    t(n('twelve rows refused once each: all resized, the setting stays on'),
+      rows.every((r) => Math.abs(r.props.size - 80 / 0.6) < 1e-9) && doc.documentElement.classList.contains('ytaf-tile-size'),
+      JSON.stringify(rows.map((r) => r.props.size)));
+  }
+
+  {
+    const { win, doc } = boot({ thumbnailSize: '60' }, true);
+    const { row } = page(win, doc);
+    delete row.props.size;
+    row.props = Object.assign({}, row.props);
+    await sleep(120);
+    t(n('a row with no size (renamed by YouTube): the page is not zoomed'), !doc.documentElement.classList.contains('ytaf-tile-size'));
+  }
+
+  {
+    // Going back to 100% (here: a row with no redraw method turns the
+    // setting off), a row that refuses that redraw once is tried again.
+    const { win, doc } = boot({ thumbnailSize: '60' }, true);
+    const { row } = page(win, doc);
+    row.A = function () { if (++this.redraws === 2) throw new Error('ih'); };
+    await sleep(120);
+    const resizedOk = Math.abs(row.props.size - 80 / 0.6) < 1e-9;
+    const other = doc.createElement('yt-virtual-list');
+    other.__instance = { props: { size: 80, layout: 'horizontal' } };
+    doc.querySelector('ytlr-horizontal-list-renderer').appendChild(other);
+    await sleep(300);
+    t(n('back to 100%, a row refused once is redrawn at YouTube\'s size'),
+      resizedOk && row.props.size === 80 && row.redraws === 3 && !doc.documentElement.classList.contains('ytaf-tile-size'),
+      JSON.stringify({ resizedOk, size: row.props.size, redraws: row.redraws }));
+  }
+
+  {
+    const { win, doc } = boot({ thumbnailSize: '60' }, true);
+    const { row } = page(win, doc, { noRedraw: true });
+    await sleep(120);
+    t(n('no redraw method (renamed by YouTube): the row keeps YouTube\'s size'), row.props.size === 80, String(row.props.size));
+    t(n('...and the page is not zoomed'), !doc.documentElement.classList.contains('ytaf-tile-size'));
+  }
+
+  {
+    // A channel page starts its rows at 4rem: a row at its start shows it in
+    // its first tile's translateX; a row brought back scrolled borrows it.
+    const { win, doc } = boot({ thumbnailSize: '60' }, true);
+    const { row } = page(win, doc);
+    row.props = Object.assign({}, row.props, { selectedIndex: 3 });
+    const shelf = doc.createElement('ytlr-horizontal-list-renderer');
+    const list = doc.createElement('yt-virtual-list');
+    const track = doc.createElement('div');
+    for (const x of ['27.5', '4', '51']) {
+      const item = doc.createElement('div');
+      item.style.transform = `translateX(${x}rem)`;
+      track.appendChild(item);
+    }
+    list.appendChild(track);
+    list.__instance = { A() {}, props: { size: 80, layout: 'horizontal', items: [1, 2, 3], getSize: () => 1, selectedIndex: 0 } };
+    shelf.appendChild(list);
+    doc.querySelector('ytlr-section-list-renderer > yt-virtual-list').appendChild(shelf);
+    await sleep(120);
+    const marks = [...doc.querySelectorAll('ytlr-horizontal-list-renderer')].map((e) => e.getAttribute('data-ytaf-inset'));
+    t(n('a row at its start: its inset (4rem) is read from its first tile; a scrolled row of the page takes it'),
+      marks.length === 2 && marks.every((m) => m === '4'), JSON.stringify(marks));
+  }
+
+  {
+    const { win, doc } = boot({}, true);
+    const { row } = page(win, doc);
+    await sleep(120);
+    t(n('100% (the default): nothing changes'),
+      row.props.size === 80 && row.redraws === 0 && !doc.documentElement.classList.contains('ytaf-tile-size'));
+  }
+
+  {
+    const { win, doc } = boot({ thumbnailSize: '60' }, false);
+    const { row } = page(win, doc);
+    await sleep(120);
+    t(n('no CSS variables (webOS 3): the setting is not applied'), row.props.size === 80 && row.redraws === 0);
+    const rows = await panelRows(win, doc);
+    t(n('...nor offered in the panel'), rows.length === 0, JSON.stringify(rows));
+  }
+});

@@ -1,0 +1,58 @@
+/* Thumbnail Size (tile-size.js), from NicholasBly/youtube-webos#218.
+   YouTube places its rows and tiles with offsets in rem: zooming the page's
+   vertical list shrinks the offsets with the tiles. */
+.ytaf-tile-size .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer > yt-virtual-list,
+.ytaf-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-section-list-renderer > yt-virtual-list {
+  zoom: var(--ytaf-thumb-scale);
+  width: calc(100vw / var(--ytaf-thumb-scale)) !important;
+}
+
+/* The clipping window stays as tall as the screen while its track is zoomed. */
+.ytaf-tile-size .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer > yt-virtual-list {
+  min-height: calc((100vh - 6.75rem) / var(--ytaf-thumb-scale));
+}
+
+/* Search keeps room for its controls above the results. */
+.ytaf-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-search-response-renderer,
+.ytaf-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer,
+.ytaf-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer > yt-virtual-list {
+  height: 100% !important;
+}
+
+/* The rows (a shelf's list, a search cluster's list) and what holds them
+   span the zoomed width. Matched by where they sit: YouTube rewrites a row's
+   class attribute when the focus moves. */
+.ytaf-tile-size .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer ytlr-shelf-renderer,
+.ytaf-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer ytlr-shelf-renderer,
+.ytaf-tile-size .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer ytlr-horizontal-list-renderer,
+.ytaf-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer ytlr-horizontal-list-renderer,
+.ytaf-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer ytlr-cluster-shelf-renderer,
+.ytaf-tile-size .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer ytlr-horizontal-list-renderer > yt-virtual-list,
+.ytaf-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer ytlr-horizontal-list-renderer > yt-virtual-list,
+.ytaf-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer ytlr-cluster-shelf-renderer > yt-virtual-list {
+  width: calc(100vw / var(--ytaf-thumb-scale)) !important;
+}
+
+/* A row's first tile starts where it does at 100% (its inset, see
+   markInset in tile-size.js), and the tiles scrolled past it stay hidden. */
+.ytaf-tile-size .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer ytlr-horizontal-list-renderer > yt-virtual-list,
+.ytaf-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer ytlr-horizontal-list-renderer > yt-virtual-list,
+.ytaf-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer ytlr-cluster-shelf-renderer > yt-virtual-list {
+  padding-left: calc(var(--ytaf-inset, 6.5rem) / var(--ytaf-thumb-scale) - var(--ytaf-inset, 6.5rem));
+  box-sizing: border-box;
+  /* Chrome 53 (webOS 4) knows only the prefixed one. */
+  -webkit-clip-path: inset(0 0 0 calc((var(--ytaf-inset, 6.5rem) - 0.375rem) / var(--ytaf-thumb-scale)));
+  clip-path: inset(0 0 0 calc((var(--ytaf-inset, 6.5rem) - 0.375rem) / var(--ytaf-thumb-scale)));
+}
+
+/* Row headings line up with their tiles. */
+.ytaf-tile-size .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer ytlr-shelf-header,
+.ytaf-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer ytlr-shelf-header {
+  position: relative;
+  left: calc(var(--ytaf-inset, 6.5rem) / var(--ytaf-thumb-scale) - var(--ytaf-inset, 6.5rem));
+}
+
+/* So does a search cluster's pill, placed on its own above the row. */
+.ytaf-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-cluster-shelf-renderer > ytlr-button-view-model {
+  left: calc(var(--ytaf-inset, 6.5rem) / var(--ytaf-thumb-scale) - var(--ytaf-inset, 6.5rem));
+}
