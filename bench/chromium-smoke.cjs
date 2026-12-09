@@ -179,8 +179,15 @@ const t = (name, ok, extra) => {
     const paused = read();
     host.className = 'WqyNac FKJMbd';
     const playing = read();
-    await new Promise((r) => setTimeout(r, 150));
-    const later = read();
+    // Frame by frame, up to 2 s, until every bar's scale has changed: one
+    // timed sample could land on the same phase of the 1 s cycle.
+    let later = playing;
+    const start = performance.now();
+    while (performance.now() - start < 2000) {
+      await new Promise((r) => requestAnimationFrame(r));
+      later = read();
+      if (later.every((b, i) => b.transform !== playing[i].transform)) break;
+    }
     host.className = 'FKJMbd';
     const stopped = read();
     host.remove();
