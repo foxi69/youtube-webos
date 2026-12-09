@@ -33,12 +33,33 @@ import { onWebClientRefused } from './web-client.js';
 // YouTube puts every element that scrolls back to its top (a capture "scroll"
 // listener on window), which pinned the settings pages there: the remote moved
 // the focus below the panel's edge and the page never followed. Registered
-// before YouTube's, at load, so it never sees the panel's own scrolling, nor
-// the chapter list's (Show Chapters).
+// at load, this stops the event before YouTube's sees the panel's own
+// scrolling, or the chapter list's (Show Chapters), when it comes first.
+const OWN_SCROLLERS = '.ytaf-ui-container, .ytaf-dialog-backdrop, .ytaf-chapter-list';
 window.addEventListener('scroll', (evt) => {
   const target = evt.target;
-  if (target instanceof Element && target.closest('.ytaf-ui-container, .ytaf-dialog-backdrop, .ytaf-chapter-list')) evt.stopImmediatePropagation();
+  if (target instanceof Element && target.closest(OWN_SCROLLERS)) evt.stopImmediatePropagation();
 }, true);
+// YouTube's listener can be registered first (a fresh install's first start),
+// and then it runs before ours. So its reset is dropped too: a write to an own
+// scroller's scrollTop or scrollLeft while that scroller's own scroll event is
+// being dispatched. The panel scrolls from key and wheel handlers, never there.
+// Chrome before 43 keeps these on each element, not on the prototype: there
+// only the listener above holds.
+['scrollTop', 'scrollLeft'].forEach((prop) => {
+  const desc = Object.getOwnPropertyDescriptor(Element.prototype, prop);
+  if (!desc || !desc.set || !desc.configurable) return;
+  Object.defineProperty(Element.prototype, prop, {
+    configurable: true,
+    enumerable: desc.enumerable,
+    get: desc.get,
+    set(value) {
+      const evt = window.event;
+      if (evt && evt.type === 'scroll' && evt.target === this && this.closest(OWN_SCROLLERS)) return;
+      desc.set.call(this, value);
+    }
+  });
+});
 
 let lastSafeFocus = null;
 let panelReturnFocus = null;
