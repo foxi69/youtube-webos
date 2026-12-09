@@ -10,3 +10,13 @@
   letter-spacing: 0.05rem;
   z-index: 1199;
 }
+
+/* A see-through dark grey, as the Stats for nerds panel (NicholasBly
+   discussion 220). Dark, not the 4K badge's light grey: the clock also shows
+   over the video, and white text on a light box vanishes in a bright scene.
+   OLED-Care and Clock Background: Faint keep the old box. */
+html:not(.oled-theme-active) .webOs-watch:not(.ytaf-clock-faint) {
+  padding: 0.4rem 0.75rem;
+  background-color: rgba(40, 40, 40, 0.8);
+  color: #fff;
+}

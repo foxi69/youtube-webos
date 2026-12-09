@@ -70,6 +70,12 @@ export const clockModes = {
   datetime: 'Date and Time'
 };
 
+/** The clock's box: the see-through dark grey, or the old faint one. */
+export const clockBackgroundModes = {
+  glass: 'Glass',
+  faint: 'Faint'
+};
+
 // Show Video Quality: a notice when a video starts, the tag under the title, or both.
 export const videoQualityDisplayModes = {
   off: 'Off',
@@ -492,6 +498,7 @@ const configOptions = new Map([
   ['clockDuringPlayback', { default: false, desc: 'Keep the Clock On During Playback' }],
   // How long videos have played since the app started, after the time (watch-time.js).
   ['showWatchTime', { default: false, desc: 'Show Watch Time With the Clock' }],
+  ['clockBackground', { default: 'glass', desc: 'Clock Background' }],
   ['enableOledCareMode', { default: false, desc: 'OLED-Care Mode (True Black UI)' }],
   ['videoShelfOpacity', { default: 100, desc: 'Video shelf opacity' }],
   // Takes YouTube's low-memory class off <body> (app-quality-fix.js).

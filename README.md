@@ -310,6 +310,7 @@ Return YouTube Dislike sends the id of every video you open to returnyoutubedisl
 | Clock in UI (Off, Time, Date and Time) | Off |
 | Keep the Clock On During Playback | Off |
 | Show Watch Time With the Clock | Off |
+| Clock Background (Glass: see-through dark grey, Faint: the old, almost clear box) | Glass |
 | OLED-Care Mode (True Black UI) | Off |
 | Disable Notifications | Off |
 | Type in Search with a Keyboard | On |

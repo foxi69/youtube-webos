@@ -131,6 +131,27 @@ const t = (name, ok, extra) => {
   t(n('Video Zoom: Fill crops the video, not on Shorts'),
     zoom.fit !== 'cover' && zoom.fill === 'cover' && zoom.shorts !== 'cover', JSON.stringify(zoom));
 
+  // The clock (and its watch time): a see-through dark grey with white text,
+  // as the Stats for nerds panel; OLED-Care keeps the old box.
+  const clock = await page.evaluate(() => {
+    const el = document.createElement('div');
+    el.className = 'webOs-watch';
+    el.textContent = '12:00';
+    document.body.appendChild(el);
+    const cs = getComputedStyle(el);
+    const out = { bg: cs.backgroundColor, color: cs.color };
+    document.documentElement.classList.add('oled-theme-active');
+    out.oled = getComputedStyle(el).backgroundColor;
+    document.documentElement.classList.remove('oled-theme-active');
+    el.classList.add('ytaf-clock-faint');
+    out.faint = getComputedStyle(el).backgroundColor;
+    el.remove();
+    return out;
+  });
+  t(n('the clock has the see-through dark grey box, the old one with OLED-Care or Faint'),
+    clock.bg === 'rgba(40, 40, 40, 0.8)' && clock.color === 'rgb(255, 255, 255)' &&
+    clock.oled === 'rgba(15, 15, 15, 0.3)' && clock.faint === 'rgba(15, 15, 15, 0.3)', JSON.stringify(clock));
+
   // The wheel over the settings panel never reaches YouTube's listener on
   // document, which turns each notch into an arrow key; elsewhere it does.
   // The events are cancelable and must stay uncanceled: a preventDefault
