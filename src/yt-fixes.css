@@ -43,7 +43,7 @@ ytlr-tile-renderer[style*='width: 12.75rem; height: 21.25rem;']
 
 /* move stats for nerds UI to the left side of the screen so it's not blocked by the settings panel */
 .iLKnN .html5-video-info-panel {
-	right: 40rem !important;
+	right: 38rem !important;
 	top: 12rem !important;
 }
 
@@ -51,12 +51,14 @@ ytlr-tile-renderer[style*='width: 12.75rem; height: 21.25rem;']
  * Stats for nerds: a see-through dark grey, rounded panel with some room
  * around the text, in the look of YouTube's own chips, instead of a square
  * near-black box with the text on its edges (NicholasBly discussion 220).
- * OLED-Care keeps it black.
+ * OLED-Care keeps it black. Not tied to the player: the panel opened from
+ * YouTube's gear menu (Stats) sits outside it, under .iLKnN, which is moved
+ * left above; 38rem leaves the room the padding takes, clear of the menu.
  */
-html:not(.oled-theme-active) .html5-video-player .html5-video-info-panel {
+html:not(.oled-theme-active) .html5-video-info-panel {
   background-color: rgba(40, 40, 40, 0.8);
 }
-.html5-video-player .html5-video-info-panel {
+html .html5-video-info-panel {
   border-radius: 0.5rem;
   padding: 0.5rem 0.75rem;
 }
