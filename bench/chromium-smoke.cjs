@@ -163,6 +163,8 @@ const t = (name, ok, extra) => {
   // after the bundle as on the TV, run on the bars while the video plays
   // (WqyNac on ytlr-equalizer) and not while it is paused. The bars' scale
   // must change between two frames, so a 0 s or stopped animation fails too.
+  // Pausing after playback takes WqyNac off and keeps FKJMbd, so the bars
+  // must stop then: a rule keyed to FKJMbd would keep them moving.
   const eq = await page.evaluate(async () => {
     const yt = document.createElement('style');
     yt.textContent = [1, 2, 3].map((i) => '@keyframes yt-equalizer-bar' + i + '-scale { from { transform: scaleY(0.2); } to { transform: scaleY(1); } }').join('');
@@ -179,15 +181,17 @@ const t = (name, ok, extra) => {
     const playing = read();
     await new Promise((r) => setTimeout(r, 150));
     const later = read();
+    host.className = 'FKJMbd';
+    const stopped = read();
     host.remove();
     yt.remove();
-    return { paused, playing, later };
+    return { paused, playing, later, stopped };
   });
   t(n('the playlist equalizer bars move while the video plays'),
     eq.playing.map((b) => b.name).join() === 'yt-equalizer-bar1-scale,yt-equalizer-bar2-scale,yt-equalizer-bar3-scale' &&
     eq.playing.every((b) => b.duration === '1s' && b.count === 'infinite' && b.state === 'running') &&
     eq.later.every((b, i) => b.transform !== eq.playing[i].transform) &&
-    eq.paused.every((b) => b.name === 'none'), JSON.stringify(eq));
+    eq.paused.every((b) => b.name === 'none') && eq.stopped.every((b) => b.name === 'none'), JSON.stringify(eq));
 
   // The settings panel: opened with the green key, a trusted key press with
   // the remote's code (404), sent as the browser's own input.
