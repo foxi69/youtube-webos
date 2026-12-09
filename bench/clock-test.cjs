@@ -200,13 +200,18 @@ run(async () => {
     env.cycleClock(); env.cycleClock();
     await sleep(50);
     t(n('...greyed out and out of the focus order with the clock off'), bgRow().tabIndex === -1 && bgRow().style.opacity === '0.5', bgRow().tabIndex + ' ' + bgRow().style.opacity);
-    // A Magic Remote click on the greyed row, or on either arrow, changes nothing.
-    const storedBg = env.stored().clockBackground;
-    bgRow().click();
-    bgRow().querySelectorAll('.arrow-btn').forEach((b) => { b.click(); });
-    await sleep(50);
-    const shownBg = bgRow().querySelector('.current-value').textContent;
-    t(n('...and clicks on it change nothing'), shownBg === 'Glass' && env.stored().clockBackground === storedBg, shownBg + ' ' + env.stored().clockBackground);
+    // A Magic Remote click on the greyed row, or on either arrow, changes
+    // nothing: checked after each, as Left then Right would cancel out.
+    // The settings are saved a moment later: Glass is stored before the clicks.
+    t(n('...Glass is stored'), await waitFor(() => env.stored().clockBackground === 'glass', 1000));
+    const storedBg = 'glass';
+    const [leftArrow, rightArrow] = bgRow().querySelectorAll('.arrow-btn');
+    for (const [what, target] of [['row', bgRow()], ['left arrow', leftArrow], ['right arrow', rightArrow]]) {
+      target.click();
+      await sleep(50);
+      const shownBg = bgRow().querySelector('.current-value').textContent;
+      t(n('...a click on its ' + what + ' changes nothing'), shownBg === 'Glass' && env.stored().clockBackground === storedBg, shownBg + ' ' + env.stored().clockBackground);
+    }
     t(n('Clock Background: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
 
