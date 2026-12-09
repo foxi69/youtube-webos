@@ -184,7 +184,7 @@ const t = (name, ok, extra) => {
     let later = playing;
     const start = performance.now();
     while (performance.now() - start < 2000) {
-      await new Promise((r) => requestAnimationFrame(r));
+      await new Promise((r) => window.requestAnimationFrame(r));
       later = read();
       if (later.every((b, i) => b.transform !== playing[i].transform)) break;
     }
