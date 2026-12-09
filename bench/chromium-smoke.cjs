@@ -16,7 +16,7 @@
  * except under CI, where that is a failure. The workflow installs both.
  */
 // The functions given to page.evaluate() and addInitScript() run in the page.
-/* global window, document, getComputedStyle */
+/* global window, document, getComputedStyle, WheelEvent */
 const fs = require('fs');
 const path = require('path');
 
@@ -151,6 +151,29 @@ const t = (name, ok, extra) => {
   t(n('the clock has the see-through dark grey box, the old one with OLED-Care or Faint'),
     clock.bg === 'rgba(40, 40, 40, 0.8)' && clock.color === 'rgb(255, 255, 255)' &&
     clock.oled === 'rgba(15, 15, 15, 0.3)' && clock.faint === 'rgba(15, 15, 15, 0.3)', JSON.stringify(clock));
+
+  // The wheel over the settings panel never reaches YouTube's listener on
+  // document, which turns each notch into an arrow key; elsewhere it does.
+  // The events are cancelable and must stay uncanceled: a preventDefault
+  // would stop the page under the pointer from scrolling.
+  const wheel = await page.evaluate(() => {
+    const seen = [];
+    const listen = (e) => seen.push(e.target.id);
+    document.addEventListener('wheel', listen);
+    const panel = document.createElement('div');
+    panel.className = 'ytaf-ui-container';
+    panel.innerHTML = '<div id="in-panel"></div>';
+    const outside = document.createElement('div');
+    outside.id = 'outside';
+    document.body.append(panel, outside);
+    const uncanceled = ['in-panel', 'outside'].map((id) => document.getElementById(id).dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120 })));
+    document.removeEventListener('wheel', listen);
+    panel.remove();
+    outside.remove();
+    return { seen, uncanceled };
+  });
+  t(n('the wheel over the settings panel does not reach YouTube'),
+    wheel.seen.length === 1 && wheel.seen[0] === 'outside' && wheel.uncanceled.every(Boolean), JSON.stringify(wheel));
 
   // Stats for nerds opened from YouTube's gear menu: the panel sits outside
   // the player, under .iLKnN, with YouTube's near-black box (added after the
