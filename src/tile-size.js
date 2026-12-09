@@ -143,7 +143,9 @@ function resizeLists() {
     // the rest under the guide.
     const pad = thumb === 1 ? 0 : (parseFloat(getComputedStyle(list).paddingLeft) || 0) / remPx();
     const size = original.size / thumb - pad;
-    if (size === props.size) continue;
+    // pending: a redraw back to YouTube's size was refused, the props already
+    // match and the row still draws the old count.
+    if (size === props.size && !prev?.pending) continue;
     const applied = thumb === 1 ? original : { ...original, size };
     resized.set(instance, { original, applied, pad, thumb });
     instance.props = applied;
@@ -151,17 +153,17 @@ function resizeLists() {
       redraw();
       failures.delete(instance);
     } catch (err) {
-      resized.set(instance, { original, applied: original, pad: 0 });
+      resized.set(instance, { original, applied: original, pad: 0, pending: true });
       instance.props = original;
       // YouTube refuses an update while the row's last one still runs
       // (Error "ih" in its build of 2026-12, seen on the TV as Home loads):
       // tried again on the next frame. A row refused ten times running
-      // turns the setting off.
+      // turns the setting off (at 100%, it stops trying).
       const count = (failures.get(instance) || 0) + 1;
       failures.set(instance, count);
-      if (thumb === 1) continue;
-      if (count >= MAX_FAILURES) giveUp('a row redraw keeps failing', err);
-      else schedule();
+      if (count < MAX_FAILURES) schedule();
+      else if (thumb !== 1) giveUp('a row redraw keeps failing', err);
+      else console.warn('[tile-size] a row redraw back to YouTube\'s size keeps failing', err);
     }
   }
 }

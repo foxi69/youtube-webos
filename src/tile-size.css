@@ -40,6 +40,8 @@
 .ytaf-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer ytlr-cluster-shelf-renderer > yt-virtual-list {
   padding-left: calc(var(--ytaf-inset, 6.5rem) / var(--ytaf-thumb-scale) - var(--ytaf-inset, 6.5rem));
   box-sizing: border-box;
+  /* Chrome 53 (webOS 4) knows only the prefixed one. */
+  -webkit-clip-path: inset(0 0 0 calc((var(--ytaf-inset, 6.5rem) - 0.375rem) / var(--ytaf-thumb-scale)));
   clip-path: inset(0 0 0 calc((var(--ytaf-inset, 6.5rem) - 0.375rem) / var(--ytaf-thumb-scale)));
 }
 

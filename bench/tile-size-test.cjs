@@ -156,6 +156,23 @@ run(async () => {
   }
 
   {
+    // Going back to 100% (here: a row with no redraw method turns the
+    // setting off), a row that refuses that redraw once is tried again.
+    const { win, doc } = boot({ thumbnailSize: '60' }, true);
+    const { row } = page(win, doc);
+    row.A = function () { if (++this.redraws === 2) throw new Error('ih'); };
+    await sleep(120);
+    const resizedOk = Math.abs(row.props.size - 80 / 0.6) < 1e-9;
+    const other = doc.createElement('yt-virtual-list');
+    other.__instance = { props: { size: 80, layout: 'horizontal' } };
+    doc.querySelector('ytlr-horizontal-list-renderer').appendChild(other);
+    await sleep(300);
+    t(n('back to 100%, a row refused once is redrawn at YouTube\'s size'),
+      resizedOk && row.props.size === 80 && row.redraws === 3 && !doc.documentElement.classList.contains('ytaf-tile-size'),
+      JSON.stringify({ resizedOk, size: row.props.size, redraws: row.redraws }));
+  }
+
+  {
     const { win, doc } = boot({ thumbnailSize: '60' }, true);
     const { row } = page(win, doc, { noRedraw: true });
     await sleep(120);
