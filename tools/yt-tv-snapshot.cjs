@@ -162,7 +162,10 @@ function pickBundle(dir, names) {
 
 function build(dir, ours = ourNames()) {
   const names = fs.readdirSync(dir);
-  const jsons = names.filter((n) => n.endsWith('.json')).map((n) => path.join(dir, n));
+  // A snapshot written beside the capture (build capture capture/old.json) is
+  // no response: it would bring back the names of the capture it was built from.
+  const jsons = names.filter((n) => n.endsWith('.json')).map((n) => path.join(dir, n))
+    .filter((f) => !fs.readFileSync(f, 'utf8').includes('"previewCommandPaths"'));
   // The YouTube names src/ uses that the server's responses hold (renderer
   // and command keys the public bundle may not name): the daily check cannot
   // see these, a TV capture can.
@@ -187,7 +190,7 @@ function diffCode(ac, bc) {
   return changes;
 }
 
-function diff(a, b) {
+function diff(a, b, ours = ourNames()) {
   const changes = diffCode((a.code && a.code.anchors) || {}, (b.code && b.code.anchors) || {});
   const fieldsOf = (s) => {
     const all = {};
@@ -212,9 +215,10 @@ function diff(a, b) {
   if ((a.previewCommands || []).length && !(b.previewCommands || []).length)
     changes.push('no preview command in the new capture at all');
   // A page holds only the shelves it shows: a name missing here may be one
-  // this capture's pages did not have. For reading, as the rest.
+  // this capture's pages did not have. For reading, as the rest. One src/ no
+  // longer uses is left out: the new snapshot did not look for it.
   for (const n of a.serverNames || []) {
-    if (b.serverNames && !b.serverNames.includes(n)) changes.push(`server: "${n}" is not in the new capture`);
+    if (b.serverNames && ours[n] && !b.serverNames.includes(n)) changes.push(`server: "${n}" is not in the new capture`);
   }
   return changes;
 }

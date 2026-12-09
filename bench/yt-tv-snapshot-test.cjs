@@ -77,9 +77,18 @@ const ours = { tileRenderer: ['a.js'], heatmapRenderer: ['b.js'] };
 const withHeat = build(capture('heat', command()), ours);
 t('a capture keeps the names src/ uses that its responses hold',
   JSON.stringify(withHeat.serverNames) === '["tileRenderer"]', JSON.stringify(withHeat.serverNames));
-const lost = diff(Object.assign({}, withHeat, { serverNames: ['heatmapRenderer', 'tileRenderer'] }), withHeat);
+const lost = diff(Object.assign({}, withHeat, { serverNames: ['heatmapRenderer', 'tileRenderer'] }), withHeat, ours);
 t('diff: a server name the new capture lacks is listed',
   lost.length === 1 && lost[0] === 'server: "heatmapRenderer" is not in the new capture', lost.join(' | '));
+const unused = diff(Object.assign({}, withHeat, { serverNames: ['heatmapRenderer', 'tileRenderer'] }), withHeat, { tileRenderer: ['a.js'] });
+t('diff: a server name src/ no longer uses is not called missing', unused.length === 0, unused.join(' | '));
+// A snapshot written into the capture's own folder, as its usage line does.
+const besideDir = capture('beside', command());
+fs.writeFileSync(path.join(besideDir, 'old.json'),
+  JSON.stringify(Object.assign({}, withHeat, { serverNames: ['heatmapRenderer', 'tileRenderer'] }), null, 2));
+const beside = build(besideDir, ours);
+t('build: a snapshot beside the responses brings no name back',
+  JSON.stringify(beside.serverNames) === '["tileRenderer"]', JSON.stringify(beside.serverNames));
 
 const split = build(bundles('split', { 'b0-main.js': 'var q=1;', 'b1-main.js': CODE, 'b2-main.js': 'z.graftPlayback(y);' }));
 t('several bundles: the one naming the most anchors is kept, not the first or the last',
