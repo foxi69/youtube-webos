@@ -562,6 +562,8 @@ const configOptions = new Map([
   ['startPage', { default: 'home', desc: 'Start Page' }],
   // tile-size.js: smaller tiles on the browse pages and Search, more in a row.
   ['thumbnailSize', { default: '100', desc: 'Thumbnail Size' }],
+  // Home's focused row is not drawn bigger (adblock.js, fixPreviewCommands).
+  ['keepFocusedRowSize', { default: false, desc: "Keep the Focused Row's Size" }],
   // "Not interested", "Don't recommend channel" and "Block channel" in the
   // long-press menu of a video (long-press-menu.js).
   ['extendLongPressMenu', { default: false, desc: 'More Options in the Long-Press Menu' }],
@@ -643,7 +645,8 @@ const DEVICE_KEYS = new Set([
   // Read when the app starts, before "Who's watching" picks an account.
   'startPage',
   // A matter of the screen's size, not of the account.
-  'thumbnailSize'
+  'thumbnailSize',
+  'keepFocusedRowSize'
 ]);
 const IDENTITY_KEY = 'yt.leanback.default::last-identity-used';
 // Ids first; names and e-mail only when the record has no id, as a rename

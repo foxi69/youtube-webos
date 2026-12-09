@@ -387,6 +387,8 @@ The actions each key can take are listed under [Remote control](#-remote-control
 | New Liquid Glass UI | Off |
 | Start Page (Home, Subscriptions, Library, History) | Home |
 | More Options in the Long-Press Menu | Off |
+| Thumbnail Size (100% to 60%: smaller tiles on Home, the other browse pages and Search, so more fit in a row) | 100% |
+| Keep the Focused Row's Size (Home's focused row is not drawn bigger; applies to rows loaded after the change: restart the app for a Home page already shown) | Off |
 | Hide Left Menu Entries (a switch per entry: Search, Subscriptions, Music, Gaming...) | None hidden |
 | DeArrow | Off |
 | Show the DeArrow Logo on Crowdsourced Titles/Thumbnails | On |

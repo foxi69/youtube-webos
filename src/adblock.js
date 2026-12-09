@@ -99,7 +99,8 @@ const CONFIG_KEYS = {
   HIDDEN_SIDEBAR: 'hiddenSidebarEntries',
   PREVIEW_HANDOVER: 'continuePreviews',
   PLAYLIST_PREVIEWS: 'playlistPreviews',
-  PREVIEW_AUTO_OPEN: 'previewsOpenVideo'
+  PREVIEW_AUTO_OPEN: 'previewsOpenVideo',
+  KEEP_ROW_SIZE: 'keepFocusedRowSize'
 };
 
 // A video counts as watched from this much of its red progress bar.
@@ -296,7 +297,9 @@ const cfgFlags = {
   // Previews Open the Video off: the timer goes. The seamless flag goes then,
   // and with Force Max Quality on too (fixPreviewCommands).
   stopAutoOpen: true,
-  stopSeamless: true
+  stopSeamless: true,
+  // Keep the Focused Row's Size: the rows' enlarge effect goes (fixPreviewCommands).
+  keepRowSize: false
 };
 
 // Set per response by filterResponse(): the pages that list videos because
@@ -383,6 +386,7 @@ function recomputeFilterFlags() {
   cfgFlags.continuePreviews = !!cfgSnapshot[CONFIG_KEYS.PREVIEW_HANDOVER];
   cfgFlags.dropPlaylistPreviews = !cfgSnapshot[CONFIG_KEYS.PLAYLIST_PREVIEWS];
   cfgFlags.stopAutoOpen = !cfgSnapshot[CONFIG_KEYS.PREVIEW_AUTO_OPEN];
+  cfgFlags.keepRowSize = !!cfgSnapshot[CONFIG_KEYS.KEEP_ROW_SIZE];
   cfgFlags.stopSeamless = cfgFlags.stopAutoOpen || forceQualityOn(cfgSnapshot[CONFIG_KEYS.FORCE_QUALITY]);
 
   fallbackFiltersEnabled = !!(
@@ -854,11 +858,12 @@ function filterResponse(data, text) {
   // The left menu, whatever else is on.
   if (cfgFlags.sidebar) applySidebar(data);
   // One native search of the text per switch that wants the walk: only a
-  // response with previews has these. A playlist page is walked whatever its
+  // response with previews, or with rows that grow, has these. A playlist page is walked whatever its
   // preview commands hold.
   if ((cfgFlags.stopSeamless && text.indexOf(AUTOTRANSITION_KEY) !== -1) ||
     (cfgFlags.stopAutoOpen && text.indexOf(INLINE_PLAYBACK_KEY) !== -1) ||
     (cfgFlags.dropPlaylistPreviews && text.indexOf(PLAYLIST_LIST_KEY) !== -1) ||
+    (cfgFlags.keepRowSize && text.indexOf(ENLARGE_KEY) !== -1) ||
     (cfgFlags.continuePreviews && BLOCK_ADOPTION_RE.test(text)))
     fixPreviewCommands(data, cfgFlags);
   // Audio-Only Mode streaming the sound alone, whatever else is on.
@@ -1951,6 +1956,10 @@ const AUTOTRANSITION_KEY = '"autotransitionDelayMs"';
 const INLINE_PLAYBACK_KEY = '"startInlinePlaybackCommand"';
 // playlistVideoListRenderer and playlistVideoListContinuation.
 const PLAYLIST_LIST_KEY = '"playlistVideoList';
+// Keep the Focused Row's Size, on: YouTube draws the focused row of Home bigger
+// (720x405 tiles instead of 528x297 at 1080p) when the row's shelf asks for it,
+// in tvhtml5Style.effects.enlarge (webOS 26 TV, 2026-12-09).
+const ENLARGE_KEY = '"enlarge"';
 const BLOCK_ADOPTION_RE = /"blockAdoption"\s*:\s*true/;
 const PREVIEW_MAX_DEPTH = 40;
 
@@ -1977,6 +1986,7 @@ function fixPreviewCommands(data, flags) {
     }
     if (flags.stopAutoOpen && obj.buttonRenderer) dropFocusPreview(obj.buttonRenderer);
     if (flags.continuePreviews && obj.blockAdoption === true) obj.blockAdoption = false;
+    if (flags.keepRowSize && obj.tvhtml5Style?.effects?.enlarge) obj.tvhtml5Style.effects.enlarge = false;
     if (obj.autotransitionDelayMs !== undefined) {
       if (flags.stopAutoOpen) obj.autotransitionDelayMs = -1;
       if (flags.stopSeamless && obj.forceSeamlessAutotransition) obj.forceSeamlessAutotransition = false;

@@ -1329,7 +1329,9 @@ function createOptionsPanel() {
       ...(tileSizeSupported ? [
         createAlignedCycleControl('thumbnailSize', tileSizeModes),
         createElement('div', { text: 'Smaller tiles on Home, the other browse pages and Search, so more fit in a row. 100% is the size YouTube draws', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } })
-      ] : [])
+      ] : []),
+      createConfigCheckbox('keepFocusedRowSize'),
+      createElement('div', { text: 'YouTube draws the row you are on bigger on Home. On, it stays the size of the others, so more of the next row shows. Applies to rows loaded after the change: restart the app for a Home page already shown', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } })
     ]));
 
     pageUITweaks.appendChild(createSidebarSection());
