@@ -124,6 +124,27 @@ const t = (name, ok, extra) => {
   t(n('Video Zoom: Fill crops the video, not on Shorts'),
     zoom.fit !== 'cover' && zoom.fill === 'cover' && zoom.shorts !== 'cover', JSON.stringify(zoom));
 
+  // The wheel over the settings panel never reaches YouTube's listener on
+  // document, which turns each notch into an arrow key; elsewhere it does.
+  const wheel = await page.evaluate(() => {
+    const seen = [];
+    const listen = (e) => seen.push(e.target.id);
+    document.addEventListener('wheel', listen);
+    const panel = document.createElement('div');
+    panel.className = 'ytaf-ui-container';
+    panel.innerHTML = '<div id="in-panel"></div>';
+    const outside = document.createElement('div');
+    outside.id = 'outside';
+    document.body.append(panel, outside);
+    for (const id of ['in-panel', 'outside']) document.getElementById(id).dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 120 }));
+    document.removeEventListener('wheel', listen);
+    panel.remove();
+    outside.remove();
+    return seen;
+  });
+  t(n('the wheel over the settings panel does not reach YouTube'),
+    wheel.length === 1 && wheel[0] === 'outside', JSON.stringify(wheel));
+
   // Stats for nerds opened from YouTube's gear menu: the panel sits outside
   // the player, under .iLKnN, with YouTube's near-black box (added after the
   // bundle, as on the TV). It is grey and rounded too; OLED-Care keeps it black.

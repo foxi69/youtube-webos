@@ -40,6 +40,16 @@ window.addEventListener('scroll', (evt) => {
   if (target instanceof Element && target.closest('.ytaf-ui-container, .ytaf-dialog-backdrop, .ytaf-chapter-list')) evt.stopImmediatePropagation();
 }, true);
 
+// The Magic Remote wheel over the settings panel scrolls the page under the
+// pointer by itself. YouTube also turns each notch into an Up or Down key (a
+// wheel listener on document), which moved the focus a row and scrolled the
+// page to it again, so the page jumped. Stopped on window, before YouTube's;
+// no preventDefault, so the page still scrolls.
+window.addEventListener('wheel', (evt) => {
+  const target = evt.target;
+  if (target instanceof Element && target.closest('.ytaf-ui-container')) evt.stopImmediatePropagation();
+}, true);
+
 let lastSafeFocus = null;
 let panelReturnFocus = null;
 let oledKeepAliveTimer = null;
