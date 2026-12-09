@@ -16,7 +16,7 @@
  * except under CI, where that is a failure. The workflow installs both.
  */
 // The functions given to page.evaluate() and addInitScript() run in the page.
-/* global window, document, getComputedStyle */
+/* global window, document, getComputedStyle, WheelEvent */
 const fs = require('fs');
 const path = require('path');
 
