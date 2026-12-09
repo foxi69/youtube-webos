@@ -15,9 +15,10 @@ let cachedLaunchParams = null;
 export function extractLaunchParams() {
   if (cachedLaunchParams) return cachedLaunchParams;
 
-  if (window.launchParams) {
+  const raw = window.launchParams || (window.PalmSystem && window.PalmSystem.launchParams) || (window.webOSSystem && window.webOSSystem.launchParams);
+  if (raw) {
     try {
-      cachedLaunchParams = JSON.parse(window.launchParams);
+      cachedLaunchParams = JSON.parse(raw);
       return cachedLaunchParams;
     } catch (e) {
       console.warn('Failed to parse launchParams', e);
