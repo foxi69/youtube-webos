@@ -200,6 +200,13 @@ run(async () => {
     env.cycleClock(); env.cycleClock();
     await sleep(50);
     t(n('...greyed out and out of the focus order with the clock off'), bgRow().tabIndex === -1 && bgRow().style.opacity === '0.5', bgRow().tabIndex + ' ' + bgRow().style.opacity);
+    // A Magic Remote click on the greyed row, or on either arrow, changes nothing.
+    const storedBg = env.stored().clockBackground;
+    bgRow().click();
+    bgRow().querySelectorAll('.arrow-btn').forEach((b) => { b.click(); });
+    await sleep(50);
+    const shownBg = bgRow().querySelector('.current-value').textContent;
+    t(n('...and clicks on it change nothing'), shownBg === 'Glass' && env.stored().clockBackground === storedBg, shownBg + ' ' + env.stored().clockBackground);
     t(n('Clock Background: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
 

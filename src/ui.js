@@ -390,6 +390,9 @@ function createSection(title, elements, variant) {
 function createGenericControlRow(labelText, displayValueGetter, onLeft, onRight, onClick, extraElements = null) {
   const valueText = createElement('span', { class: 'current-value' });
   const updateDisplay = () => valueText.textContent = displayValueGetter();
+  // A row greyed out by another setting is out of the focus order (tabIndex
+  // -1); a Magic Remote click on it or its arrows changes nothing either.
+  const act = (fn) => { if (container.tabIndex !== -1) fn(); };
 
   const container = createElement('div', { 
     class: 'shortcut-control-row',
@@ -397,17 +400,17 @@ function createGenericControlRow(labelText, displayValueGetter, onLeft, onRight,
     tabIndex: 0,
     events: {
       keydown: (e) => {
-        if (e.keyCode === REMOTE_KEYS.LEFT.code) { onLeft(); e.stopPropagation(); e.preventDefault(); }
-        else if (e.keyCode === REMOTE_KEYS.RIGHT.code || e.keyCode === REMOTE_KEYS.ENTER.code) { onRight(); e.stopPropagation(); e.preventDefault(); }
+        if (e.keyCode === REMOTE_KEYS.LEFT.code) { act(onLeft); e.stopPropagation(); e.preventDefault(); }
+        else if (e.keyCode === REMOTE_KEYS.RIGHT.code || e.keyCode === REMOTE_KEYS.ENTER.code) { act(onRight); e.stopPropagation(); e.preventDefault(); }
       },
-      click: () => onClick()
+      click: () => act(onClick)
     }
   },
     createElement('span', { text: labelText, class: 'shortcut-label', style: { fontSize: '2.1vh' } }),
     createElement('div', { class: 'shortcut-value-container' },
-      createElement('span', { text: '<', class: 'arrow-btn', events: { click: (e) => { e.stopPropagation(); onLeft(); } } }),
+      createElement('span', { text: '<', class: 'arrow-btn', events: { click: (e) => { e.stopPropagation(); act(onLeft); } } }),
       valueText,
-      createElement('span', { text: '>', class: 'arrow-btn', events: { click: (e) => { e.stopPropagation(); onRight(); } } })
+      createElement('span', { text: '>', class: 'arrow-btn', events: { click: (e) => { e.stopPropagation(); act(onRight); } } })
     )
   );
 
