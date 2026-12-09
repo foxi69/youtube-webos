@@ -214,6 +214,47 @@ const t = (name, ok, extra) => {
     layer.classOff && layer.layers.every((c) => c === 'rgba(0, 0, 0, 0)') &&
     layer.unmarked.every((c) => c === 'rgb(3, 3, 3)'), JSON.stringify(layer));
 
+  // The now-playing equalizer (NicholasBly#226): YouTube's keyframes, added
+  // after the bundle as on the TV, run on the bars while the video plays
+  // (WqyNac on ytlr-equalizer) and not while it is paused. The bars' scale
+  // must change between two frames, so a 0 s or stopped animation fails too.
+  // Pausing after playback takes WqyNac off and keeps FKJMbd, so the bars
+  // must stop then: a rule keyed to FKJMbd would keep them moving.
+  const eq = await page.evaluate(async () => {
+    const yt = document.createElement('style');
+    yt.textContent = [1, 2, 3].map((i) => '@keyframes yt-equalizer-bar' + i + '-scale { from { transform: scaleY(0.2); } to { transform: scaleY(1); } }').join('');
+    document.head.appendChild(yt);
+    const host = document.createElement('ytlr-equalizer');
+    for (let i = 0; i < 3; i++) host.appendChild(document.createElement('div'));
+    document.body.appendChild(host);
+    const read = () => [...host.children].map((b) => {
+      const cs = getComputedStyle(b);
+      return { name: cs.animationName, duration: cs.animationDuration, count: cs.animationIterationCount, state: cs.animationPlayState, transform: cs.transform };
+    });
+    const paused = read();
+    host.className = 'WqyNac FKJMbd';
+    const playing = read();
+    // Frame by frame, up to 2 s, until every bar's scale has changed: one
+    // timed sample could land on the same phase of the 1 s cycle.
+    let later = playing;
+    const start = performance.now();
+    while (performance.now() - start < 2000) {
+      await new Promise((r) => window.requestAnimationFrame(r));
+      later = read();
+      if (later.every((b, i) => b.transform !== playing[i].transform)) break;
+    }
+    host.className = 'FKJMbd';
+    const stopped = read();
+    host.remove();
+    yt.remove();
+    return { paused, playing, later, stopped };
+  });
+  t(n('the playlist equalizer bars move while the video plays'),
+    eq.playing.map((b) => b.name).join() === 'yt-equalizer-bar1-scale,yt-equalizer-bar2-scale,yt-equalizer-bar3-scale' &&
+    eq.playing.every((b) => b.duration === '1s' && b.count === 'infinite' && b.state === 'running') &&
+    eq.later.every((b, i) => b.transform !== eq.playing[i].transform) &&
+    eq.paused.every((b) => b.name === 'none') && eq.stopped.every((b) => b.name === 'none'), JSON.stringify(eq));
+
   // The settings panel: opened with the green key, a trusted key press with
   // the remote's code (404), sent as the browser's own input.
   const cdp = await context.newCDPSession(page);
