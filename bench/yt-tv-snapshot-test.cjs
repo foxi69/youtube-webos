@@ -82,6 +82,14 @@ t('diff: a server name the new capture lacks is listed',
   lost.length === 1 && lost[0] === 'server: "heatmapRenderer" is not in the new capture', lost.join(' | '));
 const unused = diff(Object.assign({}, withHeat, { serverNames: ['heatmapRenderer', 'tileRenderer'] }), withHeat, { tileRenderer: ['a.js'] });
 t('diff: a server name src/ no longer uses is not called missing', unused.length === 0, unused.join(' | '));
+const asTextDir = capture('text', command());
+fs.writeFileSync(path.join(asTextDir, '03.json'), JSON.stringify({ messageRenderer: { text: 'heatmapRenderer' } }));
+const asText = build(asTextDir, ours);
+t('build: a name that is only a text in a response is not a key it holds',
+  JSON.stringify(asText.serverNames) === '["tileRenderer"]', JSON.stringify(asText.serverNames));
+fs.writeFileSync(path.join(asTextDir, '03.json'), '{"heatmapRenderer" : {}}');
+t('build: a key with a space before its colon counts',
+  JSON.stringify(build(asTextDir, ours).serverNames) === '["heatmapRenderer","tileRenderer"]');
 // A snapshot written into the capture's own folder, as its usage line does.
 const besideDir = capture('beside', command());
 fs.writeFileSync(path.join(besideDir, 'old.json'),

@@ -174,7 +174,7 @@ function build(dir, ours = ourNames()) {
     taken: new Date().toISOString().slice(0, 10),
     code: pickBundle(dir, names),
     ...fromResponses(jsons),
-    serverNames: Object.keys(ours).filter((n) => text.includes(`"${n}"`)).sort()
+    serverNames: Object.keys(ours).filter((n) => new RegExp(`"${n}"\\s*:`).test(text)).sort()
   };
 }
 
