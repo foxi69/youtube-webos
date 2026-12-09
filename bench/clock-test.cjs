@@ -88,14 +88,15 @@ function boot(cfg, start, hold = false) {
     input.dispatchEvent(new win.Event('change', { bubbles: true }));
   });
   // Clock in UI is a cycle row: OK steps Off -> Time -> Date and Time -> Off.
-  const cycleClock = () => withPanel(() => {
+  const cycleRow = (re) => withPanel(() => {
     const row = [...doc.querySelectorAll('.ytaf-ui-container .shortcut-control-row')]
-      .find((r) => /Clock in UI/.test(r.textContent));
+      .find((r) => re.test(r.textContent));
     row.click();
     return row.querySelector('.current-value').textContent;
   });
+  const cycleClock = () => cycleRow(/Clock in UI/);
   const stateChange = (state) => win.dispatchEvent(new win.CustomEvent('yt-player-state-change', { detail: { state } }));
-  return { win, doc, errors, clock, release, now, el, text, shown, hidden, toggle, cycleClock, stateChange, stored: () => JSON.parse(win.localStorage.getItem('ytaf-configuration')) };
+  return { win, doc, errors, clock, release, now, el, text, shown, hidden, toggle, cycleRow, cycleClock, stateChange, stored: () => JSON.parse(win.localStorage.getItem('ytaf-configuration')) };
 }
 
 run(async () => {
@@ -179,6 +180,27 @@ run(async () => {
     await sleep(50);
     t(n('...and on again: the same'), intact(), env.text());
     t(n('OLED-Care: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+  }
+
+  // ---- Clock Background ----
+  {
+    const env = boot({ clockMode: 'time' }, MID);
+    await sleep(100);
+    const faint = () => env.doc.querySelector('.webOs-watch').classList.contains('ytaf-clock-faint');
+    t(n('Clock Background: Glass by default'), !faint());
+    const v = env.cycleRow(/Clock Background/);
+    await sleep(50);
+    t(n('...Faint from the panel marks the clock'), v === 'Faint' && faint(), v);
+    t(n('...and is stored'), await waitFor(() => env.stored().clockBackground === 'faint', 1000));
+    env.cycleRow(/Clock Background/);
+    await sleep(50);
+    t(n('...and Glass again'), !faint());
+    const bgRow = () => [...env.doc.querySelectorAll('.ytaf-ui-container .shortcut-control-row')].find((r) => /Clock Background/.test(r.textContent));
+    t(n('...its row is active with the clock on'), bgRow().tabIndex === 0 && bgRow().style.opacity === '1');
+    env.cycleClock(); env.cycleClock();
+    await sleep(50);
+    t(n('...greyed out and out of the focus order with the clock off'), bgRow().tabIndex === -1 && bgRow().style.opacity === '0.5', bgRow().tabIndex + ' ' + bgRow().style.opacity);
+    t(n('Clock Background: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
 
   // ---- Off ----

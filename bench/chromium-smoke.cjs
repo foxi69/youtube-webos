@@ -136,12 +136,14 @@ const t = (name, ok, extra) => {
     document.documentElement.classList.add('oled-theme-active');
     out.oled = getComputedStyle(el).backgroundColor;
     document.documentElement.classList.remove('oled-theme-active');
+    el.classList.add('ytaf-clock-faint');
+    out.faint = getComputedStyle(el).backgroundColor;
     el.remove();
     return out;
   });
-  t(n('the clock has the see-through dark grey box, the old one with OLED-Care'),
+  t(n('the clock has the see-through dark grey box, the old one with OLED-Care or Faint'),
     clock.bg === 'rgba(40, 40, 40, 0.8)' && clock.color === 'rgb(255, 255, 255)' &&
-    clock.oled === 'rgba(15, 15, 15, 0.3)', JSON.stringify(clock));
+    clock.oled === 'rgba(15, 15, 15, 0.3)' && clock.faint === 'rgba(15, 15, 15, 0.3)', JSON.stringify(clock));
 
   // Remove Black Text Boxes (on by default) takes YouTube's memory saving
   // class off <body>; the full-screen near-black layer YouTube draws over a

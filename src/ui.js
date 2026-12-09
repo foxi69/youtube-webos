@@ -1,4 +1,4 @@
-import { aiVideoModes, subtitlesAtStartModes, logoStyles, timeRemainingModes, thumbnailQualityModes, videoCodecModes, uiThemes, clockModes, startPageModes, minVideoLengthModes, seekStepModes, maxVideoAgeModes, searchUploadDateModes, dearrowTitleFormats, dearrowThumbnailFallbacks, forceQualityModes, subtitlePositionModes, videoZoomModes, subtitleDelayModes, subtitleTextColorModes, subtitleOutlineModes, subtitleBackgroundModes, subtitleOpacityModes, sbMinSegmentLengthModes, searchDurationModes, searchTypeModes, searchFeatureModes } from './config.js';
+import { aiVideoModes, subtitlesAtStartModes, logoStyles, timeRemainingModes, thumbnailQualityModes, videoCodecModes, uiThemes, clockModes, clockBackgroundModes, startPageModes, minVideoLengthModes, seekStepModes, maxVideoAgeModes, searchUploadDateModes, dearrowTitleFormats, dearrowThumbnailFallbacks, forceQualityModes, subtitlePositionModes, videoZoomModes, subtitleDelayModes, subtitleTextColorModes, subtitleOutlineModes, subtitleBackgroundModes, subtitleOpacityModes, sbMinSegmentLengthModes, searchDurationModes, searchTypeModes, searchFeatureModes } from './config.js';
 import { configAddChangeListener, configRead, configWrite, configGetDesc, segmentTypes, configGetDefault, shortcutActions, sbModes, sbModesHighlight, videoPreviewModes, videoQualityDisplayModes, configGetProfileStatus, configResetCounters } from './config.js';
 import './ui.css';
 import './auto-login.js';
@@ -1158,13 +1158,17 @@ function createOptionsPanel() {
   ]));
   // The logo in the header also cycles the theme, but a remote cannot focus
   // it, so the setting needs a row of its own to be reachable on a TV.
-  // Keep the Clock On During Playback and Show Watch Time mean nothing with the clock off.
+  // Keep the Clock On During Playback, Show Watch Time and Clock Background mean nothing with the clock off.
   const elClockDuringPlayback = createConfigCheckbox('clockDuringPlayback');
   const elShowWatchTime = createConfigCheckbox('showWatchTime');
+  const elClockBackground = createAlignedCycleControl('clockBackground', clockBackgroundModes);
   const updateClockRow = () => {
     const clockOn = configRead('clockMode') !== 'off';
     setState(elClockDuringPlayback, clockOn);
     setState(elShowWatchTime, clockOn);
+    // A cycle row: greyed out and out of the focus order.
+    elClockBackground.style.opacity = clockOn ? '1' : '0.5';
+    elClockBackground.tabIndex = clockOn ? 0 : -1;
   };
   configAddChangeListener('clockMode', updateClockRow);
   updateClockRow();
@@ -1173,7 +1177,7 @@ function createOptionsPanel() {
   const updateAutoLoginRow = () => setState(elAutoSelectAccount, !!configRead('enableAutoLogin'));
   configAddChangeListener('enableAutoLogin', updateAutoLoginRow);
   updateAutoLoginRow();
-  const interfaceGroup = [createAlignedCycleControl('uiTheme', uiThemes), createConfigCheckbox('enableAutoLogin'), elAutoSelectAccount, createPerAccountControl(), createAlignedCycleControl('thumbnailQuality', thumbnailQualityModes), createConfigCheckbox('dearrowUntranslatedTitles'), createElement('div', { text: 'Video titles as their uploader wrote them, where YouTube shows them translated into your language. One request to YouTube per video shown', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }), createLogoControl(), createAlignedCycleControl('clockMode', clockModes), elClockDuringPlayback, elShowWatchTime, createConfigCheckbox('enableOledCareMode'), createConfigCheckbox('disableNotifications'), createConfigCheckbox('keyboardSearch'), createAlignedCycleControl('searchUploadDate', searchUploadDateModes), createAlignedCycleControl('searchDuration', searchDurationModes), createAlignedCycleControl('searchType', searchTypeModes), createAlignedCycleControl('searchFeature', searchFeatureModes), createConfigCheckbox('pointerSettingsButton'), createConfigCheckbox('disableAnimations'), createConfigCheckbox('keepAppOpenWhenPaused')];
+  const interfaceGroup = [createAlignedCycleControl('uiTheme', uiThemes), createConfigCheckbox('enableAutoLogin'), elAutoSelectAccount, createPerAccountControl(), createAlignedCycleControl('thumbnailQuality', thumbnailQualityModes), createConfigCheckbox('dearrowUntranslatedTitles'), createElement('div', { text: 'Video titles as their uploader wrote them, where YouTube shows them translated into your language. One request to YouTube per video shown', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }), createLogoControl(), createAlignedCycleControl('clockMode', clockModes), elClockDuringPlayback, elShowWatchTime, elClockBackground, createConfigCheckbox('enableOledCareMode'), createConfigCheckbox('disableNotifications'), createConfigCheckbox('keyboardSearch'), createAlignedCycleControl('searchUploadDate', searchUploadDateModes), createAlignedCycleControl('searchDuration', searchDurationModes), createAlignedCycleControl('searchType', searchTypeModes), createAlignedCycleControl('searchFeature', searchFeatureModes), createConfigCheckbox('pointerSettingsButton'), createConfigCheckbox('disableAnimations'), createConfigCheckbox('keepAppOpenWhenPaused')];
   // The cast block only exists on webOS 25 (see userScript.js).
   // Shown only where userScript.js starts it: webOS 25, not the simulator.
   if (isWebOS25() && !simulatorMode) interfaceGroup.push(createConfigCheckbox('blockWebosCast'));

@@ -39,6 +39,9 @@ class Watch {
     configAddChangeListener('clockDuringPlayback', this.updateVisibility);
     this.refreshText = this.refreshText.bind(this);
     configAddChangeListener('showWatchTime', this.refreshText);
+    this.setBackground = this.setBackground.bind(this);
+    configAddChangeListener('clockBackground', this.setBackground);
+    this.setBackground();
 
     // Initial check
     this.updateVisibility();
@@ -50,6 +53,11 @@ class Watch {
     // Accessibility helper
     this._watch.setAttribute('aria-hidden', 'true');
     document.body.appendChild(this._watch);
+  }
+
+  /** Faint: the old box, almost clear (watch.css). */
+  setBackground() {
+    this._watch.classList.toggle('ytaf-clock-faint', configRead('clockBackground') === 'faint');
   }
 
   /** Time only, or the date with it; shown at once. */
@@ -148,6 +156,7 @@ class Watch {
 
     configRemoveChangeListener('clockDuringPlayback', this.updateVisibility);
     configRemoveChangeListener('showWatchTime', this.refreshText);
+    configRemoveChangeListener('clockBackground', this.setBackground);
     
     if (this.boundStateChange) {
         window.removeEventListener('yt-player-state-change', this.boundStateChange);
