@@ -42,6 +42,13 @@ const UA = modern
 
 const PAGE = `<!doctype html><html><head><title>YouTube on TV</title></head>
 <body class="WEB_PAGE_TYPE_BROWSE" style="margin:0;background:#000">
+<script>
+// YouTube's scroll reset (main.js, 2026-12): every element that scrolls is put
+// back to its top. Registered before the bundle, as on a TV's first start.
+window.addEventListener('scroll', function (e) {
+  if (e.target instanceof Element && (e.target.scrollLeft || e.target.scrollTop)) { e.target.scrollLeft = 0; e.target.scrollTop = 0; }
+}, { capture: true });
+</script>
 <ytlr-app>
   <div id="ytlr-player__player-container"><video></video></div>
 </ytlr-app></body></html>`;
@@ -241,6 +248,26 @@ const t = (name, ok, extra) => {
       return { inside: !!a && el.contains(a), html: a && a.outerHTML.slice(0, 120) };
     });
     t(n('the down arrow moves the focus within the panel'), after.inside && after.html !== before, `${before} -> ${after.html}`);
+    // Down through the open page scrolls it with the focus, though YouTube's
+    // scroll reset was registered before the bundle (a fresh install's first
+    // start): the page stayed at its top and the focus went below its edge.
+    // Down from the page's last control goes to the tabs, so it stops at
+    // the first press that scrolled the page (or after 15).
+    const readDeep = () => page.evaluate(() => {
+      const p = [...document.querySelectorAll('.ytaf-settings-page')].find((el) => el.offsetParent !== null);
+      const pb = p.getBoundingClientRect();
+      const ab = document.activeElement.getBoundingClientRect();
+      return { scrollTop: p.scrollTop, overflow: p.scrollHeight - p.clientHeight,
+        focusInView: ab.top >= pb.top - 1 && ab.bottom <= pb.bottom + 1 };
+    });
+    let deep = await readDeep();
+    for (let i = 0; i < 15 && deep.scrollTop === 0; i++) {
+      await page.keyboard.press('ArrowDown');
+      await page.waitForTimeout(100);
+      deep = await readDeep();
+    }
+    t(n('Down scrolls a long page past the scroll reset of YouTube'),
+      deep.overflow > 0 && deep.scrollTop > 0 && deep.focusInView, JSON.stringify(deep));
   }
 
   // The engine's own fetch through the bundle's hook.
