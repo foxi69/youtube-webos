@@ -73,6 +73,36 @@ function bundles(name, files) {
   for (const [file, code] of Object.entries(files)) fs.writeFileSync(path.join(dir, file), code);
   return dir;
 }
+const ours = { tileRenderer: ['a.js'], heatmapRenderer: ['b.js'] };
+const withHeat = build(capture('heat', command()), ours);
+t('a capture keeps the names src/ uses that its responses hold',
+  JSON.stringify(withHeat.serverNames) === '["tileRenderer"]', JSON.stringify(withHeat.serverNames));
+const lost = diff(Object.assign({}, withHeat, { serverNames: ['heatmapRenderer', 'tileRenderer'] }), withHeat, ours);
+t('diff: a server name the new capture lacks is listed',
+  lost.length === 1 && lost[0] === 'server: "heatmapRenderer" is not in the new capture', lost.join(' | '));
+const unused = diff(Object.assign({}, withHeat, { serverNames: ['heatmapRenderer', 'tileRenderer'] }), withHeat, { tileRenderer: ['a.js'] });
+t('diff: a server name src/ no longer uses is not called missing', unused.length === 0, unused.join(' | '));
+const asTextDir = capture('text', command());
+fs.writeFileSync(path.join(asTextDir, '03.json'), JSON.stringify({ messageRenderer: { text: 'heatmapRenderer' } }));
+const asText = build(asTextDir, ours);
+t('build: a name that is only a text in a response is not a key it holds',
+  JSON.stringify(asText.serverNames) === '["tileRenderer"]', JSON.stringify(asText.serverNames));
+fs.writeFileSync(path.join(asTextDir, '03.json'), '{"heatmapRenderer" : {}}');
+t('build: a key with a space before its colon counts',
+  JSON.stringify(build(asTextDir, ours).serverNames) === '["heatmapRenderer","tileRenderer"]');
+// A snapshot written into the capture's own folder, as its usage line does:
+// the old one holds forceSeamlessAutotransition as a key (its preview
+// command's fields), the new responses do not, so read as a response it
+// would bring the name back.
+const besideDir = capture('beside', command({ forceSeamlessAutotransition: undefined }));
+const oursBeside = { tileRenderer: ['a.js'], forceSeamlessAutotransition: ['b.js'] };
+const oldSnap = build(capture('beside-old', command()), oursBeside);
+fs.writeFileSync(path.join(besideDir, 'old.json'), JSON.stringify(oldSnap, null, 2));
+const beside = build(besideDir, oursBeside);
+t('build: a snapshot beside the responses brings no name back',
+  /"forceSeamlessAutotransition":/.test(fs.readFileSync(path.join(besideDir, 'old.json'), 'utf8')) &&
+  JSON.stringify(beside.serverNames) === '["tileRenderer"]', JSON.stringify(beside.serverNames));
+
 const split = build(bundles('split', { 'b0-main.js': 'var q=1;', 'b1-main.js': CODE, 'b2-main.js': 'z.graftPlayback(y);' }));
 t('several bundles: the one naming the most anchors is kept, not the first or the last',
   !!split.code && split.code.bundle === 'b1-main.js' && split.code.anchors.blockAdoption.count === 1 &&
@@ -86,7 +116,7 @@ t('no bundle names any: the first is kept and the names show as gone',
   JSON.stringify(unnamed.code && unnamed.code.bundle) + ' ' + unnamedDiff.join(' | '));
 
 // ---- watch-code: the daily check of the public bundle, the network stubbed ----
-const { mainBundleUrl, watchCode, codeAnchors } = require('../tools/yt-tv-snapshot.cjs');
+const { mainBundleUrl, watchCode, codeAnchors, ourNames } = require('../tools/yt-tv-snapshot.cjs');
 const BASE = '/s/_/kabuki/_/js/k=kabuki.base_cr.en_US.abc.es5.O/am=AAAA/d=1/excm=main/rs=XYZ/m=base';
 const PAGE = '<html><script nonce="n">var a="' + BASE + '";</script>' +
   '<link href="/s/_/kabuki/_/ss/k\\u003dkabuki.base_cr.W.L.W.O/m\\u003dmain"></html>';
@@ -98,10 +128,13 @@ t('a page without a base bundle gives none', mainBundleUrl('<html>nothing</html>
 const TV_CODE = { bundle: '_excm_main_m_main.js', bytes: CODE.length, anchors: codeAnchors(CODE) };
 const pad = 'x'.repeat(120000);
 const BUNDLE = pad + CODE;
-function snapshotFile(withPublic) {
+const BUILD = 'kabuki.base_cr.en_US.abc.es5.O';
+function snapshotFile(withPublic, extra = {}) {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'yt-snap-watch-')), 'snap.json');
   const snap = { taken: '2026-11-14', code: TV_CODE };
-  if (withPublic) snap.publicCode = { taken: '2026-11-14', bytes: BUNDLE.length, anchors: codeAnchors(BUNDLE) };
+  if (withPublic) {
+    snap.publicCode = Object.assign({ taken: '2026-11-14', build: BUILD, bytes: BUNDLE.length, anchors: codeAnchors(BUNDLE), names: [] }, extra);
+  }
   fs.writeFileSync(file, JSON.stringify(snap));
   return file;
 }
@@ -143,4 +176,37 @@ run(async () => {
   const before = fs.readFileSync(unwritten, 'utf8');
   await watchCode(unwritten, { fetchFn: stub(PAGE, changedBundle) });
   t('watch without --write leaves the snapshot as it was', fs.readFileSync(unwritten, 'utf8') === before);
+
+  // The YouTube names src/ uses: one the bundle had and has no more is a
+  // change, with the files that use it.
+  const names = { 'ytlr-foo-renderer': ['a.js', 'b.css'], fooViewModel: ['a.js'], 'yt-never-there': ['c.js'] };
+  const tracked = { names: ['fooViewModel', 'ytlr-foo-renderer'] };
+  const kept2 = await watchCode(snapshotFile(true, tracked), { names, fetchFn: stub(PAGE, BUNDLE + 'ytlr-foo-renderer fooViewModel') });
+  t('watch names: all still in the bundle is status 0', kept2.status === 0, kept2.report);
+  const gone = await watchCode(snapshotFile(true, tracked), { names, fetchFn: stub(PAGE, BUNDLE + 'fooViewModel') });
+  t('watch names: one gone is status 1, with the files that use it', gone.status === 1 &&
+    /name "ytlr-foo-renderer" is gone \(used in a\.js, b\.css\)/.test(gone.report) && !/fooViewModel/.test(gone.report) &&
+    !/yt-never-there/.test(gone.report), gone.report);
+  const longer = await watchCode(snapshotFile(true, tracked), { names, fetchFn: stub(PAGE, BUNDLE + 'fooViewModel ytlr-foo-renderer-header') });
+  t('watch names: one left only inside a longer name is gone', longer.status === 1 && /"ytlr-foo-renderer" is gone/.test(longer.report), longer.report);
+  const dropped = await watchCode(snapshotFile(true, tracked), { names: { fooViewModel: ['a.js'] }, fetchFn: stub(PAGE, BUNDLE + 'fooViewModel') });
+  t('watch names: one our code no longer uses is not a change', dropped.status === 0, dropped.report);
+  const unlisted = await watchCode(snapshotFile(true, { names: undefined }), { names, fetchFn: stub(PAGE, BUNDLE) });
+  t('watch names: a snapshot with no name list yet is status 1', unlisted.status === 1 && /no name list/.test(unlisted.report), unlisted.report);
+  const srcDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yt-snap-src-'));
+  fs.mkdirSync(path.join(srcDir, 'sub'));
+  fs.writeFileSync(path.join(srcDir, 'a.js'), "q('ytlr-one-renderer')");
+  fs.writeFileSync(path.join(srcDir, 'b.ts'), 'x.twoEndpoint');
+  fs.writeFileSync(path.join(srcDir, 'sub', 'c.js'), "q('ytlr-one-renderer', 'yt-three')");
+  fs.writeFileSync(path.join(srcDir, 'notes.md'), 'fourCommand');
+  const scanned = JSON.stringify(ourNames(srcDir));
+  t('ourNames: .ts files and folders inside src/ count too', scanned ===
+    '{"ytlr-one-renderer":["a.js","sub/c.js"],"twoEndpoint":["b.ts"],"yt-three":["sub/c.js"]}', scanned);
+  const naming = snapshotFile(true);
+  await watchCode(naming, { write: true, names, fetchFn: stub(PAGE, BUNDLE + 'ytlr-foo-renderer') });
+  t('watch --write: the names the bundle has are taken, sorted',
+    JSON.stringify(JSON.parse(fs.readFileSync(naming, 'utf8')).publicCode.names) === '["ytlr-foo-renderer"]');
+  const rebuilt = await watchCode(snapshotFile(true, { build: 'kabuki.base_cr.en_US.old.es5.O' }), { names, fetchFn: stub(PAGE, BUNDLE) });
+  t('watch: a new YouTube build alone is status 0, with a line saying so', rebuilt.status === 0 &&
+    rebuilt.report.includes(`YouTube's build: kabuki.base_cr.en_US.old.es5.O -> ${BUILD}.`), rebuilt.report);
 });

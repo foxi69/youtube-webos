@@ -1,11 +1,15 @@
 name: YouTube TV watch
 
 # Once a day, downloads youtube.com/tv's public main bundle (as a TV would)
-# and compares how often it names what the app's preview fixes rely on
-# (blockAdoption, autotransitionDelayMs, supportsPlayerResizeAnimation...)
-# with bench/fixtures/yt-tv-snapshot.json. A change opens one issue (label
-# "yt-tv-watch") or updates the open one; nothing is changed in the repo.
-# The server's data needs a capture from a TV. See tools/yt-tv-snapshot.cjs.
+# and compares it with bench/fixtures/yt-tv-snapshot.json: how often it names
+# what the app's preview fixes rely on (blockAdoption, autotransitionDelayMs,
+# supportsPlayerResizeAnimation...), and which of the YouTube names src/ uses
+# (ytlr-/yt- tags, *Renderer, *ViewModel, *Command, *Endpoint keys) it still
+# has. A change opens one issue (label "yt-tv-watch") or updates the open
+# one, a gone name with the files that use it; nothing is changed in the
+# repo. A new YouTube build alone is only a line in the run's summary.
+# Names only the server's data holds (videoRenderer, heatmapRenderer...)
+# need a capture from a TV. See tools/yt-tv-snapshot.cjs.
 
 on:
   workflow_dispatch:
@@ -62,7 +66,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          gh label create yt-tv-watch --color FBCA04 --description "youtube.com/tv changed what the preview fixes rely on" --force
+          gh label create yt-tv-watch --color FBCA04 --description "youtube.com/tv changed names the app relies on" --force
           {
             echo "$REPORT" | base64 -d
             echo
@@ -72,5 +76,5 @@ jobs:
           if [ -n "$number" ]; then
             gh issue edit "$number" --body-file body.md
           else
-            gh issue create --title "youtube.com/tv changed what the preview fixes rely on" --label yt-tv-watch --body-file body.md
+            gh issue create --title "youtube.com/tv changed names the app relies on" --label yt-tv-watch --body-file body.md
           fi
