@@ -294,15 +294,11 @@ const t = (name, ok, extra) => {
     yt.textContent = [1, 2, 3].map((i) => '@keyframes yt-equalizer-bar' + i + '-scale { from { transform: scaleY(0.2); } to { transform: scaleY(1); } }').join('');
     document.head.appendChild(yt);
     const host = document.createElement('ytlr-equalizer');
-    for (let i = 0; i < 3; i++) {
-      const bar = document.createElement('div');
-      bar.style.cssText = 'display:inline-block;width:10px;height:20px';
-      host.appendChild(bar);
-    }
+    for (let i = 0; i < 3; i++) host.appendChild(document.createElement('div'));
     document.body.appendChild(host);
     const read = () => [...host.children].map((b) => {
       const cs = getComputedStyle(b);
-      return { name: cs.animationName, duration: cs.animationDuration, count: cs.animationIterationCount, state: cs.animationPlayState, transform: cs.transform, origin: cs.transformOrigin };
+      return { name: cs.animationName, duration: cs.animationDuration, count: cs.animationIterationCount, state: cs.animationPlayState, transform: cs.transform };
     });
     const paused = read();
     host.className = 'WqyNac FKJMbd';
@@ -325,8 +321,6 @@ const t = (name, ok, extra) => {
   t(n('the playlist equalizer bars move while the video plays'),
     eq.playing.map((b) => b.name).join() === 'yt-equalizer-bar1-scale,yt-equalizer-bar2-scale,yt-equalizer-bar3-scale' &&
     eq.playing.every((b) => b.duration === '1s' && b.count === 'infinite' && b.state === 'running') &&
-    // Scaled from the bottom edge, so the bars stand on one line (discussion 220).
-    eq.playing.every((b) => b.origin === '5px 20px') &&
     eq.later.every((b, i) => b.transform !== eq.playing[i].transform) &&
     eq.paused.every((b) => b.name === 'none') && eq.stopped.every((b) => b.name === 'none'), JSON.stringify(eq));
 

@@ -113,7 +113,10 @@ function coveredShare(el, r) {
  * on Playlist Rows) left the thumbnail of the second row below the focused one
  * blank: the middle of the video's rectangle lay on that row's thumbnail,
  * which covers only a small part of it (NicholasBly discussion 220,
- * 2026-12-10; the rectangle itself not measured on that TV).
+ * 2026-12-10). Reproduced on another webOS 26 TV (an LG QNED): there the
+ * preview filled the screen (1920x1080 or 1552x1080) and the row thumbnail at
+ * its middle, 288x162 (about 2-3% of it), was cleared; with MIN_COVER only the
+ * surface page is. The reporter's TV not measured.
  */
 function coverOf(video) {
   const r = video.getBoundingClientRect();
