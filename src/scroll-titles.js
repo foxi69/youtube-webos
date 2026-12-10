@@ -84,3 +84,5 @@ function onFocus() {
 
 document.addEventListener('focusin', onFocus, true);
 configAddChangeListener('scrollLongTitles', onFocus);
+// A tile focused before this module loaded.
+onFocus();
