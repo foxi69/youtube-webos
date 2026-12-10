@@ -526,6 +526,19 @@ run(async () => {
         env.cleared() === 'browse' && env.style('thumb3').opacity !== '0' &&
         env.style('row3').backgroundImage !== 'none', env.cleared());
 
+      // The 50% line (MIN_COVER), with the same video: a row covering half of
+      // it is cleared, one a line short of half is not.
+      const ROW3 = RECTS.row3;
+      const rowOf = (r) => { RECTS.row3 = r; RECTS.thumb3 = r; env.play(box(80, 200, 520, 600)); };
+      rowOf(box(80, 350, 520, 300));
+      const atHalf = env.cleared();
+      const atHalfCleared = env.style('thumb3').opacity === '0' && env.style('row3').backgroundImage === 'none';
+      rowOf(box(80, 351, 520, 299));
+      t('webOS 6: a row covering half of the video is cleared, one just under half is not',
+        atHalfCleared && env.style('thumb3').opacity !== '0' && env.style('row3').backgroundImage !== 'none',
+        atHalf + ' / ' + env.cleared());
+      RECTS.row3 = ROW3; RECTS.thumb3 = ROW3;
+
       env.play(TILE1);
       await env.page('WATCH');
       t('webOS 6: the watch page opens: everything gets its look back', env.cleared() === '' &&
