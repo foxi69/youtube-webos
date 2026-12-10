@@ -467,6 +467,55 @@ const t = (name, ok, extra) => {
   t(n('channel banner has both black gradient layers with OLED-Care on'),
     hasBannerLayers(banner.on, 'rgb(0, 0, 0)'), JSON.stringify(banner.on));
 
+  // Scroll Long Titles (scroll-titles.js), switched on in the panel: 2 s after
+  // a tile is focused, the first line of its cut title, laid out by the
+  // engine, moves up inside its box, while the box and the channel line
+  // below stay where they are.
+  const switched = await page.evaluate(() => {
+    const label = [...document.querySelectorAll('label')].find((l) => /Scroll Long Titles/.test(l.textContent));
+    const box = label && label.querySelector('input[type=checkbox]');
+    if (box && !box.checked) box.click();
+    return !!box && box.checked;
+  });
+  // The panel, still open from above, closed: it holds the focus.
+  const panelOpen = await page.evaluate(() => {
+    const el = document.querySelector('.ytaf-ui-container');
+    return !!el && el.contains(document.activeElement);
+  });
+  if (panelOpen) {
+    await remoteKey(404, 'ColorF1Green');
+    await page.waitForTimeout(300);
+  }
+  await page.evaluate(() => {
+    const tile = document.createElement('yt-lockup-view-model');
+    tile.id = 'scroll-tile';
+    tile.tabIndex = 0;
+    tile.innerHTML = '<yt-lockup-metadata-view-model style="display:block;width:400px">' +
+      '<yt-core-attributed-string style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;' +
+      'overflow:hidden;font:40px/48px sans-serif">A long title that the tile cuts to two lines, though it runs on ' +
+      'over five or six lines of text in a box this narrow</yt-core-attributed-string>' +
+      '<div class="scroll-channel" style="font:24px/30px sans-serif">A channel</div></yt-lockup-metadata-view-model>';
+    document.body.appendChild(tile);
+    tile.focus();
+  });
+  const titleGeometry = () => page.evaluate(() => {
+    const title = document.querySelector('#scroll-tile yt-core-attributed-string');
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    return { line: range.getClientRects()[0].top, box: title.getBoundingClientRect().top,
+      height: title.getBoundingClientRect().height, channel: document.querySelector('.scroll-channel').getBoundingClientRect().top };
+  });
+  const atFocus = await titleGeometry();
+  await page.waitForTimeout(3500);
+  const scrolling = await titleGeometry();
+  t(n('Scroll Long Titles: the cut title\'s first line moves up in its box'),
+    switched && Math.abs(atFocus.line - atFocus.box) < 10 && scrolling.line < atFocus.line - 20,
+    JSON.stringify({ switched, atFocus, scrolling }));
+  t(n('Scroll Long Titles: the box and the channel line stay in place'),
+    scrolling.box === atFocus.box && scrolling.height === atFocus.height && scrolling.channel === atFocus.channel,
+    JSON.stringify({ atFocus, scrolling }));
+  await page.evaluate(() => document.getElementById('scroll-tile').remove());
+
   t(n('no page error after all of it'), errors.length === 0, errors.slice(0, 3).join(' || '));
   const outside = requested.filter((u) => !/^https:\/\/www\.youtube\.com\//.test(u));
   console.log(`[info] requests answered here: ${requested.length} (${outside.length} to other hosts)`);
