@@ -123,7 +123,15 @@ html.ytaf-quality-stripped .Vdm04.K0BWPd::before {
  * bars' keyframes, yt-equalizer-bar1/2/3-scale, but no rule that uses them,
  * so the bars stood still. The 1 s cycle is ours: YouTube's CSS gives none.
  * -webkit-animation for webOS 3 (Chrome 38); YouTube ships both keyframe forms.
+ * The keyframes scale the bars in height; scaled from their middle (the
+ * default origin) each bar's foot moves too, and on a webOS 26 G3 the bars
+ * stood at uneven heights at the bottom (NicholasBly discussion 220,
+ * 2026-12-10). Scaled from the bottom edge they grow up from one line.
  */
+ytlr-equalizer.WqyNac > * {
+  -webkit-transform-origin: 50% 100%;
+  transform-origin: 50% 100%;
+}
 ytlr-equalizer.WqyNac > :nth-child(1) {
   -webkit-animation: yt-equalizer-bar1-scale 1s linear infinite;
   animation: yt-equalizer-bar1-scale 1s linear infinite;

@@ -48,6 +48,7 @@ const PAGE = `<!doctype html><html><head></head><body class="WEB_PAGE_TYPE_BROWS
       <div id="tint1" style="background-color: rgba(0, 0, 0, 0.5)"></div><div id="label1"></div>
     </div>
     <div id="tile2" style="background-image: url(tile.png)"><img id="thumb2"><div id="label2"></div></div>
+    <div id="row3" style="background-image: url(tile.png)"><img id="thumb3"></div>
   </ytlr-surface-page>
   <ytlr-surface-page id="clearpage"></ytlr-surface-page>
   <ytlr-surface-page id="side" style="${BLACK}"></ytlr-surface-page>
@@ -61,11 +62,13 @@ const RECTS = {
   app: FULL, 'ytlr-player__player-container': FULL, backdrop: FULL, browse: FULL, clearpage: FULL,
   side: box(1600, 0, 320, 1080),
   tile1: TILE1, thumb1: TILE1, shade1: TILE1, glass1: TILE1, tint1: TILE1, label1: TILE1,
-  tile2: TILE2, thumb2: TILE2, label2: TILE2, icon2: TILE2
+  tile2: TILE2, thumb2: TILE2, label2: TILE2, icon2: TILE2,
+  // A playlist row further down, under the first tile.
+  row3: box(80, 440, 520, 120), thumb3: box(80, 440, 520, 120)
 };
 // Topmost first, as the TV would stack them: the tile's own layers, the
 // browse page, then the player and what lies under it.
-const ORDER = ['label1', 'tint1', 'glass1', 'shade1', 'thumb1', 'tile1', 'label2', 'thumb2', 'tile2',
+const ORDER = ['label1', 'tint1', 'glass1', 'shade1', 'thumb1', 'tile1', 'label2', 'thumb2', 'tile2', 'thumb3', 'row3',
   'browse', 'clearpage', 'side', 'VIDEO', 'backdrop', 'ytlr-player__player-container-player',
   'ytlr-player__player-container', 'app'];
 
@@ -513,6 +516,15 @@ run(async () => {
       await wait(TICK);
       t('webOS 6: nothing under an element that holds the video is cleared', env.cleared() === '', env.cleared());
       env.state.order = ORDER.slice();
+
+      // A video whose rectangle reaches past its row (a playlist page on a
+      // webOS 26 TV, discussion 220): its middle lies on another row's
+      // thumbnail, which covers a fifth of it and stays; the page over all of
+      // it is cleared.
+      env.play(box(80, 200, 520, 600));
+      t('webOS 6: a row under the middle of the video but covering little of it is left alone',
+        env.cleared() === 'browse' && env.style('thumb3').opacity !== '0' &&
+        env.style('row3').backgroundImage !== 'none', env.cleared());
 
       env.play(TILE1);
       await env.page('WATCH');

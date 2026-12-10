@@ -37,6 +37,10 @@ const OWN_UI = '.ytaf-ui-container, .ytaf-dialog-backdrop, .ytaf-notification-co
 const ON_CLASS = 'ytaf-pfix-clear';
 const TICK_MS = 1000;
 const RESCAN_MS = 5000;
+// How much of the video an element must cover to be cleared: a layer over the
+// preview (the page, the tile's own picture) covers it all; another row's
+// thumbnail that only lies under its middle does not.
+const MIN_COVER = 0.5;
 // On webOS 22 and newer: the shadow is not cleared (yt-fixes.css).
 const MODERN_CLASS = 'ytaf-pfix-modern';
 
@@ -95,7 +99,22 @@ function stackAt(x, y) {
   return out;
 }
 
-/** The painting elements drawn over the middle of the video. */
+/** How much of the rectangle `r` (its area) the element covers, 0 to 1. */
+function coveredShare(el, r) {
+  const e = el.getBoundingClientRect();
+  const w = Math.min(r.right, e.right) - Math.max(r.left, e.left);
+  const h = Math.min(r.bottom, e.bottom) - Math.max(r.top, e.top);
+  return w > 0 && h > 0 ? (w * h) / (r.width * r.height) : 0;
+}
+
+/**
+ * The painting elements drawn over the middle of the video, each covering at
+ * least MIN_COVER of it. On a webOS 26 TV a playlist page's preview (Previews
+ * on Playlist Rows) left the thumbnail of the second row below the focused one
+ * blank: the middle of the video's rectangle lay on that row's thumbnail,
+ * which covers only a small part of it (NicholasBly discussion 220,
+ * 2026-12-10; the rectangle itself not measured on that TV).
+ */
 function coverOf(video) {
   const r = video.getBoundingClientRect();
   if (!(r.width > 0 && r.height > 0)) return [];
@@ -111,7 +130,8 @@ function coverOf(video) {
     const el = stack[i];
     if (el === video || el.contains(video)) break;
     if (app ? !app.contains(el) : el.closest && el.closest(OWN_UI)) continue;
-    if (el.classList.contains(CLEAR_CLASS) || paints(el)) out.push(el);
+    if (!(el.classList.contains(CLEAR_CLASS) || paints(el))) continue;
+    if (coveredShare(el, r) >= MIN_COVER) out.push(el);
   }
   return out;
 }
