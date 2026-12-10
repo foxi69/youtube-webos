@@ -3,7 +3,9 @@
  * installSpeedFeature) while a speed reload is still being looked after: its
  * subtitle checks (player-state.js keepCaptions, up to 5 s after the reload
  * plays) and its position check (position-watch.js, 25 s) end with it, so
- * nothing changes the player's subtitles after the feature is gone.
+ * nothing changes the player's subtitles after the feature is gone. Also the
+ * element's rate: one YouTube's player left from the speed before goes back to
+ * 1 at 1x, and is not touched at another speed or after the uninstall.
  *
  * The app itself never uninstalls the feature, so the bundle cannot reach
  * this: the module is imported here, in a jsdom window with Web Audio,
@@ -112,8 +114,17 @@ run(async () => {
   t('the speed feature installs', !!feature);
   if (!feature) throw new Error('not installed');
 
+  const video = win.document.querySelector('video');
+  let rate = 1;
+  Object.defineProperty(video, 'playbackRate', { configurable: true, get: () => rate, set: (v) => { rate = v; } });
+  const rateAfter = (value) => { rate = value; video.dispatchEvent(new win.Event('ratechange')); return rate; };
+  t('at 1x, a speed left on the video by the player goes back to 1', rateAfter(1.5) === 1, String(rate));
+  t('at 1x, a rate that is none of the speeds (a live catch-up) stays', rateAfter(1.03) === 1.03, String(rate));
+  rate = 1;
+
   // Subtitles off; 1.5x reloads the video, which turns them on, then plays.
   feature.controller.setSpeed(1.5, { immediate: true });
+  t('at 1.5x the rate of the video is left alone', rateAfter(1.5) === 1.5, String(rate));
   await wait(700);
   t('once the reload plays, the subtitles turned off are off again', !player.track.languageCode,
     JSON.stringify(player.track));
@@ -133,6 +144,9 @@ run(async () => {
   t('uninstalled: the player\'s subtitles are left alone', player.track === EN && player.sets === sets,
     `${JSON.stringify(player.track)}, ${player.sets - sets} sets`);
   t('uninstalled: the speed menu is not set afterwards', player.rateSets === rateSets, `${player.rateSets - rateSets} sets`);
+
+  feature.controller.setSpeed(1, { immediate: true });
+  t('uninstalled: the rate of the video is left alone', rateAfter(1.5) === 1.5, String(rate));
 
   t('no jsdomError', errors.length === 0, errors[0]);
 });

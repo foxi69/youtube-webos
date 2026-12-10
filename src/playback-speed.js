@@ -1028,7 +1028,18 @@ export function installSpeedFeature(win, { notify, configRead: cfgRead, getPlaye
       resume();
     }, RESUME_AFTER_PAGE_MS);
   };
-  if (win.document) win.document.addEventListener('playing', resume, true);
+  // Back at 1x, YouTube's player writes the speed it was told before on the
+  // reloaded video, which plays at 1x all the same (webOS 26): Show Remaining
+  // Time counted with it. A speed chosen in YouTube's menu is in getSpeed() by
+  // the time this event comes.
+  const onRateChange = ({ target }) => {
+    if (isOn() && ctrl.isSupported() && ctrl.getSpeed() === 1 &&
+        target.playbackRate !== 1 && isSupportedSpeed(target.playbackRate)) target.playbackRate = 1;
+  };
+  if (win.document) {
+    win.document.addEventListener('playing', resume, true);
+    win.document.addEventListener('ratechange', onRateChange, true);
+  }
   win.addEventListener('ytaf-page-update', onPageUpdate);
 
   // The speed keys go through the button mapping
@@ -1046,7 +1057,10 @@ export function installSpeedFeature(win, { notify, configRead: cfgRead, getPlaye
       if (bindTimer !== null) win.clearInterval(bindTimer);
       win.removeEventListener('keydown', onKey, true);
       win.removeEventListener('mousedown', onKey, true);
-      if (win.document) win.document.removeEventListener('playing', resume, true);
+      if (win.document) {
+        win.document.removeEventListener('playing', resume, true);
+        win.document.removeEventListener('ratechange', onRateChange, true);
+      }
       win.removeEventListener('ytaf-page-update', onPageUpdate);
       if (resumeTimer !== null) win.clearTimeout(resumeTimer);
       resumeTimer = null;
