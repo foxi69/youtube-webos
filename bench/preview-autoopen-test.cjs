@@ -130,6 +130,7 @@ async function responses() {
     JSON.stringify(h.map((c) => c.autotransitionDelayMs)));
   t('home: every forceSeamlessAutotransition is false', h.length === 4 && h.every((c) => c.forceSeamlessAutotransition === false),
     JSON.stringify(h.map((c) => c.forceSeamlessAutotransition)));
+  t('home: the fade-out is left to YouTube', h.length === 4 && h.every((c) => !('fadeoutDurationMs' in c)));
   t('home: the rest of each command is kept', h.length === 4 && h.every((c) =>
     c.durationMs === 40000 && c.delayMs === 3000 && c.blockAdoption === true && c.blockAdoptionFromWatch === true &&
     c.resumeVideo === true && c.playbackEndpoint.watchEndpoint.videoId.indexOf('aaaaaaaaaa') === 0),
@@ -324,6 +325,9 @@ async function switches() {
     const home = timers(win.JSON.parse(win.JSON.stringify(browse([tile('aaaaaaaaaa1', 39000, true, 0)]))));
     t(`opens the video, Force Max Quality ${mode}: the delay stays, the seamless flag goes`,
       home.length === 1 && home[0][0] === 39000 && home[0][1] === false, JSON.stringify(home));
+    const fade = commands(win.JSON.parse(win.JSON.stringify(browse([tile('aaaaaaaaaa1', 39000, true, 0)])))).map((c) => c.fadeoutDurationMs);
+    t(`opens the video, Force Max Quality ${mode}: the fade-out shrinks to 1 ms, after the open`,
+      fade.length === 1 && fade[0] === 1, JSON.stringify(fade));
     t(`opens the video, Force Max Quality ${mode}: no page errors`, errors.length === 0, errors.join(' | '));
   }
   {
