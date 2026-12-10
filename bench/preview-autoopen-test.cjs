@@ -325,9 +325,12 @@ async function switches() {
     const home = timers(win.JSON.parse(win.JSON.stringify(browse([tile('aaaaaaaaaa1', 39000, true, 0)]))));
     t(`opens the video, Force Max Quality ${mode}: the delay stays, the seamless flag goes`,
       home.length === 1 && home[0][0] === 39000 && home[0][1] === false, JSON.stringify(home));
-    const fade = commands(win.JSON.parse(win.JSON.stringify(browse([tile('aaaaaaaaaa1', 39000, true, 0)])))).map((c) => c.fadeoutDurationMs);
-    t(`opens the video, Force Max Quality ${mode}: the fade-out shrinks to 1 ms, after the open`,
-      fade.length === 1 && fade[0] === 1, JSON.stringify(fade));
+    // YouTube's fade runs over the fadeoutDurationMs before the preview's end
+    // (durationMs); the timer opens the video at autotransitionDelayMs.
+    const fade = commands(win.JSON.parse(win.JSON.stringify(browse([tile('aaaaaaaaaa1', 39000, true, 0)]))))
+      .map((c) => [c.fadeoutDurationMs, c.durationMs - c.fadeoutDurationMs > c.autotransitionDelayMs]);
+    t(`opens the video, Force Max Quality ${mode}: the fade-out shrinks to 1 ms and starts after the open`,
+      fade.length === 1 && fade[0][0] === 1 && fade[0][1] === true, JSON.stringify(fade));
     t(`opens the video, Force Max Quality ${mode}: no page errors`, errors.length === 0, errors.join(' | '));
   }
   {
