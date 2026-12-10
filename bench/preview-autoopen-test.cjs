@@ -6,7 +6,8 @@
  * but the seamless flag goes with Force Max Quality on. With Previews on
  * Playlist Rows off (the default) a playlist page's rows (Watch Later) get no
  * preview at all, as a webOS 25 TV plays it unseen behind the page there.
- * Both switches also from the panel. And Video Previews, Without sound, mutes
+ * Both switches also from the panel. Keep the Focused Row's Size, in the same
+ * walk: a row's enlarge effect goes with it on, and stays with it off. And Video Previews, Without sound, mutes
  * again when YouTube unmutes the video on a volume change (mute-previews.js).
  *
  * The field values are a webOS 25 TV's (2026-11-14): the preview starts 3 s
@@ -286,6 +287,23 @@ function panelSwitches(win, labels) {
 
 // Previews Open the Video and Previews on Playlist Rows switched on.
 async function switches() {
+  for (const on of [false, true]) {
+    // The other switches that want the walk are off: only the rows' effect is left.
+    const { win, errors } = boot(Object.assign({}, ALL_OFF, { previewsOpenVideo: true, playlistPreviews: true, forceQuality: 'off' }));
+    const [box] = panelSwitches(win, ["Keep the Focused Row's Size"]);
+    t('focused row: the switch is there, off', !!box && !box.checked);
+    if (box && on) box.click();
+    const raw = browse([tile('aaaaaaaaaa1', 39000, true, 0), tile('aaaaaaaaaa2', 39000, true, 0), tile('aaaaaaaaaa3', 39000, true, 0)]);
+    const list = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer;
+    for (const row of list(raw).contents) row.shelfRenderer.tvhtml5Style = { effects: { enlarge: true } };
+    const more = { responseContext: { _pad: pad }, continuationContents: { sectionListContinuation: list(raw) } };
+    const effects = (rows) => rows.map((r) => r.shelfRenderer.tvhtml5Style.effects.enlarge);
+    const P = (obj) => win.JSON.parse(win.JSON.stringify(obj));
+    const got = [...effects(list(P(raw)).contents), ...effects(P(more).continuationContents.sectionListContinuation.contents)];
+    t(`focused row, switch ${on ? 'on: no row grows' : 'off: the rows grow as YouTube asks'}`,
+      got.length === 4 && got.every((e) => e === !on), JSON.stringify(got));
+    t(`focused row, switch ${on ? 'on' : 'off'}: no page errors`, errors.length === 0, errors.join(' | '));
+  }
   const timers = (obj) => commands(obj).map((c) => [c.autotransitionDelayMs, c.forceSeamlessAutotransition]);
   {
     const { win, errors } = boot(Object.assign({}, ALL_OFF, { previewsOpenVideo: true, forceQuality: 'off' }));
