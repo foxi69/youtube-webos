@@ -1927,6 +1927,13 @@ function dropFormats(formats, shouldDrop, fits) {
 // On a webOS 26 TV (2026-12-06) 4 of 5 opens without the flag loaded the
 // video again and played 2160p within 13 s; 2 of 2 with it carried the
 // preview on at its 1080p or 1440p.
+// Without the flag YouTube also fades the preview out over the last 6 s before
+// its durationMs (0.7 times the volume every 0.5 s), which ends after the
+// timer: the sound dropped from 0.45 to 0.07 in the last 5 s before the open
+// and came back with the video (webOS 26 TV, 2026-12-10; NicholasBly#220). The
+// fade takes fadeoutDurationMs when the command has one, so 1 ms leaves one
+// step at the very end, after the open; a preview that is not opened stops
+// there without the fade.
 // Searched by name through the whole response: where it sits is not in any
 // schema here.
 //
@@ -1989,7 +1996,10 @@ function fixPreviewCommands(data, flags) {
     if (flags.keepRowSize && obj.tvhtml5Style?.effects?.enlarge) obj.tvhtml5Style.effects.enlarge = false;
     if (obj.autotransitionDelayMs !== undefined) {
       if (flags.stopAutoOpen) obj.autotransitionDelayMs = -1;
-      if (flags.stopSeamless && obj.forceSeamlessAutotransition) obj.forceSeamlessAutotransition = false;
+      if (flags.stopSeamless && obj.forceSeamlessAutotransition) {
+        obj.forceSeamlessAutotransition = false;
+        if (!flags.stopAutoOpen && obj.autotransitionDelayMs > 0) obj.fadeoutDurationMs = 1;
+      }
     }
     if (depth >= PREVIEW_MAX_DEPTH) continue;
     for (const k in obj) {
