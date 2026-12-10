@@ -83,6 +83,10 @@ function onFocus() {
 }
 
 document.addEventListener('focusin', onFocus, true);
+// Focus that leaves with nothing taking it brings no focusin.
+document.addEventListener('focusout', (evt) => {
+  if (!evt.relatedTarget) stop();
+}, true);
 configAddChangeListener('scrollLongTitles', onFocus);
 // A tile focused before this module loaded.
 onFocus();

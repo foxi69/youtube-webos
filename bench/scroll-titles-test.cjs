@@ -101,6 +101,14 @@ run(async () => {
 
     win.document.getElementById('other').focus();
     t('focus off the tiles: back as it was', !old.classList.contains(CLASS) && !old.style.height);
+
+    // Focus that leaves with nothing taking it: no focusin.
+    win.document.getElementById('long').focus();
+    await wait(2300);
+    const was = long.classList.contains(CLASS);
+    win.document.activeElement.blur();
+    t('focus lost to nothing: back as it was', was && win.document.activeElement === win.document.body &&
+      !long.classList.contains(CLASS) && !long.style.height, String(was));
     t('on: no page errors', errors.length === 0, errors.join(' | '));
   }
   {
