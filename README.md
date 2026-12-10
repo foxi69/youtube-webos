@@ -189,8 +189,8 @@ in the [settings](#%EF%B8%8F-settings).
 **Look**
 - Fox, Blue and Red panel themes; OLED-Care Mode (true-black UI) and an OLED black overlay on Red; UI Brightness.
 - New Liquid Glass UI, a clock with the date and the time watched, and Stats for nerds as a see-through, rounded panel.
-- Thumbnail Size for more tiles in a row, Keep the Focused Row's Size, Hide Left Menu Entries, Start Page and the
-  YouTube logo style.
+- Thumbnail Size for more tiles in a row, Keep the Focused Row's Size, Scroll Long Titles, Hide Left Menu Entries,
+  Start Page and the YouTube logo style.
 - Tile previews: Fix Black Tile Previews for TVs that play them over a black tile, previews on playlist rows, with or
   without sound, and opened full screen without reloading.
 
@@ -460,6 +460,7 @@ The actions each key can take are listed under [Remote control](#-remote-control
 | More Options in the Long-Press Menu | Off |
 | Thumbnail Size (100% to 60%: smaller tiles on Home, the other browse pages and Search, so more fit in a row) | 100% |
 | Keep the Focused Row's Size (Home's focused row is not drawn bigger; applies to rows loaded after the change: restart the app for a Home page already shown) | Off |
+| Scroll Long Titles (a cut title scrolls up in its box once the tile has been focused for 2 seconds) | Off |
 | Hide Left Menu Entries (a switch per entry: Search, Subscriptions, Music, Gaming...) | None hidden |
 | DeArrow | Off |
 | Show the DeArrow Logo on Crowdsourced Titles/Thumbnails | On |
