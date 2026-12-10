@@ -14,8 +14,12 @@ const { t, done } = createReporter();
 
 // The bundle of the build the command line names, in the Chrome 87 (modern)
 // or Chrome 38 (legacy) environment; the user agent is webOS 23 on both.
+// YouTube TV's own rule for the search titles, as on a webOS 26 TV.
+const YT_FONT = 'Roboto, Arial, sans-serif';
+
 function boot(cfg, page) {
   const { win, errors } = bootPage({
+    head: '<style>.prqC5c{font-family:' + YT_FONT + '}</style>',
     bodyClass: page,
     inner: '<ytlr-tile-renderer><span class="prqC5c">A video title</span></ytlr-tile-renderer>',
     userAgent: UA.webos23,
@@ -45,7 +49,7 @@ function panelLabels(win) {
 
 {
   const { win, errors } = boot({}, 'WEB_PAGE_TYPE_SEARCH');
-  t('search page: the titles keep YouTube\'s font', fontOf(win).indexOf('LG Display') === -1, fontOf(win));
+  t('search page: the titles keep YouTube\'s font', fontOf(win) === YT_FONT, fontOf(win));
   // The panel must have opened: a UI Tweaks switch that stays is there first.
   const labels = panelLabels(win);
   t('precondition: the panel is open, with New Liquid Glass UI on UI Tweaks',
@@ -57,7 +61,7 @@ function panelLabels(win) {
 {
   // A stored value from the build that had a switch for it changes nothing.
   const { win, errors } = boot({ fixSearchFont: true }, 'WEB_PAGE_TYPE_SEARCH');
-  t('an old stored "on": YouTube\'s font all the same', fontOf(win).indexOf('LG Display') === -1, fontOf(win));
+  t('an old stored "on": YouTube\'s font all the same', fontOf(win) === YT_FONT, fontOf(win));
   t('no page errors', errors.length === 0, errors.join(' | '));
 }
 {
