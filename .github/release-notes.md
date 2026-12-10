@@ -5,8 +5,10 @@
 <p align="center">
   <img src="https://img.shields.io/badge/version-@VERSION@-ff7a1a?style=for-the-badge" alt="Version @VERSION@">
   <img src="https://img.shields.io/github/downloads/foxi69/youtube-webos/v@VERSION@/total?style=for-the-badge&color=2ea44f&label=downloads" alt="Downloads of @VERSION@">
-  <img src="https://img.shields.io/badge/webOS-3%20%E2%86%92%2025%2B-a50034?style=for-the-badge" alt="webOS 3 to 25+">
+  <img src="https://img.shields.io/badge/webOS-3%20%E2%86%92%2026%2B-a50034?style=for-the-badge" alt="webOS 3 to 26+">
 </p>
+
+<h3 align="center">YouTube Foxtended – The Ultimate Ad-Free YouTube App for LG TVs!</h3>
 
 <p align="center">
   <b>Ad-free YouTube for LG TVs</b>, with SponsorBlock, Return YouTube Dislike, DeArrow and a programmable remote.
