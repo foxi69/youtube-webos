@@ -13,8 +13,7 @@
 </p>
 
 <p align="center">
-  <b>YouTube Foxtended</b>: <b>ad-free YouTube for LG webOS TVs</b> (2016 and newer), with SponsorBlock, DeArrow, Return YouTube Dislike, playback speed from webOS 4 on, a programmable remote, feed filters and a few dozen fixes to YouTube's TV app.<br>
-  Built on <a href="https://github.com/NicholasBly/youtube-webos">NicholasBly/youtube-webos</a>, plus the best of every other fork of the project.
+  <b>YouTube Foxtended</b>: <b>ad-free YouTube for LG webOS TVs</b> (2016 and newer), with SponsorBlock, DeArrow, Return YouTube Dislike, playback speed from webOS 4 on, a programmable remote, feed filters and a few dozen fixes to YouTube's TV app.
 </p>
 
 <p align="center">
