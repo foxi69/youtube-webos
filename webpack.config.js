@@ -106,14 +106,20 @@ const makeConfig = (env) => {
                 options: {
                   postcssOptions: {
                     plugins: [
+                      // cssnano 10 runs its default preset without one being
+                      // named; whitespace, colour, selector and font-value
+                      // minifying are on in it, so only the comments need a
+                      // setting: all of them go, /*! ones too.
+                      // Without targets cssnano 10 writes newer syntax
+                      // (:is(), #rrggbbaa, inset) that webOS 3 (Chrome 38)
+                      // and webOS 22 (Chrome 87) do not all read, so both
+                      // builds minify for the oldest: the output then matches
+                      // cssnano 7's in effect (checked rule by rule).
                       ['cssnano', {
-                        preset: ['default', {
-                          discardComments: { removeAll: true },
-                          normalizeWhitespace: true,
-                          colormin: true,
-                          minifySelectors: true,
-                          minifyFontValues: true,
-                        }]
+                        browserslist: { query: 'chrome 38' },
+                        options: {
+                          discardComments: { removeAll: true }
+                        }
                       }]
                     ]
                   }
