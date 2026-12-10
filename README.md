@@ -13,17 +13,16 @@
 </p>
 
 <p align="center">
-  <b>YouTube Foxtended</b>: <b>ad-free YouTube for LG webOS TVs</b> (2016 and newer), with SponsorBlock, Return YouTube Dislike, DeArrow, playback speed, a programmable remote and dozens of fixes.<br>
+  <b>YouTube Foxtended</b>: <b>ad-free YouTube for LG webOS TVs</b> (2016 and newer), with SponsorBlock, DeArrow, Return YouTube Dislike, playback speed from webOS 4 on, a programmable remote, feed filters and a few dozen fixes to YouTube's TV app.<br>
   Built on <a href="https://github.com/NicholasBly/youtube-webos">NicholasBly/youtube-webos</a>, plus the best of every other fork of the project.
 </p>
 
 <p align="center">
   <a href="#-installation"><b>Install</b></a> ·
   <a href="#-troubleshooting"><b>Troubleshooting</b></a> ·
-  <a href="#-highlights"><b>Highlights</b></a> ·
+  <a href="#-features"><b>Features</b></a> ·
   <a href="#-remote-control"><b>Remote</b></a> ·
   <a href="#%EF%B8%8F-settings"><b>Settings</b></a> ·
-  <a href="#-what-this-fork-adds"><b>What's new</b></a> ·
   <a href="#-building"><b>Build</b></a> ·
   <a href="#-support"><b>Support</b></a>
 </p>
@@ -138,6 +137,7 @@ webOS 1 and 2 (2014-2015 TVs) are not supported by this build.
 | Casting from a phone does not work | Turn off **Block webOS Cast Service** on the Interface tab and try again. If the app starts freezing after that, turn it back on. |
 | A cast plays without this app's features (webOS 26) | On webOS 26 the TV's built-in Chromecast plays the cast itself and closes this app. To cast into this app, link the phone with a TV code: in the app open YouTube's settings → **Link with TV code**, then on the phone YouTube → Settings → **Watch on TV** → **Enter TV code**, and cast to that TV. |
 | Playback stops at 1:00 with a QR code (mostly webOS 6, LG C1) | A change on YouTube's servers; no fix is known yet. Follow [#104](https://github.com/foxi69/youtube-webos/issues/104). |
+| Typing on a USB or Bluetooth keyboard does nothing (webOS 26) | webOS 26 does not pass a keyboard's letters to apps, the official YouTube app included. Use the on-screen keyboard; see [#115](https://github.com/foxi69/youtube-webos/issues/115). |
 | Voice search does not work (webOS 26) | Voice search does not work on webOS 26. This is a known issue; no fix is known yet. |
 
 **Reporting a bug:** open a [bug report](https://github.com/foxi69/youtube-webos/issues/new?template=bug_report.yml).
@@ -145,6 +145,69 @@ It asks for the app version, the package (webOS 22+ or legacy), the webOS versio
 This TV) and the steps that make it happen. A photo or phone video of the screen helps the most. Before you send it,
 check that the official YouTube app is uninstalled, and that it still happens after closing the app fully and
 starting it again.
+
+## 🧰 Features
+
+Everything below is in the app. Ad blocking and SponsorBlock are on from the start; most of the rest is switched on
+in the [settings](#%EF%B8%8F-settings).
+
+**Ads and feeds**
+- Ad blocking with a schema-based filter engine: cleaner Home, Search and Shorts, and no QR-code, shop or
+  "Includes paid promotion" overlays during playback.
+- Filters for Shorts, live, upcoming, members-only and AI videos, Mixes, the "Most Relevant" shelf, Top Live Games,
+  recommendations under the player, watched videos, videos shorter than a set length or older than a set age,
+  repeated videos, blocked channels and title keywords.
+- Search filters: upload date, duration, type (videos, channels, playlists, movies) and 4K, HDR, live or subtitles.
+- [DeArrow](https://dearrow.ajay.app/) community titles and thumbnails in place of clickbait, with title formatting;
+  original, untranslated titles; [Return YouTube Dislike](https://returnyoutubedislike.com/) in the description.
+
+**[SponsorBlock](https://sponsor.ajay.app/)**
+- Every category, Highlight and muted segments included, each in its own colour on the seek bar.
+- Auto Skip, Manual Skip (with a Skip button), Show in Seek Bar or Disable per category; Blue takes an auto skip back.
+- New segments picked up while you watch, community chapters on videos without chapters, a minimum segment length,
+  channels never skipped on, and the time skipping has saved you.
+
+**Playback**
+- Force Max Quality, or the best quality up to a limit, without YouTube's AI-upscaled qualities; Force Video Codec.
+- Playback speed from 0.25× to 2× with the pitch kept, on webOS 4 and newer, older TVs included; Remember Playback
+  Speed and one-press speed keys.
+- Video Zoom: Fit, or Fill to crop the black bars around a 4:3 video.
+- A video queue from the long-press menu, Repeat Video, a chapter list, Jump to Live, Sleep Timer and Audio-Only Mode.
+- Remaining time and end time, the video's quality under its title, and YouTube's "most replayed" graph above the
+  seek bar.
+
+**Subtitles and audio**
+- Auto-translated subtitles in about 30 languages, and a choice of subtitles at the start of a video.
+- Subtitle Look (text colour, outline, background, opacity), position and delay.
+- The original audio in place of dubbed tracks.
+
+**Remote control**
+- Any of about 30 actions on the four colour buttons and 0-9.
+- Magic Remote wheel seeking, a Left/Right seek step, and a 🦊 button for remotes without colour buttons.
+- More entries in a video's long-press menu: Add to queue, Block channel, Not interested, Don't recommend channel.
+- Typing in search with a USB or Bluetooth keyboard (not on webOS 26).
+
+**Look**
+- Fox, Blue and Red panel themes; OLED-Care Mode (true-black UI) and an OLED black overlay on Red; UI Brightness.
+- New Liquid Glass UI, a clock with the date and the time watched, and Stats for nerds as a see-through, rounded panel.
+- Thumbnail Size for more tiles in a row, Keep the Focused Row's Size, Hide Left Menu Entries, Start Page and the
+  YouTube logo style.
+- Tile previews: Fix Black Tile Previews for TVs that play them over a black tile, previews on playlist rows, with or
+  without sound, and opened full screen without reloading.
+
+**Accounts and the app**
+- No nag screens or "Are you still watching?", Auto Login, and separate settings for each account on the TV.
+- An update check with What's New after an update, Reset All Settings, and Clear YouTube's Player Data for a TV stuck
+  at low resolutions.
+- Settings kept twice on the TV, so they survive YouTube emptying its storage.
+- webOS 3 to 26 (2016 and newer LG TVs), with a lighter package for webOS 22 and newer.
+
+<p align="center">
+  <img src="screenshots/fork-trail.svg" alt="Fox paw prints walking through the last three releases" width="100%">
+</p>
+
+What changed in each release, with credits for every change ported from another fork: [CHANGELOG.md](CHANGELOG.md)
+and the [Releases](https://github.com/foxi69/youtube-webos/releases) page.
 
 ## 🎮 Remote control
 
@@ -193,7 +256,7 @@ to YouTube. A USB or Bluetooth keyboard can type in the search page (see *Type i
 
 Open the panel with 🟩 **Green**, or with the 🦊 button the Magic Remote pointer shows. It has seven tabs; pick a
 theme with **UI Theme** on the Interface tab, or click the fox in the panel header. Defaults are in the right-hand
-column. A setting marked *webOS 25* appears on webOS 25 and newer, and one marked *guest* only in guest mode.
+column. A setting marked *webOS 25* appears on webOS 25 and newer.
 
 <p align="center">
   <img src="screenshots/settings-tour.svg" alt="The settings panel going through its seven tabs: Filters, Player, Interface, SponsorBlock, Shortcuts, UI Tweaks and About" width="100%">
@@ -252,6 +315,10 @@ and search alone.
 | Video Zoom (Fit, Fill: crops the picture to fill the screen, for a 4:3 video or another shape than the screen; bars inside a 16:9 video stay, bars inside a 4:3 one may be cropped; not on Shorts; tested on webOS 26, an older TV may keep the bars) | Fit |
 | Subtitle Position (Default, Higher, Highest) | Default |
 | Subtitle Delay (0.25 to 2 s earlier or later) | Off |
+| Subtitle Text Colour (White, Light Grey, Grey, Dark Grey, Yellow, Orange, Red, Light Red) | YouTube's Default |
+| Subtitle Outline (soft, sharp, bold) | YouTube's Default |
+| Subtitle Background (None, Black 50%, 75%, 100%) | YouTube's Default |
+| Subtitle Opacity (100% to 5%) | 100% |
 | Prefer Original Audio over Dubbed | Off |
 | Audio-Only Mode Streams Audio Only | Off |
 | Show Remaining Time / End Time (Remaining, End Time, Both) | Off |
@@ -288,7 +355,8 @@ it, a "*Language* (auto-translated)" track is added, translated by YouTube's own
 AI. With an *Up to* limit too, the limit wins: when only upscaled qualities fit under it, those stay.
 
 The subtitle style picked in YouTube's own settings is kept: YouTube gives it an expiry date, and lost it whenever
-its storage was emptied.
+its storage was emptied. A **Subtitle Look** choice other than *YouTube's Default* overrides that style; set it back
+to *YouTube's Default* to use YouTube's own settings again.
 
 Return YouTube Dislike sends the id of every video you open to returnyoutubedislikeapi.com.
 </details>
@@ -313,7 +381,7 @@ Return YouTube Dislike sends the id of every video you open to returnyoutubedisl
 | Clock Background (Glass: see-through dark grey, Faint: the old, almost clear box) | Glass |
 | OLED-Care Mode (True Black UI) | Off |
 | Disable Notifications | Off |
-| Type in Search with a Keyboard | On |
+| Type in Search with a Keyboard (a USB or Bluetooth one; not on webOS 26) | On |
 | Search: Upload Date (Any Time, Last Hour, Today, This Week, This Month, This Year) | Any Time |
 | Search: Duration (Any, Under 4 min, 4-20 min, Over 20 min) | Any |
 | Search: Type (Any, Videos, Channels, Playlists, Movies) | Any |
@@ -322,6 +390,10 @@ Return YouTube Dislike sends the id of every video you open to returnyoutubedisl
 | Disable Animations | Off |
 | Keep App Open When Paused | Off |
 | Block webOS Cast Service (*webOS 25*) | On |
+
+**Separate Settings for Each Account**: each YouTube account on the TV keeps its own settings, and the ones that
+belong to the TV (the codec, say) stay shared. Guest mode starts from the defaults every time, and a guest's changes
+to them are not kept. On the account selector the panel does not open: choose an account first.
 </details>
 
 <details>
@@ -419,153 +491,20 @@ subscribed channels or Home, once YouTube has loaded the menu; a ticked one is g
 | Check for Updates | On |
 | Show What's New After an Update | On |
 
-The tab shows the version and has a **Check for Updates Now** button. **Reset All Settings** needs a second press
-within a few seconds, and puts every setting back to its default, apart from Separate Settings for Each Account itself and SponsorBlock's
-time saved. With that on, it
-resets this account's settings and the ones the whole TV shares; the other accounts keep theirs. **Clear YouTube's Player Data** (also two presses) is for a TV that gets only low resolutions or buffers until the app is reinstalled: it clears what YouTube keeps about its player and the TV (bandwidth estimate, quality cap, video server, visitor id) and restarts the app; this app's settings and the signed-in accounts stay. YouTube's server cookies stay too, so it may not help as much as a reinstall. **Support** has the
-Ko-fi and project pages as QR codes. The settings are kept twice on the TV: when YouTube empties its storage, the app takes
-them back from the second copy at its next start.
+The tab shows the version and has a **Check for Updates Now** button.
+
+**Reset All Settings** needs a second press within a few seconds. It puts every setting back to its default, apart
+from Separate Settings for Each Account itself and SponsorBlock's time saved. With Separate Settings for Each Account
+on, it resets this account's settings and the ones the whole TV shares; the other accounts keep theirs.
+
+**Clear YouTube's Player Data** (also two presses) is for a TV that gets only low resolutions or buffers until the app
+is reinstalled. It clears what YouTube keeps about its player and the TV (bandwidth estimate, quality cap, video
+server, visitor id) and restarts the app; this app's settings and the signed-in accounts stay. YouTube's server
+cookies stay too, so it may not help as much as a reinstall.
+
+**Support** has the Ko-fi and project pages as QR codes. The settings are kept twice on the TV: when YouTube empties
+its storage, the app takes them back from the second copy at its next start.
 </details>
-
-## 🆕 What this fork adds
-
-<p align="center">
-  <img src="screenshots/fork-trail.svg" alt="Fox paw prints walking through the last three releases" width="100%">
-</p>
-
-Compared to upstream NicholasBly 0.8.5 (2026-11-13). Much of 0.8.5 came from mirijanristic's fork, as this fork's
-0.8.6 did, so what both now have is left out here: Load Rows Ahead, Smooth (SD) thumbnails, DeArrow, the date in
-the clock, Back closing the settings, and most fixes to SponsorBlock, Force Max Quality, Max Thumbnail Quality and
-Ad Blocking. Taken from webosbrew, NicholasBly's open pull requests and the other forks of the project; credits are
-in [CHANGELOG.md](CHANGELOG.md). 0.8.5 is still upstream's latest release (checked 2026-11-27). Its 0.8.6 test builds
-carry four of this fork's fixes: Fix Black Tile Previews on webOS 22 and newer, no unseen previews on playlist pages,
-a pinned codec no longer holding videos at 480p, and chapter skips landing on the chapter's start.
-
-**New**
-- *0.11.0:* SponsorBlock's Skip button for Manual Skip segments, Blue to take an auto skip back, community chapters,
-  Ignore Segments Shorter Than, Never Skip on These Channels and the time saved; a Queue row under the player; Force
-  Max Quality with an upper limit; Skip AI-Upscaled Qualities; Subtitle Delay and Subtitle Position; Remember Playback
-  Speed and Toggle Speed; DeArrow's Untranslated Titles; search filters for duration, type and features.
-- *0.11.1:* Show Chapters, a chapter list for a remote key; Playback Speed 1.25x / 1.5x / 1.75x / 2x and Like Video
-  actions; Show Original Titles without DeArrow too.
-- *0.10.0:* tile previews again on most newer TVs (webOS 22 to 25), with a countdown on the tile; Repeat Video and
-  Open Long-Press Menu as shortcut actions; Open Playing Previews Without Reloading; Open Comments at the End of a
-  Video; DeArrow's Title Formatting on webOS 3-6.
-
-<details>
-<summary><b>Earlier releases</b> (up to 0.9.2)</summary>
-
-- Auto-Translate Subtitles to a language of your choice.
-- Auto Login: always ask who is watching.
-- Separate Settings for Each Account: each YouTube account on the TV keeps its own settings; guest mode starts
-  from the default settings every time (the TV's own device settings, such as the codec, still apply). A
-  guest's changes to the account settings are not saved; a change to a device setting is, as it is the TV's.
-  On the account selector the settings panel does not open (the previous account's settings are loaded
-  there): choose an account first.
-- Bindable yellow button, Sleep Timer and Audio-Only Mode.
-- Magic Remote scroll-wheel seeking.
-- SponsorBlock picks up segments submitted while you watch: re-checked during playback.
-- Block webOS Cast Service as a switch (upstream blocks it with none).
-- *0.8.6:* Remove Upcoming / Members-Only Videos filters, Turn On Translated Subtitles Automatically, typing in
-  search with a USB/Bluetooth keyboard, Jump to Live, Show Video Quality on Start, a pointer button for the
-  settings, Disable Animations and UI Brightness.
-- *0.8.7:* no "Are you still watching?" pause, no paid-promotion banner, a clock that can stay on during playback,
-  remaining time and end time, Mute Video Previews and Don't Turn On Subtitles by Themselves.
-- *0.8.8:* from MickLesk's fork, Prefer Original Audio over Dubbed, Feed Filters (watched videos, short
-  videos, blocked channels, title keywords), "Block channel" / "Not interested" / "Don't recommend channel" in the
-  long-press menu, Start Page and a Left/Right seek step; from Dazzyelv's fork, Fit Page Beside Open Menu.
-  The app waits for the network at launch instead of stopping on YouTube's error page.
-- *0.9.0:* Playback Speed Control, on by default (upstream 0.8.5 has it as an experiment, off by default, on
-  webOS 23 and newer), Show Video Quality Next to the Title, Show Watch Time With the Clock, Remove AI Videos and
-  Mark AI Videos, Hide Recommended Videos Under the Player, Search: Upload Date.
-- *0.9.1:* the name YouTube Foxtended, the About tab with an update check and What's New, Show Most Replayed Graph
-  Above the Seek Bar.
-- *0.9.2:* Reset All Settings, and a video queue from the long-press menu: queued videos play one after another,
-  and it lasts until the app closes. Playback Speed Control on webOS 4-6 and 22 (AAC audio only), Remove Mixes,
-  Hide Videos Older Than, Hide Repeated Videos, Hide Left Menu Entries, Remove Black Text Boxes and Keep App Open
-  When Paused.
-</details>
-
-<details>
-<summary><b>Fixed</b></summary>
-
-- Ad blocking holds up against YouTube's "property locker"; previously playback could stall a few seconds in.
-- webOS 25: the webOS Cast service is no longer blocked when a cast starts the app.
-- Colour-button seeks no longer fire twice.
-- The OLED overlay no longer hides the notifications.
-- *0.8.6:* Ad Blocking on expanded shelves, held keys, Force Max Quality switched off from the home screen, and
-  "fancy font" channel names on webOS 22+.
-- *0.8.8:* about 20 more, found in a full test on a webOS 25 TV:
-  - Force Max Quality stuck at 720p, and a pinned codec dropping every 60 fps format;
-  - webOS 25: scroll-wheel seeking, Toggle Comments in other languages, Hide Sign-in Buttons in guest mode,
-    the button that blocks the playing video's channel, Enter in keyboard search, remaining time on live streams;
-  - Shorts left in search results, the History page left unfiltered, DeArrow titles that never showed,
-    the Highlight jump undone on a partly watched video;
-  - opening the running app again no longer reloads it and jumps to Home.
-- *0.9.0:* the first home screen after a fresh start is filtered too; long settings pages scroll with the remote;
-  playback speed keeps only the last 60 s of audio in memory.
-- *0.9.1:* tile previews show their picture on webOS 3-6; playback speed on Dolby and surround videos, and at 1.25×
-  on 2160p60; Force Max Quality on a video resumed part-way on webOS 25; DeArrow on live streams and its logo on
-  every tile that needs it; Up and Down in the settings panel and in What's New.
-- *0.9.2:* the clock after standby; chapter skip on a bar without chapters; AI, Shorts and live filters beside the
-  player; DeArrow frees its thumbnail copies when switched off; a notification no longer shows twice.
-- *0.10.0:* previews no longer open the video by themselves or go into the watch history; playback speed on
-  webOS 4-6, and 0.5× and 0.75× on every TV that has it; translated subtitles from the first line; New Liquid Glass UI on the
-  player's left buttons; chapter skips land on the chapter's start.
-- *0.11.0:* the settings and the subtitle style survive YouTube TV emptying its storage; Toggle Subtitles picks the
-  right track; the Queue row shows on webOS 25; no preview plays unseen on playlist pages; VP9 or H.264 instead of AV1
-  above 1× on webOS 6 and older; SponsorBlock's marks follow the chapters on the progress bar.
-- *0.11.1:* no words heard twice around a speed change; a higher Force Max Quality limit applies to the video playing;
-  the OLED Black Overlay stays black over SponsorBlock's segment list; What's New is no longer see-through over a
-  playing preview; a bound key no longer also reaches YouTube.
-</details>
-
-<details>
-<summary><b>All features</b></summary>
-
-- Support for webOS 3, 4, 5, 6, 22, 23, 24, 25, 26 and newer (2016 and newer LG TVs). webOS 1 and 2 are not supported.
-- Ad blocking with a schema-based filter engine: cleaner Home, Search and Shorts. It also hides QR-code and
-  shop overlays and the "Includes paid promotion" banner during playback.
-- Optional filters: Shorts, live, upcoming, members-only and AI videos, Mixes, "Most Relevant" shelf, Top Live Games,
-  recommendations under the player, guest sign-in prompts, watched videos, videos shorter than a set length or
-  older than a set age, a video repeated on the same page, blocked channels and title keywords. Search: Upload Date.
-- [SponsorBlock](https://sponsor.ajay.app/): every skip category, including Hook, Filler and muted segments, plus
-  Highlight; a colour for every segment and a desktop-style segment list; auto, manual and seek-bar-only modes per
-  category, and Skip Segments Once; full-video label and time with skips removed; new segments picked up during
-  playback.
-- Return YouTube Dislike in the description panel (off by default).
-- [DeArrow](https://dearrow.ajay.app/) community titles and thumbnails in place of clickbait (off by default).
-- Force Max Quality, Force Video Codec and Max Thumbnail Quality.
-- Playback speed from 0.25× to 2× with the pitch kept (webOS 4 and newer; on webOS 4-6 and 22 with AAC audio only).
-- Auto-Translate Subtitles, and the original audio in place of dubbed tracks.
-- Bypass Nag Screens: account picker, Premium and other upsell screens, and "Are you still watching?".
-  Optionally, always ask who is watching.
-- Programmable remote: 0-9 and all four colour buttons, Magic Remote wheel seeking, a Left/Right seek step,
-  more entries in the long-press menu of a video.
-- Video queue: "Add to queue" in the long-press menu, with Play Next in Queue and Clear Queue shortcuts.
-- Start Page: open on Subscriptions, the Library or the History.
-- Hide Left Menu Entries: take Music, Gaming, News or any other fixed entry out of YouTube's left menu.
-- About tab: update check, What's New after an update and Reset All Settings.
-- OLED care: black overlay on Red, OLED-Care Mode (true-black UI), Audio-Only Mode, Sleep Timer.
-- Smart clock (time, or date and time) that hides in fullscreen and when the description panel is open, or
-  stays on during playback.
-- Remaining time and end time beside the video's duration, and YouTube's "most replayed" graph above the seek bar.
-- UI fixes: full description panel navigation, multiline titles, video shelf opacity, the page fitted beside the
-  open menu, Fox, Blue and Red panel themes, YouTube logo style, emoji fix for webOS 3-4.
-</details>
-
-## 🌳 Where this fork comes from
-
-```
-FriedChickenButt/youtube-webos       the original project (inactive since 2024)
-  └─ webosbrew/youtube-webos           the community-maintained continuation
-       └─ NicholasBly/youtube-webos      rewritten, many features      ← this fork's upstream
-            └─ foxi69/youtube-webos        this fork: upstream + the changes above
-```
-
-NicholasBly's changes are merged in regularly, and everything this fork adds stays on top of them. Work further
-up the chain and on every other fork is reported by the daily [fork watch](#new-work-on-other-forks).
-NicholasBly rewrote the codebase, so that work has to be ported rather than merged.
 
 ## 🚀 Autostart
 
@@ -681,6 +620,19 @@ repositories. Commits left out for changing no code are still listed, folded, at
 one opens within 30 days of the commit; on their own they open none.
 </details>
 
+## 🌳 History
+
+```
+FriedChickenButt/youtube-webos       the original project (inactive since 2024)
+  └─ webosbrew/youtube-webos           the community-maintained continuation
+       └─ NicholasBly/youtube-webos      a rewrite with many features
+            └─ foxi69/youtube-webos        YouTube Foxtended
+```
+
+YouTube Foxtended started as a fork of NicholasBly's rewrite and has grown into an app of its own. Good work on the
+other forks of the project still finds its way in: the daily [fork watch](#new-work-on-other-forks) reports it, and
+what is ported is credited in [CHANGELOG.md](CHANGELOG.md).
+
 ## ☕ Support
 
 If this app makes your TV nicer to use, you can buy me a coffee on
@@ -694,7 +646,7 @@ If this app makes your TV nicer to use, you can buy me a coffee on
 
 - [FriedChickenButt](https://github.com/FriedChickenButt/youtube-webos), the original project.
 - [webosbrew](https://github.com/webosbrew/youtube-webos), the community continuation.
-- [NicholasBly](https://github.com/NicholasBly/youtube-webos), the rewrite this fork builds on.
+- [NicholasBly](https://github.com/NicholasBly/youtube-webos), the rewrite YouTube Foxtended is built on.
 - The authors of the forks whose fixes and features are ported here, credited per change in
   [CHANGELOG.md](CHANGELOG.md).
 
