@@ -3278,15 +3278,6 @@ function initGlobalStyles() {
             padding-top: 0.37vh !important;
         }
 
-        /* Search results font: YouTube TV's CSS gives the search page's video
-           titles (.prqC5c) Roboto, every other page the TV's own font. Always
-           on, no setting: off an LG TV the font is missing and Roboto stays.
-           (From NicholasBly 0.8.5.) */
-        body.WEB_PAGE_TYPE_SEARCH .prqC5c {
-            font-family: 'LG Display-Regular', 'LG Display', Roboto, 'Noto Sans CJK ZH-HK', 'Noto Sans Thai', Arial,
-                Helvetica, sans-serif !important;
-        }
-
         html.ytaf-remove-borders yt-formatted-string,
         html.ytaf-remove-borders .style-scope.ytd-rich-grid-media,
         html.ytaf-remove-borders #video-title,
