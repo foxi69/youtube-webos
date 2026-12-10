@@ -1,9 +1,8 @@
 /**
- * Search results font (ui.js): the search page's video titles (.prqC5c,
- * which YouTube TV's CSS sets in Roboto) get the TV's font; other pages are
- * left alone. And titles over more than one line get tighter lines in the
- * black boxes of YouTube's memory saving. Both always on, with no switch in
- * the panel.
+ * Search page titles: the app leaves their font to YouTube (Roboto, as on
+ * every other page; it used to set the TV's LG Display there). And titles
+ * over more than one line get tighter lines in the black boxes of YouTube's
+ * memory saving, always on, with no switch in the panel.
  *
  * Usage: node bench/search-font-test.cjs <bundle> [legacy|modern]
  */
@@ -46,7 +45,7 @@ function panelLabels(win) {
 
 {
   const { win, errors } = boot({}, 'WEB_PAGE_TYPE_SEARCH');
-  t('search page: the titles get the TV\'s font first', /^"?LG Display-Regular"?/.test(fontOf(win)), fontOf(win));
+  t('search page: the titles keep YouTube\'s font', fontOf(win).indexOf('LG Display') === -1, fontOf(win));
   // The panel must have opened: a UI Tweaks switch that stays is there first.
   const labels = panelLabels(win);
   t('precondition: the panel is open, with New Liquid Glass UI on UI Tweaks',
@@ -56,13 +55,9 @@ function panelLabels(win) {
   t('no page errors', errors.length === 0, errors.join(' | '));
 }
 {
-  const { win } = boot({}, 'WEB_PAGE_TYPE_BROWSE');
-  t('control, another page: the titles are left alone', fontOf(win).indexOf('LG Display') === -1, fontOf(win));
-}
-{
-  // A stored value from the build that had the switch does not count.
-  const { win, errors } = boot({ fixSearchFont: false }, 'WEB_PAGE_TYPE_SEARCH');
-  t('an old stored "off": the font all the same', /LG Display/.test(fontOf(win)), fontOf(win));
+  // A stored value from the build that had a switch for it changes nothing.
+  const { win, errors } = boot({ fixSearchFont: true }, 'WEB_PAGE_TYPE_SEARCH');
+  t('an old stored "on": YouTube\'s font all the same', fontOf(win).indexOf('LG Display') === -1, fontOf(win));
   t('no page errors', errors.length === 0, errors.join(' | '));
 }
 {
