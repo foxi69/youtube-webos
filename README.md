@@ -12,8 +12,10 @@
   <a href="https://ko-fi.com/foxi69"><img src="https://img.shields.io/badge/Ko--fi-support-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
 
+<h3 align="center">YouTube Foxtended – The Ultimate Ad-Free YouTube App for LG TVs!</h3>
+
 <p align="center">
-  <b>YouTube Foxtended</b>: <b>ad-free YouTube for LG webOS TVs</b> (2016 and newer), with SponsorBlock, DeArrow, Return YouTube Dislike, playback speed from webOS 4 on, a programmable remote, feed filters and a few dozen fixes to YouTube's TV app.
+  <b>Ad-free YouTube for LG webOS TVs</b> (2016 and newer), with SponsorBlock, DeArrow, Return YouTube Dislike, playback speed from webOS 4 on, a programmable remote, feed filters and a few dozen fixes to YouTube's TV app.
 </p>
 
 <p align="center">

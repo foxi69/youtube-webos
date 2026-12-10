@@ -34,7 +34,7 @@
 
   <g font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="16" font-weight="700">
     <rect x="304" y="294" width="148" height="34" rx="17" fill="#ff7a1a" fill-opacity="0.15" stroke="#ff7a1a" stroke-opacity="0.6"/>
-    <text x="378" y="317" text-anchor="middle" fill="#ffb27a">webOS 3 → 25+</text>
+    <text x="378" y="317" text-anchor="middle" fill="#ffb27a">webOS 3 → 26+</text>
     <rect x="464" y="294" width="176" height="34" rx="17" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.25"/>
     <text x="552" y="317" text-anchor="middle" fill="#dddddd">Homebrew Channel</text>
     <rect x="652" y="294" width="118" height="34" rx="17" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.25"/>
