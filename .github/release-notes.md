@@ -56,6 +56,9 @@ Ignore it: that is the older webosbrew build under the same app id, from the def
 
 ## 🙏 Credits
 
-[FriedChickenButt](https://github.com/FriedChickenButt/youtube-webos) (the original project), [webosbrew](https://github.com/webosbrew/youtube-webos) (the community continuation), [NicholasBly](https://github.com/NicholasBly/youtube-webos) (the rewrite this fork builds on), and the authors of the forks whose work is ported here, credited per change above.
+- [FriedChickenButt](https://github.com/FriedChickenButt/youtube-webos), the original project.
+- [webosbrew](https://github.com/webosbrew/youtube-webos), the community continuation.
+- [NicholasBly](https://github.com/NicholasBly/youtube-webos), the rewrite YouTube Foxtended is built on.
+- The authors of the forks whose fixes and features are ported here, credited per change above.
 
 **📜 Full changelog:** [CHANGELOG.md](https://github.com/foxi69/youtube-webos/blob/main/CHANGELOG.md)
