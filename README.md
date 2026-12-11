@@ -376,7 +376,7 @@ Return YouTube Dislike sends the id of every video you open to returnyoutubedisl
 | Max Thumbnail Quality (Off, Original, Fast, Smooth (SD)) | Off |
 | Show Original Titles (Not Translated): video titles as their uploader wrote them, where YouTube shows them translated | Off |
 | YouTube Logo (Default, Premium, Hidden) | Default |
-| Clock in UI (Off, Time, Date and Time, Day, Date and Time) | Off |
+| Clock in UI (Off, Time, Date and Time, Day, Date and Time, Full Day, Date and Time) | Off |
 | Keep the Clock On During Playback | Off |
 | Show Watch Time With the Clock | Off |
 | Clock Background (Glass: see-through dark grey, Faint: the old, almost clear box) | Glass |

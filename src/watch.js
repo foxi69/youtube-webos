@@ -5,11 +5,14 @@ import './watch.css';
 
 // Intl is supported in Chrome 24+, safe for webOS 3. The date is the locale's
 // short form ("Oct 12, 2:05 PM", "okt. 12. 14:05"), with the weekday before it
-// in daydatetime ("Mon, Oct 12, 2:05 PM").
+// in daydatetime ("Mon, Oct 12, 2:05 PM") and written out in fulldaydatetime
+// ("Monday, Oct 12, 2:05 PM"; a short weekday is one letter in some languages,
+// "H" in Hungarian).
 const CLOCK_FORMATS = {
   time: { hour: 'numeric', minute: 'numeric' },
   datetime: { month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' },
-  daydatetime: { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' }
+  daydatetime: { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' },
+  fulldaydatetime: { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' }
 };
 
 class Watch {
@@ -191,7 +194,7 @@ class Watch {
 
 let watchInstance = null;
 
-/** 'off', 'time', 'datetime' or 'daydatetime' (clockModes in config.js). */
+/** 'off' or one of CLOCK_FORMATS (clockModes in config.js). */
 function applyClockMode(mode) {
   if (CLOCK_FORMATS[mode]) {
     if (watchInstance) watchInstance.setMode(mode);

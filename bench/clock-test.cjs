@@ -26,6 +26,7 @@ const { t, run } = createReporter();
 const TIME = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: 'numeric' });
 const DATETIME = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' });
 const DAYDATETIME = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+const FULLDAYDATETIME = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' });
 
 /** The bundle with the clock settings `cfg`; the page's time starts at `start`. */
 // A time well inside a minute, for the cases that compare the clock's text
@@ -153,6 +154,13 @@ run(async () => {
     t(n('Day, Date and Time: the weekday, the date and the time, at once'), day === 'Day, Date and Time' &&
       env.text() === DAYDATETIME.format(env.now()) && /^Sat, Mar 7/.test(env.text()), JSON.stringify(env.text()));
     t(n('...the setting is stored'), await waitFor(() => env.stored().clockMode === 'daydatetime', 1000));
+    t(n('...in the same clock'), env.doc.querySelectorAll('.webOs-watch').length === 1);
+    // Full Day, Date and Time: the weekday written out, for languages whose
+    // short weekday is a single letter (Hungarian "P" for péntek).
+    const fullDay = env.cycleClock();
+    t(n('Full Day, Date and Time: the whole weekday, the date and the time, at once'), fullDay === 'Full Day, Date and Time' &&
+      env.text() === FULLDAYDATETIME.format(env.now()) && /^Saturday, Mar 7/.test(env.text()), JSON.stringify(env.text()));
+    t(n('...the setting is stored'), await waitFor(() => env.stored().clockMode === 'fulldaydatetime', 1000));
     t(n('...in the same clock'), env.doc.querySelectorAll('.webOs-watch').length === 1);
 
     // A focus change just before: its delayed check comes after the clock is gone.
