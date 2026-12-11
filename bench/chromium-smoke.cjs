@@ -16,7 +16,7 @@
  * except under CI, where that is a failure. The workflow installs both.
  */
 // The functions given to page.evaluate() and addInitScript() run in the page.
-/* global window, document, getComputedStyle, WheelEvent */
+/* global window, document, getComputedStyle, WheelEvent, Image */
 const fs = require('fs');
 const path = require('path');
 
@@ -352,6 +352,64 @@ const t = (name, ok, extra) => {
     eq.playing.every((b) => b.duration === '1s' && b.count === 'infinite' && b.state === 'running') &&
     eq.later.every((b, i) => b.transform !== eq.playing[i].transform) &&
     eq.paused.every((b) => b.name === 'none') && eq.stopped.every((b) => b.name === 'none'), JSON.stringify(eq));
+
+  // The bars end on one pixel row (discussion #302). YouTube sizes them in rem
+  // (its rules of 2026-12, below) that fall between pixels at the 24px rem of
+  // a 1080p screen, and the moving, scaled bar is drawn rounded: the middle
+  // one ended a row above the others, on the TV as here. Frame by frame, the
+  // lowest bright row of each bar must be the same.
+  const levelEq = await page.evaluate(() => {
+    const root = document.documentElement;
+    const oldSize = root.style.fontSize;
+    root.style.fontSize = '24px';
+    const yt = document.createElement('style');
+    yt.textContent = [1, 2, 3].map((i) => '@keyframes yt-equalizer-bar' + i + '-scale { from { transform: scaleY(0.4); } to { transform: scaleY(1); } }').join('') +
+      '.ytaf-eq-test { position: fixed; left: 100px; top: 100px; z-index: 2147483647; background: rgb(40, 40, 40); }' +
+      '.FKJMbd { display: block; width: 1.5rem; height: 1.5rem; position: relative; }' +
+      '.GtfJae { position: absolute; bottom: 0.3125rem; width: 0.125rem; background-color: rgb(241, 241, 241); transform-origin: center bottom; }' +
+      '.Me2yUe { height: 0.291375rem; left: 0.3125rem; } .HV5sy { height: 0.762125rem; left: 0.6875rem; } .fI4Iac { height: 0.4375rem; left: 1.0625rem; }';
+    document.head.appendChild(yt);
+    const host = document.createElement('ytlr-equalizer');
+    host.className = 'WqyNac FKJMbd ytaf-eq-test';
+    for (const c of ['Me2yUe', 'HV5sy', 'fI4Iac']) {
+      const bar = document.createElement('div');
+      bar.className = 'GtfJae ' + c;
+      host.appendChild(bar);
+    }
+    document.body.appendChild(host);
+    window.__ytafEqTest = { yt, host, oldSize };
+    return host.getBoundingClientRect().toJSON();
+  });
+  const eqBottoms = [];
+  for (let i = 0; i < 8; i++) {
+    const png = await page.screenshot({ clip: { x: levelEq.x, y: levelEq.y, width: 36, height: 36 } });
+    eqBottoms.push(await page.evaluate(async (b64) => {
+      const img = new Image();
+      img.src = 'data:image/png;base64,' + b64;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = 36;
+      c.height = 36;
+      const x = c.getContext('2d');
+      x.drawImage(img, 0, 0);
+      // The middle column of each bar (left 7.5, 16.5 and 25.5 px, 3 px wide).
+      return [9, 18, 27].map((col) => {
+        let low = -1;
+        for (let y = 0; y < 36; y++) if (x.getImageData(col, y, 1, 1).data[0] > 128) low = y;
+        return low;
+      });
+    }, png.toString('base64')));
+    await page.waitForTimeout(97);
+  }
+  await page.evaluate(() => {
+    const s = window.__ytafEqTest;
+    s.host.remove();
+    s.yt.remove();
+    document.documentElement.style.fontSize = s.oldSize;
+    delete window.__ytafEqTest;
+  });
+  t(n('the playlist equalizer bars end on one row'),
+    eqBottoms.every((b) => b[0] > 0 && b[0] === b[1] && b[1] === b[2]), JSON.stringify(eqBottoms));
 
   // The settings panel: opened with the green key, a trusted key press with
   // the remote's code (404), sent as the browser's own input.
