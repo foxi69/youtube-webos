@@ -4,10 +4,12 @@ import { watchTimeMs, formatWatchTime } from './watch-time.js';
 import './watch.css';
 
 // Intl is supported in Chrome 24+, safe for webOS 3. The date is the locale's
-// short form ("Oct 12, 2:05 PM", "okt. 12. 14:05").
+// short form ("Oct 12, 2:05 PM", "okt. 12. 14:05"), with the weekday before it
+// in daydatetime ("Mon, Oct 12, 2:05 PM").
 const CLOCK_FORMATS = {
   time: { hour: 'numeric', minute: 'numeric' },
-  datetime: { month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' }
+  datetime: { month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' },
+  daydatetime: { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' }
 };
 
 class Watch {
@@ -189,9 +191,9 @@ class Watch {
 
 let watchInstance = null;
 
-/** 'off', 'time' or 'datetime' (clockModes in config.js). */
+/** 'off', 'time', 'datetime' or 'daydatetime' (clockModes in config.js). */
 function applyClockMode(mode) {
-  if (mode === 'time' || mode === 'datetime') {
+  if (CLOCK_FORMATS[mode]) {
     if (watchInstance) watchInstance.setMode(mode);
     else watchInstance = new Watch(mode);
   } else if (watchInstance) {
