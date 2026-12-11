@@ -20,8 +20,10 @@ import './time-remaining.css';
  *
  * The text is refreshed once a second on the watch page, and only while the
  * seek bar is on screen: nobody sees it while the controls are hidden. A
- * duration rebuilt meanwhile gets the last text back, so the controls never
- * come up without it. A live stream has no end, so it shows nothing.
+ * duration rebuilt meanwhile gets the last text back at the next tick; and as
+ * the controls come up on a key press, the text is looked at again 100 ms
+ * after one, so a duration rebuilt as they come up is not left without it for
+ * up to a second. A live stream has no end, so it shows nothing.
  */
 
 const DURATION_SELECTOR = '[idomkey="time-label"] [idomkey="duration"]';
@@ -118,4 +120,9 @@ configAddChangeListener('timeRemainingMode', () => {
   sync();
   if (timer) tick();
 });
+// A key brings the controls up, and YouTube may rebuild the duration as they
+// come: look again just after, not up to a second later.
+document.addEventListener('keydown', () => {
+  if (timer) setTimeout(tick, 100);
+}, true);
 sync();

@@ -246,6 +246,16 @@ setTimeout(async () => {
     t('a duration rebuilt while the controls are hidden gets the last text back, not refreshed',
       rebuilt.getAttribute('data-ytaf-remaining') === shownText && !old.hasAttribute('data-ytaf-remaining'),
       rebuilt.getAttribute('data-ytaf-remaining') + ' / ' + shownText);
+    // Rebuilt again just after a tick, and the controls come up on a key
+    // press before the next one: the text is back within 200 ms, not a second.
+    const again = win.document.createElement('span');
+    again.setAttribute('idomkey', 'duration');
+    rebuilt.parentNode.replaceChild(again, rebuilt);
+    bar.className = '';
+    key(win, 40);
+    await new Promise((r) => setTimeout(r, 200));
+    t('controls up on a key right after a rebuild: the text is there within 200 ms',
+      /^-\d+:\d\d · ends \S/.test(again.getAttribute('data-ytaf-remaining') || ''), String(again.getAttribute('data-ytaf-remaining')));
   }
 
   // ---- Case 6: the Premium logo comes back after YouTube repaints the header ----
