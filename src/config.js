@@ -564,6 +564,8 @@ const configOptions = new Map([
   ['thumbnailSize', { default: '100', desc: 'Thumbnail Size' }],
   // Home's focused row is not drawn bigger (adblock.js, fixPreviewCommands).
   ['keepFocusedRowSize', { default: false, desc: "Keep the Focused Row's Size" }],
+  // The focused tile's cut title scrolls up in its box (scroll-titles.js).
+  ['scrollLongTitles', { default: false, desc: 'Scroll Long Titles' }],
   // "Not interested", "Don't recommend channel" and "Block channel" in the
   // long-press menu of a video (long-press-menu.js).
   ['extendLongPressMenu', { default: false, desc: 'More Options in the Long-Press Menu' }],
