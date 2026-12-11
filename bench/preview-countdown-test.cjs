@@ -72,13 +72,24 @@ run(async () => {
   t('precondition: the tile has the focus', win.document.activeElement === tileA);
   tick();
   t('playing preview: the time counts down (169 - 12.3 s -> 2:36)', badgeOf(tileA) === '2:36', badgeOf(tileA));
+  // Watched as Fix Black Tile Previews watches the page: counting down and
+  // the time coming back add or remove no node, so it does not count as a
+  // change (which would make it look up what covers the preview again).
+  const textNode = tileA.querySelector('yt-formatted-string').firstChild;
+  const watch = new win.MutationObserver(() => {});
+  watch.observe(win.document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
   tick(100);
   t('...and keeps counting (69 s -> 1:09)', badgeOf(tileA) === '1:09', badgeOf(tileA));
+  t('counting writes into the badge\'s own text node: no node added or removed',
+    watch.takeRecords().length === 0 && tileA.querySelector('yt-formatted-string').firstChild === textNode);
   t('the other tile is untouched', badgeOf(tileB) === '10:05', badgeOf(tileB));
 
   state.playing = false;
   video.dispatchEvent(new win.Event('pause'));
   t('paused: the tile\'s own time is back', badgeOf(tileA) === '2:49', badgeOf(tileA));
+  t('...in the same text node, with no node added or removed',
+    watch.takeRecords().length === 0 && tileA.querySelector('yt-formatted-string').firstChild === textNode);
+  watch.disconnect();
   tick();
   t('a timeupdate while paused leaves it', badgeOf(tileA) === '2:49', badgeOf(tileA));
 

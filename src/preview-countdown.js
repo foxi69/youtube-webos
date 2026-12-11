@@ -8,6 +8,12 @@ import { isWatchPage, isShortsPage, SELECTORS } from './utils.js';
  *
  * Only the focused tile whose video is the one playing is touched, and only a
  * time it shows ("2:49", "1:02:03"): a live badge or any other text stays.
+ *
+ * The time is written into the badge's own text node, not with textContent,
+ * which puts a new node in every second: Fix Black Tile Previews counts an
+ * added or removed node as a change to the page and looks up what covers the
+ * preview again at its next re-check. On a webOS 26 TV this countdown was the
+ * only change on Home while a preview played.
  */
 
 const TIME_RE = /^\d+(?::\d\d){1,2}$/;
@@ -29,9 +35,17 @@ function format(seconds, withHours) {
   return (withHours || h ? h + ':' + pad(m) : String(m)) + ':' + pad(s % 60);
 }
 
+// Into the one text node the badge holds (no node added or removed);
+// textContent when it holds anything else.
+function setText(badge, text) {
+  const node = badge.firstChild;
+  if (node && node === badge.lastChild && node.nodeType === 3) node.nodeValue = text;
+  else badge.textContent = text;
+}
+
 function restore() {
   if (!current) return;
-  if (current.badge.textContent === current.shown) current.badge.textContent = current.text;
+  if (current.badge.textContent === current.shown) setText(current.badge, current.text);
   current = null;
 }
 
@@ -92,7 +106,7 @@ function onTimeUpdate(evt) {
   if (!(duration > 0)) duration = video.duration;
   if (!(duration > 0) || !isFinite(duration)) return;
   const shown = format(duration - video.currentTime, duration >= 3600);
-  if (current.badge.textContent !== shown) current.badge.textContent = shown;
+  if (current.badge.textContent !== shown) setText(current.badge, shown);
   current.shown = shown;
 }
 
