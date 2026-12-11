@@ -125,6 +125,10 @@ function boot(webos, cfg = {}) {
     // A preview starting on the tile at `rect`, as YouTube plays it.
     play(rect) { if (rect) state.rect = rect; state.playing = true; state.ended = false; fire('play'); fire('playing'); },
     pause() { state.playing = false; fire('pause'); },
+    // The stacking over the video changes. On YouTube's page that comes with a
+    // change to the page (a node, a class or a style), which the timed
+    // re-checks watch for: one is made here too.
+    restack(order) { state.order = order; doc.getElementById('app').classList.toggle('restacked'); },
     // At its end, with paused left false: the module takes ended by itself
     // as the preview over, without counting on paused.
     end() { state.ended = true; fire('ended'); },
@@ -228,18 +232,29 @@ run(async () => {
     await wait(1300);
     t('webOS 23: no lookup a second later with nothing moved (webOS 3-6 look every second)',
       env.state.fromPoint.length === looked, String(env.state.fromPoint.length - looked));
-    // The focus moves on (each press of the remote), or a transition ends: looked
-    // up again in the next frame, once for all the events of that frame.
+    // The focus moves on (each press of the remote): looked up once the focus
+    // has stayed put for 200 ms, once however many moves came, not in the
+    // move's own frame.
     env.doc.body.dispatchEvent(new env.win.Event('focusin', { bubbles: true }));
+    await wait(150);
     env.doc.body.dispatchEvent(new env.win.Event('focusin', { bubbles: true }));
+    await wait(150);
+    t('webOS 23: a focus move: no lookup while the focus keeps moving', env.state.fromPoint.length === looked,
+      String(env.state.fromPoint.length - looked));
+    await wait(250);
+    t('webOS 23: two focus moves: one lookup once the focus stays', env.state.fromPoint.length === looked + 1,
+      String(env.state.fromPoint.length - looked));
+    // A transition around the video ends: looked up in the next frame, once
+    // for all the events of that frame.
+    env.doc.body.dispatchEvent(new env.win.Event('transitionend', { bubbles: true }));
     env.doc.body.dispatchEvent(new env.win.Event('transitionend', { bubbles: true }));
     await wait(100);
-    t('webOS 23: three events in a frame: one lookup', env.state.fromPoint.length === looked + 1,
+    t('webOS 23: two transitions in a frame: one lookup', env.state.fromPoint.length === looked + 2,
       String(env.state.fromPoint.length - looked));
     // A transition elsewhere on the page (a tile's focus animation): nothing looked up.
     env.el('label2').dispatchEvent(new env.win.Event('transitionend', { bubbles: true }));
     await wait(100);
-    t('webOS 23: a transition away from the video: no lookup', env.state.fromPoint.length === looked + 1,
+    t('webOS 23: a transition away from the video: no lookup', env.state.fromPoint.length === looked + 2,
       String(env.state.fromPoint.length - looked));
     // The settings panel open over the playing preview: it keeps its background.
     const panel = env.doc.createElement('div');
@@ -250,7 +265,7 @@ run(async () => {
     RECTS.panelbox = FULL;
     env.state.order.unshift('panelbox');
     env.doc.body.dispatchEvent(new env.win.Event('focusin', { bubbles: true }));
-    await wait(100);
+    await wait(300);
     t('webOS 23: the settings panel over the preview is not cleared, the page under it is',
       !panel.classList.contains(CLEARED) && env.el('browse').classList.contains(CLEARED), env.cleared());
     env.state.order.shift();
@@ -273,7 +288,7 @@ run(async () => {
     RECTS.dlgbox = box(200, 200, 1120, 360);
     env.state.order.unshift('dlgbox', 'dlgbackdrop');
     env.doc.body.dispatchEvent(new env.win.Event('focusin', { bubbles: true }));
-    await wait(100);
+    await wait(300);
     t("webOS 23: What's New over the preview is not cleared, the page under it is",
       !backdrop.classList.contains(CLEARED) && !dialog.classList.contains(CLEARED) &&
       env.el('browse').classList.contains(CLEARED), env.cleared());
@@ -289,7 +304,7 @@ run(async () => {
     RECTS.panelbox = FULL;
     env.state.order.unshift('panelbox');
     env.doc.body.dispatchEvent(new env.win.Event('focusin', { bubbles: true }));
-    await wait(100);
+    await wait(300);
     t("webOS 23: without ytlr-app, the panel and What's New are not cleared, the page under them is",
       !panel2.classList.contains(CLEARED) && !backdrop.classList.contains(CLEARED) &&
       !dialog.classList.contains(CLEARED) && env.el('browse').classList.contains(CLEARED), env.cleared());
@@ -319,9 +334,20 @@ run(async () => {
       env.style('browse').backgroundColor === 'rgb(0, 0, 0)', env.cleared());
     const afterStop = env.state.fromPoint.length;
     env.doc.body.dispatchEvent(new env.win.Event('focusin', { bubbles: true }));
-    await wait(100);
+    await wait(300);
     t('webOS 23: no preview playing: a focus move looks nothing up', env.state.fromPoint.length === afterStop,
       String(env.state.fromPoint.length - afterStop));
+    // The focus leaves the playing tile: YouTube stops its preview before the
+    // focus has settled, and the move looks nothing up (a press of the remote
+    // costs no lookup).
+    env.play();
+    const leaving = env.state.fromPoint.length;
+    env.doc.body.dispatchEvent(new env.win.Event('focusin', { bubbles: true }));
+    await wait(50);
+    env.pause();
+    await wait(300);
+    t('webOS 23: the focus leaves the playing tile, the preview stops: no lookup for the move',
+      env.state.fromPoint.length === leaving && env.cleared() === '', String(env.state.fromPoint.length - leaving));
     // A preview whose source is taken away (its tile recycled): stopped at once too.
     env.play();
     const playingAgain = env.cleared() !== '';
@@ -502,20 +528,47 @@ run(async () => {
       const icon = env.doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
       icon.id = 'icon2';
       env.el('tile2').appendChild(icon);
-      env.state.order = ['icon2'].concat(ORDER);
+      env.restack(['icon2'].concat(ORDER));
       await wait(TICK);
       t('webOS 6: an SVG over the video is cleared, and hidden', icon.classList.contains(CLEARED) &&
         env.style('icon2').opacity === '0', env.cleared() + ' / opacity ' + env.style('icon2').opacity);
-      env.state.order = ORDER.slice();
+      env.restack(ORDER.slice());
       await wait(TICK);
       t('webOS 6: ...and shown again once it no longer covers it', !icon.classList.contains(CLEARED) &&
         env.style('icon2').opacity !== '0', env.style('icon2').opacity);
 
       // A pointer-events quirk: an element holding the video comes first.
-      env.state.order = ['ytlr-player__player-container'].concat(ORDER);
+      env.restack(['ytlr-player__player-container'].concat(ORDER));
       await wait(TICK);
       t('webOS 6: nothing under an element that holds the video is cleared', env.cleared() === '', env.cleared());
-      env.state.order = ORDER.slice();
+      env.restack(ORDER.slice());
+
+      // The page holds still while the preview plays: the 1 s re-checks look
+      // the stack up only every 5th time (each lookup restyles the whole page
+      // twice); a change to the page, or the video moving, at the next one.
+      env.play(TILE1);
+      const still = env.state.fromPoint.length;
+      // 3.9 s: three or four re-checks, wherever the 1 s timer stands; 6.1 s:
+      // the fifth has run, the sixth not yet looked anything up.
+      await wait(3900);
+      t('webOS 6: the page holds still: no lookup at the next four re-checks',
+        env.state.fromPoint.length === still, String(env.state.fromPoint.length - still));
+      await wait(2200);
+      t('webOS 6: ...the fifth looks it up anyway', env.state.fromPoint.length === still + 1,
+        String(env.state.fromPoint.length - still));
+      env.doc.getElementById('tile1').setAttribute('style', 'background-image: url(other.png)');
+      await wait(TICK);
+      t('webOS 6: a style set on the page: looked up at the next re-check', env.state.fromPoint.length === still + 2,
+        String(env.state.fromPoint.length - still));
+      env.state.rect = box(81, 180, 520, 300);
+      await wait(TICK);
+      t('webOS 6: the video moved: looked up at the next re-check', env.state.fromPoint.length === still + 3,
+        String(env.state.fromPoint.length - still));
+      // The fix's own class changes are no change to the page.
+      await wait(TICK);
+      t('webOS 6: its own class changes do not count as a change', env.state.fromPoint.length === still + 3,
+        String(env.state.fromPoint.length - still));
+      env.state.rect = TILE1;
 
       // A video whose rectangle reaches past its row (a playlist page on a
       // webOS 26 TV, discussion 220): its middle lies on another row's

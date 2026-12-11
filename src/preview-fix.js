@@ -22,13 +22,25 @@ import { isLegacyWebOS } from './webos-utils.js';
  * TV), but some play the sound over a black tile (NicholasBly/youtube-webos#221,
  * a webOS 26 C4 and others); the same clearing shows it there
  * (NicholasBly/youtube-webos#229, by valentinBoch, tested on such a TV). There
- * the stack is looked up when the preview starts, when the focus moves or the
- * layout changes (once per frame, however many events) and every RESCAN_MS,
- * not every second, as each lookup restyles the page twice (stackAt); and a
- * shadow stays (the focus ring can be one). webOS 3-6 keep the 1 s re-check
- * and the shadow cleared, as tested on the C9. On a TV that shows the
- * picture anyway the clearing changes nothing visible (a webOS 25 TV,
- * 2026-11-24: same focus ring, no flash, same scroll time).
+ * the stack is looked up when the preview starts, when the layout changes
+ * (once per frame, however many events), when the focus has stayed put for
+ * FOCUS_SETTLE_MS and every RESCAN_MS, not every second, as each lookup
+ * restyles the whole page twice (stackAt: about 10 ms on a desktop for 4000
+ * elements, several times that on a TV); and a shadow stays (the focus ring
+ * can be one). A focus move is waited out, not looked up in its own frame:
+ * moving off the playing tile stops the preview, and then there is nothing
+ * to look up, so a press of the remote no longer pays for a lookup. webOS
+ * 3-6 keep the 1 s re-check and the shadow cleared, as tested on the C9. On
+ * a TV that shows the picture anyway the clearing changes nothing visible (a
+ * webOS 25 TV, 2026-11-24: same focus ring, no flash, same scroll time).
+ *
+ * The timed re-checks (every second on webOS 3-6, every RESCAN_MS from 22)
+ * look the stack up again only when something may have changed since the
+ * last lookup: YouTube's page changed (a node added or removed, a class or
+ * style set, as a MutationObserver sees it) or the video moved; and every
+ * FULL_EVERY re-checks anyway. A preview playing on a page that holds still
+ * then costs no restyle a second, which on a webOS 4-6 TV (the C9) was two
+ * of the whole page.
  */
 
 const CLEAR_CLASS = 'ytaf-pfix-cleared';
@@ -37,6 +49,13 @@ const OWN_UI = '.ytaf-ui-container, .ytaf-dialog-backdrop, .ytaf-notification-co
 const ON_CLASS = 'ytaf-pfix-clear';
 const TICK_MS = 1000;
 const RESCAN_MS = 5000;
+// webOS 22 and newer: a focus move is looked up once the focus has stayed
+// this long, so a preview it stops (the focus left its tile) costs no lookup,
+// and a held key one lookup, not one a step.
+const FOCUS_SETTLE_MS = 200;
+// A timed re-check with nothing changed looks the stack up anyway every this
+// many times: 5 s on webOS 3-6, 25 s from 22.
+const FULL_EVERY = 5;
 // How much of the video an element must cover to be cleared: a layer over the
 // preview (the page, the tile's own picture) covers it all; another row's
 // thumbnail that only lies under its middle does not.
@@ -47,6 +66,13 @@ const MODERN_CLASS = 'ytaf-pfix-modern';
 let legacy = false;
 let timer = null;
 let frame = null;
+let settle = null;
+// Since the last lookup: YouTube's page changed (pageWatch saw it), and the
+// video's place then; the timed re-checks skipped since.
+let pageChanged = true;
+let pageWatch = null;
+let lastRect = '';
+let quiet = 0;
 let cleared = [];
 
 const isPreviewPage = () => !isWatchPage() && !isShortsPage();
@@ -144,6 +170,28 @@ function unclear() {
   cleared = [];
 }
 
+const rectKey = (video) => {
+  const r = video.getBoundingClientRect();
+  return r.left + ',' + r.top + ',' + r.width + ',' + r.height;
+};
+
+// The first change to YouTube's page since the last lookup: noted, and the
+// watch stops there (one callback, however busy the page is).
+function onPageChange() {
+  pageChanged = true;
+  pageWatch.disconnect();
+}
+
+/** Watches YouTube's page from now on: called after a lookup, its own class changes made. */
+function watchPage() {
+  if (typeof MutationObserver !== 'function') return;
+  if (!pageWatch) pageWatch = new MutationObserver(onPageChange);
+  pageWatch.disconnect();
+  pageWatch.observe(document.querySelector('ytlr-app') || document.body,
+    { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+  pageChanged = false;
+}
+
 function tick() {
   const video = enabled() && isPreviewPage() ? playingVideo() : null;
   if (!video) {
@@ -156,6 +204,17 @@ function tick() {
   }
   for (let i = 0; i < cover.length; i++) cover[i].classList.add(CLEAR_CLASS);
   cleared = cover;
+  lastRect = rectKey(video);
+  quiet = 0;
+  watchPage();
+}
+
+// A timed re-check: the stack is looked up again only if the page changed or
+// the video moved since the last lookup, or every FULL_EVERY re-checks.
+function recheck() {
+  const video = enabled() && isPreviewPage() ? playingVideo() : null;
+  if (video && !pageChanged && ++quiet < FULL_EVERY && rectKey(video) === lastRect) return;
+  tick();
 }
 
 function stop() {
@@ -167,23 +226,41 @@ function stop() {
     cancelAnimationFrame(frame);
     frame = null;
   }
+  if (settle !== null) {
+    clearTimeout(settle);
+    settle = null;
+  }
+  if (pageWatch) pageWatch.disconnect();
+  pageChanged = true;
   unclear();
 }
 
 // Clear at once, then keep up with YouTube's re-renders.
 function start() {
   tick();
-  if (!timer) timer = setInterval(tick, legacy ? TICK_MS : RESCAN_MS);
+  if (!timer) timer = setInterval(recheck, legacy ? TICK_MS : RESCAN_MS);
 }
 
-// webOS 22 and newer: the focus moved or the layout changed while a preview
-// plays: looked up again in the next frame, once however many events came.
+// webOS 22 and newer: the layout changed while a preview plays: looked up
+// again in the next frame, once however many events came.
 function queueTick() {
   if (!timer || frame !== null) return;
   frame = requestAnimationFrame(() => {
     frame = null;
     if (timer) tick();
   });
+}
+
+// webOS 22 and newer: the focus moved while a preview plays: looked up once
+// it has stayed put for FOCUS_SETTLE_MS. Each move starts the wait again; a
+// preview stopped meanwhile (the focus left its tile) stops the wait too.
+function onFocusIn() {
+  if (!timer) return;
+  if (settle !== null) clearTimeout(settle);
+  settle = setTimeout(() => {
+    settle = null;
+    queueTick();
+  }, FOCUS_SETTLE_MS);
 }
 
 // A transition ended: only one around the playing video moves it (the
@@ -227,7 +304,7 @@ export function initPreviewFix() {
   legacy = isLegacyWebOS();
   if (!legacy) {
     document.documentElement.classList.add(MODERN_CLASS);
-    document.addEventListener('focusin', queueTick, true);
+    document.addEventListener('focusin', onFocusIn, true);
     document.addEventListener('transitionend', onTransitionEnd, true);
     window.addEventListener('resize', queueTick);
   }

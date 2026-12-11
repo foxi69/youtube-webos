@@ -1,6 +1,6 @@
 import { configRead, configAddChangeListener } from './config.js';
 import { isWatchPage, getVideo, SELECTORS } from './utils.js';
-import { formatTime, cssString } from './sponsorblock-labels.js';
+import { formatTime } from './sponsorblock-labels.js';
 import './time-remaining.css';
 
 /**
@@ -9,36 +9,43 @@ import './time-remaining.css';
  * locale's format. Either half can be shown alone ("-41:58", "ends 21:45").
  * (Idea from MickLesk's fork; the choice from NicholasBly/youtube-webos#195.)
  *
- * Like the SponsorBlock readouts in sponsorblock-labels.js, it is a
- * pseudo-element whose content this module writes into one <style>: a node
- * added to YouTube's controls would be deleted by incremental-dom, and the
- * rule applies by itself whenever the controls are rebuilt.
+ * It is a ::before on the duration, its text from our data attribute on that
+ * element (time-remaining.css: content: attr()): a node added to YouTube's
+ * controls would be deleted by incremental-dom, which leaves an attribute it
+ * did not set alone. The text changes every second, so it is not written into
+ * a <style> (as the once-a-video SponsorBlock readouts are): each stylesheet
+ * write restyles every [idomkey] element of the page (the whole page on webOS
+ * 3), an attribute only the duration (9x less style work, measured in
+ * Chromium on a page of 4000 elements).
  *
  * The text is refreshed once a second on the watch page, and only while the
- * seek bar is on screen: a stylesheet write restyles the page, which is not
- * free on webOS 3, and nobody sees the text while the controls are hidden. A
- * live stream has no end, so it shows nothing.
+ * seek bar is on screen: nobody sees it while the controls are hidden. A
+ * duration rebuilt meanwhile gets the last text back, so the controls never
+ * come up without it. A live stream has no end, so it shows nothing.
  */
 
-const TIME_SELECTOR = '[idomkey="time-label"] [idomkey="duration"]::before';
+const DURATION_SELECTOR = '[idomkey="time-label"] [idomkey="duration"]';
+const ATTR = 'data-ytaf-remaining';
 const BAR_SELECTOR = 'ytlr-progress-bar, ytlr-multi-markers-player-bar-renderer';
 const TICK_MS = 1000;
 
-let styleEl = null;
-let css = '';
+let host = null; // the duration element carrying our attribute
+let text = '';
 let timer = null;
 let endFormatter = null;
 
-function write(next) {
-  if (next === css && (!next || (styleEl && styleEl.isConnected))) return;
-  css = next;
-  if (!styleEl || !styleEl.isConnected) {
-    if (!next) return;
-    styleEl = document.createElement('style');
-    styleEl.id = 'ytaf-time-remaining';
-    (document.head || document.documentElement).appendChild(styleEl);
+/** Puts `next` on `el` (none: takes it off), and off any duration it was on before. */
+function write(next, el) {
+  text = next;
+  if (host && host !== el) host.removeAttribute(ATTR);
+  host = null;
+  if (!el) return;
+  if (!next) {
+    if (el.hasAttribute(ATTR)) el.removeAttribute(ATTR);
+    return;
   }
-  styleEl.textContent = next;
+  if (el.getAttribute(ATTR) !== next) el.setAttribute(ATTR, next);
+  host = el;
 }
 
 /** The controls are up: the time label exists and the seek bar is not hidden. */
@@ -55,17 +62,16 @@ function formatEnd(ms) {
 }
 
 /**
- * The rule for the video's current position, or '' when there is nothing to
+ * The text for the video's current position, or '' when there is nothing to
  * show. `mode` is 'remaining', 'end' or 'both' (timeRemainingModes).
  */
-export function buildCss(duration, currentTime, playbackRate, now, mode = 'both') {
+export function buildText(duration, currentTime, playbackRate, now, mode = 'both') {
   if (!(duration > 0) || !isFinite(duration) || isNaN(currentTime)) return '';
   const remaining = Math.max(0, duration - currentTime) / (playbackRate > 0 ? playbackRate : 1);
   const parts = [];
   if (mode !== 'end') parts.push(`-${formatTime(remaining)}`);
   if (mode !== 'remaining') parts.push(`ends ${formatEnd(now + remaining * 1000)}`);
-  const text = parts.join(' · ');
-  return `${TIME_SELECTOR}{content:${cssString(text)};}`;
+  return parts.join(' · ');
 }
 
 // webOS 25 gives a live stream a finite duration (its rewind window), so the
@@ -79,11 +85,17 @@ function isLive() {
 }
 
 function tick() {
-  if (!controlsVisible()) return;
+  const el = document.querySelector(DURATION_SELECTOR);
+  if (!controlsVisible()) {
+    // Hidden: nothing new is shown, but a duration YouTube rebuilt meanwhile
+    // gets the last text, to come up with it.
+    if (el && text && el !== host) write(text, el);
+    return;
+  }
   const video = getVideo();
   write(video && !isLive()
-    ? buildCss(video.duration, video.currentTime, video.playbackRate, Date.now(), configRead('timeRemainingMode'))
-    : '');
+    ? buildText(video.duration, video.currentTime, video.playbackRate, Date.now(), configRead('timeRemainingMode'))
+    : '', el);
 }
 
 function sync() {

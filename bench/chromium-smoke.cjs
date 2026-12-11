@@ -131,6 +131,27 @@ const t = (name, ok, extra) => {
   t(n('Video Zoom: Fill crops the video, not on Shorts'),
     zoom.fit !== 'cover' && zoom.fill === 'cover' && zoom.shorts !== 'cover', JSON.stringify(zoom));
 
+  // Show Remaining Time (time-remaining.js): the engine shows the text of our
+  // attribute on the duration in its ::before, and nothing without it.
+  const remaining = await page.evaluate(() => {
+    const label = document.createElement('div');
+    label.setAttribute('idomkey', 'time-label');
+    const duration = document.createElement('span');
+    duration.setAttribute('idomkey', 'duration');
+    duration.textContent = '1:23:45';
+    label.appendChild(duration);
+    document.body.appendChild(label);
+    const before = () => getComputedStyle(duration, '::before').content;
+    const none = before();
+    duration.setAttribute('data-ytaf-remaining', '-41:58 · ends 21:45');
+    const shown = before();
+    label.remove();
+    return { none, shown };
+  });
+  t(n('Show Remaining Time: the ::before shows the attribute\'s text, nothing without it'),
+    (remaining.none === 'none' || remaining.none === 'normal') && remaining.shown === '"-41:58 · ends 21:45"',
+    JSON.stringify(remaining));
+
   // Thumbnail Size (tile-size.js): with the class and the scale on <html>,
   // the engine zooms a browse page's list and widens it to fill the screen.
   const tiles = await page.evaluate(() => {

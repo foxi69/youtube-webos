@@ -1430,6 +1430,17 @@ run(async () => {
     await wait(600);
     t(n('skip button: follows the player back to full screen'), button().style.display === '' &&
       button().style.right === '48px' && button().style.bottom === '216px', `${button().style.right} ${button().style.bottom}`);
+    // The player holds still: the twice-a-second look writes no style (each
+    // write counted, also one of the same value).
+    const writes = [];
+    const style = button().style;
+    for (const prop of ['display', 'right', 'bottom']) {
+      const value = style[prop];
+      Object.defineProperty(style, prop, { configurable: true, get: () => value, set: (v) => { writes.push(prop + '=' + v); } });
+    }
+    await wait(1100);
+    for (const prop of ['display', 'right', 'bottom']) delete style[prop];
+    t(n('skip button: the player not moving, its style is not written again'), writes.length === 0, writes.join(' '));
     button().click();
     await wait(60);
     t(n('skip button: a click (the Magic Remote pointer) skips the segment'), env.state.time === 60, String(env.state.time));
