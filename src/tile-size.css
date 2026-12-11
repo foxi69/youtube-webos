@@ -7,9 +7,12 @@
   width: calc(100vw / var(--ytaf-thumb-scale)) !important;
 }
 
-/* The clipping window stays as tall as the screen while its track is zoomed. */
+/* The clipping window still reaches the bottom of the screen while its
+   track is zoomed. It starts at the top of the screen on a signed-in Home and
+   the Library (webOS 26): a window shorter by a header (6.75rem) cut the rows
+   below 85% of the screen at 80%. Lower down it only runs past the bottom. */
 .ytaf-tile-size .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer > yt-virtual-list {
-  min-height: calc((100vh - 6.75rem) / var(--ytaf-thumb-scale));
+  min-height: calc(100vh / var(--ytaf-thumb-scale));
 }
 
 /* Search keeps room for its controls above the results. */

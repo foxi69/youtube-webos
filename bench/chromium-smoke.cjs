@@ -166,7 +166,13 @@ const t = (name, ok, extra) => {
       root.classList.add('ytaf-tile-size');
       root.style.setProperty('--ytaf-thumb-scale', '0.6');
       const cs = getComputedStyle(list);
-      return { before, zoom: cs.zoom, width: parseFloat(cs.width), vw: window.innerWidth };
+      // As on a signed-in Home or the Library (webOS 26): the list starts at
+      // the top of the screen and YouTube makes it the screen's height. The
+      // zoomed list must still reach the bottom edge, or the rows below are cut.
+      section.style.cssText = 'position:fixed;top:0;left:0';
+      list.style.cssText = 'display:block;overflow:hidden;height:' + window.innerHeight + 'px';
+      const bottom = list.getBoundingClientRect().bottom;
+      return { before, zoom: cs.zoom, width: parseFloat(cs.width), vw: window.innerWidth, bottom, vh: window.innerHeight };
     } finally {
       root.classList.remove('ytaf-tile-size');
       root.style.removeProperty('--ytaf-thumb-scale');
@@ -176,6 +182,8 @@ const t = (name, ok, extra) => {
   });
   t(n('Thumbnail Size: the browse list is zoomed and widened to fill the screen'),
     tiles.before === '1' && tiles.zoom === '0.6' && Math.abs(tiles.width - tiles.vw / 0.6) < 1, JSON.stringify(tiles));
+  t(n('Thumbnail Size: a list starting at the top of the screen still reaches its bottom edge'),
+    tiles.bottom >= tiles.vh - 1, JSON.stringify(tiles));
 
   // The clock (and its watch time): a see-through dark grey with white text,
   // as the Stats for nerds panel; OLED-Care keeps the old box.
