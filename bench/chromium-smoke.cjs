@@ -510,8 +510,13 @@ const t = (name, ok, extra) => {
       copySame: after.content === JSON.stringify(title.textContent.trim()), ownHidden: getComputedStyle(title).visibility === 'hidden' };
   });
   const atFocus = await titleGeometry();
-  await page.waitForTimeout(3500);
-  const scrolling = await titleGeometry();
+  // Polled, not one sample after a fixed wait: the scroll starts 2 s after
+  // the focus, later on a slow runner.
+  let scrolling = await titleGeometry();
+  for (let i = 0; i < 40 && scrolling.moved >= -20; i++) {
+    await page.waitForTimeout(200);
+    scrolling = await titleGeometry();
+  }
   // The title's own text is hidden; a copy in its ::after, laid out by the
   // engine as tall as the whole title, moves up with a transform.
   t(n('Scroll Long Titles: the cut title\'s copy moves up in its box'),
