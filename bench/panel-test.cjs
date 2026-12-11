@@ -248,14 +248,29 @@ setTimeout(async () => {
       rebuilt.getAttribute('data-ytaf-remaining') + ' / ' + shownText);
     // Rebuilt again just after a tick, and the controls come up on a key
     // press before the next one: the text is back within 200 ms, not a second.
+    // The tick is found by a duration rebuilt while hidden: it gets the text
+    // at the tick, so the next one is about a second away.
+    const probe = win.document.createElement('span');
+    probe.setAttribute('idomkey', 'duration');
+    rebuilt.parentNode.replaceChild(probe, rebuilt);
+    for (const t0 = Date.now(); !probe.hasAttribute('data-ytaf-remaining') && Date.now() - t0 < 1500;) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
     const again = win.document.createElement('span');
     again.setAttribute('idomkey', 'duration');
-    rebuilt.parentNode.replaceChild(again, rebuilt);
+    probe.parentNode.replaceChild(again, probe);
     bar.className = '';
     key(win, 40);
     await new Promise((r) => setTimeout(r, 200));
     t('controls up on a key right after a rebuild: the text is there within 200 ms',
       /^-\d+:\d\d · ends \S/.test(again.getAttribute('data-ytaf-remaining') || ''), String(again.getAttribute('data-ytaf-remaining')));
+    // A key turns it off (a press on the setting's row): the look 100 ms after
+    // the key finds it off and writes nothing back.
+    key(win, 40);
+    row && row.click();
+    await new Promise((r) => setTimeout(r, 200));
+    t('turned off by a key: nothing is written back after it', value() === 'Off' &&
+      !win.document.querySelector('[data-ytaf-remaining]'), value() + ' / ' + text());
   }
 
   // ---- Case 6: the Premium logo comes back after YouTube repaints the header ----

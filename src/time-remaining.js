@@ -122,7 +122,8 @@ configAddChangeListener('timeRemainingMode', () => {
 });
 // A key brings the controls up, and YouTube may rebuild the duration as they
 // come: look again just after, not up to a second later.
+// Still on 100 ms later: the key may have been the one that turned it off.
 document.addEventListener('keydown', () => {
-  if (timer) setTimeout(tick, 100);
+  if (timer) setTimeout(() => { if (timer) tick(); }, 100);
 }, true);
 sync();

@@ -547,13 +547,18 @@ run(async () => {
       // the stack up only every 5th time (each lookup restyles the whole page
       // twice); a change to the page, or the video moving, at the next one.
       env.play(TILE1);
+      // Counted from a lookup made by a re-check (the play event's own come
+      // first): the next re-checks are 1 s, 2 s... after it, so 4.5 s holds
+      // the next four and 5.5 s the fifth, wherever the timer stood.
+      await wait(1500);
+      const before = env.state.fromPoint.length;
+      for (const t0 = Date.now(); env.state.fromPoint.length === before && Date.now() - t0 < 6000;) await wait(20);
       const still = env.state.fromPoint.length;
-      // 3.9 s: three or four re-checks, wherever the 1 s timer stands; 6.1 s:
-      // the fifth has run, the sixth not yet looked anything up.
-      await wait(3900);
+      t('webOS 6: precondition: a re-check looked the stack up', still > before, String(still - before));
+      await wait(4500);
       t('webOS 6: the page holds still: no lookup at the next four re-checks',
         env.state.fromPoint.length === still, String(env.state.fromPoint.length - still));
-      await wait(2200);
+      await wait(1000);
       t('webOS 6: ...the fifth looks it up anyway', env.state.fromPoint.length === still + 1,
         String(env.state.fromPoint.length - still));
       env.doc.getElementById('tile1').setAttribute('style', 'background-image: url(other.png)');
