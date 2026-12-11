@@ -20,7 +20,9 @@ const TIME_RE = /^\d+(?::\d\d){1,2}$/;
 // The older tile (Home, history) and the lockup of the search results
 // (webOS 25, 2026-11): both carry the video id as props.data.contentId.
 const TILE = 'ytlr-tile-renderer, yt-lockup-view-model';
-const BADGE = 'ytlr-thumbnail-overlay-time-status-renderer yt-formatted-string, yt-thumbnail-badge-view-model yt-core-attributed-string';
+// The element holding a tile's time; the AI video marking skips its text
+// changes, which the countdown writes every second.
+export const BADGE = 'ytlr-thumbnail-overlay-time-status-renderer yt-formatted-string, yt-thumbnail-badge-view-model yt-core-attributed-string';
 
 // The badge being counted down and the text it had.
 let current = null;

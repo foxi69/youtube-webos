@@ -70,14 +70,15 @@ run(async () => {
 
   tileA.focus();
   t('precondition: the tile has the focus', win.document.activeElement === tileA);
-  tick();
-  t('playing preview: the time counts down (169 - 12.3 s -> 2:36)', badgeOf(tileA) === '2:36', badgeOf(tileA));
-  // Watched as Fix Black Tile Previews watches the page: counting down and
-  // the time coming back add or remove no node, so it does not count as a
-  // change (which would make it look up what covers the preview again).
+  // Watched as Fix Black Tile Previews watches the page, from before the
+  // first write: counting down and the time coming back add or remove no
+  // node, so it does not count as a change (which would make it look up what
+  // covers the preview again).
   const textNode = tileA.querySelector('yt-formatted-string').firstChild;
   const watch = new win.MutationObserver(() => {});
   watch.observe(win.document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+  tick();
+  t('playing preview: the time counts down (169 - 12.3 s -> 2:36)', badgeOf(tileA) === '2:36', badgeOf(tileA));
   tick(100);
   t('...and keeps counting (69 s -> 1:09)', badgeOf(tileA) === '1:09', badgeOf(tileA));
   t('counting writes into the badge\'s own text node: no node added or removed',
@@ -150,6 +151,17 @@ run(async () => {
   other.focus();
   tick(30);
   t('a text that is no time stays', badgeOf(other) === 'Új', badgeOf(other));
+  // A badge whose time is not its one text node (here in a span): counted
+  // and given back with textContent.
+  const wrapped = addTile(win, 'wwwwwwwwww1', '');
+  wrapped.querySelector('yt-formatted-string').innerHTML = '<span>2:49</span>';
+  state.id = 'wwwwwwwwww1';
+  state.duration = 169;
+  wrapped.focus();
+  tick(100);
+  t('a badge holding a span: counts down too (69 s -> 1:09)', badgeOf(wrapped) === '1:09', badgeOf(wrapped));
+  other.focus();
+  t('...and its own time comes back', badgeOf(wrapped) === '2:49', badgeOf(wrapped));
 
   // YouTube writes the tile anew while it counts: its text is kept.
   const fresh = addTile(win, 'ffffffffff1', '4:00');
