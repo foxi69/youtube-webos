@@ -240,6 +240,25 @@ run(async () => {
     t(n('...the AI answer, an hour long, is not asked again'), h.count(vid(30)) === 1 && h.badged(ai), h.requests.join());
   }
 
+  // ---- The preview countdown's time writes are not a recycled card ----
+  {
+    const h = boot({}, { answers: { [vid(50)]: [500, 'plain'] } });
+    const c = h.card('ytlr-tile-renderer', tileData(vid(50)));
+    c.insertAdjacentHTML('beforeend', '<ytlr-thumbnail-overlay-time-status-renderer><yt-formatted-string>2:49' +
+      '</yt-formatted-string></ytlr-thumbnail-overlay-time-status-renderer>');
+    await until(() => h.count(vid(50)) === 1, 3000);
+    await wait(200);
+    // The failure runs out: the next sweep of this card would ask again.
+    h.jump(61 * 1000);
+    c.querySelector('yt-formatted-string').firstChild.nodeValue = '2:48';
+    await wait(400);
+    t(n('the countdown writing the tile\'s time: no sweep of the card (not asked again)'),
+      h.count(vid(50)) === 1, h.requests.join());
+    c.querySelector('.title').firstChild.nodeValue = 'Another title';
+    t(n('...while its title changing still sweeps it (asked again)'),
+      await until(() => h.count(vid(50)) === 2, 3000), h.requests.join());
+  }
+
   // ---- An AI answer runs out after an hour ----
   {
     const h = boot({}, { answers: { [vid(40)]: ['ai', 'plain'] } });

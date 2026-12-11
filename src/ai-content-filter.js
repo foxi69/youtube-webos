@@ -3,6 +3,7 @@ import { configRead, configAddChangeListener } from './config.js';
 import { getAiLabel, cancelAiLabelRequests, holdLookups, resumeLookups } from './youtube-ai-label.js';
 import { extractAiVideoId } from './ai-video-id.js';
 import { recordAiVideo, removeAiVideo, recordNotAiVideo, notAiUntil } from './ai-video-store.js';
+import { BADGE as TIME_BADGE } from './preview-countdown.js';
 
 /**
  * Checks rendered cards in the background: the first confirmed AI result is
@@ -205,6 +206,9 @@ function onCardMutations(mutations) {
   for (let i = 0; i < mutations.length; i++) {
     const mutation = mutations[i];
     const target = mutation.type === 'characterData' ? mutation.target.parentNode : mutation.target;
+    // The tile's time, which the preview countdown writes every second: not
+    // a card shown for another video (its title changes then).
+    if (mutation.type === 'characterData' && target && target.matches && target.matches(TIME_BADGE)) continue;
     const owner = target && ownerOf(target);
     if (owner) scheduleSweep(owner);
   }
