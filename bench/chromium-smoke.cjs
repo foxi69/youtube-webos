@@ -503,7 +503,8 @@ const t = (name, ok, extra) => {
     const range = document.createRange();
     range.selectNodeContents(title);
     const after = getComputedStyle(title, '::after');
-    const moved = after.transform === 'none' ? 0 : new DOMMatrixReadOnly(after.transform).m42;
+    // matrix(a, b, c, d, tx, ty): ty is the move up or down.
+    const moved = after.transform === 'none' ? 0 : parseFloat(after.transform.split(',')[5]);
     return { line: range.getClientRects()[0].top, box: title.getBoundingClientRect().top,
       height: title.getBoundingClientRect().height, channel: document.querySelector('.scroll-channel').getBoundingClientRect().top,
       moved, copyHeight: parseFloat(after.height) || 0, fullHeight: title.scrollHeight,
