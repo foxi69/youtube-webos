@@ -13,6 +13,14 @@
  * its text from a data attribute, as the lockup titles are bare text that
  * YouTube's renderer owns. Our class, attribute and inline height go when
  * the focus moves.
+ *
+ * Two cases keep the live text, moved by an empty ::before with a negative
+ * margin as before (smooth only while the main thread is free): a title in
+ * which the legacy emoji fix (emoji-font.js, webOS 3-4) has put emoji
+ * images, which a text copy would show as the bare characters that fix is
+ * there to replace. And a title whose text changes while it scrolls (a
+ * DeArrow title arriving late, say) starts again from the top with the new
+ * text, so the copy is never stale.
  */
 import { configRead, configAddChangeListener } from './config.js';
 
@@ -22,17 +30,22 @@ const TILE = 'ytlr-tile-renderer, yt-lockup-view-model';
 const TITLE = 'ytlr-tile-metadata-renderer yt-formatted-string, yt-lockup-metadata-view-model > yt-core-attributed-string';
 const CLASS = 'ytaf-title-scroll';
 const ATTR = 'data-ytaf-title';
+const COPY = CLASS + '-copy'; // the moving ::after copy; without it the live text moves
 const DELAY_MS = 2000; // focused this long before it starts, and the pause at each end
 const SECS_PER_PX = 2 / 48; // 2 seconds a line, at YouTube's 48px line
 
 const base = document.createElement('style');
 base.textContent =
-  `.${CLASS}{-webkit-line-clamp:unset!important;display:block!important;overflow:hidden!important;text-overflow:clip!important;position:relative!important;visibility:hidden!important}` +
-  `.${CLASS}::after{content:attr(${ATTR});visibility:visible;position:absolute;top:0;left:0;right:0;padding:inherit;will-change:transform}`;
+  `.${CLASS}{-webkit-line-clamp:unset!important;display:block!important;overflow:hidden!important;text-overflow:clip!important}` +
+  `.${CLASS}::before{content:"";display:block}` +
+  `.${CLASS}.${COPY}{position:relative!important;visibility:hidden!important}` +
+  `.${CLASS}.${COPY}::after{content:attr(${ATTR});visibility:visible;position:absolute;top:0;left:0;right:0;padding:inherit;will-change:transform}`;
 const anim = document.createElement('style');
 
 let timer = 0;
 let box = null;
+// Restarts the scroll when the title's text changes under it.
+const watch = window.MutationObserver ? new MutationObserver(() => onFocus()) : null;
 
 function clamped(el) {
   const c = el && window.getComputedStyle(el).webkitLineClamp;
@@ -42,9 +55,10 @@ function clamped(el) {
 function stop() {
   clearTimeout(timer);
   anim.textContent = '';
+  if (watch) watch.disconnect();
   if (box) {
     box.style.height = '';
-    box.classList.remove(CLASS);
+    box.classList.remove(CLASS, COPY);
     box.removeAttribute(ATTR);
     box = null;
   }
@@ -60,14 +74,21 @@ function start(el) {
     stop();
     return;
   }
-  el.setAttribute(ATTR, el.textContent.trim());
+  const copy = !el.querySelector('.twemoji-injected');
+  if (copy) {
+    el.setAttribute(ATTR, el.textContent.trim());
+    el.classList.add(COPY);
+  }
+  if (watch) watch.observe(el, { childList: true, characterData: true, subtree: true });
   const secs = Math.max(2, d * SECS_PER_PX);
   const cycle = () => {
     if (!box || !document.body.contains(box)) {
       stop();
       return;
     }
-    anim.textContent = `.${CLASS}::after{transform:translateY(-${d}px);transition:transform ${secs}s linear}`;
+    anim.textContent = copy
+      ? `.${CLASS}::after{transform:translateY(-${d}px);transition:transform ${secs}s linear}`
+      : `.${CLASS}::before{margin-top:-${d}px;transition:margin-top ${secs}s linear}`;
     timer = setTimeout(() => {
       anim.textContent = '';
       timer = setTimeout(cycle, DELAY_MS);

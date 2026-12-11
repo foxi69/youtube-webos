@@ -4,7 +4,8 @@
  * the switch in the panel, off by default; the lockup tiles (clamp on the
  * title) and the older tiles (clamp on its parent); a title that is not cut;
  * that the box gets back what it had when the focus moves or the switch goes
- * off.
+ * off; a title with the legacy emoji fix's images, which keeps its live text;
+ * and a title whose text changes while it scrolls, which starts again.
  *
  * Usage: node bench/scroll-titles-test.cjs <bundle> [legacy|modern]
  */
@@ -25,6 +26,11 @@ const TILES =
   '<ytlr-tile-renderer id="old" tabindex="0"><ytlr-tile-metadata-renderer>' +
   '<div class="clamp" data-full="144"><yt-formatted-string>An older tile, three lines</yt-formatted-string></div>' +
   '</ytlr-tile-metadata-renderer></ytlr-tile-renderer>' +
+  // A title the legacy emoji fix (emoji-font.js) has rendered emoji images in.
+  '<yt-lockup-view-model id="emoji" tabindex="0"><yt-lockup-metadata-view-model>' +
+  '<yt-core-attributed-string class="clamp" data-full="144">A cosy title <emoji-render class="twemoji-injected">' +
+  '<img class="emoji" alt="x"><span class="twemoji-hidden-text">x</span></emoji-render> over three lines</yt-core-attributed-string>' +
+  '</yt-lockup-metadata-view-model></yt-lockup-view-model>' +
   '<button id="other">Not a tile</button>';
 
 function boot(cfg, preFocus) {
@@ -127,6 +133,31 @@ run(async () => {
     t('switched off while it scrolls: the box gets back what it had',
       before && after === 'long' && !input.checked && !long.classList.contains(CLASS) && !long.style.height, after);
     t('switch: no page errors', errors.length === 0, errors.join(' | '));
+  }
+  {
+    // The legacy emoji fix's images would show as bare characters in a text
+    // copy: that title keeps its live text, moved by the ::before margin.
+    const { win, errors } = boot({ scrollLongTitles: true });
+    win.document.getElementById('emoji').focus();
+    await wait(2300);
+    const el = box(win, 'emoji');
+    t('emoji images: the live text scrolls, no copy',
+      el.classList.contains(CLASS) && !el.classList.contains(CLASS + '-copy') && !el.hasAttribute('data-ytaf-title') &&
+        /::before\{margin-top:-48px;transition:margin-top 2s linear\}/.test(animCss(win)),
+      el.className + ' ' + animCss(win).slice(-90));
+    // A title changed while it scrolls (DeArrow, say): it starts again with the new text.
+    win.document.getElementById('long').focus();
+    await wait(2300);
+    const long = box(win, 'long');
+    const was = long.getAttribute('data-ytaf-title');
+    long.firstChild.nodeValue = 'A new title from DeArrow';
+    await wait(100);
+    const paused = !long.classList.contains(CLASS) && !long.hasAttribute('data-ytaf-title');
+    await wait(2300);
+    t('title changed while it scrolls: stops, then scrolls the new text',
+      was === 'A long title over five lines' && paused && long.getAttribute('data-ytaf-title') === 'A new title from DeArrow',
+      was + ' | ' + paused + ' | ' + long.getAttribute('data-ytaf-title'));
+    t('emoji and change: no page errors', errors.length === 0, errors.join(' | '));
   }
   {
     // A tile already focused when the app's code loads.
