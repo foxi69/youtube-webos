@@ -12,7 +12,9 @@
  * It follows the player, not the screen: a player made smaller (a side panel
  * open beside it) keeps the button in its own bottom right, a fifth of its
  * height up; one that is not on screen hides it. Looked at twice a second
- * while the button is shown (only during a Manual Skip segment).
+ * while the button is shown (only during a Manual Skip segment); its style is
+ * written only when its place changed, so a player that holds still costs
+ * reads only.
  */
 import { configRead } from './config.js';
 import './sponsorblock-skip-button.css';
@@ -47,14 +49,24 @@ function place(button) {
   const rect = player && player.getBoundingClientRect ? player.getBoundingClientRect() : null;
   const viewW = window.innerWidth || document.documentElement.clientWidth || (rect && rect.right);
   const viewH = window.innerHeight || document.documentElement.clientHeight || (rect && rect.bottom);
-  if (!rect || rect.width < 1 || rect.height < 1 ||
-      rect.right <= 0 || rect.bottom <= 0 || rect.left >= viewW || rect.top >= viewH) {
+  let place = 'none';
+  if (rect && rect.width >= 1 && rect.height >= 1 &&
+      rect.right > 0 && rect.bottom > 0 && rect.left < viewW && rect.top < viewH) {
+    place = `${Math.max(0, viewW - rect.right + rect.width * RIGHT_OF_WIDTH)}px ` +
+      `${Math.max(0, viewH - rect.bottom + rect.height * UP_OF_HEIGHT)}px`;
+  }
+  // Unchanged since the last look: nothing written.
+  // (Kept on the element, not in an attribute, which would restyle it too.)
+  if (button.ytafPlace === place) return;
+  button.ytafPlace = place;
+  if (place === 'none') {
     button.style.display = 'none';
     return;
   }
+  const [right, bottom] = place.split(' ');
   button.style.display = '';
-  button.style.right = `${Math.max(0, viewW - rect.right + rect.width * RIGHT_OF_WIDTH)}px`;
-  button.style.bottom = `${Math.max(0, viewH - rect.bottom + rect.height * UP_OF_HEIGHT)}px`;
+  button.style.right = right;
+  button.style.bottom = bottom;
 }
 
 /** The key set to Manual Skip / Jump to Highlight, as the button names it, or '' for none. */

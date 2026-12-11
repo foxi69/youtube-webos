@@ -7,12 +7,13 @@ import { getHeatmap, buildHeatmapUri } from './heatmap-data.js';
  * bar, whenever the controls are on screen (NicholasBly/youtube-webos#211).
  * The data comes from heatmap-data.js.
  *
- * Like time-remaining.js it is drawn by one <style>: a pseudo-element on the
- * seek bar with the graph as an SVG background, as a node added to YouTube's
- * controls would be deleted by incremental-dom. The pseudo-element lives in
- * the bar, so it hides and shows with it. Only the geometry is measured here:
- * the graph sits right above the track (the bar's inner line), which may be
- * narrower than the bar and moves when the bar is focused.
+ * Like the SponsorBlock readouts it is drawn by one <style>: a pseudo-element
+ * on the seek bar with the graph as an SVG background, as a node added to
+ * YouTube's controls would be deleted by incremental-dom. The pseudo-element
+ * lives in the bar, so it hides and shows with it. Only the geometry is
+ * measured here: the graph sits right above the track (the bar's inner
+ * line), which may be narrower than the bar and moves when the bar is
+ * focused.
  *
  * The geometry is checked four times a second, and only on the watch page
  * while the controls are up; the stylesheet is rewritten only when something

@@ -1,8 +1,13 @@
-/* Show Remaining Time / End Time (time-remaining.js supplies the content).
+/* Show Remaining Time / End Time (time-remaining.js puts the text in the
+   data-ytaf-remaining attribute).
    Before the duration, which already carries SponsorBlock's
    "time with skips removed" after it. */
 [idomkey="time-label"] [idomkey="duration"]::before {
   margin-right: 0.6em;
   opacity: 0.75;
   white-space: nowrap;
+}
+
+[idomkey="time-label"] [idomkey="duration"][data-ytaf-remaining]::before {
+  content: attr(data-ytaf-remaining);
 }

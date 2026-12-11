@@ -172,10 +172,11 @@ setTimeout(async () => {
     Object.defineProperty(v, 'currentTime', { value: 35436, writable: true });
     let live = false;
     win.document.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ isLive: live });
-    const text = () => (win.document.getElementById('ytaf-time-remaining') || {}).textContent || '';
+    // The text is on the duration, in our attribute, which a ::before shows.
+    const text = () => (win.document.querySelector('[idomkey="duration"]').getAttribute('data-ytaf-remaining') || '');
     await new Promise((r) => setTimeout(r, 1100));
     t('remaining time shown on a normal video', /ends /.test(text()), text());
-    t('Both shows both halves', /"-59:45 · ends [^"]+"/.test(text()), text());
+    t('Both shows both halves', /^-59:45 · ends \S/.test(text()), text());
     live = true;
     await new Promise((r) => setTimeout(r, 1100));
     t('remaining time hidden on a live stream', !/ends /.test(text()), text());
@@ -193,9 +194,10 @@ setTimeout(async () => {
     const v = win.document.querySelector('video');
     Object.defineProperty(v, 'duration', { value: 600 });
     Object.defineProperty(v, 'currentTime', { value: 60, writable: true });
-    const text = () => (win.document.getElementById('ytaf-time-remaining') || {}).textContent || '';
+    // The text is on the duration, in our attribute, which a ::before shows.
+    const text = () => (win.document.querySelector('[idomkey="duration"]').getAttribute('data-ytaf-remaining') || '');
     await new Promise((r) => setTimeout(r, 1100));
-    t('End Time shows only the end time', /content:"ends [^"]+"/.test(text()), text());
+    t('End Time shows only the end time', /^ends \S/.test(text()), text());
     key(win, GREEN);
     win.document.querySelectorAll('.ytaf-tab-btn')[1].click();
     const row = [...win.document.querySelectorAll(PAGES[1] + ' .shortcut-control-row')]
@@ -204,13 +206,13 @@ setTimeout(async () => {
     t('the setting is a choice on the Player page', value() === 'End Time', row ? value() : 'no row');
     row && row.click();
     t('the next choice is Both', value() === 'Both', value());
-    t('Both shows at once, without waiting for the next tick', /content:"-9:00 · ends [^"]+"/.test(text()), text());
+    t('Both shows at once, without waiting for the next tick', /^-9:00 · ends \S/.test(text()), text());
     row && row.click();
     t('Off after Both', value() === 'Off', value());
-    t('Off clears the text', !/content:/.test(text()), text());
+    t('Off clears the text', text() === '', text());
     row && row.click();
     await new Promise((r) => setTimeout(r, 1100));
-    t('Remaining shows only the remaining time', /content:"-9:00"/.test(text()), text());
+    t('Remaining shows only the remaining time', text() === '-9:00', text());
     // At double speed the 540 s left take 270 s. The mode goes round to Both
     // (End Time, then Both), which writes the text at once. The page's clock
     // stands at 12:00:00 here, so the end is 12:04 (12:09 if the speed were
@@ -226,8 +228,49 @@ setTimeout(async () => {
     win.Date.now = realNow;
     t('precondition: back on Both, and 270 s and 540 s from the clock read differently', value() === 'Both' &&
       at(270000) !== at(540000), value() + ' ' + at(270000) + ' / ' + at(540000));
-    t('at 2x the time left is halved, and the end is 270 s away', text().includes(`content:"-4:30 · ends ${at(270000)}"`),
+    t('at 2x the time left is halved, and the end is 270 s away', text() === `-4:30 · ends ${at(270000)}`,
       text() + ' expected ends ' + at(270000));
+    // The controls hidden, YouTube rebuilds the duration: the new one gets the
+    // last text at the next tick, so the controls come up with it; the text
+    // is not refreshed meanwhile.
+    const bar = win.document.createElement('ytlr-progress-bar');
+    bar.className = 'zylon-hidden';
+    win.document.body.appendChild(bar);
+    const shownText = text();
+    const old = win.document.querySelector('[idomkey="duration"]');
+    const rebuilt = win.document.createElement('span');
+    rebuilt.setAttribute('idomkey', 'duration');
+    old.parentNode.replaceChild(rebuilt, old);
+    Object.defineProperty(v, 'playbackRate', { configurable: true, value: 1 });
+    await new Promise((r) => setTimeout(r, 1100));
+    t('a duration rebuilt while the controls are hidden gets the last text back, not refreshed',
+      rebuilt.getAttribute('data-ytaf-remaining') === shownText && !old.hasAttribute('data-ytaf-remaining'),
+      rebuilt.getAttribute('data-ytaf-remaining') + ' / ' + shownText);
+    // Rebuilt again just after a tick, and the controls come up on a key
+    // press before the next one: the text is back within 200 ms, not a second.
+    // The tick is found by a duration rebuilt while hidden: it gets the text
+    // at the tick, so the next one is about a second away.
+    const probe = win.document.createElement('span');
+    probe.setAttribute('idomkey', 'duration');
+    rebuilt.parentNode.replaceChild(probe, rebuilt);
+    for (const t0 = Date.now(); !probe.hasAttribute('data-ytaf-remaining') && Date.now() - t0 < 1500;) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    const again = win.document.createElement('span');
+    again.setAttribute('idomkey', 'duration');
+    probe.parentNode.replaceChild(again, probe);
+    bar.className = '';
+    key(win, 40);
+    await new Promise((r) => setTimeout(r, 200));
+    t('controls up on a key right after a rebuild: the text is there within 200 ms',
+      /^-\d+:\d\d · ends \S/.test(again.getAttribute('data-ytaf-remaining') || ''), String(again.getAttribute('data-ytaf-remaining')));
+    // A key turns it off (a press on the setting's row): the look 100 ms after
+    // the key finds it off and writes nothing back.
+    key(win, 40);
+    row && row.click();
+    await new Promise((r) => setTimeout(r, 200));
+    t('turned off by a key: nothing is written back after it', value() === 'Off' &&
+      !win.document.querySelector('[data-ytaf-remaining]'), value() + ' / ' + text());
   }
 
   // ---- Case 6: the Premium logo comes back after YouTube repaints the header ----
