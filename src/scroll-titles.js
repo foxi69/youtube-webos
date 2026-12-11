@@ -4,10 +4,15 @@
  * the title scrolls up inside its box, line by line, then starts again.
  *
  * Only the focused tile's title box is touched: it loses YouTube's line clamp
- * but keeps its height, and an empty ::before with a negative margin-top
- * moves the lines up. YouTube resets the scrollTop of anything that scrolls,
- * so the box is never scrolled; and the channel and views lines below it
- * stay where they are. Our class and inline height go when the focus moves.
+ * but keeps its height, its own text is hidden, and an ::after with the same
+ * text, font and width moves up with a transform. A transform runs on the
+ * TV's compositor, so the scroll stays smooth while YouTube keeps the page's
+ * main thread busy (a margin did not, and stuttered). YouTube resets the
+ * scrollTop of anything that scrolls, so the box is never scrolled; and the
+ * channel and views lines below it stay where they are. The ::after takes
+ * its text from a data attribute, as the lockup titles are bare text that
+ * YouTube's renderer owns. Our class, attribute and inline height go when
+ * the focus moves.
  */
 import { configRead, configAddChangeListener } from './config.js';
 
@@ -16,13 +21,14 @@ const TILE = 'ytlr-tile-renderer, yt-lockup-view-model';
 // older tiles and on the title itself on the lockups.
 const TITLE = 'ytlr-tile-metadata-renderer yt-formatted-string, yt-lockup-metadata-view-model > yt-core-attributed-string';
 const CLASS = 'ytaf-title-scroll';
+const ATTR = 'data-ytaf-title';
 const DELAY_MS = 2000; // focused this long before it starts, and the pause at each end
 const SECS_PER_PX = 2 / 48; // 2 seconds a line, at YouTube's 48px line
 
 const base = document.createElement('style');
 base.textContent =
-  `.${CLASS}{-webkit-line-clamp:unset!important;display:block!important;overflow:hidden!important;text-overflow:clip!important}` +
-  `.${CLASS}::before{content:"";display:block}`;
+  `.${CLASS}{-webkit-line-clamp:unset!important;display:block!important;overflow:hidden!important;text-overflow:clip!important;position:relative!important;visibility:hidden!important}` +
+  `.${CLASS}::after{content:attr(${ATTR});visibility:visible;position:absolute;top:0;left:0;right:0;padding:inherit;will-change:transform}`;
 const anim = document.createElement('style');
 
 let timer = 0;
@@ -39,6 +45,7 @@ function stop() {
   if (box) {
     box.style.height = '';
     box.classList.remove(CLASS);
+    box.removeAttribute(ATTR);
     box = null;
   }
 }
@@ -53,13 +60,14 @@ function start(el) {
     stop();
     return;
   }
+  el.setAttribute(ATTR, el.textContent.trim());
   const secs = Math.max(2, d * SECS_PER_PX);
   const cycle = () => {
     if (!box || !document.body.contains(box)) {
       stop();
       return;
     }
-    anim.textContent = `.${CLASS}::before{margin-top:-${d}px;transition:margin-top ${secs}s linear}`;
+    anim.textContent = `.${CLASS}::after{transform:translateY(-${d}px);transition:transform ${secs}s linear}`;
     timer = setTimeout(() => {
       anim.textContent = '';
       timer = setTimeout(cycle, DELAY_MS);
