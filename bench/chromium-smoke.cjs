@@ -523,14 +523,34 @@ const t = (name, ok, extra) => {
     const title = document.querySelector('#scroll-tile yt-core-attributed-string');
     const range = document.createRange();
     range.selectNodeContents(title);
+    const after = getComputedStyle(title, '::after');
+    // matrix(a, b, c, d, tx, ty): ty is the move up or down.
+    const moved = after.transform === 'none' ? 0 : parseFloat(after.transform.split(',')[5]);
     return { line: range.getClientRects()[0].top, box: title.getBoundingClientRect().top,
-      height: title.getBoundingClientRect().height, channel: document.querySelector('.scroll-channel').getBoundingClientRect().top };
+      height: title.getBoundingClientRect().height, channel: document.querySelector('.scroll-channel').getBoundingClientRect().top,
+      moved, copyHeight: parseFloat(after.height) || 0, fullHeight: title.scrollHeight,
+      copySame: after.content === JSON.stringify(title.textContent.trim()), ownHidden: getComputedStyle(title).visibility === 'hidden', copyVisible: after.visibility === 'visible' };
   });
   const atFocus = await titleGeometry();
-  await page.waitForTimeout(3500);
-  const scrolling = await titleGeometry();
-  t(n('Scroll Long Titles: the cut title\'s first line moves up in its box'),
-    switched && Math.abs(atFocus.line - atFocus.box) < 10 && scrolling.line < atFocus.line - 20,
+  // Polled, not one sample after a fixed wait: the scroll starts 2 s after
+  // the focus, later on a slow runner.
+  // The first sample that moved must lie between the start and the end: a
+  // copy that jumps to its end (born with the transform, no transition) fails.
+  let scrolling = await titleGeometry();
+  let firstMove = scrolling.moved < 0 ? scrolling : null;
+  for (let i = 0; i < 40 && scrolling.moved >= -20; i++) {
+    await page.waitForTimeout(200);
+    scrolling = await titleGeometry();
+    if (!firstMove && scrolling.moved < 0) firstMove = scrolling;
+  }
+  const travel = scrolling.fullHeight - scrolling.height;
+  t(n('Scroll Long Titles: the first pass moves, not jumps to the end'),
+    !!firstMove && firstMove.moved > -travel + 2, JSON.stringify({ firstMove: firstMove && firstMove.moved, travel }));
+  // The title's own text is hidden; a copy in its ::after, laid out by the
+  // engine as tall as the whole title, moves up with a transform.
+  t(n('Scroll Long Titles: the cut title\'s copy moves up in its box'),
+    switched && Math.abs(atFocus.line - atFocus.box) < 10 && scrolling.ownHidden && scrolling.copyVisible && scrolling.copySame &&
+      scrolling.moved < -20 && scrolling.copyHeight > 96 && Math.abs(scrolling.copyHeight - scrolling.fullHeight) <= 2,
     JSON.stringify({ switched, atFocus, scrolling }));
   t(n('Scroll Long Titles: the box and the channel line stay in place'),
     scrolling.box === atFocus.box && scrolling.height === atFocus.height && scrolling.channel === atFocus.channel,
