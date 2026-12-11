@@ -136,3 +136,23 @@ ytlr-equalizer.WqyNac > :nth-child(3) {
   -webkit-animation: yt-equalizer-bar3-scale 1s linear infinite;
   animation: yt-equalizer-bar3-scale 1s linear infinite;
 }
+
+/*
+ * The bars end on one pixel row (discussion #302). YouTube sizes them in rem
+ * that fall between pixels at the 24px rem of a 1080p screen (heights
+ * 0.291375, 0.762125 and 0.4375rem, 0.3125rem from the bottom: 6.99, 18.29,
+ * 10.5 and 7.5px), and the moving, scaled bar is drawn rounded: the middle one
+ * ended a row above the others. These are the same sizes on whole pixels.
+ */
+ytlr-equalizer > :nth-child(1) {
+  height: calc(7rem / 24);
+  bottom: calc(7rem / 24);
+}
+ytlr-equalizer > :nth-child(2) {
+  height: calc(18rem / 24);
+  bottom: calc(7rem / 24);
+}
+ytlr-equalizer > :nth-child(3) {
+  height: calc(11rem / 24);
+  bottom: calc(7rem / 24);
+}
