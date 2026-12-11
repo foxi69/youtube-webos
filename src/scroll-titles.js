@@ -78,6 +78,9 @@ function start(el) {
   if (copy) {
     el.setAttribute(ATTR, el.textContent.trim());
     el.classList.add(COPY);
+    // The copy must be laid out at its start before the transform is set, or
+    // it is born at the end and the first pass jumps there.
+    void el.offsetHeight;
   }
   if (watch) watch.observe(el, { childList: true, characterData: true, subtree: true });
   const secs = Math.max(2, d * SECS_PER_PX);
