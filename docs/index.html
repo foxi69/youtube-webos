@@ -217,26 +217,13 @@
   html[data-oled] body { background-image: none; }
   body, header.nav, .card, .strip, section { transition: background-color .35s ease, color .35s ease, border-color .35s ease; }
 
-  /* The theme switcher */
-  .themes { display: flex; align-items: center; gap: 8px; }
-  .swatch { width: 22px; height: 22px; padding: 0; border-radius: 50%; cursor: pointer; border: 2px solid rgba(255, 255, 255, .25);
-    transition: transform .15s ease, box-shadow .15s ease; }
-  .swatch:hover { transform: scale(1.12); }
-  .swatch[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 3px rgba(var(--rgb), .45); }
-  .swatch.fox { background: linear-gradient(135deg, #ff7a1a, #ffb347); }
-  .swatch.blue { background: linear-gradient(135deg, #001a2e 45%, #00d4ff); }
-  .swatch.red { background: linear-gradient(135deg, #1a1a1a 45%, #ff4444); }
-  .oled-btn { font: inherit; font-size: 12px; font-weight: 800; letter-spacing: .06em; cursor: pointer; color: var(--muted);
-    background: transparent; border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px; padding: 4px 10px; }
-  .oled-btn[aria-pressed="true"] { color: #fff; background: #000; border-color: rgba(var(--rgb), .7); }
-  header.nav .themes { margin-left: 4px; }
+  /* The theme switcher, in the Look section */
   .look-pick { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 32px; }
   .look-pick .tabs { margin: 0; }
   .look-strip { position: relative; margin-top: 26px; }
   .look-strip .hl { position: absolute; top: -6px; bottom: -6px; width: 24.3%; border-radius: 12px; pointer-events: none;
     border: 3px solid var(--a3); box-shadow: 0 0 30px rgba(var(--rgb), .55); transition: left .35s ease; }
   .look-strip button { position: absolute; top: 0; bottom: 0; width: 24.3%; background: none; border: 0; cursor: pointer; padding: 0; }
-  @media (max-width: 960px) { header.nav .themes { display: none; } }
 </style>
 </head>
 <body>
@@ -252,12 +239,6 @@
       <a href="#support">Support</a>
       <a href="https://github.com/foxi69/youtube-webos">GitHub</a>
     </nav>
-    <div class="themes" role="group" aria-label="Page theme">
-      <button type="button" class="swatch fox" data-pick="fox" aria-pressed="true" title="Fox theme" aria-label="Fox theme"></button>
-      <button type="button" class="swatch blue" data-pick="blue" aria-pressed="false" title="Blue theme" aria-label="Blue theme"></button>
-      <button type="button" class="swatch red" data-pick="red" aria-pressed="false" title="Red theme" aria-label="Red theme"></button>
-      <button type="button" class="oled-btn" data-oled-toggle aria-pressed="false" title="OLED-Care: true black">OLED</button>
-    </div>
     <a class="btn primary small" href="https://github.com/foxi69/youtube-webos/releases/latest">Download</a>
     <a class="btn kofi small" href="https://ko-fi.com/foxi69">☕ Support</a>
   </div>
