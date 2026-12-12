@@ -67,7 +67,9 @@ export const searchFeatureModes = {
 export const clockModes = {
   off: 'Off',
   time: 'Time',
-  datetime: 'Date and Time'
+  datetime: 'Date and Time',
+  daydatetime: 'Day, Date and Time',
+  fulldaydatetime: 'Full Day, Date and Time'
 };
 
 /** The clock's box: the see-through dark grey, or the old faint one. */

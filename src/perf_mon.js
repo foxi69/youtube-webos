@@ -2479,7 +2479,7 @@ export {};
       key: 'clockMode',
       label: 'Clock in UI',
       enabledWhen: function (v) {
-        return v === 'time' || v === 'datetime';
+        return !!v && v !== 'off';
       },
       lamp: 'CLOCK',
       module: 'watch.js',

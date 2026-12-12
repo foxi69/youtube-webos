@@ -25,6 +25,8 @@ const { t, run } = createReporter();
 
 const TIME = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: 'numeric' });
 const DATETIME = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+const DAYDATETIME = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+const FULLDAYDATETIME = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' });
 
 /** The bundle with the clock settings `cfg`; the page's time starts at `start`. */
 // A time well inside a minute, for the cases that compare the clock's text
@@ -147,6 +149,20 @@ run(async () => {
     const els = env.doc.querySelectorAll('.webOs-watch').length;
     t(n('...in the same clock'), els === 1, String(els));
 
+    // Day, Date and Time: in English the weekday before the date (discussion #302).
+    const day = env.cycleClock();
+    t(n('Day, Date and Time: the weekday, the date and the time, at once'), day === 'Day, Date and Time' &&
+      env.text() === DAYDATETIME.format(env.now()) && /^Sat, Mar 7/.test(env.text()), JSON.stringify(env.text()));
+    t(n('...the setting is stored'), await waitFor(() => env.stored().clockMode === 'daydatetime', 1000));
+    t(n('...in the same clock'), env.doc.querySelectorAll('.webOs-watch').length === 1);
+    // Full Day, Date and Time: the weekday written out, for languages whose
+    // short weekday is a single letter (Hungarian "P" for péntek).
+    const fullDay = env.cycleClock();
+    t(n('Full Day, Date and Time: the whole weekday, the date and the time, at once'), fullDay === 'Full Day, Date and Time' &&
+      env.text() === FULLDAYDATETIME.format(env.now()) && /^Saturday, Mar 7/.test(env.text()), JSON.stringify(env.text()));
+    t(n('...the setting is stored'), await waitFor(() => env.stored().clockMode === 'fulldaydatetime', 1000));
+    t(n('...in the same clock'), env.doc.querySelectorAll('.webOs-watch').length === 1);
+
     // A focus change just before: its delayed check comes after the clock is gone.
     env.doc.body.dispatchEvent(new env.win.FocusEvent('focusin', { bubbles: true }));
     const off = env.cycleClock();
@@ -197,7 +213,8 @@ run(async () => {
     t(n('...and Glass again'), !faint());
     const bgRow = () => [...env.doc.querySelectorAll('.ytaf-ui-container .shortcut-control-row')].find((r) => /Clock Background/.test(r.textContent));
     t(n('...its row is active with the clock on'), bgRow().tabIndex === 0 && bgRow().style.opacity === '1');
-    env.cycleClock(); env.cycleClock();
+    // On to Off, through the date modes.
+    for (let i = 0; i < 5 && env.cycleClock() !== 'Off'; i++) { /* next mode */ }
     await sleep(50);
     t(n('...greyed out and out of the focus order with the clock off'), bgRow().tabIndex === -1 && bgRow().style.opacity === '0.5', bgRow().tabIndex + ' ' + bgRow().style.opacity);
     // A Magic Remote click on the greyed row, or on either arrow, changes
