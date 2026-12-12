@@ -1,4 +1,5 @@
 import { configRead } from './config.js';
+import { originalAudioTrackId } from './adblock.js';
 import { SELECTORS, SYNTHETIC_KEY_FLAG, isShortsPage, isWatchPage } from './utils.js';
 
 /**
@@ -204,39 +205,101 @@ export function pickTrack(list, code) {
   return asr;
 }
 
+/**
+ * The language the video starts speaking, from its /player response: the
+ * default audio track's id ("en-US.4" the original, "de.3" a dub, on a webOS 26
+ * TV, 2026-12-12); with Prefer Original Audio over Dubbed the track its format
+ * filter keeps (holder: the response the renderer is in); else YouTube's speech
+ * recognition track, made from the only sound there is. Null when neither says.
+ */
+function spokenLanguage(renderer, holder) {
+  let id = configRead('forceOriginalAudio') ? originalAudioTrackId(holder) || '' : '';
+  const tracks = renderer.audioTracks;
+  if (!id && Array.isArray(tracks)) {
+    const at = tracks[typeof renderer.defaultAudioTrackIndex === 'number' ? renderer.defaultAudioTrackIndex : 0];
+    id = isObject(at) && typeof at.audioTrackId === 'string' ? at.audioTrackId : '';
+  }
+  const dot = id.lastIndexOf('.');
+  if (dot > 0) return id.slice(0, dot);
+  // The speech recognition track names the language of the only sound; with
+  // several sounds (in the captions or the formats) and no ids it may be
+  // another one's, so nothing is guessed.
+  if (Array.isArray(tracks) && tracks.length > 1) return null;
+  const formats = holder && holder.streamingData && holder.streamingData.adaptiveFormats;
+  if (Array.isArray(formats)) {
+    let sound = null;
+    for (const f of formats) {
+      const fid = f && f.audioTrack && f.audioTrack.id;
+      if (!fid) continue;
+      if (sound !== null && fid !== sound) return null;
+      sound = fid;
+    }
+  }
+  if (Array.isArray(renderer.captionTracks)) {
+    for (const t of renderer.captionTracks) {
+      if (isObject(t) && t.kind === 'asr' && typeof t.languageCode === 'string') return t.languageCode;
+    }
+  }
+  return null;
+}
+
 // The response's view of the target track, per video, for a player whose
-// captions API answers with no tracklist (see autoEnableCaptions below).
+// captions API answers with no tracklist (see autoEnableCaptions below), and
+// whether the video speaks the target language (No Subtitles in That Language).
 const RESPONSE_TRACKS_MAX = 20;
 const responseTracks = [];
 
-function rememberResponseTrack(videoId, track) {
+// spoken: the language the video speaks (spokenLanguage), or null, kept apart
+// from the switch and the target: either may change before the start.
+function rememberResponseTrack(videoId, track, spoken) {
   if (typeof videoId !== 'string' || !videoId) return;
   for (let i = 0; i < responseTracks.length; i++) {
     if (responseTracks[i].videoId === videoId) { responseTracks.splice(i, 1); break; }
   }
-  if (!track) return;
-  responseTracks.push({ videoId, languageCode: track.languageCode, kind: track.kind, vssId: track.vssId });
+  if (!track && !spoken) return;
+  responseTracks.push(track
+    ? { videoId, spoken, languageCode: track.languageCode, kind: track.kind, vssId: track.vssId }
+    : { videoId, spoken });
   if (responseTracks.length > RESPONSE_TRACKS_MAX) responseTracks.shift();
 }
 
 function responseTrack(videoId) {
   for (let i = 0; i < responseTracks.length; i++) {
-    if (responseTracks[i].videoId === videoId) return responseTracks[i];
+    if (responseTracks[i].videoId === videoId && responseTracks[i].languageCode) return responseTracks[i];
   }
   return null;
 }
 
+// Asked again at the start, with the switch and the target as they are then: a
+// video opened again (whose response YouTube reuses, not parsed again) follows.
+function isSpokenTarget(videoId) {
+  const code = currentTarget();
+  if (!code || !configRead('noSubtitlesSpokenLanguage')) return false;
+  for (let i = 0; i < responseTracks.length; i++) {
+    if (responseTracks[i].videoId === videoId) return sameLanguage(responseTracks[i].spoken, code);
+  }
+  return false;
+}
+
+// code null (Auto-Translate off): only the video's language is kept, for a
+// target picked before the start.
 function patchResponse(res, code) {
   const containers = [res, res.playerResponse];
   for (const c of containers) {
     if (!isObject(c) || !isObject(c.captions)) continue;
     const renderer = c.captions.playerCaptionsTracklistRenderer;
     if (!isObject(renderer)) continue;
+    const language = spokenLanguage(renderer, c);
+    if (!code) {
+      if (isObject(c.videoDetails)) rememberResponseTrack(c.videoDetails.videoId, null, language);
+      continue;
+    }
+    const spoken = configRead('noSubtitlesSpokenLanguage') && sameLanguage(language, code);
     patchRenderer(renderer, code);
     const target = pickTrack(renderer.captionTracks, code);
     const videoId = isObject(c.videoDetails) ? c.videoDetails.videoId : null;
-    if (configRead('subtitlesAtStart') === 'translated') startWith(renderer, isOpenedVideo(videoId) ? target : null);
-    if (videoId) rememberResponseTrack(videoId, target);
+    if (configRead('subtitlesAtStart') === 'translated') startWith(renderer, isOpenedVideo(videoId) && !spoken ? target : null);
+    if (videoId) rememberResponseTrack(videoId, target, language);
   }
 }
 
@@ -298,10 +361,8 @@ JSON.parse = function (text, reviver) {
   // constantly never get past the first check.
   if (typeof text !== 'string' || text.length < 1000 || !out || typeof out !== 'object') return out;
   if (!out.captions && !(out.playerResponse && out.playerResponse.captions)) return out;
-  const code = currentTarget();
-  if (!code) return out;
   try {
-    patchResponse(out, code);
+    patchResponse(out, currentTarget());
   } catch (err) {
     // Never let a caption edge case break playback.
     console.warn(LOG_PREFIX, 'Failed to patch captions:', err);
@@ -353,6 +414,8 @@ let startVideoId = null;
 let externalStart = { at: 0, videoId: null };
 // Off: the video the app's start-up decision was checked for.
 let offVideoId = null;
+// The video playing now: another one starts a new viewing (see onPlaying).
+let viewingVideoId = null;
 const hookedPlayers = new WeakSet();
 
 function cancelAutoEnable() {
@@ -427,11 +490,22 @@ function dropYouTubeTrack(player) {
   if (!videoId || videoId === checkedVideoId) return;
   checkedVideoId = videoId;
   const track = captionsOption(player, 'track');
-  if (isObject(track) && track.languageCode && !(code && isTargetTrack(track, code))) setCaptionsTrack(player, {});
+  // A video in the language itself: its own track goes too.
+  const keep = code && isTargetTrack(track, code) && !isSpokenTarget(videoId);
+  if (isObject(track) && track.languageCode && !keep) setCaptionsTrack(player, {});
 }
 
 function onPlaying() {
   const player = captionsPlayer();
+  // Another video playing is a new viewing, also watch to watch (A, B, A),
+  // whatever B's settings skipped: the once-per-viewing markers go.
+  const playingId = player ? playerVideoId(player) : null;
+  if (playingId && playingId !== viewingVideoId) {
+    viewingVideoId = playingId;
+    attemptedVideoId = null;
+    checkedVideoId = null;
+    offVideoId = null;
+  }
   if (player) dropYouTubeTrack(player);
   const mode = configRead('subtitlesAtStart');
   if (mode !== 'translated' && mode !== 'off') return;
@@ -514,6 +588,9 @@ function autoEnableCaptions(since) {
   if (!player) return;
   const videoId = playerVideoId(player);
   if (!videoId || videoId === attemptedVideoId) return;
+  // In that language: kept off, as with Off, also when YouTube turns a
+  // remembered track on after its start-up decision.
+  if (isSpokenTarget(videoId)) { enforceOff(since); return; }
 
   attemptedVideoId = videoId;
   cancelAutoEnable();

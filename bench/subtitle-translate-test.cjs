@@ -490,6 +490,302 @@ run(async () => {
     env.win.close();
   }
 
+  // No Subtitles on Videos in That Language: the language the video starts
+  // speaking, from the default audio track's id (a dub ".3", the original ".4",
+  // as on a webOS 26 TV) or, with one sound only, the speech recognition track.
+  {
+    const SAME = Object.assign({ noSubtitlesSpokenLanguage: true }, AUTO);
+    const dubbed = (defaultIndex) => ({
+      captionTracks: [track('hu', { kind: 'asr' }), track('de')],
+      audioTracks: [{ captionTrackIndices: [0, 1], audioTrackId: 'de.3' }, { captionTrackIndices: [0, 1], audioTrackId: 'hu.4' }],
+      defaultAudioTrackIndex: defaultIndex
+    });
+    const startsOff = (at) => at.defaultCaptionTrackIndex === undefined && at.captionsInitialState === 'CAPTIONS_INITIAL_STATE_OFF_RECOMMENDED';
+    const startsOn = (at) => at.defaultCaptionTrackIndex === 0 && at.captionsInitialState === 'CAPTIONS_INITIAL_STATE_ON_REQUIRED';
+    // The formats of a dubbed video: the German dub is the default; xtags (a
+    // protobuf with "acont" "original") mark the Hungarian original, or nothing does.
+    const ORIGINAL_XTAGS = Buffer.from('\n\x05acont\x12\x08original').toString('base64url');
+    const withFormats = (renderer, xtags) => {
+      const body = JSON.parse(response(renderer));
+      body.responseContext = {}; // as in every real response: the format filter looks only at those
+      body.streamingData = { adaptiveFormats: [
+        { itag: 251, audioTrack: { id: 'de.3', audioIsDefault: true } },
+        Object.assign({ itag: 250, audioTrack: { id: 'hu.4', audioIsDefault: false } }, xtags ? { xtags: ORIGINAL_XTAGS } : {})
+      ] };
+      return JSON.stringify(body);
+    };
+
+    let env = await boot(SAME, { tracklist: [huAsr] });
+    let r = env.parse(response(dubbed(1))).captions.playerCaptionsTracklistRenderer;
+    t(n('in that language, the original Hungarian sound: starts without subtitles'), r.audioTracks.every(startsOff), JSON.stringify(r.audioTracks));
+    env.p.emit(1);
+    await pageMs(2500);
+    t(n('...and none are turned on after the start'), env.p.sets.length === 0 && env.p.loads.indexOf('captions') === -1,
+      `sets=${JSON.stringify(env.p.sets)} loads=${env.p.loads.join()}`);
+    t(n('in that language: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+    env.win.close();
+
+    env = await boot(SAME, { tracklist: [huAsr] });
+    r = env.parse(response(dubbed(0))).captions.playerCaptionsTracklistRenderer;
+    t(n('a German dub plays first: Hungarian subtitles as before'), r.audioTracks.every(startsOn), JSON.stringify(r.audioTracks));
+    env.win.close();
+
+    env = await boot(Object.assign({ forceOriginalAudio: true }, SAME), { tracklist: [huAsr] });
+    const parsedOriginal = env.parse(withFormats(dubbed(0), true));
+    r = parsedOriginal.captions.playerCaptionsTracklistRenderer;
+    t(n('the dub first, but Prefer Original Audio over Dubbed keeps the Hungarian original: no subtitles'),
+      r.audioTracks.every(startsOff), JSON.stringify(r.audioTracks));
+    // With Ad Blocking off (as in every case here) the format filter still runs: only the original plays.
+    const kept = parsedOriginal.streamingData.adaptiveFormats.map((x) => x.audioTrack.id);
+    t(n('...and with Ad Blocking off only the Hungarian original\'s formats are left'), kept.join() === 'hu.4', kept.join());
+    env.win.close();
+
+    // No xtags: Prefer Original Audio keeps the default track, the German dub,
+    // so that is what plays, whatever the track ids say.
+    env = await boot(Object.assign({ forceOriginalAudio: true }, SAME), { tracklist: [huAsr] });
+    r = env.parse(withFormats(dubbed(0), false)).captions.playerCaptionsTracklistRenderer;
+    t(n('Prefer Original Audio with no xtags: the German default plays, Hungarian subtitles as before'),
+      r.audioTracks.every(startsOn), JSON.stringify(r.audioTracks));
+    env.win.close();
+
+    // Several sounds without ids: the Hungarian speech recognition track may be
+    // another sound's than the one that plays, so it does not count.
+    env = await boot(SAME, { tracklist: [huAsr] });
+    r = env.parse(response({ captionTracks: [track('hu', { kind: 'asr' }), track('de')],
+      audioTracks: [{ captionTrackIndices: [0, 1] }, { captionTrackIndices: [0, 1] }] })).captions.playerCaptionsTracklistRenderer;
+    t(n('several sounds without track ids: the speech recognition language is not guessed, Hungarian subtitles as before'),
+      r.audioTracks.every(startsOn), JSON.stringify(r.audioTracks));
+    env.win.close();
+
+    // One sound, no track id: the speech recognition track says Hungarian.
+    const single = () => ({ captionTracks: [track('en'), track('hu', { kind: 'asr' })], audioTracks: [{ captionTrackIndices: [0, 1] }] });
+    env = await boot(SAME, { tracklist: [huAsr] });
+    r = env.parse(response(single())).captions.playerCaptionsTracklistRenderer;
+    t(n('one Hungarian sound (speech recognition in Hungarian): starts without subtitles'), startsOff(r.audioTracks[0]), JSON.stringify(r.audioTracks));
+    env.win.close();
+    env = await boot(AUTO, { tracklist: [huAsr] });
+    r = env.parse(response(single())).captions.playerCaptionsTracklistRenderer;
+    t(n('...the switch off: the Hungarian track as before'), r.audioTracks[0].defaultCaptionTrackIndex === 1, JSON.stringify(r.audioTracks));
+    env.win.close();
+
+    // The player starts with the Hungarian track it remembers: it goes too.
+    env = await boot(SAME, { tracklist: [huAsr], track: huAsr });
+    env.parse(response(single()));
+    env.p.emit(1);
+    await pageMs(2500);
+    t(n("in that language, the player's own Hungarian track on at the start: turned off"),
+      env.p.sets.length === 1 && env.p.track && env.p.track.languageCode === undefined, JSON.stringify(env.p.sets));
+    env.win.close();
+
+    // The switch turned off after the response was read (YouTube reuses it
+    // when the video is opened again): the Hungarian track comes on.
+    env = await boot(SAME, { tracklist: [huAsr] });
+    env.parse(response(single()));
+    // The panel (Green), its Player page (built when its tab is opened), the switch.
+    dispatchTrusted(env.win.document.body, new env.win.KeyboardEvent('keydown', { keyCode: 404, bubbles: true }));
+    await wait(20);
+    const tab = env.win.document.querySelectorAll('.ytaf-tab-btn')[1];
+    if (tab) tab.click();
+    await wait(20);
+    const box = [...env.win.document.querySelectorAll('.ytaf-ui-container label')]
+      .find((l) => (l.querySelector('.label-text') || {}).textContent === 'No Subtitles on Videos in That Language');
+    const input = box && box.querySelector('input');
+    t(n('the switch is in the Player page of the panel, on'), !!input && input.checked === true);
+    if (input) {
+      input.checked = false;
+      input.dispatchEvent(new env.win.Event('change', { bubbles: true }));
+    }
+    env.p.emit(1);
+    await pageMs(2500);
+    t(n('the switch turned off after the response: the Hungarian track is turned on'), env.p.sets.length === 1 && env.p.sets[0] === huAsr,
+      JSON.stringify(env.p.sets));
+    env.win.close();
+
+    // Another video's response does not count for this one.
+    env = await boot(SAME, { tracklist: [huAsr] });
+    env.parse(response(single(), VIDEO2));
+    env.p.emit(1);
+    await pageMs(2500);
+    t(n('only that video is left without: another one gets its Hungarian track'), env.p.sets.length === 1 && env.p.sets[0] === huAsr,
+      JSON.stringify(env.p.sets));
+    env.win.close();
+
+    // Another Auto-Translate language picked after the response was read: the
+    // video does not speak that one, so its subtitles are turned on (English,
+    // the next one in the list).
+    const enTrack = { languageCode: 'en', vss_id: '.en' };
+    env = await boot(SAME, { tracklist: [huAsr, enTrack] });
+    env.parse(response(single()));
+    dispatchTrusted(env.win.document.body, new env.win.KeyboardEvent('keydown', { keyCode: 404, bubbles: true }));
+    await wait(20);
+    const ptab = env.win.document.querySelectorAll('.ytaf-tab-btn')[1];
+    if (ptab) ptab.click();
+    await wait(20);
+    const langRow = [...env.win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row')]
+      .find((r) => (r.querySelector('.shortcut-label') || {}).textContent === 'Auto-Translate Subtitles');
+    const next = langRow && langRow.querySelectorAll('.arrow-btn')[1];
+    if (next) next.click();
+    env.p.emit(1);
+    await pageMs(2500);
+    t(n('another target language picked since: subtitles are turned on'), !!next && env.p.sets.length === 1 && env.p.sets[0] === enTrack,
+      JSON.stringify(env.p.sets));
+    env.win.close();
+
+    // The switch turned off before the start, and a player whose API lists no
+    // tracks: the response's Hungarian track was kept, and is named.
+    env = await boot(SAME, { tracklist: [] });
+    env.parse(response(single()));
+    dispatchTrusted(env.win.document.body, new env.win.KeyboardEvent('keydown', { keyCode: 404, bubbles: true }));
+    await wait(20);
+    const ptab2 = env.win.document.querySelectorAll('.ytaf-tab-btn')[1];
+    if (ptab2) ptab2.click();
+    await wait(20);
+    const box2 = [...env.win.document.querySelectorAll('.ytaf-ui-container label')]
+      .find((l) => (l.querySelector('.label-text') || {}).textContent === 'No Subtitles on Videos in That Language');
+    const input2 = box2 && box2.querySelector('input');
+    if (input2) {
+      input2.checked = false;
+      input2.dispatchEvent(new env.win.Event('change', { bubbles: true }));
+    }
+    const clock2 = manualClock(env.win);
+    env.p.emit(1);
+    await wait(30);
+    await clock2.advance(6000);
+    const s2 = env.p.sets[0] || {};
+    t(n('the switch off before the start, no tracklist from the API: the response\'s Hungarian track is turned on'),
+      !!input2 && env.p.sets.length === 1 && s2.languageCode === 'hu' && s2.kind === 'asr', JSON.stringify(env.p.sets));
+    env.win.close();
+
+    // The switch turned on after the response was read (with it off then): the
+    // video's language was kept, so it starts without subtitles all the same.
+    env = await boot(AUTO, { tracklist: [huAsr] });
+    env.parse(response(single()));
+    dispatchTrusted(env.win.document.body, new env.win.KeyboardEvent('keydown', { keyCode: 404, bubbles: true }));
+    await wait(20);
+    const ptab3 = env.win.document.querySelectorAll('.ytaf-tab-btn')[1];
+    if (ptab3) ptab3.click();
+    await wait(20);
+    const box3 = [...env.win.document.querySelectorAll('.ytaf-ui-container label')]
+      .find((l) => (l.querySelector('.label-text') || {}).textContent === 'No Subtitles on Videos in That Language');
+    const input3 = box3 && box3.querySelector('input');
+    if (input3) {
+      input3.checked = true;
+      input3.dispatchEvent(new env.win.Event('change', { bubbles: true }));
+    }
+    env.p.emit(1);
+    await pageMs(2500);
+    t(n('the switch turned on after the response: no subtitles are turned on'), !!input3 && env.p.sets.length === 0,
+      JSON.stringify(env.p.sets));
+    env.win.close();
+
+    // YouTube turns its remembered Hungarian track on after the start-up check
+    // has run: the next look turns it off again.
+    env = await boot(SAME, { tracklist: [huAsr] });
+    const clock3 = manualClock(env.win);
+    env.parse(response(single()));
+    env.p.emit(1);
+    await wait(30);
+    await clock3.advance(1300);
+    const setsAtCheck = env.p.sets.length;
+    env.p.track = huAsr;
+    await clock3.advance(600);
+    t(n('in that language, a track YouTube turns on after the start-up check: turned off'),
+      setsAtCheck === 0 && JSON.stringify(env.p.track) === '{}' && env.p.sets.length === 1, `atCheck=${setsAtCheck} ${JSON.stringify(env.p.sets)}`);
+    env.win.close();
+
+    // Auto-Translate off when the response was read, Hungarian picked before the
+    // start: the video's language was kept all the same.
+    env = await boot({ subtitleTranslateLang: 'off', subtitlesAtStart: 'translated', noSubtitlesSpokenLanguage: true }, { tracklist: [huAsr] });
+    env.parse(response(single()));
+    dispatchTrusted(env.win.document.body, new env.win.KeyboardEvent('keydown', { keyCode: 404, bubbles: true }));
+    await wait(20);
+    const ptab4 = env.win.document.querySelectorAll('.ytaf-tab-btn')[1];
+    if (ptab4) ptab4.click();
+    await wait(20);
+    const langRow4 = [...env.win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row')]
+      .find((r) => (r.querySelector('.shortcut-label') || {}).textContent === 'Auto-Translate Subtitles');
+    const next4 = langRow4 && langRow4.querySelectorAll('.arrow-btn')[1];
+    if (next4) next4.click(); // Off -> Magyar
+    env.p.emit(1);
+    await pageMs(2500);
+    t(n('Auto-Translate off at the response, Hungarian picked before the start: no subtitles'),
+      !!next4 && langRow4.querySelector('.current-value').textContent.indexOf('Magyar') === 0 && env.p.sets.length === 0, JSON.stringify(env.p.sets));
+    env.win.close();
+
+    // No audioTracks in the captions, but the formats name two sounds: the
+    // Hungarian speech recognition track may be the other one's.
+    env = await boot(SAME, { tracklist: [huAsr] });
+    {
+      const body = JSON.parse(response({ captionTracks: [track('hu', { kind: 'asr' })] }));
+      body.streamingData = { adaptiveFormats: [{ itag: 251, audioTrack: { id: 'en.4', audioIsDefault: true } }, { itag: 250, audioTrack: { id: 'hu.3' } }] };
+      env.parse(JSON.stringify(body));
+    }
+    env.p.emit(1);
+    await pageMs(2500);
+    t(n('two sounds in the formats, none in the captions: no guess, the Hungarian track is turned on'),
+      env.p.sets.length === 1 && env.p.sets[0] === huAsr, JSON.stringify(env.p.sets));
+    env.win.close();
+
+    // A (in Hungarian), B (a German dub: Hungarian subtitles), A again: A is
+    // kept off again, also against a track turned on after the start-up check.
+    env = await boot(SAME, { tracklist: [huAsr] });
+    const clock5 = manualClock(env.win);
+    env.parse(response(single()));
+    env.parse(response(dubbed(0), VIDEO2));
+    env.p.emit(1);
+    await wait(30);
+    await clock5.advance(3000);
+    env.p.videoId = VIDEO2;
+    env.p.emit(1);
+    await wait(30);
+    await clock5.advance(3000);
+    const onB = env.p.track === huAsr;
+    env.p.videoId = VIDEO;
+    env.p.emit(1);
+    await wait(30);
+    await clock5.advance(1300);
+    env.p.track = huAsr;
+    await clock5.advance(600);
+    t(n('A in that language, B not, A again: B gets its subtitles, A is kept off again'),
+      onB && JSON.stringify(env.p.track) === '{}', JSON.stringify(env.p.sets));
+    env.win.close();
+
+    // A in that language, Auto-Translate turned off for B (nothing done for it),
+    // Hungarian again, A again: A is cleared at its start and kept off again.
+    env = await boot(SAME, { tracklist: [huAsr] });
+    const clock6 = manualClock(env.win);
+    env.parse(response(single()));
+    env.p.emit(1);
+    await wait(30);
+    await clock6.advance(3000);
+    dispatchTrusted(env.win.document.body, new env.win.KeyboardEvent('keydown', { keyCode: 404, bubbles: true }));
+    await wait(20);
+    const ptab6 = env.win.document.querySelectorAll('.ytaf-tab-btn')[1];
+    if (ptab6) ptab6.click();
+    await wait(20);
+    const langRow6 = [...env.win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row')]
+      .find((r) => (r.querySelector('.shortcut-label') || {}).textContent === 'Auto-Translate Subtitles');
+    const arrows6 = langRow6 ? langRow6.querySelectorAll('.arrow-btn') : [];
+    if (arrows6[0]) arrows6[0].click(); // Magyar -> Off
+    const offShown = langRow6 && langRow6.querySelector('.current-value').textContent;
+    env.p.videoId = VIDEO2;
+    env.p.emit(1);
+    await wait(30);
+    await clock6.advance(3000);
+    if (arrows6[1]) arrows6[1].click(); // Off -> Magyar
+    env.p.track = huAsr; // YouTube remembers Hungarian from B
+    env.p.videoId = VIDEO;
+    env.p.emit(1);
+    await wait(30);
+    await clock6.advance(1300);
+    const clearedAtStart = JSON.stringify(env.p.track) === '{}';
+    env.p.track = huAsr;
+    await clock6.advance(600);
+    t(n('A, Auto-Translate off for B, Hungarian again, A again: cleared at the start and kept off'),
+      offShown === 'Off' && clearedAtStart && JSON.stringify(env.p.track) === '{}', `off=${offShown} atStart=${clearedAtStart} ${JSON.stringify(env.p.sets)}`);
+    env.win.close();
+  }
+
   // A Hungarian track already on at the start (the default given in the
   // response, or the player remembering it): kept, the module not loaded again.
   {

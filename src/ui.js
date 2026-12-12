@@ -1168,6 +1168,8 @@ function createOptionsPanel() {
   createAlignedCycleControl('subtitleTranslateLang', subtitleTranslateLanguages),
   createAlignedCycleControl('subtitlesAtStart', subtitlesAtStartModes),
   createElement('div', { text: 'Off: no subtitles until you turn them on. Translated: only the Auto-Translate Subtitles language above', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
+  createConfigCheckbox('noSubtitlesSpokenLanguage'),
+  createElement('div', { text: 'With Translated: a video whose sound is already in the Auto-Translate Subtitles language starts without them. A dubbed video counts by the sound it starts with', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
   createAlignedCycleControl('subtitlePosition', subtitlePositionModes),
   createElement('div', { text: 'Lifts the subtitles, for a TV or soundbar that covers the bottom of the picture', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
   createAlignedCycleControl('subtitleDelay', subtitleDelayModes),
