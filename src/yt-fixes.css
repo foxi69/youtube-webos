@@ -120,9 +120,12 @@ html.ytaf-quality-stripped .Vdm04.K0BWPd::before {
  * The same for the now-playing overlay on a playlist row whose preview (or
  * video) plays behind the page: YouTube fills it near-black and the class made
  * it see-through (.app-quality-root .Y4ss9b { background-color: transparent },
- * 2026-12). Without it the playing row's thumbnail was a black box.
+ * 2026-12). Without it the playing row's thumbnail was a black box. The tile
+ * of the playing video in the row under the player has its own overlay, made
+ * see-through the same way (.app-quality-root .P21kJ, 2026-12).
  */
-html.ytaf-quality-stripped ytlr-now-playing-overlay {
+html.ytaf-quality-stripped ytlr-now-playing-overlay,
+html.ytaf-quality-stripped ytlr-thumbnail-overlay-now-playing-renderer {
   background-color: transparent;
 }
 
