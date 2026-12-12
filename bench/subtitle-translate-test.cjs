@@ -749,6 +749,41 @@ run(async () => {
     t(n('A in that language, B not, A again: B gets its subtitles, A is kept off again'),
       onB && JSON.stringify(env.p.track) === '{}', JSON.stringify(env.p.sets));
     env.win.close();
+
+    // A in that language, Auto-Translate turned off for B (nothing done for it),
+    // Hungarian again, A again: A is cleared at its start and kept off again.
+    env = await boot(SAME, { tracklist: [huAsr] });
+    const clock6 = manualClock(env.win);
+    env.parse(response(single()));
+    env.p.emit(1);
+    await wait(30);
+    await clock6.advance(3000);
+    dispatchTrusted(env.win.document.body, new env.win.KeyboardEvent('keydown', { keyCode: 404, bubbles: true }));
+    await wait(20);
+    const ptab6 = env.win.document.querySelectorAll('.ytaf-tab-btn')[1];
+    if (ptab6) ptab6.click();
+    await wait(20);
+    const langRow6 = [...env.win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row')]
+      .find((r) => (r.querySelector('.shortcut-label') || {}).textContent === 'Auto-Translate Subtitles');
+    const arrows6 = langRow6 ? langRow6.querySelectorAll('.arrow-btn') : [];
+    if (arrows6[0]) arrows6[0].click(); // Magyar -> Off
+    const offShown = langRow6 && langRow6.querySelector('.current-value').textContent;
+    env.p.videoId = VIDEO2;
+    env.p.emit(1);
+    await wait(30);
+    await clock6.advance(3000);
+    if (arrows6[1]) arrows6[1].click(); // Off -> Magyar
+    env.p.track = huAsr; // YouTube remembers Hungarian from B
+    env.p.videoId = VIDEO;
+    env.p.emit(1);
+    await wait(30);
+    await clock6.advance(1300);
+    const clearedAtStart = JSON.stringify(env.p.track) === '{}';
+    env.p.track = huAsr;
+    await clock6.advance(600);
+    t(n('A, Auto-Translate off for B, Hungarian again, A again: cleared at the start and kept off'),
+      offShown === 'Off' && clearedAtStart && JSON.stringify(env.p.track) === '{}', `off=${offShown} atStart=${clearedAtStart} ${JSON.stringify(env.p.sets)}`);
+    env.win.close();
   }
 
   // A Hungarian track already on at the start (the default given in the

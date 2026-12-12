@@ -414,6 +414,8 @@ let startVideoId = null;
 let externalStart = { at: 0, videoId: null };
 // Off: the video the app's start-up decision was checked for.
 let offVideoId = null;
+// The video playing now: another one starts a new viewing (see onPlaying).
+let viewingVideoId = null;
 const hookedPlayers = new WeakSet();
 
 function cancelAutoEnable() {
@@ -495,6 +497,15 @@ function dropYouTubeTrack(player) {
 
 function onPlaying() {
   const player = captionsPlayer();
+  // Another video playing is a new viewing, also watch to watch (A, B, A),
+  // whatever B's settings skipped: the once-per-viewing markers go.
+  const playingId = player ? playerVideoId(player) : null;
+  if (playingId && playingId !== viewingVideoId) {
+    viewingVideoId = playingId;
+    attemptedVideoId = null;
+    checkedVideoId = null;
+    offVideoId = null;
+  }
   if (player) dropYouTubeTrack(player);
   const mode = configRead('subtitlesAtStart');
   if (mode !== 'translated' && mode !== 'off') return;
@@ -579,11 +590,9 @@ function autoEnableCaptions(since) {
   if (!videoId || videoId === attemptedVideoId) return;
   // In that language: kept off, as with Off, also when YouTube turns a
   // remembered track on after its start-up decision.
-  // Each marker is cleared by the other's video, so A, B, A gets A's handling again.
-  if (isSpokenTarget(videoId)) { attemptedVideoId = null; enforceOff(since); return; }
+  if (isSpokenTarget(videoId)) { enforceOff(since); return; }
 
   attemptedVideoId = videoId;
-  offVideoId = null;
   cancelAutoEnable();
   // Already on (the default given in the response): the module is not loaded
   // again, which could drop the line on screen.
