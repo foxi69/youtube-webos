@@ -221,6 +221,9 @@ function spokenLanguage(renderer, holder) {
   }
   const dot = id.lastIndexOf('.');
   if (dot > 0) return id.slice(0, dot);
+  // The speech recognition track names the language of the only sound; with
+  // several sounds and no ids it may be another one's, so nothing is guessed.
+  if (Array.isArray(tracks) && tracks.length > 1) return null;
   if (Array.isArray(renderer.captionTracks)) {
     for (const t of renderer.captionTracks) {
       if (isObject(t) && t.kind === 'asr' && typeof t.languageCode === 'string') return t.languageCode;

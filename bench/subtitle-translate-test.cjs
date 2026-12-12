@@ -543,6 +543,15 @@ run(async () => {
       r.audioTracks.every(startsOn), JSON.stringify(r.audioTracks));
     env.win.close();
 
+    // Several sounds without ids: the Hungarian speech recognition track may be
+    // another sound's than the one that plays, so it does not count.
+    env = await boot(SAME, { tracklist: [huAsr] });
+    r = env.parse(response({ captionTracks: [track('hu', { kind: 'asr' }), track('de')],
+      audioTracks: [{ captionTrackIndices: [0, 1] }, { captionTrackIndices: [0, 1] }] })).captions.playerCaptionsTracklistRenderer;
+    t(n('several sounds without track ids: the speech recognition language is not guessed, Hungarian subtitles as before'),
+      r.audioTracks.every(startsOn), JSON.stringify(r.audioTracks));
+    env.win.close();
+
     // One sound, no track id: the speech recognition track says Hungarian.
     const single = () => ({ captionTracks: [track('en'), track('hu', { kind: 'asr' })], audioTracks: [{ captionTrackIndices: [0, 1] }] });
     env = await boot(SAME, { tracklist: [huAsr] });
