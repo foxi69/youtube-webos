@@ -1,4 +1,5 @@
 import { configRead } from './config.js';
+import { originalAudioTrackId } from './adblock.js';
 import { SELECTORS, SYNTHETIC_KEY_FLAG, isShortsPage, isWatchPage } from './utils.js';
 
 /**
@@ -207,24 +208,19 @@ export function pickTrack(list, code) {
 /**
  * The language the video starts speaking, from its /player response: the
  * default audio track's id ("en-US.4" the original, "de.3" a dub, on a webOS 26
- * TV, 2026-12-12), the original with Prefer Original Audio over Dubbed (which
- * may drop the dubs after this runs); else YouTube's speech recognition track,
- * made from the only sound there is. Null when neither says.
+ * TV, 2026-12-12); with Prefer Original Audio over Dubbed the track its format
+ * filter keeps (holder: the response the renderer is in); else YouTube's speech
+ * recognition track, made from the only sound there is. Null when neither says.
  */
-function spokenLanguage(renderer) {
+function spokenLanguage(renderer, holder) {
+  let id = configRead('forceOriginalAudio') ? originalAudioTrackId(holder) || '' : '';
   const tracks = renderer.audioTracks;
-  if (Array.isArray(tracks)) {
-    let at = null;
-    if (configRead('forceOriginalAudio')) {
-      for (const a of tracks) {
-        if (isObject(a) && /\.4$/.test(a.audioTrackId || '')) { at = a; break; }
-      }
-    }
-    if (!at) at = tracks[typeof renderer.defaultAudioTrackIndex === 'number' ? renderer.defaultAudioTrackIndex : 0];
-    const id = isObject(at) && typeof at.audioTrackId === 'string' ? at.audioTrackId : '';
-    const dot = id.lastIndexOf('.');
-    if (dot > 0) return id.slice(0, dot);
+  if (!id && Array.isArray(tracks)) {
+    const at = tracks[typeof renderer.defaultAudioTrackIndex === 'number' ? renderer.defaultAudioTrackIndex : 0];
+    id = isObject(at) && typeof at.audioTrackId === 'string' ? at.audioTrackId : '';
   }
+  const dot = id.lastIndexOf('.');
+  if (dot > 0) return id.slice(0, dot);
   if (Array.isArray(renderer.captionTracks)) {
     for (const t of renderer.captionTracks) {
       if (isObject(t) && t.kind === 'asr' && typeof t.languageCode === 'string') return t.languageCode;
@@ -239,24 +235,23 @@ function spokenLanguage(renderer) {
 const RESPONSE_TRACKS_MAX = 20;
 const responseTracks = [];
 
-function rememberResponseTrack(videoId, track, spoken) { // spoken: the target code it speaks, or null
+// spoken: the target code the video speaks, or null. The track is kept with it,
+// for when the switch is turned off before the start.
+function rememberResponseTrack(videoId, track, spoken) {
   if (typeof videoId !== 'string' || !videoId) return;
   for (let i = 0; i < responseTracks.length; i++) {
     if (responseTracks[i].videoId === videoId) { responseTracks.splice(i, 1); break; }
   }
-  if (spoken) {
-    responseTracks.push({ videoId, spoken });
-  } else if (track) {
-    responseTracks.push({ videoId, languageCode: track.languageCode, kind: track.kind, vssId: track.vssId });
-  } else {
-    return;
-  }
+  if (!track && !spoken) return;
+  responseTracks.push(track
+    ? { videoId, spoken, languageCode: track.languageCode, kind: track.kind, vssId: track.vssId }
+    : { videoId, spoken });
   if (responseTracks.length > RESPONSE_TRACKS_MAX) responseTracks.shift();
 }
 
 function responseTrack(videoId) {
   for (let i = 0; i < responseTracks.length; i++) {
-    if (responseTracks[i].videoId === videoId && !responseTracks[i].spoken) return responseTracks[i];
+    if (responseTracks[i].videoId === videoId && responseTracks[i].languageCode) return responseTracks[i];
   }
   return null;
 }
@@ -278,11 +273,11 @@ function patchResponse(res, code) {
     if (!isObject(c) || !isObject(c.captions)) continue;
     const renderer = c.captions.playerCaptionsTracklistRenderer;
     if (!isObject(renderer)) continue;
-    const spoken = configRead('noSubtitlesSpokenLanguage') && sameLanguage(spokenLanguage(renderer), code);
+    const spoken = configRead('noSubtitlesSpokenLanguage') && sameLanguage(spokenLanguage(renderer, c), code);
     patchRenderer(renderer, code);
-    const target = spoken ? null : pickTrack(renderer.captionTracks, code);
+    const target = pickTrack(renderer.captionTracks, code);
     const videoId = isObject(c.videoDetails) ? c.videoDetails.videoId : null;
-    if (configRead('subtitlesAtStart') === 'translated') startWith(renderer, isOpenedVideo(videoId) ? target : null);
+    if (configRead('subtitlesAtStart') === 'translated') startWith(renderer, isOpenedVideo(videoId) && !spoken ? target : null);
     if (videoId) rememberResponseTrack(videoId, target, spoken ? code : null);
   }
 }

@@ -502,6 +502,17 @@ run(async () => {
     });
     const startsOff = (at) => at.defaultCaptionTrackIndex === undefined && at.captionsInitialState === 'CAPTIONS_INITIAL_STATE_OFF_RECOMMENDED';
     const startsOn = (at) => at.defaultCaptionTrackIndex === 0 && at.captionsInitialState === 'CAPTIONS_INITIAL_STATE_ON_REQUIRED';
+    // The formats of a dubbed video: the German dub is the default; xtags (a
+    // protobuf with "acont" "original") mark the Hungarian original, or nothing does.
+    const ORIGINAL_XTAGS = Buffer.from('\n\x05acont\x12\x08original').toString('base64url');
+    const withFormats = (renderer, xtags) => {
+      const body = JSON.parse(response(renderer));
+      body.streamingData = { adaptiveFormats: [
+        { itag: 251, audioTrack: { id: 'de.3', audioIsDefault: true } },
+        Object.assign({ itag: 250, audioTrack: { id: 'hu.4', audioIsDefault: false } }, xtags ? { xtags: ORIGINAL_XTAGS } : {})
+      ] };
+      return JSON.stringify(body);
+    };
 
     let env = await boot(SAME, { tracklist: [huAsr] });
     let r = env.parse(response(dubbed(1))).captions.playerCaptionsTracklistRenderer;
@@ -519,9 +530,17 @@ run(async () => {
     env.win.close();
 
     env = await boot(Object.assign({ forceOriginalAudio: true }, SAME), { tracklist: [huAsr] });
-    r = env.parse(response(dubbed(0))).captions.playerCaptionsTracklistRenderer;
-    t(n('the dub first, but Prefer Original Audio over Dubbed: the Hungarian original counts, no subtitles'),
+    r = env.parse(withFormats(dubbed(0), true)).captions.playerCaptionsTracklistRenderer;
+    t(n('the dub first, but Prefer Original Audio over Dubbed keeps the Hungarian original: no subtitles'),
       r.audioTracks.every(startsOff), JSON.stringify(r.audioTracks));
+    env.win.close();
+
+    // No xtags: Prefer Original Audio keeps the default track, the German dub,
+    // so that is what plays, whatever the track ids say.
+    env = await boot(Object.assign({ forceOriginalAudio: true }, SAME), { tracklist: [huAsr] });
+    r = env.parse(withFormats(dubbed(0), false)).captions.playerCaptionsTracklistRenderer;
+    t(n('Prefer Original Audio with no xtags: the German default plays, Hungarian subtitles as before'),
+      r.audioTracks.every(startsOn), JSON.stringify(r.audioTracks));
     env.win.close();
 
     // One sound, no track id: the speech recognition track says Hungarian.
@@ -596,6 +615,31 @@ run(async () => {
     await pageMs(2500);
     t(n('another target language picked since: subtitles are turned on'), !!next && env.p.sets.length === 1 && env.p.sets[0] === enTrack,
       JSON.stringify(env.p.sets));
+    env.win.close();
+
+    // The switch turned off before the start, and a player whose API lists no
+    // tracks: the response's Hungarian track was kept, and is named.
+    env = await boot(SAME, { tracklist: [] });
+    env.parse(response(single()));
+    dispatchTrusted(env.win.document.body, new env.win.KeyboardEvent('keydown', { keyCode: 404, bubbles: true }));
+    await wait(20);
+    const ptab2 = env.win.document.querySelectorAll('.ytaf-tab-btn')[1];
+    if (ptab2) ptab2.click();
+    await wait(20);
+    const box2 = [...env.win.document.querySelectorAll('.ytaf-ui-container label')]
+      .find((l) => (l.querySelector('.label-text') || {}).textContent === 'No Subtitles on Videos in That Language');
+    const input2 = box2 && box2.querySelector('input');
+    if (input2) {
+      input2.checked = false;
+      input2.dispatchEvent(new env.win.Event('change', { bubbles: true }));
+    }
+    const clock2 = manualClock(env.win);
+    env.p.emit(1);
+    await wait(30);
+    await clock2.advance(6000);
+    const s2 = env.p.sets[0] || {};
+    t(n('the switch off before the start, no tracklist from the API: the response\'s Hungarian track is turned on'),
+      !!input2 && env.p.sets.length === 1 && s2.languageCode === 'hu' && s2.kind === 'asr', JSON.stringify(env.p.sets));
     env.win.close();
   }
 

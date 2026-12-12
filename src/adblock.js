@@ -1769,6 +1769,24 @@ function decodeBase64Url(value) {
 }
 
 /**
+ * The audio track Prefer Original Audio over Dubbed leaves to play, by the rule
+ * keepOriginalAudio below follows: the one the xtags call original, else the
+ * one marked audioIsDefault. Null when no format names its track (one sound).
+ * Also right on formats keepOriginalAudio has already filtered.
+ */
+export function originalAudioTrackId(holder) {
+  const formats = holder && holder.streamingData && holder.streamingData.adaptiveFormats;
+  if (!Array.isArray(formats)) return null;
+  let byDefault = null;
+  for (const format of formats) {
+    if (!format || !format.audioTrack || typeof format.audioTrack.id !== 'string') continue;
+    if (audioContentOf(format) === 'original') return format.audioTrack.id;
+    if (byDefault === null && format.audioTrack.audioIsDefault === true) byDefault = format.audioTrack.id;
+  }
+  return byDefault;
+}
+
+/**
  * Prefer Original Audio over Dubbed: a video with dubbed tracks (uploaded or
  * auto-dubbed) lists the formats of every track in adaptiveFormats, each with
  * its audioTrack. Only the original track's are kept, so the player has
