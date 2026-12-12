@@ -673,13 +673,76 @@ run(async () => {
       JSON.stringify(env.p.sets));
     env.win.close();
 
-    // YouTube turns its remembered Hungarian track on after its start-up decision: turned off again.
-    env = await boot(SAME, { tracklist: [huAsr], appDecision: (pl) => { pl.track = huAsr; } });
+    // YouTube turns its remembered Hungarian track on after the start-up check
+    // has run: the next look turns it off again.
+    env = await boot(SAME, { tracklist: [huAsr] });
+    const clock3 = manualClock(env.win);
     env.parse(response(single()));
     env.p.emit(1);
+    await wait(30);
+    await clock3.advance(1300);
+    const setsAtCheck = env.p.sets.length;
+    env.p.track = huAsr;
+    await clock3.advance(600);
+    t(n('in that language, a track YouTube turns on after the start-up check: turned off'),
+      setsAtCheck === 0 && JSON.stringify(env.p.track) === '{}' && env.p.sets.length === 1, `atCheck=${setsAtCheck} ${JSON.stringify(env.p.sets)}`);
+    env.win.close();
+
+    // Auto-Translate off when the response was read, Hungarian picked before the
+    // start: the video's language was kept all the same.
+    env = await boot({ subtitleTranslateLang: 'off', subtitlesAtStart: 'translated', noSubtitlesSpokenLanguage: true }, { tracklist: [huAsr] });
+    env.parse(response(single()));
+    dispatchTrusted(env.win.document.body, new env.win.KeyboardEvent('keydown', { keyCode: 404, bubbles: true }));
+    await wait(20);
+    const ptab4 = env.win.document.querySelectorAll('.ytaf-tab-btn')[1];
+    if (ptab4) ptab4.click();
+    await wait(20);
+    const langRow4 = [...env.win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row')]
+      .find((r) => (r.querySelector('.shortcut-label') || {}).textContent === 'Auto-Translate Subtitles');
+    const next4 = langRow4 && langRow4.querySelectorAll('.arrow-btn')[1];
+    if (next4) next4.click(); // Off -> Magyar
+    env.p.emit(1);
     await pageMs(2500);
-    t(n('in that language, the track YouTube turns on a second after the start: turned off'),
-      JSON.stringify(env.p.track) === '{}' && env.p.sets.length === 1, JSON.stringify(env.p.sets));
+    t(n('Auto-Translate off at the response, Hungarian picked before the start: no subtitles'),
+      !!next4 && langRow4.querySelector('.current-value').textContent.indexOf('Magyar') === 0 && env.p.sets.length === 0, JSON.stringify(env.p.sets));
+    env.win.close();
+
+    // No audioTracks in the captions, but the formats name two sounds: the
+    // Hungarian speech recognition track may be the other one's.
+    env = await boot(SAME, { tracklist: [huAsr] });
+    {
+      const body = JSON.parse(response({ captionTracks: [track('hu', { kind: 'asr' })] }));
+      body.streamingData = { adaptiveFormats: [{ itag: 251, audioTrack: { id: 'en.4', audioIsDefault: true } }, { itag: 250, audioTrack: { id: 'hu.3' } }] };
+      env.parse(JSON.stringify(body));
+    }
+    env.p.emit(1);
+    await pageMs(2500);
+    t(n('two sounds in the formats, none in the captions: no guess, the Hungarian track is turned on'),
+      env.p.sets.length === 1 && env.p.sets[0] === huAsr, JSON.stringify(env.p.sets));
+    env.win.close();
+
+    // A (in Hungarian), B (a German dub: Hungarian subtitles), A again: A is
+    // kept off again, also against a track turned on after the start-up check.
+    env = await boot(SAME, { tracklist: [huAsr] });
+    const clock5 = manualClock(env.win);
+    env.parse(response(single()));
+    env.parse(response(dubbed(0), VIDEO2));
+    env.p.emit(1);
+    await wait(30);
+    await clock5.advance(3000);
+    env.p.videoId = VIDEO2;
+    env.p.emit(1);
+    await wait(30);
+    await clock5.advance(3000);
+    const onB = env.p.track === huAsr;
+    env.p.videoId = VIDEO;
+    env.p.emit(1);
+    await wait(30);
+    await clock5.advance(1300);
+    env.p.track = huAsr;
+    await clock5.advance(600);
+    t(n('A in that language, B not, A again: B gets its subtitles, A is kept off again'),
+      onB && JSON.stringify(env.p.track) === '{}', JSON.stringify(env.p.sets));
     env.win.close();
   }
 

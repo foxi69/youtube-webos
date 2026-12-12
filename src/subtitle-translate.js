@@ -222,8 +222,19 @@ function spokenLanguage(renderer, holder) {
   const dot = id.lastIndexOf('.');
   if (dot > 0) return id.slice(0, dot);
   // The speech recognition track names the language of the only sound; with
-  // several sounds and no ids it may be another one's, so nothing is guessed.
+  // several sounds (in the captions or the formats) and no ids it may be
+  // another one's, so nothing is guessed.
   if (Array.isArray(tracks) && tracks.length > 1) return null;
+  const formats = holder && holder.streamingData && holder.streamingData.adaptiveFormats;
+  if (Array.isArray(formats)) {
+    let sound = null;
+    for (const f of formats) {
+      const fid = f && f.audioTrack && f.audioTrack.id;
+      if (!fid) continue;
+      if (sound !== null && fid !== sound) return null;
+      sound = fid;
+    }
+  }
   if (Array.isArray(renderer.captionTracks)) {
     for (const t of renderer.captionTracks) {
       if (isObject(t) && t.kind === 'asr' && typeof t.languageCode === 'string') return t.languageCode;
@@ -270,6 +281,8 @@ function isSpokenTarget(videoId) {
   return false;
 }
 
+// code null (Auto-Translate off): only the video's language is kept, for a
+// target picked before the start.
 function patchResponse(res, code) {
   const containers = [res, res.playerResponse];
   for (const c of containers) {
@@ -277,6 +290,10 @@ function patchResponse(res, code) {
     const renderer = c.captions.playerCaptionsTracklistRenderer;
     if (!isObject(renderer)) continue;
     const language = spokenLanguage(renderer, c);
+    if (!code) {
+      if (isObject(c.videoDetails)) rememberResponseTrack(c.videoDetails.videoId, null, language);
+      continue;
+    }
     const spoken = configRead('noSubtitlesSpokenLanguage') && sameLanguage(language, code);
     patchRenderer(renderer, code);
     const target = pickTrack(renderer.captionTracks, code);
@@ -344,10 +361,8 @@ JSON.parse = function (text, reviver) {
   // constantly never get past the first check.
   if (typeof text !== 'string' || text.length < 1000 || !out || typeof out !== 'object') return out;
   if (!out.captions && !(out.playerResponse && out.playerResponse.captions)) return out;
-  const code = currentTarget();
-  if (!code) return out;
   try {
-    patchResponse(out, code);
+    patchResponse(out, currentTarget());
   } catch (err) {
     // Never let a caption edge case break playback.
     console.warn(LOG_PREFIX, 'Failed to patch captions:', err);
@@ -564,9 +579,11 @@ function autoEnableCaptions(since) {
   if (!videoId || videoId === attemptedVideoId) return;
   // In that language: kept off, as with Off, also when YouTube turns a
   // remembered track on after its start-up decision.
-  if (isSpokenTarget(videoId)) { enforceOff(since); return; }
+  // Each marker is cleared by the other's video, so A, B, A gets A's handling again.
+  if (isSpokenTarget(videoId)) { attemptedVideoId = null; enforceOff(since); return; }
 
   attemptedVideoId = videoId;
+  offVideoId = null;
   cancelAutoEnable();
   // Already on (the default given in the response): the module is not loaded
   // again, which could drop the line on screen.
