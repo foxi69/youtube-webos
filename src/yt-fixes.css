@@ -117,6 +117,16 @@ html.ytaf-quality-stripped .Vdm04.K0BWPd::before {
 }
 
 /*
+ * The same for the now-playing overlay on a playlist row whose preview (or
+ * video) plays behind the page: YouTube fills it near-black and the class made
+ * it see-through (.app-quality-root .Y4ss9b { background-color: transparent },
+ * 2026-12). Without it the playing row's thumbnail was a black box.
+ */
+html.ytaf-quality-stripped ytlr-now-playing-overlay {
+  background-color: transparent;
+}
+
+/*
  * Playlist rows: the now-playing equalizer moves again (NicholasBly#226).
  * YouTube's TV client draws it as ytlr-equalizer with three bars, and
  * WqyNac on it while the video plays. Its stylesheet (2026-12) has the

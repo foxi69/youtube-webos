@@ -280,12 +280,14 @@ const t = (name, ok, extra) => {
   // Remove Black Text Boxes (on by default) takes YouTube's memory saving
   // class off <body>; the full-screen near-black layer YouTube draws over a
   // page's background (a playlist page's thumbnail) must stay off, as under
-  // the class. YouTube's own rules are added after the bundle's stylesheet,
+  // the class; so must the near-black fill of the now-playing overlay on the
+  // playlist row whose preview plays (it hid the row's thumbnail). YouTube's own rules are added after the bundle's stylesheet,
   // as they load on the TV, and the engine computes the layer.
   const layer = await page.evaluate(async () => {
     const yt = document.createElement('style');
     yt.textContent = '.Vdm04.YW4uOd::before, .Vdm04.K0BWPd::before { background: rgb(3, 3, 3); position: absolute; content: ""; display: inline-block; height: 100%; width: 100%; }' +
-      '.app-quality-root .Vdm04.YW4uOd::before, .app-quality-root .Vdm04.K0BWPd::before { background: none; }';
+      '.app-quality-root .Vdm04.YW4uOd::before, .app-quality-root .Vdm04.K0BWPd::before { background: none; }' +
+      '.Y4ss9b { background-color: rgb(6, 6, 6); } .app-quality-root .Y4ss9b { background-color: transparent; }';
     document.head.appendChild(yt);
     const pages = ['YW4uOd', 'K0BWPd'].map((c) => {
       const el = document.createElement('ytlr-surface-page');
@@ -293,24 +295,29 @@ const t = (name, ok, extra) => {
       document.body.appendChild(el);
       return el;
     });
+    const overlay = document.createElement('ytlr-now-playing-overlay');
+    overlay.className = 'Y4ss9b';
+    pages.push(overlay);
+    document.body.appendChild(overlay);
+    const bgOf = (el) => getComputedStyle(el, el === overlay ? null : '::before').backgroundColor;
     document.body.classList.add('app-quality-root');
     await new Promise((r) => setTimeout(r, 50));
     const out = { classOff: !document.body.classList.contains('app-quality-root'),
-      layers: pages.map((el) => getComputedStyle(el, '::before').backgroundColor) };
+      layers: pages.map(bgOf) };
     // Control: without the mark on <html> (the setting off), YouTube's layer
     // is there, so the rule above is ours and keyed to the mark.
     const root = document.documentElement;
     const marked = root.classList.contains('ytaf-quality-stripped');
     root.classList.remove('ytaf-quality-stripped');
-    out.unmarked = pages.map((el) => getComputedStyle(el, '::before').backgroundColor);
+    out.unmarked = pages.map(bgOf);
     if (marked) root.classList.add('ytaf-quality-stripped');
     pages.forEach((el) => { el.remove(); });
     yt.remove();
     return out;
   });
-  t(n('Remove Black Text Boxes: no black layer over the background of a playlist page'),
+  t(n('Remove Black Text Boxes: no black layer over the background of a playlist page or a playing row'),
     layer.classOff && layer.layers.every((c) => c === 'rgba(0, 0, 0, 0)') &&
-    layer.unmarked.every((c) => c === 'rgb(3, 3, 3)'), JSON.stringify(layer));
+    layer.unmarked.join() === 'rgb(3, 3, 3),rgb(3, 3, 3),rgb(6, 6, 6)', JSON.stringify(layer));
 
   // The now-playing equalizer (NicholasBly#226): YouTube's keyframes, added
   // after the bundle as on the TV, run on the bars while the video plays
