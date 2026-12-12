@@ -507,6 +507,7 @@ run(async () => {
     const ORIGINAL_XTAGS = Buffer.from('\n\x05acont\x12\x08original').toString('base64url');
     const withFormats = (renderer, xtags) => {
       const body = JSON.parse(response(renderer));
+      body.responseContext = {}; // as in every real response: the format filter looks only at those
       body.streamingData = { adaptiveFormats: [
         { itag: 251, audioTrack: { id: 'de.3', audioIsDefault: true } },
         Object.assign({ itag: 250, audioTrack: { id: 'hu.4', audioIsDefault: false } }, xtags ? { xtags: ORIGINAL_XTAGS } : {})
@@ -530,9 +531,13 @@ run(async () => {
     env.win.close();
 
     env = await boot(Object.assign({ forceOriginalAudio: true }, SAME), { tracklist: [huAsr] });
-    r = env.parse(withFormats(dubbed(0), true)).captions.playerCaptionsTracklistRenderer;
+    const parsedOriginal = env.parse(withFormats(dubbed(0), true));
+    r = parsedOriginal.captions.playerCaptionsTracklistRenderer;
     t(n('the dub first, but Prefer Original Audio over Dubbed keeps the Hungarian original: no subtitles'),
       r.audioTracks.every(startsOff), JSON.stringify(r.audioTracks));
+    // With Ad Blocking off (as in every case here) the format filter still runs: only the original plays.
+    const kept = parsedOriginal.streamingData.adaptiveFormats.map((x) => x.audioTrack.id);
+    t(n('...and with Ad Blocking off only the Hungarian original\'s formats are left'), kept.join() === 'hu.4', kept.join());
     env.win.close();
 
     // No xtags: Prefer Original Audio keeps the default track, the German dub,
