@@ -235,8 +235,8 @@ function spokenLanguage(renderer, holder) {
 const RESPONSE_TRACKS_MAX = 20;
 const responseTracks = [];
 
-// spoken: the target code the video speaks, or null. The track is kept with it,
-// for when the switch is turned off before the start.
+// spoken: the language the video speaks (spokenLanguage), or null, kept apart
+// from the switch and the target: either may change before the start.
 function rememberResponseTrack(videoId, track, spoken) {
   if (typeof videoId !== 'string' || !videoId) return;
   for (let i = 0; i < responseTracks.length; i++) {
@@ -256,13 +256,13 @@ function responseTrack(videoId) {
   return null;
 }
 
-// Asked again at the start: the switch turned off since, a video opened again
-// (whose response YouTube reuses, not parsed again) gets its subtitles.
+// Asked again at the start, with the switch and the target as they are then: a
+// video opened again (whose response YouTube reuses, not parsed again) follows.
 function isSpokenTarget(videoId) {
-  if (!configRead('noSubtitlesSpokenLanguage')) return false;
+  const code = currentTarget();
+  if (!code || !configRead('noSubtitlesSpokenLanguage')) return false;
   for (let i = 0; i < responseTracks.length; i++) {
-    // Another Auto-Translate language picked since: that one is not spoken.
-    if (responseTracks[i].videoId === videoId) return !!responseTracks[i].spoken && responseTracks[i].spoken === currentTarget();
+    if (responseTracks[i].videoId === videoId) return sameLanguage(responseTracks[i].spoken, code);
   }
   return false;
 }
@@ -273,12 +273,13 @@ function patchResponse(res, code) {
     if (!isObject(c) || !isObject(c.captions)) continue;
     const renderer = c.captions.playerCaptionsTracklistRenderer;
     if (!isObject(renderer)) continue;
-    const spoken = configRead('noSubtitlesSpokenLanguage') && sameLanguage(spokenLanguage(renderer, c), code);
+    const language = spokenLanguage(renderer, c);
+    const spoken = configRead('noSubtitlesSpokenLanguage') && sameLanguage(language, code);
     patchRenderer(renderer, code);
     const target = pickTrack(renderer.captionTracks, code);
     const videoId = isObject(c.videoDetails) ? c.videoDetails.videoId : null;
     if (configRead('subtitlesAtStart') === 'translated') startWith(renderer, isOpenedVideo(videoId) && !spoken ? target : null);
-    if (videoId) rememberResponseTrack(videoId, target, spoken ? code : null);
+    if (videoId) rememberResponseTrack(videoId, target, language);
   }
 }
 
@@ -557,7 +558,10 @@ function autoEnableCaptions(since) {
   const player = captionsPlayer();
   if (!player) return;
   const videoId = playerVideoId(player);
-  if (!videoId || videoId === attemptedVideoId || isSpokenTarget(videoId)) return;
+  if (!videoId || videoId === attemptedVideoId) return;
+  // In that language: kept off, as with Off, also when YouTube turns a
+  // remembered track on after its start-up decision.
+  if (isSpokenTarget(videoId)) { enforceOff(since); return; }
 
   attemptedVideoId = videoId;
   cancelAutoEnable();

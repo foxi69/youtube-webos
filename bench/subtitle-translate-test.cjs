@@ -641,6 +641,37 @@ run(async () => {
     t(n('the switch off before the start, no tracklist from the API: the response\'s Hungarian track is turned on'),
       !!input2 && env.p.sets.length === 1 && s2.languageCode === 'hu' && s2.kind === 'asr', JSON.stringify(env.p.sets));
     env.win.close();
+
+    // The switch turned on after the response was read (with it off then): the
+    // video's language was kept, so it starts without subtitles all the same.
+    env = await boot(AUTO, { tracklist: [huAsr] });
+    env.parse(response(single()));
+    dispatchTrusted(env.win.document.body, new env.win.KeyboardEvent('keydown', { keyCode: 404, bubbles: true }));
+    await wait(20);
+    const ptab3 = env.win.document.querySelectorAll('.ytaf-tab-btn')[1];
+    if (ptab3) ptab3.click();
+    await wait(20);
+    const box3 = [...env.win.document.querySelectorAll('.ytaf-ui-container label')]
+      .find((l) => (l.querySelector('.label-text') || {}).textContent === 'No Subtitles on Videos in That Language');
+    const input3 = box3 && box3.querySelector('input');
+    if (input3) {
+      input3.checked = true;
+      input3.dispatchEvent(new env.win.Event('change', { bubbles: true }));
+    }
+    env.p.emit(1);
+    await pageMs(2500);
+    t(n('the switch turned on after the response: no subtitles are turned on'), !!input3 && env.p.sets.length === 0,
+      JSON.stringify(env.p.sets));
+    env.win.close();
+
+    // YouTube turns its remembered Hungarian track on after its start-up decision: turned off again.
+    env = await boot(SAME, { tracklist: [huAsr], appDecision: (pl) => { pl.track = huAsr; } });
+    env.parse(response(single()));
+    env.p.emit(1);
+    await pageMs(2500);
+    t(n('in that language, the track YouTube turns on a second after the start: turned off'),
+      JSON.stringify(env.p.track) === '{}' && env.p.sets.length === 1, JSON.stringify(env.p.sets));
+    env.win.close();
   }
 
   // A Hungarian track already on at the start (the default given in the
