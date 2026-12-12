@@ -4,10 +4,11 @@ import { watchTimeMs, formatWatchTime } from './watch-time.js';
 import './watch.css';
 
 // Intl is supported in Chrome 24+, safe for webOS 3. The date is the locale's
-// short form ("Oct 12, 2:05 PM", "okt. 12. 14:05"), with the weekday before it
-// in daydatetime ("Mon, Oct 12, 2:05 PM") and written out in fulldaydatetime
-// ("Monday, Oct 12, 2:05 PM"; a short weekday is one letter in some languages,
-// "H" in Hungarian).
+// short form ("Oct 12, 2:05 PM", "okt. 12. 14:05"), with the weekday added in
+// daydatetime ("Mon, Oct 12, 2:05 PM") and written out in fulldaydatetime
+// ("Monday, Oct 12, 2:05 PM"), in the locale's order: Hungarian puts it after
+// the date ("okt. 12., H 14:05"; a short weekday is one letter in some
+// languages).
 const CLOCK_FORMATS = {
   time: { hour: 'numeric', minute: 'numeric' },
   datetime: { month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' },

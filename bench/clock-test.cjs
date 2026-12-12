@@ -149,7 +149,7 @@ run(async () => {
     const els = env.doc.querySelectorAll('.webOs-watch').length;
     t(n('...in the same clock'), els === 1, String(els));
 
-    // Day, Date and Time: the weekday before the date (discussion #302).
+    // Day, Date and Time: in English the weekday before the date (discussion #302).
     const day = env.cycleClock();
     t(n('Day, Date and Time: the weekday, the date and the time, at once'), day === 'Day, Date and Time' &&
       env.text() === DAYDATETIME.format(env.now()) && /^Sat, Mar 7/.test(env.text()), JSON.stringify(env.text()));
