@@ -204,26 +204,72 @@ export function pickTrack(list, code) {
   return asr;
 }
 
+/**
+ * The language the video starts speaking, from its /player response: the
+ * default audio track's id ("en-US.4" the original, "de.3" a dub, on a webOS 26
+ * TV, 2026-12-12), the original with Prefer Original Audio over Dubbed (which
+ * may drop the dubs after this runs); else YouTube's speech recognition track,
+ * made from the only sound there is. Null when neither says.
+ */
+function spokenLanguage(renderer) {
+  const tracks = renderer.audioTracks;
+  if (Array.isArray(tracks)) {
+    let at = null;
+    if (configRead('forceOriginalAudio')) {
+      for (const a of tracks) {
+        if (isObject(a) && /\.4$/.test(a.audioTrackId || '')) { at = a; break; }
+      }
+    }
+    if (!at) at = tracks[typeof renderer.defaultAudioTrackIndex === 'number' ? renderer.defaultAudioTrackIndex : 0];
+    const id = isObject(at) && typeof at.audioTrackId === 'string' ? at.audioTrackId : '';
+    const dot = id.lastIndexOf('.');
+    if (dot > 0) return id.slice(0, dot);
+  }
+  if (Array.isArray(renderer.captionTracks)) {
+    for (const t of renderer.captionTracks) {
+      if (isObject(t) && t.kind === 'asr' && typeof t.languageCode === 'string') return t.languageCode;
+    }
+  }
+  return null;
+}
+
 // The response's view of the target track, per video, for a player whose
-// captions API answers with no tracklist (see autoEnableCaptions below).
+// captions API answers with no tracklist (see autoEnableCaptions below), and
+// whether the video speaks the target language (No Subtitles in That Language).
 const RESPONSE_TRACKS_MAX = 20;
 const responseTracks = [];
 
-function rememberResponseTrack(videoId, track) {
+function rememberResponseTrack(videoId, track, spoken) { // spoken: the target code it speaks, or null
   if (typeof videoId !== 'string' || !videoId) return;
   for (let i = 0; i < responseTracks.length; i++) {
     if (responseTracks[i].videoId === videoId) { responseTracks.splice(i, 1); break; }
   }
-  if (!track) return;
-  responseTracks.push({ videoId, languageCode: track.languageCode, kind: track.kind, vssId: track.vssId });
+  if (spoken) {
+    responseTracks.push({ videoId, spoken });
+  } else if (track) {
+    responseTracks.push({ videoId, languageCode: track.languageCode, kind: track.kind, vssId: track.vssId });
+  } else {
+    return;
+  }
   if (responseTracks.length > RESPONSE_TRACKS_MAX) responseTracks.shift();
 }
 
 function responseTrack(videoId) {
   for (let i = 0; i < responseTracks.length; i++) {
-    if (responseTracks[i].videoId === videoId) return responseTracks[i];
+    if (responseTracks[i].videoId === videoId && !responseTracks[i].spoken) return responseTracks[i];
   }
   return null;
+}
+
+// Asked again at the start: the switch turned off since, a video opened again
+// (whose response YouTube reuses, not parsed again) gets its subtitles.
+function isSpokenTarget(videoId) {
+  if (!configRead('noSubtitlesSpokenLanguage')) return false;
+  for (let i = 0; i < responseTracks.length; i++) {
+    // Another Auto-Translate language picked since: that one is not spoken.
+    if (responseTracks[i].videoId === videoId) return !!responseTracks[i].spoken && responseTracks[i].spoken === currentTarget();
+  }
+  return false;
 }
 
 function patchResponse(res, code) {
@@ -232,11 +278,12 @@ function patchResponse(res, code) {
     if (!isObject(c) || !isObject(c.captions)) continue;
     const renderer = c.captions.playerCaptionsTracklistRenderer;
     if (!isObject(renderer)) continue;
+    const spoken = configRead('noSubtitlesSpokenLanguage') && sameLanguage(spokenLanguage(renderer), code);
     patchRenderer(renderer, code);
-    const target = pickTrack(renderer.captionTracks, code);
+    const target = spoken ? null : pickTrack(renderer.captionTracks, code);
     const videoId = isObject(c.videoDetails) ? c.videoDetails.videoId : null;
     if (configRead('subtitlesAtStart') === 'translated') startWith(renderer, isOpenedVideo(videoId) ? target : null);
-    if (videoId) rememberResponseTrack(videoId, target);
+    if (videoId) rememberResponseTrack(videoId, target, spoken ? code : null);
   }
 }
 
@@ -427,7 +474,9 @@ function dropYouTubeTrack(player) {
   if (!videoId || videoId === checkedVideoId) return;
   checkedVideoId = videoId;
   const track = captionsOption(player, 'track');
-  if (isObject(track) && track.languageCode && !(code && isTargetTrack(track, code))) setCaptionsTrack(player, {});
+  // A video in the language itself: its own track goes too.
+  const keep = code && isTargetTrack(track, code) && !isSpokenTarget(videoId);
+  if (isObject(track) && track.languageCode && !keep) setCaptionsTrack(player, {});
 }
 
 function onPlaying() {
@@ -513,7 +562,7 @@ function autoEnableCaptions(since) {
   const player = captionsPlayer();
   if (!player) return;
   const videoId = playerVideoId(player);
-  if (!videoId || videoId === attemptedVideoId) return;
+  if (!videoId || videoId === attemptedVideoId || isSpokenTarget(videoId)) return;
 
   attemptedVideoId = videoId;
   cancelAutoEnable();

@@ -474,6 +474,8 @@ const configOptions = new Map([
   ['openCommentsAtEnd', { default: false, desc: 'Open Comments at the End of a Video' }],
   // The player responses say whether subtitles start on; this says off.
   ['subtitlesAtStart', { default: 'youtube', desc: 'Subtitles When a Video Starts' }],
+  // subtitle-translate.js: with Translated, a video already in the target language starts without subtitles.
+  ['noSubtitlesSpokenLanguage', { default: false, desc: 'No Subtitles on Videos in That Language' }],
   // Drops the dubbed audio tracks from the player response, so the original plays.
   ['forceOriginalAudio', { default: false, desc: 'Prefer Original Audio over Dubbed' }],
   // audio-only.js: Audio-Only Mode asks the player for the sound alone.
