@@ -16,6 +16,7 @@ cd "$(dirname "$0")/.."
 
 node bench/lifecycle-audit-test.cjs
 node bench/mutation-sweep-test.cjs
+node bench/site-live-test.cjs
 
 B=dist/webOSUserScripts/userScript.js
 env=()
