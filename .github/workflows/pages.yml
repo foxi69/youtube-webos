@@ -1,0 +1,67 @@
+name: Site
+
+# Publishes docs/ to GitHub Pages (the repo's Pages source is "GitHub Actions"),
+# with a stats.json beside it: the downloads of every published release and the
+# repo's stars, counted here with the workflow's token. The page reads it from
+# its own site (docs/assets/live.js), so visitors never call the GitHub API and
+# never meet its 60-requests-an-hour limit. stats.json is in no commit and on no
+# branch: it lives only in the published site.
+#
+# Runs when docs/ changes on main, every hour for fresh numbers, when a release
+# is published, and by hand.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '.github/workflows/pages.yml'
+  release:
+    types: [published]
+  schedule:
+    - cron: '17 * * * *'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deploy at a time; a newer one waits instead of cancelling a deploy halfway.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # On a failure the site still goes out, without stats.json: the page then
+      # shows the strip's own numbers.
+      - name: Count downloads and stars
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # One sum per page of releases, added up; drafts are left out.
+          downloads=$(gh api --paginate "repos/$REPO/releases?per_page=100" \
+            --jq '[.[] | select(.draft | not) | .assets[].download_count] | add // 0' | awk '{s += $1} END {print s + 0}')
+          stars=$(gh api "repos/$REPO" --jq .stargazers_count)
+          printf '{"downloads":%s,"stars":%s,"updated":"%s"}\n' "$downloads" "$stars" "$(date -u +%FT%TZ)" > docs/stats.json
+          cat docs/stats.json
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: docs
+
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

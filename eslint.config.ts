@@ -94,6 +94,19 @@ const configs = [
   },
 
   {
+    // The site's own script: a plain browser script, whose `module` is only
+    // there when bench/site-live-test.cjs runs it under Node.
+    files: ['docs/**/*.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: {
+        ...globals.browser,
+        module: 'writable'
+      }
+    }
+  },
+
+  {
     // Why doesn't ESLint do this by default is beyond me.
     files: ['**/*.cjs'],
     languageOptions: {

@@ -5,7 +5,7 @@ const path = require('path');
 // A plain browser script (the repo is "type": "module"), so it runs with its own `module`.
 const mod = { exports: {} };
 new Function('module', fs.readFileSync(path.join(__dirname, '..', 'docs', 'assets', 'live.js'), 'utf8'))(mod);
-const { parse, inline, totalDownloads } = mod.exports;
+const { parse, inline } = mod.exports;
 
 const md = fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8');
 const pkg = require('../package.json');
@@ -40,11 +40,5 @@ assert.deepStrictEqual(small[1].counts, { fixed: 1 });
 assert.strictEqual(inline('<script>'), '&lt;script&gt;');
 assert.ok(!inline('[x](javascript:alert(1))').includes('href="javascript:'));
 assert.ok(!inline('[x](https://a.b/"onmouseover=1)').includes('"onmouseover'));
-
-// Downloads: every asset of every release; a release without packages adds nothing.
-assert.strictEqual(totalDownloads([
-  { assets: [{ download_count: 10 }, { download_count: 5 }] }, { assets: [] }, { assets: [{ download_count: 1 }] },
-]), 16);
-assert.strictEqual(totalDownloads([]), 0);
 
 console.log('site-live-test: ok');
