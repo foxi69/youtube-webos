@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026/12/14
+
+Video Zoom (Fit or Fill); Thumbnail Size, Keep the Focused Row's Size and Scroll Long Titles for the browse pages; Subtitle Look (colour, outline, background, opacity); No Subtitles on Videos in That Language; Previews on Playlist Rows and Previews Open the Video; the weekday in the clock; Clear YouTube's Player Data. The clock, the quality tag and Stats for nerds get a see-through dark grey look. Fixes: the hiss above 1× on webOS 4-6, webOS 26 recognised on upgraded TVs, LG's search opening videos with the right id and the account kept, Force Max Quality's Max reaching the top level, Remove Black Text Boxes keeping playlist backgrounds and thumbnails, the settings panel's scrolling, less style work while previews play. Ships both packages: `_webOS22+.ipk` for webOS 22 and newer, and the legacy `.ipk` for webOS 3-6.
+
 ## Added
 
 + **No Subtitles on Videos in That Language** (Player, off by default): with Subtitles When a Video Starts on Translated, a video whose sound is already in the Auto-Translate Subtitles language starts without subtitles, and YouTube's own track in that language goes too. The language is the one of the sound the video starts with, as YouTube's answer gives it: a dubbed video counts by its first track (the original with Prefer Original Audio over Dubbed), a video with one sound by its speech recognition subtitles. With neither, subtitles start as before. Asked for in discussion #302; the answer's audio track ids were read on a webOS 26 TV (2026-12-12).
@@ -43,6 +47,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + **webOS 26**: a TV upgraded to a newer webOS through LG's webOS Re:New (a 2023 or 2025 TV on webOS 26) is now taken as the webOS it runs, read from its firmware version (33.x webOS 25, 43.x webOS 26), not by the year it was made. An older TV upgraded to webOS 25 or 26 now gets the webOS 25+ fixes, such as Block webOS Cast Service. The README lists webOS 26, and the "permission denied" install error on webOS 26 (Device Manager 1.99.20 or newer fixes it).
 + **Show Remaining Time / End Time after going back to 1x**: it kept counting with the speed before (at 1.5x, 30 minutes left showed as 20 and the end time was early) until the next video. YouTube's player wrote the old speed on the video when it loaded again; the video itself played at 1x. Found on webOS 26.
 + **Playback speed: the Speed button opens the speed menu.** The app switches on the Speed button YouTube sends greyed out. When YouTube sent that button with a command of its own (one that only says the speed is not available), the button looked switched on, but pressing it showed that message instead of the speed menu. The button now always opens the speed menu; one that already opens it is left as it is. No one has reported it yet. Idea from vTodorov's fork (vTodorov/youtube-webos@50707a0).
++ **A video opened from LG's search on the Magic Remote** (webOS 26): the watch page got the id as `v=<id>`, so Return YouTube Dislike had nothing to show, and YouTube hid the microphone button next to search until the app was restarted. The id is now cleaned up for a YouTube address too, and such an address gets the app's voice flags; its own parameters stay. Seen on a webOS 26 TV (2026-12-01).
++ **Auto Login off ("Who's watching?" every time)**: a video opened from LG's search no longer brings the account picker back over the video, nor starts the video over after the pick. The account picked stays for that app session, up to an hour after the last page load or pick. When the app comes back from the background (Quick Start+ keeps it running while the TV is off, or another app came to the front), it asks who is watching again, on Home, as on a new start. Auto Login on is unchanged. Seen on a webOS 26 TV.
 
 ## [0.11.1] - 2026/11/29
 
@@ -2331,7 +2337,8 @@ SponsorBlock Optimizations:
 
 - Created basic web app which launches YouTube TV.
 
-[Unreleased]: https://github.com/foxi69/youtube-webos/compare/v0.11.1...main
+[Unreleased]: https://github.com/foxi69/youtube-webos/compare/v0.12.0...main
+[0.12.0]: https://github.com/foxi69/youtube-webos/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/foxi69/youtube-webos/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/foxi69/youtube-webos/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/foxi69/youtube-webos/compare/v0.9.2...v0.10.0
