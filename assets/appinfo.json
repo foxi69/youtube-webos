@@ -1,6 +1,6 @@
 {
   "id": "youtube.leanback.v4",
-  "version": "0.11.1",
+  "version": "0.12.0",
   "vendor": "foxi69",
   "type": "web",
   "main": "index.html",
