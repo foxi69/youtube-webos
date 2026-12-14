@@ -15,16 +15,16 @@
       "iconUri": "https://raw.githubusercontent.com/foxi69/youtube-webos/main/assets/icon.png",
       "manifest": {
         "id": "youtube.leanback.v4",
-        "version": "0.11.1",
+        "version": "0.12.0",
         "type": "web",
         "title": "YouTube Foxtended (webOS 22+)",
         "appDescription": "Ad-free YouTube for webOS 22 and newer, with SponsorBlock, Return YouTube Dislike and DeArrow. The lighter build for newer TVs.",
         "iconUri": "https://raw.githubusercontent.com/foxi69/youtube-webos/main/assets/icon.png",
         "sourceUrl": "https://github.com/foxi69/youtube-webos",
         "rootRequired": false,
-        "ipkUrl": "https://github.com/foxi69/youtube-webos/releases/download/v0.11.1/youtube.leanback.v4_0.11.1_all_webOS22%2B.ipk",
+        "ipkUrl": "https://github.com/foxi69/youtube-webos/releases/download/v0.12.0/youtube.leanback.v4_0.12.0_all_webOS22%2B.ipk",
         "ipkHash": {
-          "sha256": "e4130c4672e220709d0e7edccf7b27a7f87e35112f6e9ea971aa7e88b3587888"
+          "sha256": "e23777280c0ef19ccd1c2146af7b685d536bdbacf1f6a2d99c259b11cad604c4"
         }
       }
     }
