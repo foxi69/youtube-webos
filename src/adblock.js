@@ -1670,7 +1670,7 @@ const PROMO_BUTTON_RE = /^TRANSPORT_CONTROLS_BUTTON_TYPE_(?:YOUCHAT_BUTTON|SUPER
 
 /** Hide the Ask, Super Thanks and Shopping Buttons: takes them out of the player's button row. */
 function removePromoButtons(data) {
-  const controls = data.playerOverlays?.playerOverlayRenderer?.transportControls?.transportControlsRenderer;
+  const controls = (data.transportControls || data.playerOverlays?.playerOverlayRenderer?.transportControls)?.transportControlsRenderer;
   if (!Array.isArray(controls?.engagementActions)) return;
   controls.engagementActions = controls.engagementActions.filter((action) => !PROMO_BUTTON_RE.test(action?.type));
 }

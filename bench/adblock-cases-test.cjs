@@ -224,6 +224,11 @@ run(async () => {
     const alone = boot({ hidePromoButtons: true, enableAdBlock: false, hideEndcards: false, forceOriginalAudio: false, enableLegacyEmojiFix: false, subtitlesAtStart: 'youtube' });
     t(n('promo buttons, on: only Ask, Super Thanks and Shopping go'), types(on.P(full())) === 'LIKE_BUTTON,COMMENTS', types(on.P(full())));
     t(n('promo buttons, on with Ad Blocking off: the same'), types(alone.P(full())) === 'LIKE_BUTTON,COMMENTS', types(alone.P(full())));
+    // A webOS 26 TV, signed in, gets the row at the top of the response.
+    const { playerOverlays, ...onTv } = full();
+    onTv.transportControls = playerOverlays.playerOverlayRenderer.transportControls;
+    const tv = on.P(onTv).transportControls.transportControlsRenderer.engagementActions.map((x) => x.type.slice(TYPE.length)).join();
+    t(n('promo buttons, the row at the top of the response: the same'), tv === 'LIKE_BUTTON,COMMENTS', tv);
     t(n('promo buttons, off (the default): all stay'), types(P(full())).split(',').length === 5, types(P(full())));
     const sent = [next({ engagementActions: { type: TYPE + 'SHOPPING' } }), next({ otherActions: [] }), next({ engagementActions: [null, { type: TYPE + 'SHOPPING' }] })];
     const got = sent.map((x) => on.P(x).playerOverlays.playerOverlayRenderer.transportControls.transportControlsRenderer);
