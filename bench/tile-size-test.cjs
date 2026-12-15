@@ -11,7 +11,7 @@
  * props.size in rem, props.getSize and the redraw `A`), as the TV client has
  * it in 2026-12.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait: sleep } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, until, wait: sleep } = require('./harness.cjs');
 
 const { modern } = flavorFromArgs();
 const code = readBundle();
@@ -289,10 +289,10 @@ run(async () => {
     // thumbnails, the smaller tiles stay.
     const stuck = boot({ thumbnailSize: '80', thumbnailTextSize: 'full' }, true);
     const { vertical, row } = page(stuck.win, stuck.doc);
-    let tries = 0;
+    let tries = 0, wayBack = 0;
     const warnings = [];
     stuck.win.console.warn = (...a) => warnings.push(a.join(' '));
-    vertical.A = () => { tries++; throw new Error('ih'); };
+    vertical.A = () => { tries++; if (!full()) wayBack++; throw new Error('ih'); };
     full.doc = stuck.doc;
     for (let i = 0; i < 400 && (i < 2 || full()); i++) await sleep(50);
     t(n('a page list that cannot be redrawn: the text setting goes off, the tiles stay small'),
@@ -306,6 +306,28 @@ run(async () => {
     }
     t(n('...and once the way back has failed too, page changes bring no more tries or warnings'),
       back() === 1 && tries === before, JSON.stringify({ back: back(), more: tries - before }));
+    t(n('...the way back had a full round of tries'), wayBack === 300, String(wayBack));
+
+    // The text setting is turned off by hand one refusal before it would go
+    // off by itself: the next frame waits until the panel has changed it.
+    const late = textPage({ thumbnailSize: '80', thumbnailTextSize: 'full' });
+    let refused = 0, drawn = 0, nextFrame = null;
+    late.vertical.A = () => {
+      if (refused === 304) { drawn++; return; }
+      if (++refused === 299) {
+        const raf = late.win.requestAnimationFrame;
+        late.win.requestAnimationFrame = (cb) => { nextFrame = cb; late.win.requestAnimationFrame = raf; return 1; };
+      }
+      throw new Error('ih');
+    };
+    full.doc = late.doc;
+    await until(() => nextFrame, 20000);
+    const off = await nextTextSize(late.win, late.doc) && !full();
+    const held = refused;
+    if (nextFrame) nextFrame();
+    await until(() => drawn, 2000);
+    t(n('turned off by hand after 299 refusals: the way back starts its own round'), off && held === 299 && drawn === 1,
+      JSON.stringify({ off, held, refused, drawn }));
   }
 
   {

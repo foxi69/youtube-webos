@@ -30,7 +30,7 @@ let broken = false;
 const TEXT_REM = 7.125;
 let textExtra = 0; // rem a row grows by with Full Size text
 let textBroken = false;
-const failures = new WeakMap(); // list instance -> redraws refused in a row
+let failures = new WeakMap(); // list instance -> redraws refused in a row, since the last sync()
 const MAX_FAILURES = 10;
 // The page's vertical list refuses for longer: back from a video it first
 // draws the rows further down (0.2 s on a PC, 2026-12-15).
@@ -162,17 +162,13 @@ function redrawWith(instance, entry, redraw, limit, stuck) {
     failures.delete(instance);
   } catch (err) {
     const count = (failures.get(instance) || 0) + 1;
+    failures.set(instance, count);
     const last = count >= limit;
     const pending = !last || entry.applied !== entry.original;
     resized.set(instance, { original: entry.original, applied: entry.original, pad: 0, extra: 0, pending });
     instance.props = entry.original;
-    if (last) {
-      failures.delete(instance);
-      stuck(err);
-    } else {
-      failures.set(instance, count);
-      schedule();
-    }
+    if (last) stuck(err);
+    else schedule();
   }
 }
 
@@ -286,6 +282,7 @@ function onFocusBack() {
 
 function sync() {
   const was = thumb;
+  failures = new WeakMap(); // a new size gets its own round of tries
   thumb = broken ? 1 : Number(configRead('thumbnailSize')) / 100 || 1;
   if (thumb !== was) document.addEventListener('focusin', onFocusBack);
   textExtra = thumb !== 1 && !textBroken && configRead('thumbnailTextSize') === 'full' ? TEXT_REM * (1 / thumb - 1) : 0;
