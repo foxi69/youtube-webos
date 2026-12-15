@@ -1504,7 +1504,7 @@ function shouldDropShelf(shelf, config) {
   if (!removeGlobalShorts && !removeTopLiveGames && !removeMostRelevant) return false;
   const title = getShelfTitleOptimized(shelf);
   if (removeGlobalShorts && title === UI_STRINGS.SHORTS_TITLE) return true;
-  if (!title || (!removeTopLiveGames && !removeMostRelevant)) return false;
+  if (!title || typeof title !== 'string' || (!removeTopLiveGames && !removeMostRelevant)) return false;
   // Once per shelf, and only with one of the two filters on.
   const key = title.trim().toLowerCase();
   return (removeTopLiveGames && SHELF_TITLES.TOP_LIVE_GAMES.has(key)) ||
