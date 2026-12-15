@@ -229,6 +229,11 @@ run(async () => {
     onTv.transportControls = playerOverlays.playerOverlayRenderer.transportControls;
     const tv = on.P(onTv).transportControls.transportControlsRenderer.engagementActions.map((x) => x.type.slice(TYPE.length)).join();
     t(n('promo buttons, the row at the top of the response: the same'), tv === 'LIKE_BUTTON,COMMENTS', tv);
+    // Signed out, the whole row comes in one list, `buttons` (2026-12-15).
+    const { engagementActions } = playerOverlays.playerOverlayRenderer.transportControls.transportControlsRenderer;
+    const one = on.P({ ...onTv, transportControls: { transportControlsRenderer: { buttons: engagementActions } } })
+      .transportControls.transportControlsRenderer.buttons.map((x) => x.type.slice(TYPE.length)).join();
+    t(n('promo buttons, the row in one list: the same'), one === 'LIKE_BUTTON,COMMENTS', one);
     t(n('promo buttons, off (the default): all stay'), types(P(full())).split(',').length === 5, types(P(full())));
     const sent = [next({ engagementActions: { type: TYPE + 'SHOPPING' } }), next({ otherActions: [] }), next({ engagementActions: [null, { type: TYPE + 'SHOPPING' }] })];
     const got = sent.map((x) => on.P(x).playerOverlays.playerOverlayRenderer.transportControls.transportControlsRenderer);

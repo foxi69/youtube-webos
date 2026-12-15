@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Added
 
-+ **Hide the Ask, Super Thanks and Shopping Buttons** (Player, off by default): takes the three out of the player's button row, from the next video on; works without Ad Blocking. The Ask button was seen on a webOS 26 TV; the names of the other two are TizenTube's and have not been seen there.
++ **Hide the Ask, Super Thanks and Shopping Buttons** (Player, off by default): takes the three out of the player's button row, from the next video on; works without Ad Blocking. The Ask button was checked on a webOS 26 TV, the other two on what YouTube sends its TV app.
 
 ## [0.12.0] - 2026/12/14
 

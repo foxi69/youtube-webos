@@ -1664,15 +1664,17 @@ function clearArrayIfExists(obj, key) {
   return 0;
 }
 
-// YOUCHAT is the Ask button. It was seen on a webOS 26 TV (2026-12-15); the
-// other two names are TizenTube's, not seen there.
+// YOUCHAT is the Ask button. All three seen in YouTube's TV responses (2026-12-15).
 const PROMO_BUTTON_RE = /^TRANSPORT_CONTROLS_BUTTON_TYPE_(?:YOUCHAT_BUTTON|SUPER_THANKS|SHOPPING)$/;
 
 /** Hide the Ask, Super Thanks and Shopping Buttons: takes them out of the player's button row. */
 function removePromoButtons(data) {
   const controls = (data.transportControls || data.playerOverlays?.playerOverlayRenderer?.transportControls)?.transportControlsRenderer;
-  if (!Array.isArray(controls?.engagementActions)) return;
-  controls.engagementActions = controls.engagementActions.filter((action) => !PROMO_BUTTON_RE.test(action?.type));
+  if (!controls) return;
+  // Signed in they come in `engagementActions`, signed out in `buttons`, with all the rest.
+  for (const key of Object.keys(controls)) {
+    if (Array.isArray(controls[key])) controls[key] = controls[key].filter((action) => !PROMO_BUTTON_RE.test(action?.type));
+  }
 }
 
 function removeEndcardsOptimized(data) {
