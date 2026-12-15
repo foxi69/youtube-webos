@@ -138,7 +138,7 @@ webOS 1 and 2 (2014-2015 TVs) are not supported by this build.
 | Casting from a phone does not work | Turn off **Block webOS Cast Service** on the Interface tab and try again. If the app starts freezing after that, turn it back on. |
 | A cast plays without this app's features (webOS 26) | On webOS 26 the TV's built-in Chromecast plays the cast itself and closes this app. To cast into this app, link the phone with a TV code: in the app open YouTube's settings → **Link with TV code**, then on the phone YouTube → Settings → **Watch on TV** → **Enter TV code**, and cast to that TV. |
 | Playback stops at 1:00 with a QR code (mostly webOS 6, LG C1) | A change on YouTube's servers; no fix is known yet. Follow [#104](https://github.com/foxi69/youtube-webos/issues/104). |
-| Typing on a USB or Bluetooth keyboard does nothing (webOS 26) | webOS 26 does not pass a keyboard's letters to apps, the official YouTube app included. Use the on-screen keyboard; see [#115](https://github.com/foxi69/youtube-webos/issues/115). |
+| Typing on a USB or Bluetooth keyboard does nothing (seen on webOS 25 and 26, possible on older ones) | webOS does not pass a keyboard's letters to an app that runs in the mode this one needs (`netcast`); digits and arrows do arrive. The official YouTube app was reported to do the same. Use the on-screen keyboard; see [#115](https://github.com/foxi69/youtube-webos/issues/115). |
 | Voice search does not work (webOS 26) | Voice search does not work on webOS 26. This is a known issue; no fix is known yet. |
 
 **Reporting a bug:** open a [bug report](https://github.com/foxi69/youtube-webos/issues/new?template=bug_report.yml).
@@ -186,7 +186,7 @@ in the [settings](#%EF%B8%8F-settings).
 - Any of about 30 actions on the four colour buttons and 0-9.
 - Magic Remote wheel seeking, a Left/Right seek step, and a 🦊 button for remotes without colour buttons.
 - More entries in a video's long-press menu: Add to queue, Block channel, Not interested, Don't recommend channel.
-- Typing in search with a USB or Bluetooth keyboard (not on webOS 26).
+- Typing in search with a USB or Bluetooth keyboard, on TVs that pass its letters to the app (webOS 25 and 26 do not).
 
 **Look**
 - Fox, Blue and Red panel themes; OLED-Care Mode (true-black UI) and an OLED black overlay on Red; UI Brightness.
@@ -251,7 +251,8 @@ Every coloured button and number key can be set to any of these actions on the *
   menu a held OK opens on the focused video, for phone remotes that cannot hold a key)
 
 Holding a key that runs a seek keeps seeking; holding any other bound key runs it once and is not passed on
-to YouTube. A USB or Bluetooth keyboard can type in the search page (see *Type in Search with a Keyboard*).
+to YouTube. A USB or Bluetooth keyboard can type in the search page if the TV passes its
+letters to the app; webOS 25 and 26 do not (see *Type in Search with a Keyboard*).
 
 ## ⚙️ Settings
 
@@ -387,7 +388,7 @@ Return YouTube Dislike sends the id of every video you open to returnyoutubedisl
 | Clock Background (Glass: see-through dark grey, Faint: the old, almost clear box) | Glass |
 | OLED-Care Mode (True Black UI) | Off |
 | Disable Notifications | Off |
-| Type in Search with a Keyboard (a USB or Bluetooth one; not on webOS 26) | On |
+| Type in Search with a Keyboard (a USB or Bluetooth one; not on webOS 25 and 26, maybe not on older ones) | On |
 | Search: Upload Date (Any Time, Last Hour, Today, This Week, This Month, This Year) | Any Time |
 | Search: Duration (Any, Under 4 min, 4-20 min, Over 20 min) | Any |
 | Search: Type (Any, Videos, Channels, Playlists, Movies) | Any |
