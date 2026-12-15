@@ -1,4 +1,4 @@
-import { aiVideoModes, subtitlesAtStartModes, logoStyles, timeRemainingModes, thumbnailQualityModes, videoCodecModes, uiThemes, clockModes, clockBackgroundModes, startPageModes, minVideoLengthModes, seekStepModes, maxVideoAgeModes, searchUploadDateModes, dearrowTitleFormats, dearrowThumbnailFallbacks, forceQualityModes, subtitlePositionModes, videoZoomModes, subtitleDelayModes, subtitleTextColorModes, subtitleOutlineModes, subtitleBackgroundModes, subtitleOpacityModes, sbMinSegmentLengthModes, searchDurationModes, searchTypeModes, searchFeatureModes, tileSizeModes } from './config.js';
+import { aiVideoModes, subtitlesAtStartModes, logoStyles, timeRemainingModes, thumbnailQualityModes, videoCodecModes, uiThemes, clockModes, clockBackgroundModes, startPageModes, minVideoLengthModes, seekStepModes, maxVideoAgeModes, searchUploadDateModes, dearrowTitleFormats, dearrowThumbnailFallbacks, forceQualityModes, subtitlePositionModes, videoZoomModes, subtitleDelayModes, subtitleTextColorModes, subtitleOutlineModes, subtitleBackgroundModes, subtitleOpacityModes, sbMinSegmentLengthModes, searchDurationModes, searchTypeModes, searchFeatureModes, tileSizeModes, thumbnailTextModes } from './config.js';
 import { tileSizeSupported } from './tile-size.js';
 import { configAddChangeListener, configRead, configWrite, configGetDesc, segmentTypes, configGetDefault, shortcutActions, sbModes, sbModesHighlight, videoPreviewModes, videoQualityDisplayModes, configGetProfileStatus, configResetCounters } from './config.js';
 import './ui.css';
@@ -1330,7 +1330,9 @@ function createOptionsPanel() {
       createConfigCheckbox('extendLongPressMenu'),
       ...(tileSizeSupported ? [
         createAlignedCycleControl('thumbnailSize', tileSizeModes),
-        createElement('div', { text: 'Smaller tiles on Home, the other browse pages and Search, so more fit in a row. 100% is the size YouTube draws', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } })
+        createElement('div', { text: 'Smaller tiles on Home, the other browse pages and Search, so more fit in a row. 100% is the size YouTube draws', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
+        createAlignedCycleControl('thumbnailTextSize', thumbnailTextModes),
+        createElement('div', { text: 'Full Size keeps the titles as big as at 100%, with a little more room between the rows. No effect while Thumbnail Size is 100%', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } })
       ] : []),
       createConfigCheckbox('keepFocusedRowSize'),
       createElement('div', { text: 'YouTube draws the row you are on bigger on Home. On, it stays the size of the others, so more of the next row shows. Applies to rows loaded after the change: restart the app for a Home page already shown', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),

@@ -185,6 +185,39 @@ const t = (name, ok, extra) => {
   t(n('Thumbnail Size: a list starting at the top of the screen still reaches its bottom edge'),
     tiles.bottom >= tiles.vh - 1, JSON.stringify(tiles));
 
+  // Thumbnail Text Size: the tile's text is zoomed back to its size at 100%.
+  const text = await page.evaluate(() => {
+    const root = document.documentElement;
+    document.body.classList.add('WEB_PAGE_TYPE_BROWSE');
+    const section = document.createElement('ytlr-section-list-renderer');
+    const list = section.appendChild(document.createElement('yt-virtual-list'));
+    const row = list.appendChild(document.createElement('ytlr-horizontal-list-renderer'));
+    const meta = row.appendChild(document.createElement('ytlr-tile-metadata-renderer'));
+    // YouTube gives a lockup and its text the same width, in rem.
+    const tile = row.appendChild(document.createElement('yt-lockup-view-model'));
+    tile.style.cssText = 'display:block;width:200px';
+    const lockup = tile.appendChild(document.createElement('yt-lockup-metadata-view-model'));
+    lockup.style.cssText = 'display:block;width:200px';
+    const inCluster = list.appendChild(document.createElement('ytlr-cluster-shelf-renderer'))
+      .appendChild(document.createElement('yt-lockup-metadata-view-model'));
+    document.body.appendChild(section);
+    try {
+      root.classList.add('ytaf-tile-size');
+      root.style.setProperty('--ytaf-thumb-scale', '0.8');
+      const scaled = getComputedStyle(meta).zoom;
+      root.classList.add('ytaf-tile-text-full');
+      return { scaled, full: getComputedStyle(meta).zoom, cluster: getComputedStyle(inCluster).zoom,
+        over: lockup.getBoundingClientRect().width - tile.getBoundingClientRect().width };
+    } finally {
+      root.classList.remove('ytaf-tile-size', 'ytaf-tile-text-full');
+      root.style.removeProperty('--ytaf-thumb-scale');
+      document.body.classList.remove('WEB_PAGE_TYPE_BROWSE');
+      section.remove();
+    }
+  });
+  t(n('Thumbnail Text Size: Full Size undoes the zoom on a tile\'s text'), text.scaled === '1' && text.full === '1.25', JSON.stringify(text));
+  t(n('...no wider than its tile, and a search cluster\'s text stays scaled'), text.over < 1 && text.cluster === '1', JSON.stringify(text));
+
   // Signed out, a search with one row has a plain box where the list would be.
   const plain = await page.evaluate(() => {
     const root = document.documentElement;
