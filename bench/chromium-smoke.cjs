@@ -655,6 +655,15 @@ const t = (name, ok, extra) => {
   const outside = requested.filter((u) => !/^https:\/\/www\.youtube\.com\//.test(u));
   console.log(`[info] requests answered here: ${requested.length} (${outside.length} to other hosts)`);
 
+  // Last, as the setting stays in the storage the pages share.
+  const small = await context.newPage();
+  await small.addInitScript(() => { localStorage['ytaf-configuration'] = JSON.stringify({ thumbnailSize: '60' }); });
+  await small.goto('https://www.youtube.com/tv');
+  await small.addScriptTag({ content: fs.readFileSync(bundlePath, 'utf8') });
+  await small.waitForTimeout(1000);
+  const applied = await small.evaluate(() => document.documentElement.className);
+  t(n('Thumbnail Size: applied at start in an engine whose zoom scales rem sizes'), /\bytaf-tile-size\b/.test(applied), applied);
+
   await browser.close();
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
