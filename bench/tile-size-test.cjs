@@ -274,13 +274,22 @@ run(async () => {
     await sleep(120);
     t(n('with the thumbnails (the default): the rows keep their height'), plain.size(shelf) === 20 && plain.vertical.redraws === 0 && !full());
 
+    // Back from a video, the page list refuses redraws while it draws the rows
+    // further down: 0.2 s on a PC, longer on a TV.
+    const busy = textPage({ thumbnailSize: '80', thumbnailTextSize: 'full' });
+    let refused = 0;
+    busy.vertical.A = () => { if (++refused <= 60) throw new Error('bh'); };
+    full.doc = busy.doc;
+    for (let i = 0; i < 100 && busy.size(shelf) === 20; i++) await sleep(50);
+    t(n('a page list busy for a second: the text setting stays on'), full() && busy.size(shelf) > 20, String(busy.size(shelf)));
+
     // A list whose redraw keeps throwing: the text goes back with the
     // thumbnails, the smaller tiles stay.
     const stuck = boot({ thumbnailSize: '80', thumbnailTextSize: 'full' }, true);
     const { vertical, row } = page(stuck.win, stuck.doc);
     vertical.A = () => { throw new Error('ih'); };
     full.doc = stuck.doc;
-    for (let i = 0; i < 60 && (i < 2 || full()); i++) await sleep(50);
+    for (let i = 0; i < 400 && (i < 2 || full()); i++) await sleep(50);
     t(n('a page list that cannot be redrawn: the text setting goes off, the tiles stay small'),
       !full() && near(row.props.size, 80 / 0.8) && stuck.doc.documentElement.classList.contains('ytaf-tile-size'), String(row.props.size));
   }

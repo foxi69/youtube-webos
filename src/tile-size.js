@@ -32,6 +32,9 @@ let textExtra = 0; // rem a row grows by with Full Size text
 let textBroken = false;
 const failures = new WeakMap(); // list instance -> redraws refused in a row
 const MAX_FAILURES = 10;
+// The page's vertical list refuses for longer: back from a video it first
+// draws the rows further down (0.2 s on a PC, 2026-12-15).
+const MAX_PAGE_FAILURES = 300;
 let frame = 0;
 const observer = new MutationObserver(() => schedule());
 
@@ -148,9 +151,9 @@ function remPx() {
  * Gives a list its props and redraws it. A refused redraw puts YouTube's props
  * back: YouTube refuses an update while the list's last one still runs (Error
  * "ih" in its build of 2026-12, seen on the TV as Home loads), so it is tried
- * again on the next frame, up to ten times running; then `stuck` is called.
+ * again on the next frame, up to `limit` times running; then `stuck` is called.
  */
-function redrawWith(instance, entry, redraw, stuck) {
+function redrawWith(instance, entry, redraw, limit, stuck) {
   resized.set(instance, entry);
   instance.props = entry.applied;
   try {
@@ -161,7 +164,7 @@ function redrawWith(instance, entry, redraw, stuck) {
     instance.props = entry.original;
     const count = (failures.get(instance) || 0) + 1;
     failures.set(instance, count);
-    if (count < MAX_FAILURES) schedule();
+    if (count < limit) schedule();
     else stuck(err);
   }
 }
@@ -177,7 +180,7 @@ function stretchRows(instance, props, redraw) {
   }
   hookProps(instance);
   const original = ours ? prev.original : props;
-  redrawWith(instance, { original, applied: textExtra ? withTallerRows(original) : original, extra: textExtra }, redraw, (err) => {
+  redrawWith(instance, { original, applied: textExtra ? withTallerRows(original) : original, extra: textExtra }, redraw, MAX_PAGE_FAILURES, (err) => {
     if (textExtra) giveUpText('a page list redraw keeps failing', err);
     else console.warn('[tile-size] a page list redraw back to YouTube\'s row height keeps failing', err);
   });
@@ -216,7 +219,7 @@ function resizeLists() {
     // match and the row still draws the old count.
     if (size === props.size && !prev?.pending) continue;
     const applied = thumb === 1 ? original : { ...original, size };
-    redrawWith(instance, { original, applied, pad, thumb }, redraw, (err) => {
+    redrawWith(instance, { original, applied, pad, thumb }, redraw, MAX_FAILURES, (err) => {
       // A row refused ten times running turns the setting off (at 100%, it
       // stops trying).
       if (thumb !== 1) giveUp('a row redraw keeps failing', err);
