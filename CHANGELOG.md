@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## Added
+
++ **Shrink the Video Beside Menus** (Player, off by default): the video gets smaller and plays on beside the comments, Save, description and settings menus, instead of behind them, and is full screen again once the menu closes. It is YouTube's own mode, which its server turns on for some TVs and consoles but for no LG webOS version asked (3 to 26, 2026-12-15). Applies at once. Checked on a webOS 26 TV with the Save menu and the comments; older webOS versions are untested. Asked for in discussion #321.
+
 ## [0.12.0] - 2026/12/14
 
 Video Zoom (Fit or Fill); Thumbnail Size, Keep the Focused Row's Size and Scroll Long Titles for the browse pages; Subtitle Look (colour, outline, background, opacity); No Subtitles on Videos in That Language; Previews on Playlist Rows and Previews Open the Video; the weekday in the clock; Clear YouTube's Player Data. The clock, the quality tag and Stats for nerds get a see-through dark grey look. Fixes: the hiss above 1× on webOS 4-6, webOS 26 recognised on upgraded TVs, LG's search opening videos with the right id and the account kept, Force Max Quality's Max reaching the top level, Remove Black Text Boxes keeping playlist backgrounds and thumbnails, the settings panel's scrolling, less style work while previews play. Ships both packages: `_webOS22+.ipk` for webOS 22 and newer, and the legacy `.ipk` for webOS 3-6.

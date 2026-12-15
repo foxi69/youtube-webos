@@ -326,6 +326,7 @@ and search alone.
 | Show Most Replayed Graph Above the Seek Bar | Off |
 | Hide Endcards | Off |
 | Open Comments at the End of a Video (with autoplay off) | Off |
+| Shrink the Video Beside Menus (it plays on beside the comments, Save, description and settings menus, not behind them) | Off |
 | Magic Remote: Scroll Wheel Seeks on Progress Bar | Off |
 | Left/Right Seek Step (5, 10, 15, 30, 60 s) | YouTube's default |
 | Return YouTube Dislike | Off |
