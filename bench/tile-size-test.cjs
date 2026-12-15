@@ -18,7 +18,7 @@ const code = readBundle();
 const { t, run } = createReporter();
 const GREEN = 404;
 
-function boot(cfg, cssVars) {
+function boot(cfg, cssVars, remZoom = true) {
   return bootPage({
     code,
     raf: 'timer',
@@ -30,6 +30,8 @@ function boot(cfg, cssVars) {
       // jsdom has no CSS.supports; the TV's engine answers for CSS variables
       // from Chrome 49 on.
       win.CSS = { supports: (prop) => cssVars && String(prop).indexOf('--') === 0 };
+      // Chrome 53 and 68 (webOS 4 and 5) keep a rem width as it is under zoom.
+      if (!remZoom) Object.defineProperty(win.HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 160 });
     }
   });
 }
@@ -234,5 +236,16 @@ run(async () => {
     t(n('no CSS variables (webOS 3): the setting is not applied'), row.props.size === 80 && row.redraws === 0);
     const rows = await panelRows(win, doc);
     t(n('...nor offered in the panel'), rows.length === 0, JSON.stringify(rows));
+  }
+
+  {
+    const { win, doc } = boot({ thumbnailSize: '60' }, true, false);
+    const { row } = page(win, doc);
+    await sleep(120);
+    t(n('zoom leaves rem sizes alone (webOS 4 and 5): the setting is not applied'), row.props.size === 80 && row.redraws === 0 &&
+      !doc.documentElement.classList.contains('ytaf-tile-size'), String(row.props.size));
+    const rows = await panelRows(win, doc);
+    t(n('...nor offered in the panel'), rows.length === 0, JSON.stringify(rows));
+    t(n('...and the measuring box is gone'), !doc.querySelector('html > div'));
   }
 });
