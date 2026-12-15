@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## Fixed
 
 + Thumbnail Size, signed out: a channel page's first tile is no longer cut off on its left, and a search with a single row of results gets the smaller tiles too. Both were seen in the layout YouTube gives a signed-out page on a computer.
++ Thumbnail Size is no longer offered on webOS 4 and 5: their browser engine left the tiles as big as they were and only moved the page about. A size set there has no effect any more.
 
 ## [0.12.0] - 2026/12/14
 

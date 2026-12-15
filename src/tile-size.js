@@ -294,9 +294,24 @@ function sync() {
 /**
  * CSS variables carry the scale (Chrome 49 and newer): without them the tiles
  * would keep their size while the rows draw more of them, so webOS 3 (Chrome
- * 38) leaves the tiles alone and the panel does not offer the setting.
+ * 38) leaves the tiles alone and the panel does not offer the setting. The
+ * same on webOS 4 and 5: `zoom` leaves the tiles' rem sizes as they are there.
  */
-export const tileSizeSupported = !!(window.CSS && CSS.supports && CSS.supports('--ytaf-x', '0'));
+export const tileSizeSupported = !!(window.CSS && CSS.supports && CSS.supports('--ytaf-x', '0')) && zoomScalesRem();
+
+/** Not in Chrome 53 and 68, in Chrome 79 and newer (measured 2026-12-15). */
+function zoomScalesRem() {
+  const box = document.createElement('div');
+  const inner = box.appendChild(document.createElement('div'));
+  box.style.cssText = 'position:absolute;visibility:hidden';
+  inner.style.cssText = 'zoom:.5;width:10rem';
+  document.documentElement.appendChild(box);
+  const zoomed = box.offsetWidth;
+  inner.style.zoom = '1';
+  const full = box.offsetWidth;
+  document.documentElement.removeChild(box);
+  return !full || zoomed < full;
+}
 
 /** For the Chromium smoke test. */
 export const _test = { resizeLists, sync };
