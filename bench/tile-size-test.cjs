@@ -277,11 +277,11 @@ run(async () => {
     // Back from a video, the page list refuses redraws while it draws the rows
     // further down: 0.2 s on a PC, longer on a TV.
     const busy = textPage({ thumbnailSize: '80', thumbnailTextSize: 'full' });
-    let refused = 0;
-    busy.vertical.A = () => { if (++refused <= 60) throw new Error('bh'); };
+    busy.vertical.refused = 0;
+    busy.vertical.A = function () { if (++this.refused <= 60) throw new Error('bh'); };
     full.doc = busy.doc;
-    for (let i = 0; i < 100 && busy.size(shelf) === 20; i++) await sleep(50);
-    t(n('a page list busy for a second: the text setting stays on'), full() && busy.size(shelf) > 20, String(busy.size(shelf)));
+    for (let i = 0; i < 100 && busy.vertical.refused <= 60; i++) await sleep(50);
+    t(n('a page list busy for a second: the text setting stays on'), busy.vertical.refused > 60 && full() && busy.size(shelf) > 20, JSON.stringify([busy.vertical.refused, busy.size(shelf)]));
 
     // A list whose redraw keeps throwing: the text goes back with the
     // thumbnails, the smaller tiles stay.
