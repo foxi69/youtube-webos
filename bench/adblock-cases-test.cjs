@@ -237,6 +237,12 @@ run(async () => {
     t(n('rows loaded later: the ads inside them go'), row(added[0]) === 'rowact00001' && row(again[0]) === 'rowend00001',
       JSON.stringify([row(added[0]), row(again[0])]));
     t(n('a row loaded later that held only ads goes'), added.length === 1, String(added.length));
+    const numbered = shelf([tile('rowact00002')]);
+    numbered.shelfRenderer.title = { simpleText: 2026 };
+    const odd = boot({ removeMostRelevant: true }).P({ responseContext: { _pad: pad },
+      onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: [numbered, ad()] } }] })
+      .onResponseReceivedActions[0].appendContinuationItemsAction.continuationItems;
+    t(n('a row title that is no text does not end the filtering'), odd.length === 1 && !!odd[0].shelfRenderer, JSON.stringify(odd).slice(0, 200));
   }
 
   // ---- A player response with another one inside ----
