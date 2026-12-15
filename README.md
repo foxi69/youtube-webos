@@ -288,8 +288,11 @@ column. A setting marked *webOS 25* appears on webOS 25 and newer.
 | Blocked Channels | Empty |
 | Hide Videos Whose Title Contains | Empty |
 
-All filters except Ad Blocking and AI Videos' Mark need Ad Blocking on. The two lists are edited with a text box: type with the TV's
-keyboard (OK on the box) or a USB/Bluetooth one, then OK; select an entry to remove it.
+All filters except Ad Blocking and AI Videos' Mark need Ad Blocking on. The two lists are edited with a text box: type, then OK; select
+an entry to remove it. On webOS 26 letters cannot be typed there: the TV's keyboard does not open in the app, and a USB or Bluetooth
+one's letters do not reach it ([#115](https://github.com/foxi69/youtube-webos/issues/115)). Channels can still be blocked without typing:
+with *Block the Channel of This Video* in the settings while one plays, or with "Block channel" in the long-press menu (*More Options in
+the Long-Press Menu*).
 
 **Hide Videos Older Than** reads the "2 years ago" on the tile. On webOS 6 and newer it works in any language
 YouTube is set to; on webOS 3-5 in English, Hungarian, German, Spanish, French, Italian, Portuguese, Dutch, Polish,
