@@ -9,6 +9,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## Added
 
 + **Shrink the Video Beside Menus** (Player, off by default): the video gets smaller and plays on beside the comments, Save, description and settings menus, instead of behind them, and is full screen again once the menu closes. It is YouTube's own mode, which its server turns on for some TVs and consoles but for no LG webOS version asked (3 to 26, 2026-12-15). Applies at once. Checked on a webOS 26 TV with the Save menu and the comments; older webOS versions are untested. Asked for in discussion #321.
++ **Thumbnail Text Size** (UI Tweaks > Browsing, With Thumbnails by default): Full Size keeps the titles, channels and views as big as at 100% while Thumbnail Size makes the pictures smaller. The rows get a little more room for the text, so fewer of them fit on the screen than with the small text. On Search the rows that show their text beside small pictures keep the small text. No effect at 100%, and not on webOS 3, as Thumbnail Size. Asked for in discussion #321.
+
+## Fixed
+
++ Thumbnail Size, signed out: a channel page's first tile is no longer cut off on its left, and a search with a single row of results gets the smaller tiles too. Both were seen in the layout YouTube gives a signed-out page on a computer.
++ Thumbnail Size is no longer offered on webOS 4 and 5: their browser engine left the tiles as big as they were and only moved the page about. A size set there has no effect any more.
++ Ad Blocking and the other filters look inside the whole rows YouTube loads after the page (`appendContinuationItemsAction`, `reloadContinuationItemsCommand`): only single tiles were checked there, so an ad inside such a row stayed. A row left with nothing in it goes, as on the page itself.
 
 ## [0.12.0] - 2026/12/14
 
