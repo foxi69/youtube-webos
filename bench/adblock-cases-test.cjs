@@ -211,6 +211,25 @@ run(async () => {
     }
   }
 
+  // ---- Promo shelves and video ad tiles ----
+  {
+    const home = () => ({ responseContext: { _pad: pad },
+      contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents: [
+        { promoShelfRenderer: {} },
+        shelf([tile('video000001'), tile('adtile00001', { contentType: 'TILE_CONTENT_TYPE_VIDEO_AD' })])
+      ] } } } } } } });
+    const rows = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents;
+    const row = (x) => ids(x.shelfRenderer?.content.horizontalListRenderer.items);
+    const on = rows(P(home()));
+    const off = rows(boot({ enableAdBlock: false }).P(home()));
+    t(n('a promo shelf and a video ad tile: both go, the video stays'), on.length === 1 && row(on[0]) === 'video000001', JSON.stringify(on));
+    t(n('...with Ad Blocking off both stay'), off.length === 2 && !!off[0]?.promoShelfRenderer && row(off[1]) === 'video000001,adtile00001', JSON.stringify(off));
+    // Nothing else in the response to filter: each one alone has to be found.
+    const only = (keep) => { const r = home(); const list = rows(r); list.splice(keep ? 0 : 1, 1); return rows(P(r)); };
+    t(n('a promo shelf alone goes'), only(0).length === 0, JSON.stringify(only(0)));
+    t(n('a video ad tile alone goes'), row(only(1)[0]) === 'video000001', JSON.stringify(only(1)));
+  }
+
   // ---- Hide the Ask, Super Thanks and Shopping Buttons ----
   {
     const TYPE = 'TRANSPORT_CONTROLS_BUTTON_TYPE_';
