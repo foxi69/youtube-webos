@@ -185,6 +185,27 @@ const t = (name, ok, extra) => {
   t(n('Thumbnail Size: a list starting at the top of the screen still reaches its bottom edge'),
     tiles.bottom >= tiles.vh - 1, JSON.stringify(tiles));
 
+  // Signed out, a search with one row has a plain box where the list would be.
+  const plain = await page.evaluate(() => {
+    const root = document.documentElement;
+    document.body.classList.add('WEB_PAGE_TYPE_SEARCH');
+    const section = document.createElement('ytlr-section-list-renderer');
+    const box = document.createElement('div');
+    section.appendChild(box);
+    document.body.appendChild(section);
+    try {
+      root.classList.add('ytaf-tile-size');
+      root.style.setProperty('--ytaf-thumb-scale', '0.6');
+      return getComputedStyle(box).zoom;
+    } finally {
+      root.classList.remove('ytaf-tile-size');
+      root.style.removeProperty('--ytaf-thumb-scale');
+      document.body.classList.remove('WEB_PAGE_TYPE_SEARCH');
+      section.remove();
+    }
+  });
+  t(n('Thumbnail Size: a search page without a vertical list is zoomed too'), plain === '0.6', plain);
+
   // The clock (and its watch time): a see-through dark grey with white text,
   // as the Stats for nerds panel; OLED-Care keeps the old box.
   const clock = await page.evaluate(() => {
@@ -633,6 +654,47 @@ const t = (name, ok, extra) => {
   t(n('no page error after all of it'), errors.length === 0, errors.slice(0, 3).join(' || '));
   const outside = requested.filter((u) => !/^https:\/\/www\.youtube\.com\//.test(u));
   console.log(`[info] requests answered here: ${requested.length} (${outside.length} to other hosts)`);
+
+  // Last, as the setting stays in the storage the pages share.
+  const small = await context.newPage();
+  await small.addInitScript(() => { localStorage['ytaf-configuration'] = JSON.stringify({ thumbnailSize: '60' }); });
+  await small.goto('https://www.youtube.com/tv');
+  await small.addScriptTag({ content: fs.readFileSync(bundlePath, 'utf8') });
+  await small.waitForTimeout(1000);
+  const applied = await small.evaluate(() => document.documentElement.className);
+  t(n('Thumbnail Size: applied at start in an engine whose zoom scales rem sizes'), /\bytaf-tile-size\b/.test(applied), applied);
+
+  // A channel page starts its rows at 4rem: the first tile is still there on
+  // the screen, not cut. Hit-tested, as engines differ in how they report the
+  // box of a zoomed element. Signed out, the row's track has the 4rem as its
+  // margin instead of the tile's transform.
+  const firstTile = (trackCss, tileCss) => small.evaluate(async ([trackCss, tileCss]) => {
+    const make = (tag, css, parent) => {
+      const el = document.createElement(tag);
+      el.style.cssText = css;
+      return parent ? parent.appendChild(el) : el;
+    };
+    document.body.classList.add('WEB_PAGE_TYPE_BROWSE');
+    const section = make('ytlr-section-list-renderer', 'position:fixed;top:0;left:0;z-index:2147483647');
+    const page = make('yt-virtual-list', 'display:block', section);
+    const shelf = make('ytlr-horizontal-list-renderer', 'display:block', make('ytlr-shelf-renderer', 'display:block', page));
+    const row = make('yt-virtual-list', 'display:block', shelf);
+    const tile = make('div', 'width:20rem;height:10rem;' + tileCss, make('div', trackCss, row));
+    row.__instance = { A() {}, props: { size: 80, layout: 'horizontal', items: [1], getSize: () => 20, selectedIndex: 0 } };
+    document.body.appendChild(section);
+    await new Promise((r) => setTimeout(r, 300));
+    const start = 4 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const hit = (x) => document.elementFromPoint(x, 20) === tile;
+    const seen = { start, inset: shelf.parentElement.getAttribute('data-ytaf-inset'), before: hit(start - 2), after: hit(start + 2) };
+    section.remove();
+    return seen;
+  }, [trackCss, tileCss]);
+  const moved = await firstTile('', 'transform:translateX(4rem)');
+  t(n('Thumbnail Size: a channel row\'s first tile starts at 4rem on the screen, uncut'),
+    !moved.before && moved.after, JSON.stringify(moved));
+  const margin = await firstTile('margin-left:4rem', '');
+  t(n('Thumbnail Size: the same in a row placed by its margin (signed out)'),
+    !margin.before && margin.after, JSON.stringify(margin));
 
   await browser.close();
   console.log(`\n${pass} passed, ${fail} failed`);
