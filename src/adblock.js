@@ -1206,16 +1206,17 @@ function applyFallbackFilters(data, config) {
   processActions(data.onResponseReceivedEndpoints, config);
 }
 
+// The items are single tiles or whole rows with tiles inside.
 function processActions(actions, config, skipEmoji) {
   if (!Array.isArray(actions)) return;
   for (let i = 0; i < actions.length; i++) {
     const action = actions[i];
     if (!action) continue;
     if (action.reloadContinuationItemsCommand?.continuationItems) {
-      filterItemsOptimized(action.reloadContinuationItemsCommand.continuationItems, config, skipEmoji);
+      processSectionListOptimized(action.reloadContinuationItemsCommand.continuationItems, config, 'ACTION', skipEmoji);
     }
     if (action.appendContinuationItemsAction?.continuationItems) {
-      filterItemsOptimized(action.appendContinuationItemsAction.continuationItems, config, skipEmoji);
+      processSectionListOptimized(action.appendContinuationItemsAction.continuationItems, config, 'ACTION', skipEmoji);
     }
   }
 }

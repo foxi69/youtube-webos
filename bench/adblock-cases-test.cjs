@@ -211,6 +211,19 @@ run(async () => {
     }
   }
 
+  // ---- Whole rows loaded later ----
+  {
+    const r = P({ responseContext: { _pad: pad },
+      onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: [shelf([ad(), tile('rowact00001')]), shelf([ad()])] } }],
+      onResponseReceivedEndpoints: [{ reloadContinuationItemsCommand: { continuationItems: [shelf([tile('rowend00001'), ad()])] } }] });
+    const added = r.onResponseReceivedActions[0].appendContinuationItemsAction.continuationItems;
+    const again = r.onResponseReceivedEndpoints[0].reloadContinuationItemsCommand.continuationItems;
+    const row = (s) => ids(s.shelfRenderer.content.horizontalListRenderer.items);
+    t(n('rows loaded later: the ads inside them go'), row(added[0]) === 'rowact00001' && row(again[0]) === 'rowend00001',
+      JSON.stringify([row(added[0]), row(again[0])]));
+    t(n('a row loaded later that held only ads goes'), added.length === 1, String(added.length));
+  }
+
   // ---- A player response with another one inside ----
   {
     const audioFormats = () => [
