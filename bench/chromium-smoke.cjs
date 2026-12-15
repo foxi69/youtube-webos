@@ -192,7 +192,7 @@ const t = (name, ok, extra) => {
     const section = document.createElement('ytlr-section-list-renderer');
     const list = section.appendChild(document.createElement('yt-virtual-list'));
     const row = list.appendChild(document.createElement('ytlr-horizontal-list-renderer'));
-    const meta = row.appendChild(document.createElement('ytlr-tile-metadata-renderer'));
+    const meta = row.appendChild(document.createElement('yt-virtual-list')).appendChild(document.createElement('ytlr-tile-metadata-renderer'));
     // YouTube gives a lockup and its text the same width, in rem.
     const tile = row.appendChild(document.createElement('yt-lockup-view-model'));
     tile.style.cssText = 'display:block;width:200px';
@@ -206,7 +206,11 @@ const t = (name, ok, extra) => {
       root.style.setProperty('--ytaf-thumb-scale', '0.8');
       const scaled = getComputedStyle(meta).zoom;
       root.classList.add('ytaf-tile-text-full');
-      return { scaled, full: getComputedStyle(meta).zoom, cluster: getComputedStyle(inCluster).zoom,
+      const full = getComputedStyle(meta).zoom;
+      root.style.setProperty('--ytaf-thumb-scale', '0.6');
+      const below = -parseFloat(getComputedStyle(meta.parentElement).clipPath.split(' ')[2]) / parseFloat(getComputedStyle(root).fontSize);
+      root.style.setProperty('--ytaf-thumb-scale', '0.8');
+      return { scaled, full, below, cluster: getComputedStyle(inCluster).zoom,
         over: lockup.getBoundingClientRect().width - tile.getBoundingClientRect().width };
     } finally {
       root.classList.remove('ytaf-tile-size', 'ytaf-tile-text-full');
@@ -217,6 +221,9 @@ const t = (name, ok, extra) => {
   });
   t(n('Thumbnail Text Size: Full Size undoes the zoom on a tile\'s text'), text.scaled === '1' && text.full === '1.25', JSON.stringify(text));
   t(n('...no wider than its tile, and a search cluster\'s text stays scaled'), text.over < 1 && text.cluster === '1', JSON.stringify(text));
+
+  // At 60% the text (7.125rem and 0.6rem above it) reaches 5.15rem further down.
+  t(n('...and the row does not cut its last line, the badges, at 60%'), text.below >= 5.15, JSON.stringify(text));
 
   // Signed out, a search with one row has a plain box where the list would be.
   const plain = await page.evaluate(() => {

@@ -90,6 +90,6 @@
 }
 .ytaf-tile-text-full .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer ytlr-horizontal-list-renderer > yt-virtual-list,
 .ytaf-tile-text-full .WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer ytlr-horizontal-list-renderer > yt-virtual-list {
-  -webkit-clip-path: inset(0 0 -3rem calc((var(--ytaf-inset, 6.5rem) - 0.375rem) / var(--ytaf-thumb-scale)));
-  clip-path: inset(0 0 -3rem calc((var(--ytaf-inset, 6.5rem) - 0.375rem) / var(--ytaf-thumb-scale)));
+  -webkit-clip-path: inset(0 0 -6rem calc((var(--ytaf-inset, 6.5rem) - 0.375rem) / var(--ytaf-thumb-scale)));
+  clip-path: inset(0 0 -6rem calc((var(--ytaf-inset, 6.5rem) - 0.375rem) / var(--ytaf-thumb-scale)));
 }
