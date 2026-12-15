@@ -1565,7 +1565,7 @@ function processSectionListOptimized(contents, config, contextName = '', skipEmo
   // them is the repeat.
   if (config.hideDuplicates && listsFilterHere && playlistHere !== null) {
     for (let i = 0; i < contents.length; i++) {
-      if (!isPlaylistRow(contents[i], playlistHere)) continue;
+      if (!isPlaylistRow(contents[i], playlistHere) || shouldDropShelf(contents[i].shelfRenderer, config)) continue;
       const rowItems = contents[i].shelfRenderer.content.horizontalListRenderer.items;
       for (let j = 0; j < rowItems.length; j++) isRepeat(rowItems[j]);
     }
