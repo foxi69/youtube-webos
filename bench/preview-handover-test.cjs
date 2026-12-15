@@ -78,11 +78,11 @@ function flags(node, out = []) {
 }
 
 // Opens the panel on UI Tweaks and returns the switch's checkbox.
-function panelSwitch(win) {
+function panelSwitch(win, label = LABEL) {
   trustedKey(win, GREEN);
   for (const tab of win.document.querySelectorAll('.ytaf-tab-btn')) tab.click();
   return [...win.document.querySelectorAll('label')]
-    .filter((l) => l.textContent.indexOf(LABEL) !== -1)
+    .filter((l) => l.textContent.indexOf(label) !== -1)
     .map((l) => l.querySelector('input[type=checkbox]'))[0];
 }
 
@@ -181,6 +181,30 @@ run(async () => {
         !('supportsPlayerResizeAnimation' in win.tectonicConfig.featureSwitches), JSON.stringify(win.tectonicConfig));
     }
     t('no page errors', errors.length === 0, errors.join(' | '));
+  }
+  // ---- Shrink the Video Beside Menus: YouTube's own squeezeback switch ----
+  {
+    const { win, errors } = boot({ shrinkVideoBesideMenus: true }, {}, { featureSwitches: { supportsPlayerResizeAnimation: false } });
+    const sw = () => win.tectonicConfig.featureSwitches;
+    t('shrink, on: YouTube\'s switch is set, the preview one is left', sw().isSqueezebackCapable === true &&
+      sw().supportsPlayerResizeAnimation === false, JSON.stringify(sw()));
+    win.tectonicConfig = { featureSwitches: { isSqueezebackCapable: false } };
+    t('shrink, on: a config YouTube puts in its place gets it too', sw().isSqueezebackCapable === true, JSON.stringify(sw()));
+    t('no page errors', errors.length === 0, errors.join(' | '));
+  }
+  {
+    const { win } = boot(Object.assign({}, ALL_OFF, { shrinkVideoBesideMenus: true, continuePreviews: true }), LEARNT, { featureSwitches: {} });
+    const sw = () => win.tectonicConfig.featureSwitches;
+    const both = sw().isSqueezebackCapable === true && sw().supportsPlayerResizeAnimation === true;
+    const box = panelSwitch(win, 'Shrink the Video Beside Menus');
+    t('shrink: its switch is in the panel, on', !!box && box.checked === true);
+    if (box) box.click();
+    t('shrink, off again: gone, and the preview switch stays', both && !('isSqueezebackCapable' in sw()) &&
+      sw().supportsPlayerResizeAnimation === true, JSON.stringify(sw()));
+  }
+  {
+    const { win } = boot({}, {}, { featureSwitches: {} });
+    t('shrink, off (the default): YouTube\'s config is left alone', !('isSqueezebackCapable' in win.tectonicConfig.featureSwitches));
   }
   {
     // YouTube giving the same config back must not lose what it had.

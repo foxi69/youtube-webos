@@ -81,6 +81,7 @@ const CONFIG_KEYS = {
   RECOMMENDED: 'hideRecommendedVideos',
   EMOJI_FIX: 'enableLegacyEmojiFix',
   ENDCARDS: 'hideEndcards',
+  PROMO_BUTTONS: 'hidePromoButtons',
   THUMBNAILS: 'thumbnailQuality',
   // "Are you still watching?" is one of the nag screens this switch bypasses.
   NAG_SCREENS: 'enableAutoLogin',
@@ -269,6 +270,7 @@ const cfgFlags = {
   hideRecommended: false,
   enableLegacyEmojiFix: false,
   hideEndcards: false,
+  hidePromoButtons: false,
   upgradeThumbnails: false,
   removeYouThere: false,
   disableAutoCaptions: false,
@@ -356,6 +358,7 @@ function recomputeFilterFlags() {
   // Independent switches on the same hook.
   cfgFlags.enableLegacyEmojiFix = cfgEmojiFixEffective;
   cfgFlags.hideEndcards = !!cfgSnapshot[CONFIG_KEYS.ENDCARDS];
+  cfgFlags.hidePromoButtons = !!cfgSnapshot[CONFIG_KEYS.PROMO_BUTTONS];
   cfgFlags.upgradeThumbnails = (cfgSnapshot[CONFIG_KEYS.THUMBNAILS] || 'off') !== 'off';
   cfgFlags.removeYouThere = !!cfgSnapshot[CONFIG_KEYS.NAG_SCREENS];
   // Translated as well: only the translated subtitles, never YouTube's own
@@ -404,6 +407,7 @@ function recomputeFilterFlags() {
     cfgFlags.hideRecommended ||
     cfgFlags.enableLegacyEmojiFix ||
     cfgFlags.hideEndcards ||
+    cfgFlags.hidePromoButtons ||
     cfgFlags.upgradeThumbnails ||
     cfgFlags.removeYouThere ||
     cfgFlags.disableAutoCaptions ||
@@ -1011,6 +1015,7 @@ function applySchemaFilters(data, responseType, config) {
 	  if (config.hideEndcards) {
           removeEndcardsOptimized(data);
       }
+      if (config.hidePromoButtons) removePromoButtons(data);
       if (config.removeYouThere) removeYouThere(data);
       if (config.disableAutoCaptions && responseType === 'PLAYER') disableAutoCaptions(data);
       if (config.forceOriginalAudio) {
@@ -1660,6 +1665,19 @@ function getByPath(obj, parts) {
 function clearArrayIfExists(obj, key) {
   if (obj[key]?.length) { obj[key].length = 0; return 1; }
   return 0;
+}
+
+// YOUCHAT is the Ask button. All three seen in YouTube's TV responses (2026-12-15).
+const PROMO_BUTTON_RE = /^TRANSPORT_CONTROLS_BUTTON_TYPE_(?:YOUCHAT_BUTTON|SUPER_THANKS|SHOPPING)$/;
+
+/** Hide the Ask, Super Thanks and Shopping Buttons: takes them out of the player's button row. */
+function removePromoButtons(data) {
+  const controls = (data.transportControls || data.playerOverlays?.playerOverlayRenderer?.transportControls)?.transportControlsRenderer;
+  if (!controls) return;
+  // Signed in they come in `engagementActions`, signed out in `buttons`, with all the rest.
+  for (const key of Object.keys(controls)) {
+    if (Array.isArray(controls[key])) controls[key] = controls[key].filter((action) => !PROMO_BUTTON_RE.test(action?.type));
+  }
 }
 
 function removeEndcardsOptimized(data) {

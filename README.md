@@ -288,8 +288,11 @@ column. A setting marked *webOS 25* appears on webOS 25 and newer.
 | Blocked Channels | Empty |
 | Hide Videos Whose Title Contains | Empty |
 
-All filters except Ad Blocking and AI Videos' Mark need Ad Blocking on. The two lists are edited with a text box: type with the TV's
-keyboard (OK on the box) or a USB/Bluetooth one, then OK; select an entry to remove it.
+All filters except Ad Blocking and AI Videos' Mark need Ad Blocking on. The two lists are edited with a text box: type, then OK; select
+an entry to remove it. On webOS 26 letters cannot be typed there: the TV's keyboard does not open in the app, and a USB or Bluetooth
+one's letters do not reach it ([#115](https://github.com/foxi69/youtube-webos/issues/115)). Channels can still be blocked without typing:
+with *Block the Channel of This Video* in the settings while one plays, or with "Block channel" in the long-press menu (*More Options in
+the Long-Press Menu*).
 
 **Hide Videos Older Than** reads the "2 years ago" on the tile. On webOS 6 and newer it works in any language
 YouTube is set to; on webOS 3-5 in English, Hungarian, German, Spanish, French, Italian, Portuguese, Dutch, Polish,
@@ -325,7 +328,9 @@ and search alone.
 | Show Remaining Time / End Time (Remaining, End Time, Both) | Off |
 | Show Most Replayed Graph Above the Seek Bar | Off |
 | Hide Endcards | Off |
+| Hide the Ask, Super Thanks and Shopping Buttons (in the player; from the next video on) | Off |
 | Open Comments at the End of a Video (with autoplay off) | Off |
+| Shrink the Video Beside Menus (it plays on beside the comments, Save, description and settings menus, not behind them) | Off |
 | Magic Remote: Scroll Wheel Seeks on Progress Bar | Off |
 | Left/Right Seek Step (5, 10, 15, 30, 60 s) | YouTube's default |
 | Return YouTube Dislike | Off |
@@ -460,7 +465,8 @@ The actions each key can take are listed under [Remote control](#-remote-control
 | New Liquid Glass UI | Off |
 | Start Page (Home, Subscriptions, Library, History) | Home |
 | More Options in the Long-Press Menu | Off |
-| Thumbnail Size (100% to 60%: smaller tiles on Home, the other browse pages and Search, so more fit in a row) | 100% |
+| Thumbnail Size (100% to 60%: smaller tiles on Home, the other browse pages and Search, so more fit in a row; webOS 6 and newer) | 100% |
+| Thumbnail Text Size (With Thumbnails, Full Size: the text stays as big as at 100%, with more room between the rows; no effect at 100%) | With Thumbnails |
 | Keep the Focused Row's Size (Home's focused row is not drawn bigger; applies to rows loaded after the change: restart the app for a Home page already shown) | Off |
 | Scroll Long Titles (a cut title scrolls up in its box once the tile has been focused for 2 seconds) | Off |
 | Hide Left Menu Entries (a switch per entry: Search, Subscriptions, Music, Gaming...) | None hidden |
