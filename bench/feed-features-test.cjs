@@ -322,6 +322,16 @@ run(async () => {
       .shelfRenderer.content.horizontalListRenderer.items.map((x) => x.tileRenderer.contentId).join(',');
     t('under a playlist, a recommendation of one of its videos is the repeat, and the playlist stays whole',
       pivotRow(0) === 'recommended' && pivotRow(1) === 'listfirst__,sharedvideo,listfirst__', pivotRow(0) + ' | ' + pivotRow(1));
+    // A playlist row that goes by its title shows none of its videos.
+    const titled = row([inPlaylist('listfirst__'), inPlaylist('sharedvideo')]);
+    titled.shelfRenderer.title = { simpleText: 'Most Relevant' };
+    const rowGone = boot({ hideDuplicateVideos: true, removeMostRelevant: true }).parse({ responseContext: { _pad: pad },
+      currentVideoEndpoint: { watchEndpoint: { videoId: 'listfirst__', playlistId: 'PLmine' } },
+      contents: { singleColumnWatchNextResults: { pivot: { sectionListRenderer: { contents: [
+        row([tile('sharedvideo'), tile('recommended')]), titled
+      ] } } } } }).contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents;
+    t('a playlist row removed as "Most Relevant" does not hide its videos elsewhere',
+      rowGone.length === 1 && rowGone[0].shelfRenderer.content.horizontalListRenderer.items.map((x) => x.tileRenderer.contentId).join(',') === 'sharedvideo,recommended', JSON.stringify(rowGone).slice(0, 300));
     t('no jsdomError (Hide Repeated Videos)', errors.length === 0, errors[0]);
   }
   // ---- Remove Mixes ----
