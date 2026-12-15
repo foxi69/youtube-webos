@@ -211,6 +211,21 @@ run(async () => {
     }
   }
 
+  // ---- Promo shelves and video ad tiles ----
+  {
+    const home = () => ({ responseContext: { _pad: pad },
+      contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents: [
+        { promoShelfRenderer: {} },
+        shelf([tile('video000001'), tile('adtile00001', { contentType: 'TILE_CONTENT_TYPE_VIDEO_AD' })])
+      ] } } } } } } });
+    const rows = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents;
+    const row = (x) => ids(x.shelfRenderer?.content.horizontalListRenderer.items);
+    const on = rows(P(home()));
+    const off = rows(boot({ enableAdBlock: false }).P(home()));
+    t(n('a promo shelf and a video ad tile: both go, the video stays'), on.length === 1 && row(on[0]) === 'video000001', JSON.stringify(on));
+    t(n('...with Ad Blocking off both stay'), off.length === 2 && row(off[1]) === 'video000001,adtile00001', JSON.stringify(off));
+  }
+
   // ---- Whole rows loaded later ----
   {
     const r = P({ responseContext: { _pad: pad },

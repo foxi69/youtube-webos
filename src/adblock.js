@@ -62,6 +62,7 @@ const YT_CONSTANTS = {
   BADGE_STYLE_UPCOMING: 'THUMBNAIL_OVERLAY_BADGE_STYLE_UPCOMING',
   CONTENT_TYPE_LIVE: 'TILE_CONTENT_TYPE_LIVE',
   CONTENT_TYPE_SHORTS: 'TILE_CONTENT_TYPE_SHORTS',
+  CONTENT_TYPE_VIDEO_AD: 'TILE_CONTENT_TYPE_VIDEO_AD',
   LOCKUP_TYPE_SHORT: 'LOCKUP_CONTENT_TYPE_SHORT',
   VIDEO_TYPE_REEL_AD: 'REEL_VIDEO_TYPE_AD'
 };
@@ -1347,7 +1348,8 @@ function isReelAd(item) {
 }
 
 function hasAdRenderer(item) {
-  return !!(item.adSlotRenderer || item.tvMastheadRenderer);
+  return !!(item.adSlotRenderer || item.tvMastheadRenderer || item.promoShelfRenderer ||
+    item.tileRenderer?.contentType === YT_CONSTANTS.CONTENT_TYPE_VIDEO_AD);
 }
 
 function isShortsItem(item) {

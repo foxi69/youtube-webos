@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## Changed
+
++ Ad Blocking also takes out YouTube's promo shelves (`promoShelfRenderer`) and the tiles marked as video ads (`TILE_CONTENT_TYPE_VIDEO_AD`). Neither showed up on the TV this was written with, so both go by their names in YouTube's data.
+
 ## Fixed
 
 + Ad Blocking and the other filters look inside the whole rows YouTube loads after the page (`appendContinuationItemsAction`, `reloadContinuationItemsCommand`): only single tiles were checked there, so an ad inside such a row stayed. A row left with nothing in it goes, as on the page itself.
