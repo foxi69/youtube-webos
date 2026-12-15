@@ -191,6 +191,7 @@ export const videoPreviewModes = {
 /** The page the app opens on (start-page.js). */
 /** Thumbnail Size (tile-size.js): 100% is YouTube's own. */
 export const tileSizeModes = { 100: '100%', 90: '90%', 80: '80%', 70: '70%', 60: '60%' };
+export const thumbnailTextModes = { scaled: 'With Thumbnails', full: 'Full Size' };
 
 export const startPageModes = {
   home: 'Home',
@@ -483,6 +484,8 @@ const configOptions = new Map([
   ['audioOnlyStream', { default: false, desc: 'Audio-Only Mode Streams Audio Only' }],
   // caption-style.js: the subtitles lifted above where YouTube puts them.
   ['videoZoom', { default: 'fit', desc: 'Video Zoom' }],
+  // YouTube's own "squeezeback" beside a side menu (player-animation.js).
+  ['shrinkVideoBesideMenus', { default: false, desc: 'Shrink the Video Beside Menus' }],
   ['subtitlePosition', { default: 'default', desc: 'Subtitle Position' }],
   // caption-style.js: the subtitles' times moved (subtitleDelayModes).
   ['subtitleDelay', { default: 'off', desc: 'Subtitle Delay' }],
@@ -567,6 +570,7 @@ const configOptions = new Map([
   ['startPage', { default: 'home', desc: 'Start Page' }],
   // tile-size.js: smaller tiles on the browse pages and Search, more in a row.
   ['thumbnailSize', { default: '100', desc: 'Thumbnail Size' }],
+  ['thumbnailTextSize', { default: 'scaled', desc: 'Thumbnail Text Size' }],
   // Home's focused row is not drawn bigger (adblock.js, fixPreviewCommands).
   ['keepFocusedRowSize', { default: false, desc: "Keep the Focused Row's Size" }],
   // The focused tile's cut title scrolls up in its box (scroll-titles.js).
@@ -653,6 +657,7 @@ const DEVICE_KEYS = new Set([
   'startPage',
   // A matter of the screen's size, not of the account.
   'thumbnailSize',
+  'thumbnailTextSize',
   'keepFocusedRowSize'
 ]);
 const IDENTITY_KEY = 'yt.leanback.default::last-identity-used';

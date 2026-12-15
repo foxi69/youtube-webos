@@ -1211,16 +1211,17 @@ function applyFallbackFilters(data, config) {
   processActions(data.onResponseReceivedEndpoints, config);
 }
 
+// The items are single tiles or whole rows with tiles inside.
 function processActions(actions, config, skipEmoji) {
   if (!Array.isArray(actions)) return;
   for (let i = 0; i < actions.length; i++) {
     const action = actions[i];
     if (!action) continue;
     if (action.reloadContinuationItemsCommand?.continuationItems) {
-      filterItemsOptimized(action.reloadContinuationItemsCommand.continuationItems, config, skipEmoji);
+      processSectionListOptimized(action.reloadContinuationItemsCommand.continuationItems, config, 'ACTION', skipEmoji);
     }
     if (action.appendContinuationItemsAction?.continuationItems) {
-      filterItemsOptimized(action.appendContinuationItemsAction.continuationItems, config, skipEmoji);
+      processSectionListOptimized(action.appendContinuationItemsAction.continuationItems, config, 'ACTION', skipEmoji);
     }
   }
 }
@@ -1508,7 +1509,7 @@ function shouldDropShelf(shelf, config) {
   if (!removeGlobalShorts && !removeTopLiveGames && !removeMostRelevant) return false;
   const title = getShelfTitleOptimized(shelf);
   if (removeGlobalShorts && title === UI_STRINGS.SHORTS_TITLE) return true;
-  if (!title || (!removeTopLiveGames && !removeMostRelevant)) return false;
+  if (!title || typeof title !== 'string' || (!removeTopLiveGames && !removeMostRelevant)) return false;
   // Once per shelf, and only with one of the two filters on.
   const key = title.trim().toLowerCase();
   return (removeTopLiveGames && SHELF_TITLES.TOP_LIVE_GAMES.has(key)) ||
@@ -1567,7 +1568,7 @@ function processSectionListOptimized(contents, config, contextName = '', skipEmo
   // them is the repeat.
   if (config.hideDuplicates && listsFilterHere && playlistHere !== null) {
     for (let i = 0; i < contents.length; i++) {
-      if (!isPlaylistRow(contents[i], playlistHere)) continue;
+      if (!isPlaylistRow(contents[i], playlistHere) || shouldDropShelf(contents[i].shelfRenderer, config)) continue;
       const rowItems = contents[i].shelfRenderer.content.horizontalListRenderer.items;
       for (let j = 0; j < rowItems.length; j++) isRepeat(rowItems[j]);
     }
