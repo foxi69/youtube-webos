@@ -211,6 +211,30 @@ run(async () => {
     }
   }
 
+  // ---- Hide the Ask, Super Thanks and Shopping Buttons ----
+  {
+    const TYPE = 'TRANSPORT_CONTROLS_BUTTON_TYPE_';
+    const next = (renderer) => ({ responseContext: { _pad: pad },
+      contents: { singleColumnWatchNextResults: { results: {} } },
+      playerOverlays: { playerOverlayRenderer: { transportControls: { transportControlsRenderer: renderer } } } });
+    const full = () => next({ engagementActions: ['LIKE_BUTTON', 'YOUCHAT_BUTTON', 'SUPER_THANKS', 'COMMENTS', 'SHOPPING'].map((x) => ({ type: TYPE + x, button: {} })) });
+    const types = (r) => r.playerOverlays.playerOverlayRenderer.transportControls.transportControlsRenderer.engagementActions
+      .map((x) => x.type.slice(TYPE.length)).join();
+    const on = boot({ hidePromoButtons: true });
+    const alone = boot({ hidePromoButtons: true, enableAdBlock: false, hideEndcards: false, forceOriginalAudio: false, enableLegacyEmojiFix: false, subtitlesAtStart: 'youtube' });
+    t(n('promo buttons, on: only Ask, Super Thanks and Shopping go'), types(on.P(full())) === 'LIKE_BUTTON,COMMENTS', types(on.P(full())));
+    t(n('promo buttons, on with Ad Blocking off: the same'), types(alone.P(full())) === 'LIKE_BUTTON,COMMENTS', types(alone.P(full())));
+    t(n('promo buttons, off (the default): all stay'), types(P(full())).split(',').length === 5, types(P(full())));
+    const sent = [next({ engagementActions: { type: TYPE + 'SHOPPING' } }), next({ otherActions: [] }), next({ engagementActions: [null, { type: TYPE + 'SHOPPING' }] })];
+    const got = sent.map((x) => on.P(x).playerOverlays.playerOverlayRenderer.transportControls.transportControlsRenderer);
+    t(n('promo buttons: a list that is none, none at all or with a gap in it is no trouble'),
+      got[0].engagementActions.type === TYPE + 'SHOPPING' && Array.isArray(got[1].otherActions) &&
+      got[2].engagementActions.length === 1 && got[2].engagementActions[0] === null && on.errors.length === 0,
+      JSON.stringify(got) + on.errors.join(' | '));
+    setSwitch(on.win, 'Hide the Ask, Super Thanks and Shopping Buttons', false);
+    t(n('promo buttons, switched off in the panel: they stay from the next video'), types(on.P(full())).split(',').length === 5);
+  }
+
   // ---- A player response with another one inside ----
   {
     const audioFormats = () => [
