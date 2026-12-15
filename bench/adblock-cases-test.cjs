@@ -211,6 +211,59 @@ run(async () => {
     }
   }
 
+  // ---- Promo shelves and video ad tiles ----
+  {
+    const home = () => ({ responseContext: { _pad: pad },
+      contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents: [
+        { promoShelfRenderer: {} },
+        shelf([tile('video000001'), tile('adtile00001', { contentType: 'TILE_CONTENT_TYPE_VIDEO_AD' })])
+      ] } } } } } } });
+    const rows = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents;
+    const row = (x) => ids(x.shelfRenderer?.content.horizontalListRenderer.items);
+    const on = rows(P(home()));
+    const off = rows(boot({ enableAdBlock: false }).P(home()));
+    t(n('a promo shelf and a video ad tile: both go, the video stays'), on.length === 1 && row(on[0]) === 'video000001', JSON.stringify(on));
+    t(n('...with Ad Blocking off both stay'), off.length === 2 && !!off[0]?.promoShelfRenderer && row(off[1]) === 'video000001,adtile00001', JSON.stringify(off));
+    // Nothing else in the response to filter: each one alone has to be found.
+    const only = (keep) => { const r = home(); const list = rows(r); list.splice(keep ? 0 : 1, 1); return rows(P(r)); };
+    t(n('a promo shelf alone goes'), only(0).length === 0, JSON.stringify(only(0)));
+    t(n('a video ad tile alone goes'), row(only(1)[0]) === 'video000001', JSON.stringify(only(1)));
+  }
+
+  // ---- Hide the Ask, Super Thanks and Shopping Buttons ----
+  {
+    const TYPE = 'TRANSPORT_CONTROLS_BUTTON_TYPE_';
+    const next = (renderer) => ({ responseContext: { _pad: pad },
+      contents: { singleColumnWatchNextResults: { results: {} } },
+      playerOverlays: { playerOverlayRenderer: { transportControls: { transportControlsRenderer: renderer } } } });
+    const full = () => next({ engagementActions: ['LIKE_BUTTON', 'YOUCHAT_BUTTON', 'SUPER_THANKS', 'COMMENTS', 'SHOPPING'].map((x) => ({ type: TYPE + x, button: {} })) });
+    const types = (r) => r.playerOverlays.playerOverlayRenderer.transportControls.transportControlsRenderer.engagementActions
+      .map((x) => x.type.slice(TYPE.length)).join();
+    const on = boot({ hidePromoButtons: true });
+    const alone = boot({ hidePromoButtons: true, enableAdBlock: false, hideEndcards: false, forceOriginalAudio: false, enableLegacyEmojiFix: false, subtitlesAtStart: 'youtube' });
+    t(n('promo buttons, on: only Ask, Super Thanks and Shopping go'), types(on.P(full())) === 'LIKE_BUTTON,COMMENTS', types(on.P(full())));
+    t(n('promo buttons, on with Ad Blocking off: the same'), types(alone.P(full())) === 'LIKE_BUTTON,COMMENTS', types(alone.P(full())));
+    // A webOS 26 TV, signed in, gets the row at the top of the response.
+    const { playerOverlays, ...onTv } = full();
+    onTv.transportControls = playerOverlays.playerOverlayRenderer.transportControls;
+    const tv = on.P(onTv).transportControls.transportControlsRenderer.engagementActions.map((x) => x.type.slice(TYPE.length)).join();
+    t(n('promo buttons, the row at the top of the response: the same'), tv === 'LIKE_BUTTON,COMMENTS', tv);
+    // Signed out, the whole row comes in one list, `buttons` (2026-12-15).
+    const { engagementActions } = playerOverlays.playerOverlayRenderer.transportControls.transportControlsRenderer;
+    const one = on.P({ ...onTv, transportControls: { transportControlsRenderer: { buttons: engagementActions } } })
+      .transportControls.transportControlsRenderer.buttons.map((x) => x.type.slice(TYPE.length)).join();
+    t(n('promo buttons, the row in one list: the same'), one === 'LIKE_BUTTON,COMMENTS', one);
+    t(n('promo buttons, off (the default): all stay'), types(P(full())).split(',').length === 5, types(P(full())));
+    const sent = [next({ engagementActions: { type: TYPE + 'SHOPPING' } }), next({ otherActions: [] }), next({ engagementActions: [null, { type: TYPE + 'SHOPPING' }] })];
+    const got = sent.map((x) => on.P(x).playerOverlays.playerOverlayRenderer.transportControls.transportControlsRenderer);
+    t(n('promo buttons: a list that is none, none at all or with a gap in it is no trouble'),
+      got[0].engagementActions.type === TYPE + 'SHOPPING' && Array.isArray(got[1].otherActions) &&
+      got[2].engagementActions.length === 1 && got[2].engagementActions[0] === null && on.errors.length === 0,
+      JSON.stringify(got) + on.errors.join(' | '));
+    setSwitch(on.win, 'Hide the Ask, Super Thanks and Shopping Buttons', false);
+    t(n('promo buttons, switched off in the panel: they stay from the next video'), types(on.P(full())).split(',').length === 5);
+  }
+
   // ---- Whole rows loaded later ----
   {
     const r = P({ responseContext: { _pad: pad },
