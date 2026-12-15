@@ -137,61 +137,61 @@
     "contentId,contentType,header,metadata,onSelectCommand,style,trackingParams": 1
   },
   "publicCode": {
-    "taken": "2026-12-09",
-    "build": "kabuki.base_cr.en_US.yi6CdFzMhb8.es5.O",
-    "bytes": 2055545,
+    "taken": "2026-12-15",
+    "build": "kabuki.base_cr.en_US.wgSBMPI4240.es5.O",
+    "bytes": 2063494,
     "anchors": {
       "blockAdoption": {
-        "count": 5,
-        "snippet": "o().getState().playback,c,d,e,f,g,h,k,l;return!((c=a.onMountBehavior)==null?0:c.blockAdoption)&&b.isPlaying&&_.bL(_.F((d=b.config)==null?void 0:(e=d.Vq)==null?void 0:e.playbackEndpoint,_.Yi),_.F(a.playbackEndpoint,_.Yi),!0)&&(((f=b.config)="
+        "count": 6,
+        "snippet": "o().getState().playback,c,d,e,f,g,h,k,l;return!((c=a.onMountBehavior)==null?0:c.blockAdoption)&&b.isPlaying&&_.HJ(_.F((d=b.config)==null?void 0:(e=d.Xq)==null?void 0:e.playbackEndpoint,_.Yi),_.F(a.playbackEndpoint,_.Yi),!0)&&(((f=b.config)="
       },
       "blockAdoptionFromWatch": {
         "count": 1,
-        "snippet": "a}))}; Yzb=function(a,b,c){if(_.H(\"disableInlineAdoption\",!1)||_.xzb(b,a.La)||b.blockAdoptionFromWatch||!a.K.isPlaying||a.ta.Rd!==null||a.isActive()||a.Tb.ZC!==3)return!1;var d;if(_.Kr(_.F((d=a.wa)==null?void 0:d.command,_.Go))&&c&&c===\"bac"
+        "snippet": "a}))}; $wb=function(a,b,c){if(_.H(\"disableInlineAdoption\",!1)||_.zwb(b,a.Ka)||b.blockAdoptionFromWatch||!a.P.isPlaying||a.ta.Td!==null||a.isActive()||a.Ub.kD!==3)return!1;var d;if(_.Lr(_.F((d=a.wa)==null?void 0:d.command,_.Fo))&&c&&c===\"bac"
       },
       "forceSeamlessAutotransition": {
         "count": 3,
-        "snippet": "umpException(e)} try{ var zzb,Azb;_.xzb=function(a,b){return(b===void 0?0:b)&&a.forceSeamlessAutotransition?!1:!!a.blockAdoption};_.iL=function(a){if(a)return a=a.getBoundingClientRect(),{left:a.left,top:a.top,width:a.width,height:a.height}"
+        "snippet": "umpException(e)} try{ var Bwb,Cwb;_.zwb=function(a,b){return(b===void 0?0:b)&&a.forceSeamlessAutotransition?!1:!!a.blockAdoption};_.OJ=function(a){if(a)return a=a.getBoundingClientRect(),{left:a.left,top:a.top,width:a.width,height:a.height}"
       },
       "autotransitionDelayMs": {
         "count": 4,
-        "snippet": "l=_.H(\"supportsPlayerResizeAnimation\",!1);_.Szb(this,{f5:l,Lca:_.Kr(d)});c=c&&a.autotransitionDelayMs!==void 0&&a.autotransitionDelayMs!==-1?Bzb:void 0;this.V=Tzb(this,a,d,b,c);this.ia=Tzb(this,a,d,b,c);a={sd:this.A.F,Ne:\"contain\",transitio"
+        "snippet": "l=_.H(\"supportsPlayerResizeAnimation\",!1);_.Uwb(this,{z5:l,bda:_.Lr(d)});c=c&&a.autotransitionDelayMs!==void 0&&a.autotransitionDelayMs!==-1?Dwb:void 0;this.V=Vwb(this,a,d,b,c);this.ia=Vwb(this,a,d,b,c);a={ud:this.A.F,Ne:\"contain\",transitio"
       },
       "disableInlineAdoption": {
         "count": 2,
-        "snippet": "ugSettingsMetadata:LA,disableDialWatchDeeplink:pr,disableForceVoiceIncapable:dx,disableInlineAdoption:ex,disableLifecycleLogging:MA,disableLogEventSliHoldback:lr,disableMdxFlowLogging:vH,disablePrettyPrintInnertubeResponses:Lm,disableServic"
+        "snippet": "ugSettingsMetadata:cB,disableDialWatchDeeplink:vr,disableForceVoiceIncapable:hx,disableInlineAdoption:ix,disableLifecycleLogging:dB,disableLogEventSliHoldback:rr,disableMdxFlowLogging:KH,disablePrettyPrintInnertubeResponses:Tm,disableServic"
       },
       "restartPlaybackBeforeSeconds": {
         "count": 1,
-        "snippet": "eo&&e&&_.fp()===(e== null?void 0:e.videoId)){g=e.startTimeSeconds||0;var h=g+(a.restartPlaybackBeforeSeconds||-Infinity);h=this.K.isLive||this.B&&this.K.getCurrentTime()<h;var k=Math.max(this.K.getCurrentTime(),this.Sa,g);e.startTimeSeconds"
+        "snippet": "eo&&e&&_.ep()===(e== null?void 0:e.videoId)){g=e.startTimeSeconds||0;var h=g+(a.restartPlaybackBeforeSeconds||-Infinity);h=this.P.isLive||this.B&&this.P.getCurrentTime()<h;var k=Math.max(this.P.getCurrentTime(),this.Ta,g);e.startTimeSeconds"
       },
       "supportsPlayerResizeAnimation": {
         "count": 5,
-        "snippet": "an_tracing_snapshot_interval_ms),spanTracingTechnique:m.span_tracing_technique, supportsPlayerResizeAnimation:Lh&&!!m.supports_player_resize_animation,tokenRefreshUrl:m.token_refresh_url,topicPageAutoOpenBounceThresholdSeconds:Ds(m.topic_pa"
+        "snippet": "pan_tracing_snapshot_interval_ms),spanTracingTechnique:m.span_tracing_technique,supportsPlayerResizeAnimation:Oh&&!!m.supports_player_resize_animation,tokenRefreshUrl:m.token_refresh_url,topicPageAutoOpenBounceThresholdSeconds:Es(m.topic_pa"
       },
       "setInlineAutotransitionTime": {
         "count": 3,
-        "snippet": "on(a){var b=this;return(0,_.vp)().then(function(c){b.CB=a;c.setInline(a)})};_.p.setInlineAutotransitionTime=function(a,b){return(0,_.vp)().then(function(c){var d;(d=c.setInlineAutotransitionTime)==null||d.call(c,a,b)})};_.p.setMinimized=fun"
+        "snippet": "on(a){var b=this;return(0,_.rp)().then(function(c){b.MB=a;c.setInline(a)})};_.p.setInlineAutotransitionTime=function(a,b){return(0,_.rp)().then(function(c){var d;(d=c.setInlineAutotransitionTime)==null||d.call(c,a,b)})};_.p.setMinimized=fun"
       },
       "startInlinePlaybackCommand": {
         "count": 5,
-        "snippet": "mand\");var GDa=new _.sv(\"showPinPairingChallengeOverlayCommand\");_.xu=new _.sv(\"startInlinePlaybackCommand\");var qEa=new _.sv(\"startPlaybackPreviewCommand\");var TDa=new _.sv(\"submitPurchaseCommand\");var FEa=new _.sv(\"submitYouthPageFormData"
+        "snippet": "ommand\");var NDa=new _.W(\"showPinPairingChallengeOverlayCommand\");_.xu=new _.W(\"startInlinePlaybackCommand\");var xEa=new _.W(\"startPlaybackPreviewCommand\");var $Da=new _.W(\"submitPurchaseCommand\");var MEa=new _.W(\"submitYouthPageFormDataCom"
       },
       "graftPlayback": {
         "count": 6,
-        "snippet": "ion(l){return b.HA(l)});this.bR(a);this.Bl.reset();this.NC.set(null);a.Kt||this.graftPlayback();var k=_.jx([d,e,f,_.Kp().j.getFlag(_.dRa)&&_.yk(this.Ja),h,c]);this.Mo=k;return k.then(function(l){b.pf=a;var m=l[0],n=l[1],q=l[2];l=_.mbb(a,n,q"
+        "snippet": "ion(l){return b.RA(l)});this.qR(a);this.Dl.reset();this.YC.set(null);a.Kt||this.graftPlayback();var k=_.jx([d,e,f,_.Jp().j.getFlag(_.GRa)&&_.fk(this.Ja),h,c]);this.Po=k;return k.then(function(l){b.qf=a;var m=l[0],n=l[1],q=l[2];l=_.Ocb(a,n,q"
       },
       "preloadWatchPageFromPreviewDelayMs": {
         "count": 3,
-        "snippet": "n_phase_3,playbackPreviewDetachOnUnmount:!!e.playback_preview_detach_on_unmount,preloadWatchPageFromPreviewDelayMs:bs(e.preload_watch_page_from_preview_delay_ms),preventOverscanZeroSizeItems:!!e.prevent_overscan_zero_size_items,renderShorts"
+        "snippet": "n_phase_3,playbackPreviewDetachOnUnmount:!!e.playback_preview_detach_on_unmount,preloadWatchPageFromPreviewDelayMs:cs(e.preload_watch_page_from_preview_delay_ms),preventOverscanZeroSizeItems:!!e.prevent_overscan_zero_size_items,renderShorts"
       },
       "fadeoutDurationMs": {
         "count": 3,
-        "snippet": "ateChange(function(g){g===1&&(g=a.K.isLive?a.K.getCurrentTime():0,_.Pzb(a,c+g,b.fadeoutDurationMs,f),e&&e>0&&(a.H=setTimeout(function(){a.K.stop();a.H=0;_.Hzb(a)},e)),a.na())}):(_.Pzb(a,c,b.fadeoutDurationMs,f),e&&e>0&&(a.H=setTimeout(funct"
+        "snippet": "ateChange(function(g){g===1&&(g=a.P.isLive?a.P.getCurrentTime():0,_.Rwb(a,c+g,b.fadeoutDurationMs,f),e&&e>0&&(a.H=setTimeout(function(){a.P.stop();a.H=0;_.Jwb(a)},e)),a.na())}):(_.Rwb(a,c,b.fadeoutDurationMs,f),e&&e>0&&(a.H=setTimeout(funct"
       },
       "inline_playback": {
         "count": 1,
-        "snippet": "o\"&&(c.rco=\"1\");a.eventLabel&&(c.el=a.eventLabel);a.isInlinePlaybackNoAd&&(c.is_inline_playback_no_ad=\"1\");a.isLivingRoomDeeplink&&(c.is_living_room_deeplink=!0);a.Pg&&(c.pause_at_start=!0);_.H(\"enableHighQualityItag141AudioFormat\",!1)&&(c."
+        "snippet": "o\"&&(c.rco=\"1\");a.eventLabel&&(c.el=a.eventLabel);a.isInlinePlaybackNoAd&&(c.is_inline_playback_no_ad=\"1\");a.isLivingRoomDeeplink&&(c.is_living_room_deeplink=!0);a.Mg&&(c.pause_at_start=!0);_.H(\"enableHighQualityItag141AudioFormat\",!1)&&(c."
       }
     },
     "names": [
@@ -290,6 +290,7 @@
       "ytlr-like-button-renderer",
       "ytlr-line",
       "ytlr-logo-entity",
+      "ytlr-now-playing-overlay",
       "ytlr-player",
       "ytlr-playlist-panel-video-wrapper-renderer",
       "ytlr-search-bar",
@@ -299,6 +300,7 @@
       "ytlr-shelf-renderer",
       "ytlr-surface-page",
       "ytlr-thumbnail-details",
+      "ytlr-thumbnail-overlay-now-playing-renderer",
       "ytlr-thumbnail-overlay-time-status-renderer",
       "ytlr-tile-header-renderer",
       "ytlr-tile-metadata-renderer",
