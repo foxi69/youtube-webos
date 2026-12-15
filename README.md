@@ -328,6 +328,7 @@ and search alone.
 | Show Remaining Time / End Time (Remaining, End Time, Both) | Off |
 | Show Most Replayed Graph Above the Seek Bar | Off |
 | Hide Endcards | Off |
+| Hide the Ask, Super Thanks and Shopping Buttons (in the player; from the next video on) | Off |
 | Open Comments at the End of a Video (with autoplay off) | Off |
 | Shrink the Video Beside Menus (it plays on beside the comments, Save, description and settings menus, not behind them) | Off |
 | Magic Remote: Scroll Wheel Seeks on Progress Bar | Off |

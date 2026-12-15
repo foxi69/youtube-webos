@@ -1180,6 +1180,7 @@ function createOptionsPanel() {
   createAlignedCycleControl('timeRemainingMode', timeRemainingModes),
   createConfigCheckbox('showMostReplayed'),
   createConfigCheckbox('hideEndcards'),
+  createConfigCheckbox('hidePromoButtons'),
   createConfigCheckbox('openCommentsAtEnd'),
   createElement('div', { text: 'Only with autoplay off: with it on, opening them would stop the countdown to the next video', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
   createConfigCheckbox('shrinkVideoBesideMenus'),

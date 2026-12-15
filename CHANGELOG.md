@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Added
 
++ **Hide the Ask, Super Thanks and Shopping Buttons** (Player, off by default): takes the three out of the player's button row, from the next video on; works without Ad Blocking. The Ask button was checked on a webOS 26 TV, the other two on what YouTube sends its TV app.
 + **Shrink the Video Beside Menus** (Player, off by default): the video gets smaller and plays on beside the comments, Save, description and settings menus, instead of behind them, and is full screen again once the menu closes. It is YouTube's own mode, which its server turns on for some TVs and consoles but for no LG webOS version asked (3 to 26, 2026-12-15). Applies at once. Checked on a webOS 26 TV with the Save menu and the comments; older webOS versions are untested. Asked for in discussion #321.
 + **Thumbnail Text Size** (UI Tweaks > Browsing, With Thumbnails by default): Full Size keeps the titles, channels and views as big as at 100% while Thumbnail Size makes the pictures smaller. The rows get a little more room for the text, so fewer of them fit on the screen than with the small text. On Search the rows that show their text beside small pictures keep the small text. No effect at 100%, and not on webOS 3, as Thumbnail Size. Asked for in discussion #321.
 
