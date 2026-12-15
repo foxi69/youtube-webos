@@ -1182,6 +1182,8 @@ function createOptionsPanel() {
   createConfigCheckbox('hideEndcards'),
   createConfigCheckbox('openCommentsAtEnd'),
   createElement('div', { text: 'Only with autoplay off: with it on, opening them would stop the countdown to the next video', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
+  createConfigCheckbox('shrinkVideoBesideMenus'),
+  createElement('div', { text: 'The video gets smaller and plays on beside the comments, Save, description and settings menus, instead of behind them. Tested on webOS 26', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
   createConfigCheckbox('enableScrollSeek'),
   createAlignedCycleControl('seekStep', seekStepModes),
   createConfigCheckbox('enableReturnYouTubeDislike')]));

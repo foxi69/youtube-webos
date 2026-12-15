@@ -483,6 +483,8 @@ const configOptions = new Map([
   ['audioOnlyStream', { default: false, desc: 'Audio-Only Mode Streams Audio Only' }],
   // caption-style.js: the subtitles lifted above where YouTube puts them.
   ['videoZoom', { default: 'fit', desc: 'Video Zoom' }],
+  // YouTube's own "squeezeback" beside a side menu (player-animation.js).
+  ['shrinkVideoBesideMenus', { default: false, desc: 'Shrink the Video Beside Menus' }],
   ['subtitlePosition', { default: 'default', desc: 'Subtitle Position' }],
   // caption-style.js: the subtitles' times moved (subtitleDelayModes).
   ['subtitleDelay', { default: 'off', desc: 'Subtitle Delay' }],
