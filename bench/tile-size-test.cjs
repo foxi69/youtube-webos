@@ -289,11 +289,23 @@ run(async () => {
     // thumbnails, the smaller tiles stay.
     const stuck = boot({ thumbnailSize: '80', thumbnailTextSize: 'full' }, true);
     const { vertical, row } = page(stuck.win, stuck.doc);
-    vertical.A = () => { throw new Error('ih'); };
+    let tries = 0;
+    const warnings = [];
+    stuck.win.console.warn = (...a) => warnings.push(a.join(' '));
+    vertical.A = () => { tries++; throw new Error('ih'); };
     full.doc = stuck.doc;
     for (let i = 0; i < 400 && (i < 2 || full()); i++) await sleep(50);
     t(n('a page list that cannot be redrawn: the text setting goes off, the tiles stay small'),
       !full() && near(row.props.size, 80 / 0.8) && stuck.doc.documentElement.classList.contains('ytaf-tile-size'), String(row.props.size));
+    const back = () => warnings.filter((w) => /redraw back/.test(w)).length;
+    for (let i = 0; i < 400 && !back(); i++) await sleep(50);
+    const before = tries;
+    for (let i = 0; i < 5; i++) {
+      stuck.doc.body.appendChild(stuck.doc.createElement('div'));
+      await sleep(50);
+    }
+    t(n('...and once the way back has failed too, page changes bring no more tries or warnings'),
+      back() === 1 && tries === before, JSON.stringify({ back: back(), more: tries - before }));
   }
 
   {

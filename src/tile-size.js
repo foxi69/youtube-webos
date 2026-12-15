@@ -152,6 +152,7 @@ function remPx() {
  * back: YouTube refuses an update while the list's last one still runs (Error
  * "ih" in its build of 2026-12, seen on the TV as Home loads), so it is tried
  * again on the next frame, up to `limit` times running; then `stuck` is called.
+ * The way back to YouTube's own props is not tried again after that.
  */
 function redrawWith(instance, entry, redraw, limit, stuck) {
   resized.set(instance, entry);
@@ -160,12 +161,18 @@ function redrawWith(instance, entry, redraw, limit, stuck) {
     redraw();
     failures.delete(instance);
   } catch (err) {
-    resized.set(instance, { original: entry.original, applied: entry.original, pad: 0, pending: true });
-    instance.props = entry.original;
     const count = (failures.get(instance) || 0) + 1;
-    failures.set(instance, count);
-    if (count < limit) schedule();
-    else stuck(err);
+    const last = count >= limit;
+    const pending = !last || entry.applied !== entry.original;
+    resized.set(instance, { original: entry.original, applied: entry.original, pad: 0, extra: 0, pending });
+    instance.props = entry.original;
+    if (last) {
+      failures.delete(instance);
+      stuck(err);
+    } else {
+      failures.set(instance, count);
+      schedule();
+    }
   }
 }
 
