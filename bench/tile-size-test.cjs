@@ -67,6 +67,18 @@ async function panelRows(win, doc) {
   return labels.filter((l) => /Thumbnail Size/.test(l));
 }
 
+/** Turns the panel's Thumbnail Text Size one step on. */
+async function nextTextSize(win, doc) {
+  trustedKey(win, GREEN);
+  await sleep(300);
+  const row = [...doc.querySelectorAll('.ytaf-ui-container .shortcut-control-row')].find((r) => /Thumbnail Text Size/.test(r.textContent));
+  const arrows = row ? row.querySelectorAll('.arrow-btn') : [];
+  if (arrows.length) arrows[arrows.length - 1].click();
+  trustedKey(win, GREEN);
+  await sleep(120);
+  return arrows.length > 0;
+}
+
 run(async () => {
   const f = modern ? 'modern' : 'legacy';
   const n = (s) => `${f}: ${s}`;
@@ -219,6 +231,69 @@ run(async () => {
     await sleep(120);
     const mark = doc.querySelector('ytlr-horizontal-list-renderer').getAttribute('data-ytaf-inset');
     t(n('a row placed by its margin: its inset (4rem) is read from it'), mark === '4', String(mark));
+  }
+
+  {
+    // Thumbnail Text Size: the text stays as big as at 100%, so each row of
+    // the page's vertical list is taller by what its text (7.125rem) grows.
+    const shelf = { shelfRenderer: { content: { horizontalListRenderer: { items: [] } } } };
+    // A search cluster has its text beside small pictures: it stays scaled.
+    const cluster = { clusterShelfRenderer: {} }, chips = { chipCloudRenderer: {} };
+    const extra = 7.125 * (1 / 0.8 - 1);
+    const near = (a, b) => Math.abs(a - b) < 1e-9;
+    const textPage = (cfg, over) => {
+      const b = boot(cfg, true);
+      const { vertical } = page(b.win, b.doc, over);
+      vertical.props = { size: 40, layout: 'vertical', items: [shelf, chips], getSize: () => 20 };
+      return Object.assign(b, { vertical, size: (item) => vertical.props.getSize(item, 0, vertical.props) });
+    };
+    const full = () => full.doc.documentElement.classList.contains('ytaf-tile-text-full');
+
+    const on = textPage({ thumbnailSize: '80', thumbnailTextSize: 'full' });
+    full.doc = on.doc;
+    await sleep(120);
+    t(n('full-size text: a row is taller by what its text grows'), near(on.size(shelf), 20 + extra), String(on.size(shelf)));
+    t(n('...a search cluster and what is not a row keep their height'), on.size(cluster) === 20 && on.size(chips) === 20,
+      JSON.stringify([on.size(cluster), on.size(chips)]));
+    t(n('...the list is redrawn once and <html> carries the class'), on.vertical.redraws === 1 && full(), String(on.vertical.redraws));
+    on.vertical.props = { size: 40, layout: 'vertical', items: [shelf], getSize: () => 30 };
+    t(n('...props YouTube sets later keep it'), near(on.size(shelf), 30 + extra), String(on.size(shelf)));
+    on.vertical.props = { size: 40, layout: 'vertical', items: [shelf], getSize: () => 0 };
+    t(n('...a row YouTube gives no height keeps none'), on.size(shelf) === 0, String(on.size(shelf)));
+    on.vertical.props = { size: 40, layout: 'vertical', items: [shelf], getSize() { return this === on.vertical.props ? 11 : 12; } };
+    const turned = await nextTextSize(on.win, on.doc);
+    t(n('text back with the thumbnails, in the panel: the rows have YouTube\'s height'), turned && on.size(shelf) === 11 && !full(),
+      JSON.stringify({ turned, size: on.size(shelf) }));
+    t(n('...no page errors'), on.errors.length === 0, on.errors.join(' | '));
+
+    const whole = textPage({ thumbnailSize: '100', thumbnailTextSize: 'full' });
+    full.doc = whole.doc;
+    await sleep(120);
+    t(n('at 100% the text setting changes nothing'), whole.size(shelf) === 20 && whole.vertical.redraws === 0 && !full());
+
+    const plain = textPage({ thumbnailSize: '80' });
+    full.doc = plain.doc;
+    await sleep(120);
+    t(n('with the thumbnails (the default): the rows keep their height'), plain.size(shelf) === 20 && plain.vertical.redraws === 0 && !full());
+
+    // Back from a video, the page list refuses redraws while it draws the rows
+    // further down: 0.2 s on a PC, longer on a TV.
+    const busy = textPage({ thumbnailSize: '80', thumbnailTextSize: 'full' });
+    busy.vertical.refused = 0;
+    busy.vertical.A = function () { if (++this.refused <= 60) throw new Error('bh'); };
+    full.doc = busy.doc;
+    for (let i = 0; i < 100 && busy.vertical.refused <= 60; i++) await sleep(50);
+    t(n('a page list busy for a second: the text setting stays on'), busy.vertical.refused > 60 && full() && busy.size(shelf) > 20, JSON.stringify([busy.vertical.refused, busy.size(shelf)]));
+
+    // A list whose redraw keeps throwing: the text goes back with the
+    // thumbnails, the smaller tiles stay.
+    const stuck = boot({ thumbnailSize: '80', thumbnailTextSize: 'full' }, true);
+    const { vertical, row } = page(stuck.win, stuck.doc);
+    vertical.A = () => { throw new Error('ih'); };
+    full.doc = stuck.doc;
+    for (let i = 0; i < 400 && (i < 2 || full()); i++) await sleep(50);
+    t(n('a page list that cannot be redrawn: the text setting goes off, the tiles stay small'),
+      !full() && near(row.props.size, 80 / 0.8) && stuck.doc.documentElement.classList.contains('ytaf-tile-size'), String(row.props.size));
   }
 
   {

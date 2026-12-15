@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## Added
+
++ **Thumbnail Text Size** (UI Tweaks > Browsing, With Thumbnails by default): Full Size keeps the titles, channels and views as big as at 100% while Thumbnail Size makes the pictures smaller. The rows get a little more room for the text, so fewer of them fit on the screen than with the small text. On Search the rows that show their text beside small pictures keep the small text. No effect at 100%, and not on webOS 3, as Thumbnail Size. Asked for in discussion #321.
+
 ## Fixed
 
 + Thumbnail Size, signed out: a channel page's first tile is no longer cut off on its left, and a search with a single row of results gets the smaller tiles too. Both were seen in the layout YouTube gives a signed-out page on a computer.

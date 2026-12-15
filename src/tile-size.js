@@ -11,6 +11,8 @@
  *   the rem offsets the focus and the scrolling move by;
  * - each horizontal list is given a size divided by the scale, so it draws
  *   the tiles that now fit, not only the three or four it drew before.
+ * - Thumbnail Text Size: Full Size undoes the zoom on the tiles' text, and the
+ *   page's vertical list gets its rows taller by what the text grows.
  *
  * This reaches into YouTube's own components (`__instance`, minified method
  * names), which a YouTube update can rename. Every such name is checked
@@ -20,12 +22,19 @@
 import { configRead, configAddChangeListener } from './config.js';
 import './tile-size.css';
 
-const resized = new WeakMap(); // horizontal list instance -> { original, applied, pad, thumb }
+const resized = new WeakMap(); // list instance -> { original, applied, pad, thumb } or, vertical, { original, applied, extra }
 const hooked = new WeakSet();
 let thumb = 1;
 let broken = false;
-const failures = new WeakMap(); // horizontal list instance -> redraws refused in a row
+// The height of a tile's text box in rem, as YouTube sizes it (2026-12).
+const TEXT_REM = 7.125;
+let textExtra = 0; // rem a row grows by with Full Size text
+let textBroken = false;
+const failures = new WeakMap(); // list instance -> redraws refused in a row
 const MAX_FAILURES = 10;
+// The page's vertical list refuses for longer: back from a video it first
+// draws the rows further down (0.2 s on a PC, 2026-12-15).
+const MAX_PAGE_FAILURES = 300;
 let frame = 0;
 const observer = new MutationObserver(() => schedule());
 
@@ -34,7 +43,23 @@ function listRedraw(instance) {
   return typeof instance?.A === 'function' ? () => instance.A() : null;
 }
 
-/** Keeps a horizontal list at the scaled size when YouTube gives it new props. */
+// A search cluster is none: its text sits beside small pictures and stays scaled.
+const isRow = (item) => !!item?.shelfRenderer?.content?.horizontalListRenderer;
+
+/** A vertical list's props with its rows taller by `textExtra`. */
+function withTallerRows(props) {
+  const extra = textExtra;
+  const { getSize } = props;
+  return {
+    ...props,
+    getSize(item, ...rest) {
+      const size = getSize.call(this, item, ...rest);
+      return size > 0 && isRow(item) ? size + extra : size;
+    }
+  };
+}
+
+/** Keeps a list at what was set here when YouTube gives it new props. */
 function hookProps(instance) {
   if (hooked.has(instance)) return;
   const desc = Object.getOwnPropertyDescriptor(instance, 'props');
@@ -46,6 +71,11 @@ function hookProps(instance) {
     get: () => current,
     set: (next) => {
       const prev = resized.get(instance);
+      if (textExtra && next !== prev?.applied && next?.layout === 'vertical' && typeof next.getSize === 'function') {
+        current = withTallerRows(next);
+        resized.set(instance, { original: next, applied: current, extra: textExtra });
+        return;
+      }
       if (thumb === 1 || next === prev?.applied || !Number.isFinite(next?.size) || next.layout !== 'horizontal') {
         current = next;
         return;
@@ -117,6 +147,45 @@ function remPx() {
   return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 }
 
+/**
+ * Gives a list its props and redraws it. A refused redraw puts YouTube's props
+ * back: YouTube refuses an update while the list's last one still runs (Error
+ * "ih" in its build of 2026-12, seen on the TV as Home loads), so it is tried
+ * again on the next frame, up to `limit` times running; then `stuck` is called.
+ */
+function redrawWith(instance, entry, redraw, limit, stuck) {
+  resized.set(instance, entry);
+  instance.props = entry.applied;
+  try {
+    redraw();
+    failures.delete(instance);
+  } catch (err) {
+    resized.set(instance, { original: entry.original, applied: entry.original, pad: 0, pending: true });
+    instance.props = entry.original;
+    const count = (failures.get(instance) || 0) + 1;
+    failures.set(instance, count);
+    if (count < limit) schedule();
+    else stuck(err);
+  }
+}
+
+/** Thumbnail Text Size: the rows of the page's vertical list, as tall as their text needs. */
+function stretchRows(instance, props, redraw) {
+  const prev = resized.get(instance);
+  const ours = prev?.applied === props;
+  if (ours && !prev.pending ? prev.extra === textExtra : !textExtra && !prev?.pending) return;
+  if (!redraw || typeof props.getSize !== 'function') {
+    if (textExtra) giveUpText('the page list has no redraw method or row height');
+    return;
+  }
+  hookProps(instance);
+  const original = ours ? prev.original : props;
+  redrawWith(instance, { original, applied: textExtra ? withTallerRows(original) : original, extra: textExtra }, redraw, MAX_PAGE_FAILURES, (err) => {
+    if (textExtra) giveUpText('a page list redraw keeps failing', err);
+    else console.warn('[tile-size] a page list redraw back to YouTube\'s row height keeps failing', err);
+  });
+}
+
 function resizeLists() {
   frame = 0;
   const lists = document.querySelectorAll(
@@ -127,6 +196,7 @@ function resizeLists() {
     const instance = list.__instance;
     const props = instance?.props;
     const redraw = listRedraw(instance);
+    if (props?.layout === 'vertical') stretchRows(instance, props, redraw);
     if (props?.layout !== 'horizontal') continue;
     if (!redraw || !Number.isFinite(props.size)) {
       if (thumb !== 1) giveUp(redraw ? 'a row has no size' : 'a row has no redraw method');
@@ -149,24 +219,12 @@ function resizeLists() {
     // match and the row still draws the old count.
     if (size === props.size && !prev?.pending) continue;
     const applied = thumb === 1 ? original : { ...original, size };
-    resized.set(instance, { original, applied, pad, thumb });
-    instance.props = applied;
-    try {
-      redraw();
-      failures.delete(instance);
-    } catch (err) {
-      resized.set(instance, { original, applied: original, pad: 0, pending: true });
-      instance.props = original;
-      // YouTube refuses an update while the row's last one still runs
-      // (Error "ih" in its build of 2026-12, seen on the TV as Home loads):
-      // tried again on the next frame. A row refused ten times running
-      // turns the setting off (at 100%, it stops trying).
-      const count = (failures.get(instance) || 0) + 1;
-      failures.set(instance, count);
-      if (count < MAX_FAILURES) schedule();
-      else if (thumb !== 1) giveUp('a row redraw keeps failing', err);
+    redrawWith(instance, { original, applied, pad, thumb }, redraw, MAX_FAILURES, (err) => {
+      // A row refused ten times running turns the setting off (at 100%, it
+      // stops trying).
+      if (thumb !== 1) giveUp('a row redraw keeps failing', err);
       else console.warn('[tile-size] a row redraw back to YouTube\'s size keeps failing', err);
-    }
+    });
   }
 }
 
@@ -184,6 +242,14 @@ function giveUp(reason, err) {
   if (broken) return;
   broken = true;
   console.warn(`[tile-size] ${reason}: Thumbnail Size is off until the app restarts`, err || '');
+  sync();
+}
+
+/** Only the text goes back with the thumbnails: the smaller tiles still work. */
+function giveUpText(reason, err) {
+  if (textBroken) return;
+  textBroken = true;
+  console.warn(`[tile-size] ${reason}: Thumbnail Text Size is off until the app restarts`, err || '');
   sync();
 }
 
@@ -215,8 +281,10 @@ function sync() {
   const was = thumb;
   thumb = broken ? 1 : Number(configRead('thumbnailSize')) / 100 || 1;
   if (thumb !== was) document.addEventListener('focusin', onFocusBack);
+  textExtra = thumb !== 1 && !textBroken && configRead('thumbnailTextSize') === 'full' ? TEXT_REM * (1 / thumb - 1) : 0;
   const root = document.documentElement;
   root.classList.toggle('ytaf-tile-size', thumb !== 1);
+  root.classList.toggle('ytaf-tile-text-full', textExtra > 0);
   root.style.setProperty('--ytaf-thumb-scale', String(thumb));
   observer.disconnect();
   if (thumb !== 1) observer.observe(document.body, { childList: true, subtree: true });
@@ -250,6 +318,7 @@ export const _test = { resizeLists, sync };
 
 if (tileSizeSupported) {
   configAddChangeListener('thumbnailSize', sync);
+  configAddChangeListener('thumbnailTextSize', sync);
   if (document.body) sync();
   else document.addEventListener('DOMContentLoaded', sync, { once: true });
 }
