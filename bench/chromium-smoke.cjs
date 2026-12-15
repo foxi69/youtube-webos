@@ -225,6 +225,40 @@ const t = (name, ok, extra) => {
   // At 60% the text (7.125rem and 0.6rem above it) reaches 5.15rem further down.
   t(n('...and the row does not cut its last line, the badges, at 60%'), text.below >= 5.15, JSON.stringify(text));
 
+  // The same on the screen: a shelf, its list and its row as high as a tile at
+  // YouTube's size, all cutting what runs over, and a badge on the last line.
+  const badge = await page.evaluate(() => {
+    const root = document.documentElement;
+    const rem = parseFloat(getComputedStyle(root).fontSize);
+    const make = (tag, css, parent) => {
+      const el = document.createElement(tag);
+      el.style.cssText = css;
+      return parent ? parent.appendChild(el) : el;
+    };
+    const cut = 'display:block;overflow:hidden;height:17.725rem';
+    document.body.classList.add('WEB_PAGE_TYPE_BROWSE');
+    const section = make('ytlr-section-list-renderer', 'position:fixed;top:0;left:0;z-index:2147483647');
+    const list = make('yt-virtual-list', 'display:block', section);
+    const row = make('yt-virtual-list', cut, make('ytlr-horizontal-list-renderer', cut, make('ytlr-shelf-renderer', cut, list)));
+    const tile = make('div', 'width:20rem;padding-top:10rem;transform:translateX(6.5rem)', row);
+    const meta = make('ytlr-tile-metadata-renderer', 'display:block;position:relative;top:0.6rem;height:7.125rem', tile);
+    const last = make('div', 'position:absolute;bottom:0;left:0;width:5rem;height:1rem', meta);
+    document.body.appendChild(section);
+    try {
+      root.classList.add('ytaf-tile-size', 'ytaf-tile-text-full');
+      root.style.setProperty('--ytaf-thumb-scale', '0.6');
+      // The picture at 60% (6rem), then the text at 100%: 0.6rem and 7.125rem.
+      const el = document.elementFromPoint(8 * rem, (6 + 0.6 + 7.125 - 0.2) * rem);
+      return { seen: el === last, hit: el && el.tagName };
+    } finally {
+      root.classList.remove('ytaf-tile-size', 'ytaf-tile-text-full');
+      root.style.removeProperty('--ytaf-thumb-scale');
+      document.body.classList.remove('WEB_PAGE_TYPE_BROWSE');
+      section.remove();
+    }
+  });
+  t(n('...the badge on a tile\'s last line is on the screen at 60%'), badge.seen, JSON.stringify(badge));
+
   // Signed out, a search with one row has a plain box where the list would be.
   const plain = await page.evaluate(() => {
     const root = document.documentElement;
