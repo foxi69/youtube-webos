@@ -666,8 +666,9 @@ const t = (name, ok, extra) => {
 
   // A channel page starts its rows at 4rem: the first tile is still there on
   // the screen, not cut. Hit-tested, as engines differ in how they report the
-  // box of a zoomed element.
-  const first = await small.evaluate(async () => {
+  // box of a zoomed element. Signed out, the row's track has the 4rem as its
+  // margin instead of the tile's transform.
+  const firstTile = (trackCss, tileCss) => small.evaluate(async ([trackCss, tileCss]) => {
     const make = (tag, css, parent) => {
       const el = document.createElement(tag);
       el.style.cssText = css;
@@ -678,16 +679,22 @@ const t = (name, ok, extra) => {
     const page = make('yt-virtual-list', 'display:block', section);
     const shelf = make('ytlr-horizontal-list-renderer', 'display:block', make('ytlr-shelf-renderer', 'display:block', page));
     const row = make('yt-virtual-list', 'display:block', shelf);
-    const tile = make('div', 'width:20rem;height:10rem;transform:translateX(4rem)', make('div', '', row));
+    const tile = make('div', 'width:20rem;height:10rem;' + tileCss, make('div', trackCss, row));
     row.__instance = { A() {}, props: { size: 80, layout: 'horizontal', items: [1], getSize: () => 20, selectedIndex: 0 } };
     document.body.appendChild(section);
     await new Promise((r) => setTimeout(r, 300));
     const start = 4 * parseFloat(getComputedStyle(document.documentElement).fontSize);
     const hit = (x) => document.elementFromPoint(x, 20) === tile;
-    return { start, inset: shelf.parentElement.getAttribute('data-ytaf-inset'), before: hit(start - 2), after: hit(start + 2) };
-  });
+    const seen = { start, inset: shelf.parentElement.getAttribute('data-ytaf-inset'), before: hit(start - 2), after: hit(start + 2) };
+    section.remove();
+    return seen;
+  }, [trackCss, tileCss]);
+  const moved = await firstTile('', 'transform:translateX(4rem)');
   t(n('Thumbnail Size: a channel row\'s first tile starts at 4rem on the screen, uncut'),
-    !first.before && first.after, JSON.stringify(first));
+    !moved.before && moved.after, JSON.stringify(moved));
+  const margin = await firstTile('margin-left:4rem', '');
+  t(n('Thumbnail Size: the same in a row placed by its margin (signed out)'),
+    !margin.before && margin.after, JSON.stringify(margin));
 
   await browser.close();
   console.log(`\n${pass} passed, ${fail} failed`);
