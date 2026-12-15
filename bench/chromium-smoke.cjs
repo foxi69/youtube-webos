@@ -261,23 +261,25 @@ const t = (name, ok, extra) => {
 
   // Max Thumbnail Quality: until a better picture is found a tile gets YouTube's
   // plain 4:3 one, the 16:9 picture between black bars. A lockup stretches its
-  // image to its 16:9 box: the bars have to be cropped off, not squeezed in.
+  // image to its 16:9 box: the bars have to be cropped off, not squeezed in, and
+  // both of them: from the top, cover would leave the upper one on the picture.
   const bars = await page.evaluate(() => {
     const image = document.createElement('yt-lockup-view-model').appendChild(document.createElement('image'));
     const sheet = document.head.appendChild(document.createElement('style'));
-    sheet.textContent = 'image { background-size: 100% 100% }';
+    sheet.textContent = 'image { background-size: 100% 100%; background-position: 0 0 }';
     document.body.appendChild(image.parentElement);
-    const size = (name) => {
+    const crop = (name) => {
       image.style.backgroundImage = 'url("https://i.ytimg.com/vi/aaaaaaaaaaa/' + name + '.jpg")';
-      return getComputedStyle(image).backgroundSize;
+      const style = getComputedStyle(image);
+      return style.backgroundSize + ' ' + style.backgroundPosition;
     };
-    const seen = { hq: size('hqdefault'), sd: size('sddefault') };
+    const seen = { hq: crop('hqdefault'), sd: crop('sddefault') };
     image.parentElement.remove();
     sheet.remove();
     return seen;
   });
   t(n('Max Thumbnail Quality: a 4:3 picture in a search result is cropped to its tile, not squashed'),
-    bars.hq === 'cover' && bars.sd === 'cover', JSON.stringify(bars));
+    bars.hq === 'cover 50% 50%' && bars.sd === 'cover 50% 50%', JSON.stringify(bars));
 
   // Signed out, a search with one row has a plain box where the list would be.
   const plain = await page.evaluate(() => {

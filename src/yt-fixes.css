@@ -174,10 +174,11 @@ ytlr-equalizer > :nth-child(3) {
  * hqdefault or sddefault until a better picture is found, or for good where
  * there is none: 4:3, the 16:9 picture between black bars. The lockup (search
  * results and the newer Home rows) stretches its image to its 16:9 box, which
- * squashed the picture until it was replaced; cover crops the bars off. Same
- * as DeArrow's frames (dearrow.css).
+ * squashed the picture until it was replaced; cover crops the bars off, both
+ * as long as the picture is centred. Same as DeArrow's frames (dearrow.css).
  */
 yt-lockup-view-model image[style*="/hqdefault.jpg"],
 yt-lockup-view-model image[style*="/sddefault.jpg"] {
+  background-position: center !important;
   background-size: cover !important;
 }
