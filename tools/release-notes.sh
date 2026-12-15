@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Prints the release notes for one version: .github/release-notes.md with
 # @VERSION@ filled in, and that version's CHANGELOG.md section in place of
-# @CHANGELOG@. The section's opening paragraph becomes a quote, and every
+# @CHANGELOG@, or [Unreleased] while a draft or pre-release has no section of
+# its own. The section's opening paragraph becomes a quote, and every
 # heading goes one level down and gets an icon. When the template has
 # @SUMMARY@, that opening paragraph takes its place instead, as plain text
 # (each paragraph a line), and @CHANGELOG@ starts at the first heading:
@@ -24,9 +25,12 @@ changes="$(mktemp)"
 summary="$(mktemp)"
 trap 'rm -f "$changes" "$summary"' EXIT
 
+section=Unreleased
+if grep -qF "## [$version]" CHANGELOG.md; then section="$version"; fi
+
 # awk reads the file itself: it stops at the end of the section, and a pipe
 # feeding it would then fail with "Broken pipe" under pipefail.
-awk -v v="$version" -v sf="$summary" '
+awk -v v="$section" -v sf="$summary" '
   { sub(/\r$/, "") }
   index($0, "## [" v "]") == 1 { on = 1; next }
   on && /^## \[/ { exit }
@@ -54,8 +58,8 @@ awk -v v="$version" -v sf="$summary" '
   { print }
 ' CHANGELOG.md > "$changes"
 
-# A draft of the next version can come before its changelog section.
-if [ ! -s "$changes" ]; then
+# A draft of the next version can come before anything is in the changelog.
+if ! grep -q '[^[:space:]]' "$changes"; then
   echo "CHANGELOG.md has no section for $version" >&2
   echo "_No CHANGELOG.md section for $version yet._" > "$changes"
 fi

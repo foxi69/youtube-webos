@@ -112,6 +112,7 @@ run polyfill-conformance
 run luna-release-test
 run launch-test
 run release-bump-test
+run release-notes-test
 run appinfo-test
 run harness-test
 run yt-tv-snapshot-test
