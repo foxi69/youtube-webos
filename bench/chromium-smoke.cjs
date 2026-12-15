@@ -259,6 +259,26 @@ const t = (name, ok, extra) => {
   });
   t(n('...the badge on a tile\'s last line is on the screen at 60%'), badge.seen, JSON.stringify(badge));
 
+  // Max Thumbnail Quality: until a better picture is found a tile gets YouTube's
+  // plain 4:3 one, the 16:9 picture between black bars. A lockup stretches its
+  // image to its 16:9 box: the bars have to be cropped off, not squeezed in.
+  const bars = await page.evaluate(() => {
+    const image = document.createElement('yt-lockup-view-model').appendChild(document.createElement('image'));
+    const sheet = document.head.appendChild(document.createElement('style'));
+    sheet.textContent = 'image { background-size: 100% 100% }';
+    document.body.appendChild(image.parentElement);
+    const size = (name) => {
+      image.style.backgroundImage = 'url("https://i.ytimg.com/vi/aaaaaaaaaaa/' + name + '.jpg")';
+      return getComputedStyle(image).backgroundSize;
+    };
+    const seen = { hq: size('hqdefault'), sd: size('sddefault') };
+    image.parentElement.remove();
+    sheet.remove();
+    return seen;
+  });
+  t(n('Max Thumbnail Quality: a 4:3 picture in a search result is cropped to its tile, not squashed'),
+    bars.hq === 'cover' && bars.sd === 'cover', JSON.stringify(bars));
+
   // Signed out, a search with one row has a plain box where the list would be.
   const plain = await page.evaluate(() => {
     const root = document.documentElement;

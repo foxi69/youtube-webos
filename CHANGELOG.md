@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Fixed
 
++ Max Thumbnail Quality: the pictures of the search results and the newer Home rows no longer show squashed between black bars for a second or two before the better ones arrive (or for good, where a video has none).
 + Thumbnail Size, signed out: a channel page's first tile is no longer cut off on its left, and a search with a single row of results gets the smaller tiles too. Both were seen in the layout YouTube gives a signed-out page on a computer.
 + Thumbnail Size is no longer offered on webOS 4 and 5: their browser engine left the tiles as big as they were and only moved the page about. A size set there has no effect any more.
 + Ad Blocking and the other filters look inside the whole rows YouTube loads after the page (`appendContinuationItemsAction`, `reloadContinuationItemsCommand`): only single tiles were checked there, so an ad inside such a row stayed. A row left with nothing in it goes, as on the page itself.
