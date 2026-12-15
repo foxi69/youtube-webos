@@ -185,6 +185,27 @@ const t = (name, ok, extra) => {
   t(n('Thumbnail Size: a list starting at the top of the screen still reaches its bottom edge'),
     tiles.bottom >= tiles.vh - 1, JSON.stringify(tiles));
 
+  // Signed out, a search with one row has a plain box where the list would be.
+  const plain = await page.evaluate(() => {
+    const root = document.documentElement;
+    document.body.classList.add('WEB_PAGE_TYPE_SEARCH');
+    const section = document.createElement('ytlr-section-list-renderer');
+    const box = document.createElement('div');
+    section.appendChild(box);
+    document.body.appendChild(section);
+    try {
+      root.classList.add('ytaf-tile-size');
+      root.style.setProperty('--ytaf-thumb-scale', '0.6');
+      return getComputedStyle(box).zoom;
+    } finally {
+      root.classList.remove('ytaf-tile-size');
+      root.style.removeProperty('--ytaf-thumb-scale');
+      document.body.classList.remove('WEB_PAGE_TYPE_SEARCH');
+      section.remove();
+    }
+  });
+  t(n('Thumbnail Size: a search page without a vertical list is zoomed too'), plain === '0.6', plain);
+
   // The clock (and its watch time): a see-through dark grey with white text,
   // as the Stats for nerds panel; OLED-Care keeps the old box.
   const clock = await page.evaluate(() => {

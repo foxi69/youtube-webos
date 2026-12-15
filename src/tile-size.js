@@ -70,6 +70,8 @@ function measureInset(list) {
     const m = /translateX\(([\d.]+)rem\)/.exec(item.style.transform);
     if (m) inset = Math.min(inset, Number(m[1]));
   }
+  // Signed out, the tiles have no transform: the track's margin is the start.
+  if (inset === Infinity && track) inset = Number(/^([\d.]+)rem$/.exec(track.style.marginLeft)?.[1]);
   return Number.isFinite(inset) ? inset : NaN;
 }
 

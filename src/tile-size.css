@@ -1,6 +1,9 @@
 /* Thumbnail Size (tile-size.js), from NicholasBly/youtube-webos#218.
    YouTube places its rows and tiles with offsets in rem: zooming the page's
-   vertical list shrinks the offsets with the tiles. */
+   vertical list shrinks the offsets with the tiles. Signed out, a page with
+   one row has a plain div in the list's place. */
+.ytaf-tile-size .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer > div,
+.ytaf-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-section-list-renderer > div,
 .ytaf-tile-size .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer > yt-virtual-list,
 .ytaf-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-section-list-renderer > yt-virtual-list {
   zoom: var(--ytaf-thumb-scale);

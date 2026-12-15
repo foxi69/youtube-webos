@@ -205,6 +205,21 @@ run(async () => {
   }
 
   {
+    // Signed out, YouTube places the tiles with no transform: the row's track
+    // has the start as its margin.
+    const { win, doc } = boot({ thumbnailSize: '60' }, true);
+    const { row } = page(win, doc);
+    row.props = Object.assign({}, row.props, { selectedIndex: 0 });
+    const track = doc.createElement('div');
+    track.style.marginLeft = '4rem';
+    track.appendChild(doc.createElement('div'));
+    doc.querySelector('ytlr-horizontal-list-renderer > yt-virtual-list').appendChild(track);
+    await sleep(120);
+    const mark = doc.querySelector('ytlr-horizontal-list-renderer').getAttribute('data-ytaf-inset');
+    t(n('a row placed by its margin: its inset (4rem) is read from it'), mark === '4', String(mark));
+  }
+
+  {
     const { win, doc } = boot({}, true);
     const { row } = page(win, doc);
     await sleep(120);

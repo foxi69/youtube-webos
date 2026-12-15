@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## Fixed
+
++ Thumbnail Size, signed out: a channel page's first tile is no longer cut off on its left, and a search with a single row of results gets the smaller tiles too. Both were seen in the layout YouTube gives a signed-out page on a computer.
+
 ## [0.12.0] - 2026/12/14
 
 Video Zoom (Fit or Fill); Thumbnail Size, Keep the Focused Row's Size and Scroll Long Titles for the browse pages; Subtitle Look (colour, outline, background, opacity); No Subtitles on Videos in That Language; Previews on Playlist Rows and Previews Open the Video; the weekday in the clock; Clear YouTube's Player Data. The clock, the quality tag and Stats for nerds get a see-through dark grey look. Fixes: the hiss above 1× on webOS 4-6, webOS 26 recognised on upgraded TVs, LG's search opening videos with the right id and the account kept, Force Max Quality's Max reaching the top level, Remove Black Text Boxes keeping playlist backgrounds and thumbnails, the settings panel's scrolling, less style work while previews play. Ships both packages: `_webOS22+.ipk` for webOS 22 and newer, and the legacy `.ipk` for webOS 3-6.
