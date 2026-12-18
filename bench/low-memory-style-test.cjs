@@ -7,8 +7,8 @@
  *
  *   node bench/low-memory-style-test.cjs <bundle> [legacy|modern]
  *
- * `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87
- * environment, instead of the legacy one in a Chrome 38 one. Both run with a
+ * `modern`: the bundle, in a Chrome 87
+ * environment, instead of a Chrome 38 one. Both run with a
  * webOS 23 user agent.
  */
 const { createReporter, bootPage, trustedKey, wait, UA } = require('./harness.cjs');

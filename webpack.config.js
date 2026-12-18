@@ -15,10 +15,6 @@ const { AssertNoBareRequirePlugin } = requireCjs('./tools/assert-no-bare-require
 
 /** @type {(env: Record<string, string>) => (import('webpack').Configuration)[]} */
 const makeConfig = (env) => {
-  const isModern = env && env.modern;
-  // The package for webosbrew's default repository: the legacy build under an
-  // app id of our own, which that repository asks for. A separate app on the TV.
-  const isHomebrew = !!(env && env.homebrew);
   // Dev-only instrumentation; see src/perf_mon.js. Off unless `--env perf`.
   const withPerfMon = !!(env && env.perf);
   // Coverage runs of the bench tests (bench/ci.sh --coverage): source maps, and
@@ -27,7 +23,7 @@ const makeConfig = (env) => {
 
   return [
     {
-      target: isModern ? 'browserslist:chrome 87' : ['web', 'es5'],
+      target: ['web', 'es5'],
       devtool: withCoverage ? 'source-map' : false,
       entry: {
         index: './src/index.js',
@@ -41,25 +37,7 @@ const makeConfig = (env) => {
         alias: {
           ...(withPerfMon
             ? {}
-            : { [path.resolve(__dirname, 'src/perf_mon.js')]: false }),
-          // DeArrow's title formatter: 48 KiB in the legacy build, where only
-          // webOS 5 and 6 could run it; that build has a smaller one that
-          // runs on all of them, with Title Case alone.
-          ...(isModern
-            ? {}
-            : { [path.resolve(__dirname, 'src/dearrow/formatter.js')]: path.resolve(__dirname, 'src/dearrow/formatter-legacy.js') }),
-          ...(isModern ? {
-          // Strip the fetch polyfill for modern build
-          'whatwg-fetch': false,
-          
-          // Strip local polyfills
-          // Chrome 87 has every built-in polyfills.js installs, so the whole
-          // file is dead weight (and a pile of no-op feature checks) here.
-          [path.resolve(__dirname, 'src/polyfills.js')]: false,
-          [path.resolve(__dirname, 'src/emoji-font.js')]: false,
-		  [path.resolve(__dirname, 'src/hooks/buffer-limit.js')]: false,
-          [path.resolve(__dirname, 'src/emoji-font.css')]: false
-          } : {})
+            : { [path.resolve(__dirname, 'src/perf_mon.js')]: false })
         }
       },
       module: {
@@ -67,27 +45,7 @@ const makeConfig = (env) => {
           {
             test: /\.[mc]?[jt]s$/i,
             loader: 'babel-loader',
-            // Modern build excludes all node_modules for speed; the legacy
-            // one transpiles the few it bundles.
-            exclude: isModern ? /node_modules/ : undefined,
-            options: isModern ? {
-              // modern config
-              cacheDirectory: true,
-              babelrc: false,
-              configFile: false,
-              presets: [
-                ['@babel/preset-env', {
-                  targets: 'chrome 87', 
-                  bugfixes: true,
-                  modules: false,
-                  useBuiltIns: false
-                }]
-              ],
-              plugins: [
-                 ['@babel/plugin-transform-typescript', { strictMode: true }]
-              ]
-            } : {
-              // LEGACY CONFIGURATION (Uses babel.config.js)
+            options: {
               cacheDirectory: true
             },
             resolve: {
@@ -145,10 +103,10 @@ const makeConfig = (env) => {
                 drop_console: false,
                  drop_debugger: true,
                 passes: 4,
-                arrows: isModern,
-                ecma: isModern ? 2020 : 5,
+                arrows: false,
+                ecma: 5,
               },
-              mangle: isModern ? true : { safari10: true },
+              mangle: { safari10: true },
             },
             extractComments: false,
           }),
@@ -167,34 +125,22 @@ const makeConfig = (env) => {
         // so the commit is what tells one build of it from the next.
         new webpack.DefinePlugin({
           __YTAF_VERSION__: JSON.stringify(pkgJson.version + (process.env.YTAF_BUILD ? ` (${process.env.YTAF_BUILD})` : '')),
-          // Which Homebrew Channel listing the update check reads (about.js).
-          __YTAF_FLAVOR__: JSON.stringify(isHomebrew ? 'homebrew' : isModern ? 'modern' : 'legacy'),
-          // A test build can read another listing (a folder with repo.json and
-          // repo-webos22.json); release builds leave it empty.
+          // A test build can read another listing (a folder with repo.json);
+          // release builds leave it empty.
           __YTAF_UPDATE_LISTING__: JSON.stringify(process.env.YTAF_UPDATE_LISTING || '')
         }),
         new CopyPlugin({
           patterns: [
-            {
-              context: 'assets',
-              from: '**/*',
-              // dialAppName stays YouTube: the TV starts a cast by that name.
-              transform: (content, file) => (isHomebrew && path.basename(file) === 'appinfo.json'
-                ? JSON.stringify({ ...JSON.parse(content.toString()), id: 'io.github.foxi69.foxtended', title: 'YouTube Foxtended' }, null, 2)
-                : content)
-            },
+            { context: 'assets', from: '**/*' },
             { context: 'src', from: 'index.html' }
           ]
         }),
-        // Only add Async Module support for Legacy builds
-        ...(isModern ? [] : [
-          new TransformAsyncModulesPlugin({
-            // @ts-expect-error Bad types
-            runtime: {
-              version: pkgJson.devDependencies['@babel/plugin-transform-runtime']
-            }
-          })
-        ])
+        new TransformAsyncModulesPlugin({
+          // @ts-expect-error Bad types
+          runtime: {
+            version: pkgJson.devDependencies['@babel/plugin-transform-runtime']
+          }
+        })
       ]
     }
   ];

@@ -24,8 +24,8 @@
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const ORIGIN = 'https://www.youtube.com';
@@ -114,7 +114,7 @@ function boot({ polyfill }) {
     win.EventTarget = function EventTarget() { throw new win.TypeError('Illegal constructor'); };
     win.EventTarget.prototype = Native.prototype;
   } else {
-    // A fetch of the TV's own (Chrome 42 and newer). On the legacy build that
+    // A fetch of the TV's own (Chrome 42 and newer). In a legacy run that
     // is webOS 5 and 6 (Chrome 68 and 79), which also have Reflect: Babel's
     // `class extends EventTarget` constructs the real one through it, and
     // without it fails ("Class constructor EventTarget cannot be invoked
@@ -458,7 +458,7 @@ async function webos3() {
     env.debug.some((a) => /^Response \d+:$/.test(String(a[0]))), env.debug.map((a) => a[0]).join(' | '));
   t(n('debug: the caller still reads the body'), r.body === '{"path":"/youtubei/v1/next"}', describe(r));
   // The bodies too, with the polyfill's Request and Response (their names
-  // are minified away in the legacy bundle).
+  // are minified away).
   env.debug.length = 0;
   r = await call(win, new win.Request(ORIGIN + '/youtubei/v1/log', { method: 'POST', body: 'hello' }));
   const no = lastRequestNo(env.debug);

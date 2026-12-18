@@ -10,9 +10,9 @@
  */
 const { createReporter, readBundle, bootPage, failingXHR, dispatchTrusted, trustedKey, until, wait: sleep } = require('./harness.cjs');
 
-// With `modern`, bootPage runs the modern bundle (webOS 22 and newer) in a
-// Chrome 87 environment with a webOS 23 user agent, instead of the legacy one
-// in a Chrome 38 one.
+// With `modern`, bootPage runs the bundle in a
+// Chrome 87 environment with a webOS 23 user agent, instead of a Chrome 38
+// one.
 const bundle = readBundle();
 
 const { t, run } = createReporter();
@@ -44,7 +44,7 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
     url: 'https://www.youtube.com/tv#/watch?v=abcdefghijk',
     // Nothing the page logs or throws is collected or checked here.
     consoleErrors: false,
-    // Element#remove stays away on the legacy build, as the environment leaves it.
+    // Element#remove stays away in a legacy run, as the environment leaves it.
     restoreRemove: false,
     xhr: failingXHR(),
     raf: 'manual',

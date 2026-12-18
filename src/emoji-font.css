@@ -17,8 +17,7 @@ img.emoji {
 
 /* Legacy-webOS (≤4) font fix — was injected as <style id="legacy-webos-font-fix">.
    Gated by html.ytaf-legacy-emoji so the rules only apply when emoji-font.js
-   activates on a legacy webOS device (the modern build aliases emoji-font.js
-   away entirely, so this rule set is also absent from that bundle). */
+   activates on a legacy webOS device. */
 
 /* The Noto fonts come in as a <link> from emoji-font.js. */
 

@@ -16,7 +16,7 @@ const { t, run } = createReporter();
 
 function boot() {
   const { win, errors } = bootPage({
-    // The webOS 23 user agent on both builds.
+    // The webOS 23 user agent in both runs.
     userAgent: UA.webos23,
     config: { enableSponsorBlock: false, enableReturnYouTubeDislike: false, enableAutoLogin: false },
     consoleErrors: false,

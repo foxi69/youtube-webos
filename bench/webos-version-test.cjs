@@ -13,8 +13,7 @@
  * Previews in the panel (webOS 3-6), and a platform year past the table
  * (2026 -> 26, not the simulator fallback).
  *
- * The legacy bundle runs in a Chrome 38 environment, as the other legacy
- * tests do; the modern one in a Chrome 87 one. Each page gets the user agent
+ * A legacy run has the Chrome 38 environment, a modern one the Chrome 87 one. Each page gets the user agent
  * of its row in the matrix instead of the harness's own two.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
@@ -84,7 +83,7 @@ function load(entry) {
     // jsdom has no Request, which src/hooks/fetch.ts checks every request
     // against: without it each one fails with a ReferenceError, which would
     // pass for a block.
-    // Only the modern build relies on the TV's own: the legacy one brings its
+    // Only a modern run relies on the TV's own: a legacy one uses the
     // fetch polyfill, which a Request here would turn off.
     beforeEval(win) {
       if (flavor === 'modern') win.Request = Request;
@@ -151,7 +150,7 @@ run(async () => {
       t(n + 'after a cast launch, wake_cast_core let through', await reaches('/wake_cast_core'));
     }
 
-    // Legacy-only modules: the modern build leaves them out altogether.
+    // The modules for webOS 4 and older only.
     const oldTv = flavor === 'legacy' && v <= 4;
     const emojiClass = win.document.documentElement.classList.contains('ytaf-legacy-emoji');
     t(n + (oldTv ? 'the legacy emoji fix is on' : 'no legacy emoji fix'), emojiClass === oldTv);

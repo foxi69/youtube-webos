@@ -417,7 +417,7 @@
     <div class="wrap center reveal">
       <div class="eyebrow">Install</div>
       <h2>On your TV in <span class="grad">three steps</span></h2>
-      <p class="lead">First uninstall the official YouTube app. No root needed: LG's Developer Mode app is enough.</p>
+      <p class="lead">No root needed: LG's Developer Mode app is enough.</p>
     </div>
     <div class="wrap steps">
       <div class="card step reveal">
@@ -426,9 +426,8 @@
       </div>
       <div class="card step reveal">
         <h3>Add the repo link</h3>
-        <p>In the Homebrew Channel's settings, add only the one for your TV:</p>
-        <div class="code"><code><small>webOS 22 and newer</small>https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo-webos22.json</code><button type="button" data-copy>Copy</button></div>
-        <div class="code"><code><small>webOS 3-6 (or any TV)</small>https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo.json</code><button type="button" data-copy>Copy</button></div>
+        <p>In the Homebrew Channel's settings, add:</p>
+        <div class="code"><code><small>Every TV, webOS 3 and newer</small>https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo.json</code><button type="button" data-copy>Copy</button></div>
       </div>
       <div class="card step reveal">
         <h3>Install, then update in one press</h3>
@@ -439,8 +438,7 @@
       <table>
         <thead><tr><th>Package on the Releases page</th><th>For</th></tr></thead>
         <tbody>
-          <tr><td><code>youtube.leanback.v4_&lt;version&gt;_all_webOS22+.ipk</code></td><td><b>webOS 22 and newer</b> (2022+ TVs, webOS 26 included). Lighter and faster.</td></tr>
-          <tr><td><code>youtube.leanback.v4_&lt;version&gt;_all.ipk</code></td><td><b>webOS 3-6</b> (2016-2021 TVs). Also runs on newer TVs.</td></tr>
+          <tr><td><code>io.github.foxi69.foxtended_&lt;version&gt;_all.ipk</code></td><td><b>Every TV</b>, webOS 3 (2016) to webOS 26.</td></tr>
         </tbody>
       </table>
       <div class="note"><b>Without the Homebrew Channel:</b> install the downloaded <code>.ipk</code> with the <a href="https://github.com/webosbrew/dev-manager-desktop">Device Manager app</a> or the <a href="https://webostv.developer.lge.com/develop/tools/cli-installation">webOS TV CLI tools</a> (<code>ares-install</code>). webOS 1 and 2 (2014-2015 TVs) are not supported. More in the <a href="https://github.com/foxi69/youtube-webos#-installation">full guide</a> and <a href="https://github.com/foxi69/youtube-webos#-troubleshooting">troubleshooting</a>.</div>
@@ -466,7 +464,7 @@
     <div class="wrap faq reveal">
       <details><summary>Is this the official YouTube app?</summary><p>No. YouTube Foxtended is an unofficial, community-made app. It loads YouTube's own TV site and adds its features on top. It is not affiliated with or endorsed by Google, YouTube or LG.</p></details>
       <details><summary>Does my TV need to be rooted?</summary><p>No. LG's Developer Mode app is enough; on a TV in Developer Mode the developer session has to be extended now and then. On a rooted TV the app stays installed without that.</p></details>
-      <details><summary>Which TVs does it run on?</summary><p>LG TVs with webOS 3 to webOS 26, that is from 2016 on. Use the webOS 22+ package on 2022 and newer TVs, and the other one on webOS 3-6.</p></details>
+      <details><summary>Which TVs does it run on?</summary><p>LG TVs with webOS 3 to webOS 26, that is from 2016 on. One package runs on all of them.</p></details>
       <details><summary>Can I sign in with my account?</summary><p>Yes, like in YouTube's own app, or watch as a guest. Settings can be kept separately for each account on the TV.</p></details>
       <details><summary>Does it cost anything?</summary><p>No. It is free and open source under the GPL-3.0 licence. If it makes your TV nicer to use, you can <a href="https://ko-fi.com/foxi69">buy the developer a coffee on Ko-fi</a>.</p></details>
       <details><summary>Something does not work. Where do I report it?</summary><p>Check the <a href="https://github.com/foxi69/youtube-webos#-troubleshooting">troubleshooting table</a> first, then open a <a href="https://github.com/foxi69/youtube-webos/issues/new?template=bug_report.yml">bug report</a> with the app version, the package and your webOS version.</p></details>

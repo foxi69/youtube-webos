@@ -3,7 +3,7 @@
  *
  * Each mutant in the list is one small change to a source file (a guard
  * dropped, a condition turned round, a limit moved). For each, the file is
- * changed, the modern bundle built, and the tests CI runs on it, with the
+ * changed, the bundle built, and the tests CI runs on it, with the
  * tests that read the sources directly, run side by side until one fails. A
  * mutant no test notices is a gap in the tests. The file is put back after
  * each mutant, also when the run is stopped.
@@ -46,10 +46,10 @@ if (only) { const ids = only.split(','); mutants = mutants.filter((m) => ids.inc
 const BUNDLE = 'dist-mut/webOSUserScripts/userScript.js';
 const LEGACY = 'dist/webOSUserScripts/userScript.js';
 
-// Every test bench/ci.sh runs: on the modern bundle (the loop and each
+// Every test bench/ci.sh runs: as a newer TV (the loop and each
 // `run <test> "$M"`), with no bundle (`run <test>`, `node bench/<test>.cjs`),
-// and the ones it runs on the legacy bundle only, on a legacy build of the
-// mutant. That legacy build is dist/ itself, built from each mutant, so the
+// and the ones it runs as webOS 3 only, on a second build of the
+// mutant. That build is dist/ itself, built from each mutant, so the
 // tests that read dist/ with no bundle given (launch-test: dist/index.js)
 // see the mutant too; dist/ is built again from the sources at the end. The
 // perf build's test is left out, and so is mutation-sweep-test: it tests this
@@ -70,9 +70,9 @@ for (const m of ci.matchAll(/^\s*run ([\w-]+) "\$B"(.*)$/gm)) {
   if (!modernNames.has(m[1]) && m[1] !== 'perfmon-test') add(m[1], [LEGACY, ...words(m[2])]);
 }
 
-// 'dist': the legacy build (dist/: the launcher and the legacy bundle); 'modern': dist-mut/.
+// 'dist': dist/ (the launcher and the bundle); 'modern': dist-mut/.
 function build(kind) {
-  const argv = { dist: [], modern: ['--env', 'modern', '--output-path', 'dist-mut'] }[kind];
+  const argv = { dist: [], modern: ['--output-path', 'dist-mut'] }[kind];
   const r = spawnSync('npx webpack --mode=production --stats errors-only ' + argv.join(' '),
     { cwd: ROOT, shell: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   // Stopped (a signal) or not run at all: no answer about the mutant.

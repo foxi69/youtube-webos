@@ -17,15 +17,15 @@
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, failingXHR, dispatchTrusted, trustedKey, wait, until, UA } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const bundle = readBundle();
 
 const GREEN = 404;
 const KEY = 'yt-player-quality';
 const YEAR = 365 * 24 * 60 * 60 * 1000;
-// webOS 25, which gets the modern build.
+// webOS 25, in a modern run.
 const UA25 = UA.webos23.replace('webOS.TV-2023', 'webOS.TV-2025');
 
 const { t, run } = createReporter();
@@ -669,7 +669,7 @@ run(async () => {
     t('back on the watch page: attached again', log.listeners === 2, String(log.listeners));
   }
 
-  // ---- webOS 25 (the modern build only): the first video may wait unstarted ----
+  // ---- webOS 25 (a modern run only): the first video may wait unstarted ----
   if (modern) {
     const { win, log, s, emit } = boot({}, { ua: UA25, state: -1, quality: 'hd2160' });
     const controls = win.document.createElement('yt-focus-container');

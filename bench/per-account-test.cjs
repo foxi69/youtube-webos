@@ -27,7 +27,7 @@ function boot(shared, identity, extraStorage = {}) {
     consoleErrors: false,
     // The legacy environment has no Element#remove here.
     restoreRemove: false,
-    // Before the environment of the build is applied: on the legacy build
+    // Before the environment is applied: in a legacy run
     // this fetch is taken away with jsdom's, and the bundle's polyfill runs.
     setup: (w) => {
       w.fetch = () => Promise.reject(new Error('offline'));

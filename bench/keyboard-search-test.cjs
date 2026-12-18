@@ -12,8 +12,8 @@ const { createReporter, bootPage, trustedKey, wait, UA } = require('./harness.cj
 
 const { t, run } = createReporter();
 
-// The bundle of the command line: `modern` is the modern one (webOS 22 and
-// newer) in a Chrome 87 environment, instead of the legacy one in a Chrome 38
+// The bundle of the command line: `modern` is the bundle
+// in a Chrome 87 environment, instead of a Chrome 38
 // one. The user agent is webOS 23 on both. Only page script errors are
 // collected, and the environment is left without Element#remove.
 const { win, doc, errors } = bootPage({
@@ -24,7 +24,7 @@ const { win, doc, errors } = bootPage({
   userAgent: UA.webos23,
   config: { enableAdBlock: false, checkForUpdates: false, showWhatsNew: false },
   // Before the environment is applied: the Chrome 38 one takes this fetch
-  // away again, so only the modern build has it.
+  // away again, so only a modern run has it.
   setup(w) {
     w.fetch = () => new Promise(() => {});
     w.Element.prototype.getBoundingClientRect = function () {

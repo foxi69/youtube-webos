@@ -12,8 +12,8 @@
  */
 const { createReporter, bootPage, flavorFromArgs, wait } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const { t, run } = createReporter();
 
@@ -39,7 +39,7 @@ async function boot(cfg, opts = {}) {
       enableAdBlock: false, enableSponsorBlock: false, enableReturnYouTubeDislike: false,
       enableDeArrow: false, thumbnailQuality: 'off', checkForUpdates: false, showWhatsNew: false
     }, cfg),
-    // Before the environment, which takes fetch away again on the legacy build.
+    // Before the environment, which takes fetch away again in a legacy run.
     // opts.session: sessionStorage as an earlier page of the app session left it.
     setup: (w) => {
       w.fetch = () => new Promise(() => {});

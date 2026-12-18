@@ -1,15 +1,12 @@
-// What the legacy build (webOS 3 to 6) has in place of formatter.js
-// (webpack.config.js): DeArrow's Title Case from a port of its formatter that
+// What webOS 3 and 4 use in place of DeArrow's own formatter (formatter.js):
+// DeArrow's Title Case from a port of its formatter that
 // needs no \p{...} regular expressions (src/vendor/bolli, from Bolli YouTube),
 // so it runs on Chrome 38 too, at about a quarter of the size. It gives the
 // same text as formatter.js for Title Case; the other formats, language
 // detection and Turkish and Greek casing are in formatter.js only.
 import { toTitleCase, cleanEmojis, cleanFancyText, unmark } from '../vendor/bolli/title-format.ts';
 
-/** Whether titles can be formatted: Title Case, in this build. */
-export const formattingSupported = true;
-
-/** The formatter's modes, as formatter.js names them: the ones this build has. */
+/** The formatter's modes, as formatter.js names them: the one there is here. */
 export const TitleFormatting = { Disable: -1, TitleCase: 1 };
 
 /**

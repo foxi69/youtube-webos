@@ -21,7 +21,7 @@ function boot(cfg, opts = {}) {
     bodyClass: opts.bodyClass || 'WEB_PAGE_TYPE_BROWSE',
     inner: opts.html || '',
     url: opts.url,
-    // The webOS 23 user agent on both builds.
+    // The webOS 23 user agent in both runs.
     userAgent: UA.webos23,
     launchParams: opts.launchParams || '{}',
     raf: 'manual',

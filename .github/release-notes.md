@@ -18,11 +18,7 @@
 
 ## ⬇️ Download
 
-| | Package | For |
-|:-:|---|---|
-| 🚀 | **[youtube.leanback.v4_@VERSION@_all_webOS22+.ipk](https://github.com/foxi69/youtube-webos/releases/download/v@VERSION@/youtube.leanback.v4_@VERSION@_all_webOS22%2B.ipk)** | **webOS 22 and newer** (2022+ TVs). Lighter and faster: pick this one when your TV supports it. |
-| 📺 | [youtube.leanback.v4_@VERSION@_all.ipk](https://github.com/foxi69/youtube-webos/releases/download/v@VERSION@/youtube.leanback.v4_@VERSION@_all.ipk) | **webOS 3-6** (2016-2021 TVs). Also runs on newer TVs. |
-| 🍺 | [io.github.foxi69.foxtended_@VERSION@_all.ipk](https://github.com/foxi69/youtube-webos/releases/download/v@VERSION@/io.github.foxi69.foxtended_@VERSION@_all.ipk) | **A separate app**, made for webosbrew's default repository (webOS 3 and newer). It installs beside the two above, with its own sign-in and settings, and is not an update of them. |
+**[io.github.foxi69.foxtended_@VERSION@_all.ipk](https://github.com/foxi69/youtube-webos/releases/download/v@VERSION@/io.github.foxi69.foxtended_@VERSION@_all.ipk)**: one package for every TV, webOS 3 (2016) to webOS 26.
 
 > [!TIP]
 > Installed through Homebrew Channel with this fork's repository? Press **Update** on this app's entry there.
@@ -33,27 +29,18 @@
 
 ## 📦 Install
 
-> [!IMPORTANT]
-> Uninstall the official YouTube app first.
+> [!NOTE]
+> The official YouTube app can stay, but a cast from the phone then opens there. Uninstall it to cast to this app.
 
-- 🍺 **[Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel)**: add one repository, then press **Update** on this app's entry for each new release.
+- 🍺 **[Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel)**: add the repository, then press **Update** on this app's entry for each new release.
 
-  | TVs | Repository |
-  |---|---|
-  | webOS 22 and newer | `https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo-webos22.json` |
-  | webOS 3-6 (or any TV) | `https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo.json` |
+  `https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo.json`
 
 - 💻 **[Device Manager](https://github.com/webosbrew/dev-manager-desktop)**: install the downloaded `.ipk`.
 - ⌨️ **[webOS TV CLI tools](https://webostv.developer.lge.com/develop/tools/cli-installation)**:
-  `ares-install youtube.leanback.v4_@VERSION@_all_webOS22+.ipk`
+  `ares-install io.github.foxi69.foxtended_@VERSION@_all.ipk`
 
 Once it is up, press 🟩 **Green** (or the 🦊 button the Magic Remote pointer shows) to open the settings. Every setting and its default is in the [README](https://github.com/foxi69/youtube-webos#%EF%B8%8F-settings).
-
-<details>
-<summary>Homebrew Channel offers "YouTube AdFree 0.5.3" as an update?</summary>
-<br>
-Ignore it: that is the older webosbrew build under the same app id, from the default webosbrew repository.
-</details>
 
 ## 🙏 Credits
 

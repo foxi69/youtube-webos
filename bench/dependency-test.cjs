@@ -3,9 +3,9 @@
  * regardless), and Tracking Block must genuinely stop when Ad Blocking is off
  * rather than merely looking enabled.
  *
- *   node bench/dependency-test.cjs <legacy bundle>
+ *   node bench/dependency-test.cjs <bundle>
  *
- * Only the legacy build has the emoji fix: the page is always the webOS 3 one
+ * The emoji fix is for webOS 3 and 4: the page is always the webOS 3 one
  * in the Chrome 38 environment, whatever follows the bundle's path.
  */
 const { createReporter, bootPage, trustedKey, wait } = require('./harness.cjs');

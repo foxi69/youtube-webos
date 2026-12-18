@@ -90,17 +90,11 @@
 ## 📦 Installation
 
 > [!IMPORTANT]
-> Uninstall the official YouTube app first.
+> The official YouTube app can stay, but a cast from the phone then opens there. Uninstall it to cast to this app.
 
-**1. Pick the package for your TV** from the [**Releases**](https://github.com/foxi69/youtube-webos/releases/latest) page:
+**1. The package** is `io.github.foxi69.foxtended_<version>_all.ipk` on the [**Releases**](https://github.com/foxi69/youtube-webos/releases/latest) page: one for every TV from webOS 3 (2016) on.
 
-| File | TVs |
-|---|---|
-| `youtube.leanback.v4_<version>_all_webOS22+.ipk` | **webOS 22 and newer** (2022+ TVs, webOS 26 included). Lighter and faster; use this when your TV supports it. |
-| `youtube.leanback.v4_<version>_all.ipk` | **webOS 3-6** (2016-2021 TVs). Also runs on newer TVs. |
-| `io.github.foxi69.foxtended_<version>_all.ipk` | **A separate app**, made for webosbrew's default repository (webOS 3 and newer). It installs beside the two above, with its own sign-in and settings, and is not an update of them. |
-
-webOS 1 and 2 (2014-2015 TVs) are not supported by this build.
+webOS 1 and 2 (2014-2015 TVs) are not supported.
 
 **2. Install it** in one of three ways:
 
@@ -109,19 +103,14 @@ webOS 1 and 2 (2014-2015 TVs) are not supported by this build.
 > [webosbrew's rooting guide](https://www.webosbrew.org/rooting/), on any other TV use LG's
 > [Developer Mode app](https://www.webosbrew.org/devmode/) (no root needed; LG's developer session has to be extended now and then, see the guide).
 
-- 🍺 **[webOS Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel)** (recommended): add the repo link for your TV. It then offers each new release: press **Update** on this app's entry.
+- 🍺 **[webOS Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel)** (recommended): add the repo link. It then offers each new release: press **Update** on this app's entry.
 
-  | TVs | Repo link |
-  |---|---|
-  | webOS 22 and newer | `https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo-webos22.json` |
-  | webOS 3-6 (or any TV) | `https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo.json` |
+  `https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo.json`
 
-  Add only one of them: both builds install as the same app, and Homebrew Channel offers the update from the link
-  you added. Any other entry with the same app id replaces this build when you press its Update button. That
-  includes "YouTube AdFree" in the default repository, an older build (0.5.3), and other forks' repo links.
+  The older `repo-webos22.json` link gives the same package.
 - 💻 **[Device Manager app](https://github.com/webosbrew/dev-manager-desktop)**: install the downloaded `.ipk`.
 - ⌨️ **[webOS TV CLI tools](https://webostv.developer.lge.com/develop/tools/cli-installation)**:
-  `ares-install youtube...ipk` (see [Development TV setup](#development-tv-setup)).
+  `ares-install io.github.foxi69.foxtended...ipk` (see [Development TV setup](#development-tv-setup)).
 
 **Updating:** with the repo link added, press **Update** on this app's entry in the Homebrew Channel. The app's own **Update** button needs a TV that lets the app reach the Homebrew Channel, which webOS 25 and newer do not. On a pre-release, the Homebrew Channel's **Update** would take you back to the older full release. Without the Homebrew Channel, install the new `.ipk` the same way as the first one.
 
@@ -130,7 +119,7 @@ webOS 1 and 2 (2014-2015 TVs) are not supported by this build.
 | Problem | What to do |
 |---|---|
 | It asks who is watching at every start | Turn on **Bypass Nag Screens** and **Auto Login** on the Interface tab. |
-| An update took you back to an older version | Another Homebrew Channel entry with the same app id was updated (see the note under [Installation](#-installation)). Keep only this repo's link and install the latest release again. |
+| "Update available" comes back every day after the update | The app from 0.12 or older is still installed, and it is the one you open. Uninstall it, then sign in to the new one, YouTube Foxtended, and set it up again. |
 | The app's own **Update** button does nothing | webOS 25 and newer do not let the app reach the Homebrew Channel. Update from the Homebrew Channel instead. |
 | Installing fails on webOS 26 with "permission denied" | Update the [Device Manager app](https://github.com/webosbrew/dev-manager-desktop) to 1.99.20 or newer, or install with the [webOS TV CLI tools](https://webostv.developer.lge.com/develop/tools/cli-installation). |
 | The app is gone, or will not start (TV in Developer Mode) | LG's developer session ran out. Extend it in the Developer Mode app, see [webosbrew's guide](https://www.webosbrew.org/devmode/), then install the app again if it is gone. |
@@ -143,9 +132,9 @@ webOS 1 and 2 (2014-2015 TVs) are not supported by this build.
 | Voice search does not work (webOS 26) | Voice search does not work on webOS 26. This is a known issue; no fix is known yet. |
 
 **Reporting a bug:** open a [bug report](https://github.com/foxi69/youtube-webos/issues/new?template=bug_report.yml).
-It asks for the app version, the package (webOS 22+ or legacy), the webOS version (TV Settings → General → About
+It asks for the app version, the webOS version (TV Settings → General → About
 This TV) and the steps that make it happen. A photo or phone video of the screen helps the most. Before you send it,
-check that the official YouTube app is uninstalled, and that it still happens after closing the app fully and
+check that it still happens after closing the app fully and
 starting it again.
 
 ## 🧰 Features
@@ -202,7 +191,7 @@ in the [settings](#%EF%B8%8F-settings).
 - An update check with What's New after an update, Reset All Settings, and Clear YouTube's Player Data for a TV stuck
   at low resolutions.
 - Settings kept twice on the TV, so they survive YouTube emptying its storage.
-- webOS 3 to 26 (2016 and newer LG TVs), with a lighter package for webOS 22 and newer.
+- webOS 3 to 26 (2016 and newer LG TVs), one package for all of them.
 
 <p align="center">
   <img src="screenshots/fork-trail.svg" alt="Fox paw prints walking through the last three releases" width="100%">
@@ -476,7 +465,7 @@ The actions each key can take are listed under [Remote control](#-remote-control
 | Show the DeArrow Logo on Crowdsourced Titles/Thumbnails | On |
 | Crowdsourced Titles | On |
 | Casual Mode: Keep Titles Voted Fine | Off |
-| Title Formatting (Disabled, Title Case; on the webOS 22+ package also Sentence case, lower case, First letter uppercase, Capitalize Words) | Title Case on an English TV, else Disabled |
+| Title Formatting (Disabled, Title Case; on webOS 5 and newer also Sentence case, lower case, First letter uppercase, Capitalize Words) | Title Case on an English TV, else Disabled |
 | Remove Emojis and Fancy Text | On |
 | Crowdsourced Thumbnails | On |
 | Without a Crowdsourced Thumbnail (Random Frame, Start/Middle/End Frame, Original, Blank) | Random Frame |
@@ -521,7 +510,7 @@ its storage, the app takes them back from the second copy at its next start.
 To start the app automatically, run this via SSH or Telnet:
 
 ```sh
-luna-send-pub -n 1 'luna://com.webos.service.eim/addDevice' '{"appId":"youtube.leanback.v4","pigImage":"","mvpdIcon":""}'
+luna-send-pub -n 1 'luna://com.webos.service.eim/addDevice' '{"appId":"io.github.foxi69.foxtended","pigImage":"","mvpdIcon":""}'
 ```
 
 "YouTube" then appears as an input next to HDMI and Live TV. If it was the last selected input, it starts when the
@@ -532,7 +521,7 @@ the app waits and opens YouTube by itself once the network is up.
 To turn autostart off:
 
 ```sh
-luna-send-pub -n 1 'luna://com.webos.service.eim/deleteDevice' '{"appId":"youtube.leanback.v4"}'
+luna-send-pub -n 1 'luna://com.webos.service.eim/deleteDevice' '{"appId":"io.github.foxi69.foxtended"}'
 ```
 
 ## 🔨 Building
@@ -542,12 +531,10 @@ git clone https://github.com/foxi69/youtube-webos.git
 cd youtube-webos
 npm install                                  # again only when package.json changes
 
-npm run build && npm run package             # legacy build (webOS 3 and newer)
-npm run build:modern && npm run package      # webOS 22+ build (lighter)
+npm run build && npm run package
 ```
 
-Both commands create `dist/youtube.leanback.v4_<version>_all.ipk`. Rename the webOS 22+ one to
-`..._all_webOS22+.ipk` if you keep both. On Windows, `build-local.cmd` and `build-local modern.cmd` do all of it.
+This creates `dist/io.github.foxi69.foxtended_<version>_all.ipk`. On Windows, `build-local.cmd` does all of it.
 
 `npm test` runs the checks in `bench/`.
 
@@ -599,14 +586,14 @@ npm run launch -- -p '{"contentTarget":"v=F8PGWLvn1mQ"}'   # start straight into
 
 Releases are drafted automatically and published only after a test on the TV:
 
-1. Every push to `main` runs [Draft release](.github/workflows/release.yml). It builds both `.ipk` files and puts
-   them in a **draft** release `v<version>`, with [`.github/release-notes.md`](.github/release-notes.md) and the
+1. Every push to `main` runs [Draft release](.github/workflows/release.yml). It builds the `.ipk` and puts
+   it in a **draft** release `v<version>`, with [`.github/release-notes.md`](.github/release-notes.md) and the
    CHANGELOG as release notes. Drafts are visible only to the repository's owner and collaborators.
 2. Download the `.ipk` from the draft on the [Releases](https://github.com/foxi69/youtube-webos/releases) page and
    install it on the TV.
 3. If it works, open the draft and press **Publish release**. A full release creates the tag and runs
-   [Update Homebrew Repository](.github/workflows/build_repo.yml), which points `repo.json` (legacy) and
-   `repo-webos22.json` (webOS 22+) at the new release, so Homebrew Channel offers the update. It also writes the
+   [Update Homebrew Repository](.github/workflows/build_repo.yml), which points `repo.json`, `repo-webos22.json`
+   (the same, for whoever added that link) and `homebrew/manifest.json` (for webosbrew's repository) at the new release, so Homebrew Channel offers the update. It also writes the
    release's version into `package.json`, `package-lock.json` and `assets/appinfo.json` on `main`, so a local build
    shows it, and moves the version flags of `screenshots/fork-trail.svg` on to the last three releases
    ([`tools/release-bump.cjs`](tools/release-bump.cjs)). None of them moves back for a release older than what

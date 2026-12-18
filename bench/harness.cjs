@@ -26,17 +26,18 @@
  *   on a failure (or when the test itself throws). bench/ci.sh shows a test's
  *   last line, and on a failure its FAIL lines with the line under each: so
  *   keep these formats, and put what was seen instead in `extra`.
- * - bootPage() reads the bundle and the build from the command line
- *   (<bundle> [legacy|modern]) unless `code` and `modern` are given: the
- *   legacy bundle runs with a webOS 3 user agent in the Chrome 38 environment
- *   of chrome38-env.cjs, the modern one with webOS 23 in the Chrome 87 one.
+ * - bootPage() reads the bundle and the kind of TV from the command line
+ *   (<bundle> [legacy|modern]) unless `code` and `modern` are given. It is
+ *   the same bundle in both: a legacy run has a webOS 3 user agent and the
+ *   Chrome 38 environment of chrome38-env.cjs, a modern one webOS 23 and
+ *   the Chrome 87 environment.
  *   What the page needs before the bundle runs goes in `setup` (before the
  *   environment takes the newer APIs away) or `beforeEval` (after it, e.g. a
- *   fetch of the test's own on the legacy build).
+ *   fetch of the test's own in a legacy run).
  * - Nothing here is required: a test with a setup of its own can use only
  *   the reporter, or only the pieces (silentXHR, trustedKey, wait, until).
  * - Add the test to bench/ci.sh: `run my-feature-test "$B" legacy`, and its
- *   name to the list run on the modern build.
+ *   name to the list run in a modern run.
  *
  * The bundle is read with fs.readFileSync, which the coverage run patches
  * (bench/coverage-preload.cjs), and the page is jsdom's JSDOM as it is when
@@ -275,14 +276,14 @@ function restoreRemove(win) {
  *  4. localStorage: `config` as 'ytaf-configuration' (JSON), `storage`
  *     ({ key: string }) as it is.
  *  5. `setup(win)`: anything else before the environment is applied.
- *  6. the environment of the build (applyEnvironment; `restoreRemove`).
- *     On the legacy build this takes fetch, Reflect, Proxy and more away.
+ *  6. the environment of the run (applyEnvironment; `restoreRemove`).
+ *     In a legacy run this takes fetch, Reflect, Proxy and more away.
  *     `environment: false` leaves jsdom as it is (no API taken away, and
  *     Element#remove untouched), for a test of something the environment
  *     would remove.
  *  7. `fetch`: 'pending' (never answers) or a function, set after the
- *     environment, so it is the TV's own fetch on both builds. Left out,
- *     the legacy bundle uses its polyfill over XMLHttpRequest.
+ *     environment, so it is the TV's own fetch in both runs. Left out,
+ *     a legacy run uses the polyfill over XMLHttpRequest.
  *  8. `beforeEval(win)`: anything else just before the bundle.
  *  9. the bundle: `code`, or read from `bundlePath`, or from the command
  *     line (flavorFromArgs). `evaluate: false` leaves it to the test

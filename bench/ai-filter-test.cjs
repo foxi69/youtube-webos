@@ -71,9 +71,8 @@ function boot(cfg, opts) {
     }
   };
   const release = (id) => { const respond = heldAnswers[id]; delete heldAnswers[id]; if (respond) respond(); };
-  // The page of the build the command line names (the legacy bundle with a
-  // webOS 3 user agent in the Chrome 38 environment, the modern one with
-  // webOS 23 in the Chrome 87 one), its XMLHttpRequest the one above.
+  // The page of the run the command line names, its XMLHttpRequest the one
+  // above.
   bootPage({
     url: 'https://www.youtube.com/tv#/',
     inner: '<div id="root"></div>',

@@ -1,11 +1,10 @@
 name: Draft release
 
-# Every push to main builds the packages - the webOS 22+ one, the legacy one
-# for webOS 3-6 and the legacy one under our own app id for webosbrew's
-# repository - and puts them in a DRAFT release. Drafts are visible
+# Every push to main builds the package, one for every TV, and puts it in a
+# DRAFT release. Drafts are visible
 # only to people with write access, so nothing is published yet:
 #
-#   1. Download the .ipk for your TV from the draft on the Releases page and
+#   1. Download the .ipk from the draft on the Releases page and
 #      test it.
 #   2. If it is good, open the draft and press "Publish release". Or tick
 #      "Set as a pre-release" first: testers can download it, while the
@@ -20,7 +19,7 @@ name: Draft release
 #     hand, for example to 0.9.0, wins);
 #   - otherwise, when the highest published release is a pre-release, that
 #     pre-release: later pushes refresh it in place (its tag moves to the new
-#     commit, its packages and notes are replaced) and it stays a
+#     commit, its package and notes are replaced) and it stays a
 #     pre-release, so testers always have the current build;
 #   - otherwise the version of the open draft, so later pushes refresh it;
 #   - otherwise the highest published release plus one patch
@@ -93,7 +92,7 @@ jobs:
           node-version: 26
           cache: npm
 
-      - name: Build the packages
+      - name: Build the package
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -102,22 +101,9 @@ jobs:
           export YTAF_BUILD="${GITHUB_SHA::7}"
           npm pkg set version="$VERSION"
           node tools/sync-version.cjs
-          # Start clean before each build so no earlier package ends up
-          # inside a new one.
-          rm -rf dist out legacy
-          npm run build:modern
-          npx ares-package -n dist -o out
-          mv "out/youtube.leanback.v4_${VERSION}_all.ipk" "out/youtube.leanback.v4_${VERSION}_all_webOS22+.ipk"
-
-          rm -rf dist
+          # Start clean so no earlier package ends up inside the new one.
+          rm -rf dist out
           npm run build
-          npx ares-package -n dist -o legacy
-          mv "legacy/youtube.leanback.v4_${VERSION}_all.ipk" out/
-
-          # The same legacy build under our own app id, for webosbrew's default
-          # repository (homebrew/manifest.json).
-          rm -rf dist
-          npm run build:homebrew
           npx ares-package -n dist -o out
 
           ls -l out

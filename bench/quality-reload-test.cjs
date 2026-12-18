@@ -6,9 +6,9 @@
  * video-quality.js seeks it back to the player's position; an element that has
  * data, and webOS 24 and older, are left alone.
  *
- * Runs on the MODERN bundle (webOS 22+ is only ever served that one).
+ * Runs as webOS 22 and newer.
  *
- * Usage: node bench/quality-reload-test.cjs <modern bundle>
+ * Usage: node bench/quality-reload-test.cjs <bundle>
  */
 const { createReporter, readBundle, bootPage, failingXHR, wait, UA } = require('./harness.cjs');
 
@@ -19,8 +19,7 @@ const UA25 = UA.webos23.replace('webOS.TV-2023', 'webOS.TV-2025');
 const { t, run: report } = createReporter();
 
 async function run(ua, ready, startAt) {
-  // The modern bundle whatever the command line says, in the Chrome 87
-  // environment (the oldest engine the modern build serves), with no network.
+  // A modern run whatever the command line says, with no network.
   const { win, frames } = bootPage({
     code: bundle,
     modern: true,

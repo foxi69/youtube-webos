@@ -27,7 +27,7 @@ import { VERSION_LABEL } from './version.js';
 import { buildAboutPage } from './about.js';
 import { clearQueue, playNextInQueue } from './video-queue.js';
 import { toggleRepeat } from './repeat-video.js';
-import { titleFormattingSupported, titleFormatChoices } from './dearrow/index.js';
+import { titleFormatChoices } from './dearrow/index.js';
 import { getSidebarEntries, hiddenIds, entryName, SIDEBAR_ENTRIES_EVENT } from './sidebar.js';
 import { onWebClientRefused } from './web-client.js';
 
@@ -1348,17 +1348,13 @@ function createOptionsPanel() {
     // DeArrow: the switch and the logo, then the title and thumbnail options,
     // greyed out while it is off (and the thumbnail fallback while
     // crowdsourced thumbnails are). Its own section here rather than a tab:
-    // a seventh tab does not fit the panel's width. The legacy build has
-    // Title Case alone (dearrow/formatter-legacy.js).
+    // a seventh tab does not fit the panel's width. webOS 3 and 4 have
+    // Title Case alone (dearrow/formatter.js).
     const elDeArrowBadge = createConfigCheckbox('dearrowShowBadge');
     const deArrowTitleRows = [createConfigCheckbox('dearrowCrowdTitles'), createConfigCheckbox('dearrowCasualMode'),
-      createElement('div', { text: 'Keeps YouTube\'s own title where DeArrow\'s casual voters found it fine (funny, clever, descriptive...), instead of a crowdsourced one. Where YouTube shows titles translated, it needs Show Original Titles on (Interface): the votes are for the title as uploaded', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } })];
-    if (titleFormattingSupported) {
-      deArrowTitleRows.push(
-        createAlignedCycleControl('dearrowTitleFormatting', titleFormatChoices(dearrowTitleFormats)),
-        createConfigCheckbox('dearrowCleanEmojis')
-      );
-    }
+      createElement('div', { text: 'Keeps YouTube\'s own title where DeArrow\'s casual voters found it fine (funny, clever, descriptive...), instead of a crowdsourced one. Where YouTube shows titles translated, it needs Show Original Titles on (Interface): the votes are for the title as uploaded', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
+      createAlignedCycleControl('dearrowTitleFormatting', titleFormatChoices(dearrowTitleFormats)),
+      createConfigCheckbox('dearrowCleanEmojis')];
     const elDeArrowFallback = createAlignedCycleControl('dearrowThumbnailFallback', dearrowThumbnailFallbacks);
     const elDeArrowFallbackHelp = createElement('div', { text: 'Random Frame: a frame DeArrow picks from the video; for it the id of every video shown is sent to DeArrow\'s servers, with the other choices only of videos that have a crowdsourced thumbnail. Start, middle and end frames: YouTube\'s own', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } });
     const deArrowThumbRows = [createConfigCheckbox('dearrowCrowdThumbnails'), elDeArrowFallback, elDeArrowFallbackHelp];

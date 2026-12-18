@@ -16,8 +16,8 @@
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -862,7 +862,7 @@ run(async () => {
     seeking = true;
     t(n('...seeking into the last second while playing goes back at once'), tick(599.0) === 0);
     seeking = false;
-    // SponsorBlock's auto-skip of an outro seeks to the very end on modern builds.
+    // SponsorBlock's auto-skip of an outro seeks to the very end on newer TVs.
     seeking = true;
     t(n('...a seek to the very end (an auto-skip of an outro) goes back at once'), tick(600) === 0);
     seeking = false;

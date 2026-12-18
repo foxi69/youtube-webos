@@ -2,13 +2,12 @@
 // Mathematical Alphanumeric Symbols, U+1D400-1D7FF. No webOS system font has
 // glyphs for them, so they render as empty boxes (NicholasBly/youtube-webos#122).
 // The only fix this mod had was the Noto Sans Math web font in emoji-font.css,
-// which the modern build leaves out and which only applies with the legacy
-// emoji fix on webOS 3/4.
+// which only applies with the legacy emoji fix on webOS 3/4.
 //
 // Rather than ship a font, each such character is replaced by its plain
 // letter or digit (its NFKC compatibility form: 𝐁 -> B). That needs no
 // network, no font-family override of YouTube's text (whose selectors drift),
-// and works on every webOS version and both builds. Only this block is
+// and works on every webOS version. Only this block is
 // touched - a whole-string NFKC would also rewrite ligatures, full-width
 // letters, superscripts and the like that do render.
 //

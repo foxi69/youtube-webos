@@ -12,10 +12,10 @@ permissions:
 jobs:
   # A draft and a pre-release show their commit in the settings heading and in
   # the notes, to tell their builds apart. A full release does not: publishing
-  # does not rebuild, so its packages are built again here from the same
-  # commit, without the commit in the label, before repo.json takes their
-  # hashes. npm ci and the builds run third-party code: this job has no token
-  # that can write and keeps no checkout credentials, and hands the packages
+  # does not rebuild, so its package is built again here from the same
+  # commit, without the commit in the label, before repo.json takes its
+  # hash. npm ci and the builds run third-party code: this job has no token
+  # that can write and keeps no checkout credentials, and hands the package
   # on as an artifact.
   build:
     if: github.event_name == 'release'
@@ -31,7 +31,7 @@ jobs:
         with:
           node-version: 26
           cache: npm
-      - name: Rebuild the release packages without the commit
+      - name: Rebuild the release package without the commit
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
@@ -39,19 +39,8 @@ jobs:
           npm ci
           npm pkg set version="$VERSION"
           node tools/sync-version.cjs
-          rm -rf dist out legacy
-          npm run build:modern
-          npx ares-package -n dist -o out
-          mv "out/youtube.leanback.v4_${VERSION}_all.ipk" "out/youtube.leanback.v4_${VERSION}_all_webOS22+.ipk"
-          rm -rf dist
+          rm -rf dist out
           npm run build
-          npx ares-package -n dist -o legacy
-          mv "legacy/youtube.leanback.v4_${VERSION}_all.ipk" out/
-
-          # The same legacy build under our own app id, for webosbrew's default
-          # repository (homebrew/manifest.json).
-          rm -rf dist
-          npm run build:homebrew
           npx ares-package -n dist -o out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -79,7 +68,7 @@ jobs:
         with:
           name: release-ipks
           path: ${{ runner.temp }}/ipks
-      - name: Upload the rebuilt packages
+      - name: Upload the rebuilt package
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -129,25 +118,14 @@ jobs:
               print(f"Failed to fetch release: {e}")
               sys.exit(1)
           
-          standard_asset = None
-          modern_asset = None
-          homebrew_asset = None
-          HOMEBREW_ID = 'io.github.foxi69.foxtended'
-
-          for asset in release_data['assets']:
-              if asset['name'].endswith('.ipk'):
-                  if asset['name'].startswith(HOMEBREW_ID + '_'):
-                      homebrew_asset = asset
-                  elif 'webOS22+' in asset['name']:
-                      modern_asset = asset
-                  else:
-                      standard_asset = asset
-          
-          if not standard_asset and not modern_asset:
-              print("No .ipk files found in the latest release")
+          # By the app id: releases before it was changed have other packages.
+          asset = next((a for a in release_data['assets']
+                        if a['name'].startswith(app_info['id'] + '_') and a['name'].endswith('.ipk')), None)
+          if not asset:
+              print(f"No {app_info['id']} package in the latest release")
               sys.exit(1)
-              
-          def create_package(asset, is_modern=False):
+
+          def create_package(asset):
               ipk_url = asset['browser_download_url']
               print(f"Downloading IPK from {ipk_url}")
               
@@ -169,15 +147,6 @@ jobs:
               title = "YouTube Foxtended"
               description = "Ad-free YouTube for webOS 3 and newer, with SponsorBlock, Return YouTube Dislike and DeArrow."
               
-              # Both .ipk files install as the same app (assets/appinfo.json), and
-              # Homebrew Channel matches a repository entry to the installed app
-              # by id. So each build gets its own repository file with the real
-              # id: a webOS 22+ TV that follows repo-webos22.json is offered the
-              # 22+ package as its update, never the legacy one.
-              if is_modern:
-                  title = f"{title} (webOS 22+)"
-                  description = "Ad-free YouTube for webOS 22 and newer, with SponsorBlock, Return YouTube Dislike and DeArrow. The lighter build for newer TVs."
-
               manifest = {
                   "id": pkg_id,
                   # The release tag, not assets/appinfo.json: the Draft release workflow
@@ -204,7 +173,7 @@ jobs:
                   "shortDescription": description,
                   # The entry's page shows this HTML file, read from main, so a
                   # change to the text needs no release.
-                  "fullDescriptionUrl": f"https://raw.githubusercontent.com/{repo_name}/main/homebrew/{'description-webos22' if is_modern else 'description'}.html",
+                  "fullDescriptionUrl": f"https://raw.githubusercontent.com/{repo_name}/main/homebrew/description.html",
                   "iconUri": f"https://raw.githubusercontent.com/{repo_name}/main/{ICON_PATH_IN_REPO}",
                   "manifest": manifest
               }
@@ -218,23 +187,16 @@ jobs:
                   json.dump(data, f, indent=2)
               print(f"{path} generated")
 
-          # repo.json: the legacy package (webOS 3 and newer), which runs on every
-          # TV, so a link that was added before the split keeps working.
-          # repo-webos22.json: the lighter webOS 22+ package.
-          legacy_pkg = create_package(standard_asset) if standard_asset else None
-          modern_pkg = create_package(modern_asset, is_modern=True) if modern_asset else None
-          if not legacy_pkg and not modern_pkg:
+          # repo-webos22.json had a package of its own up to 0.12; whoever added that
+          # link gets the one package there is now.
+          pkg = create_package(asset)
+          if not pkg:
               sys.exit(1)
-          write_repo('repo.json', legacy_pkg or modern_pkg)
-          if modern_pkg:
-              write_repo('repo-webos22.json', modern_pkg)
-          # homebrew/manifest.json: the package under our own app id. webosbrew's
-          # repository and that app's own update check read this one file.
-          homebrew_pkg = create_package(homebrew_asset) if homebrew_asset else None
-          if homebrew_pkg:
-              with open('homebrew/manifest.json', 'w') as f:
-                  json.dump({**homebrew_pkg['manifest'], 'id': HOMEBREW_ID}, f, indent=2)
-              print('homebrew/manifest.json generated')
+          write_repo('repo.json', pkg)
+          write_repo('repo-webos22.json', pkg)
+          # The bare manifest, which webosbrew's own repository reads.
+          with open('homebrew/manifest.json', 'w') as f:
+              json.dump(pkg['manifest'], f, indent=2)
 
         shell: python
         
@@ -251,7 +213,7 @@ jobs:
           git checkout main
 
           # Add and commit changes
-          git add repo*.json homebrew
+          git add repo*.json homebrew/manifest.json
 
           # main names the release too: the version a local build shows, and
           # the flags of the fork trail picture in the README. Only forward:

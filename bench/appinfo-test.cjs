@@ -10,10 +10,9 @@
  * the webOS version from "webOS.TV-<year>" ($platformName$-$platformVersion$)
  * and, failing that, the firmware after "_TV_O18/".
  *
- * Also the app id: youtube.leanback.v4, or our own in the homebrew build, which
- * must keep the DIAL name YouTube (the TV starts a cast by that name).
+ * Also the app id, and the DIAL name YouTube: the TV starts a cast by it.
  *
- * Usage: node bench/appinfo-test.cjs [homebrew]
+ * Usage: node bench/appinfo-test.cjs
  */
 const fs = require('fs');
 const path = require('path');
@@ -40,9 +39,7 @@ t('assets/appinfo.json: the user agent sends O18', src.ua === EXPECTED, JSON.str
 const built = userAgentOf('dist/appinfo.json');
 t('dist/appinfo.json exists (run after a build)', !built.missing);
 t('dist/appinfo.json: the packaged user agent sends O18', built.ua === EXPECTED, JSON.stringify(built.ua));
-
-const ID = process.argv[2] === 'homebrew' ? 'io.github.foxi69.foxtended' : 'youtube.leanback.v4';
-t(`dist/appinfo.json: the app id is ${ID}`, built.id === ID, JSON.stringify(built.id));
+t('dist/appinfo.json: the app id', built.id === 'io.github.foxi69.foxtended', JSON.stringify(built.id));
 t('dist/appinfo.json: the DIAL name is YouTube', built.dial === 'YouTube', JSON.stringify(built.dial));
 
 done();

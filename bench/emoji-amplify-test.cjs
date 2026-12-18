@@ -9,7 +9,7 @@
  *   ratio ~1.0  -> the observer is a passive witness to YouTube's churn
  *   ratio >1.0  -> our own writes are feeding back into the observer
  *
- * Usage: node bench/emoji-amplify-test.cjs [bundle]   (the legacy bundle)
+ * Usage: node bench/emoji-amplify-test.cjs [bundle]
  */
 const { bootPage } = require('./harness.cjs');
 
@@ -17,7 +17,7 @@ const TICKS = 40;
 
 function run(emojiOn, withEmojiText) {
   return new Promise((resolve) => {
-    // The legacy bundle (the emoji fix is only in it), on webOS 3 in the
+    // On webOS 3 (the emoji fix is for 3 and 4), in the
     // Chrome 38 environment as it is, without Element#remove. Animation
     // frames run when pumpFrame() says so.
     const { win, frames } = bootPage({

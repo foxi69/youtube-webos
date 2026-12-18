@@ -10,9 +10,9 @@ const { createReporter, bootPage } = require('./harness.cjs');
 
 const { t, done } = createReporter();
 
-// The bundle of the command line: `modern` is the modern one (webOS 22 and
-// newer), in a Chrome 87 environment with a webOS 23 user agent, instead of
-// the legacy one in a Chrome 38 one. Only page script errors are collected,
+// The bundle of the command line: `modern` is the bundle
+// , in a Chrome 87 environment with a webOS 23 user agent, instead of a Chrome 38
+// one. Only page script errors are collected,
 // and the environment is left without Element#remove.
 function boot(searchUploadDate, enableAdBlock = true, more = {}) {
   const { win, errors } = bootPage({

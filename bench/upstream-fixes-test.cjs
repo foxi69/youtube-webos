@@ -10,9 +10,9 @@
  */
 const { createReporter, bootPage, trustedKey, UA, wait } = require('./harness.cjs');
 
-// With `modern` on the command line, bootPage runs the modern bundle (webOS 22
-// and newer) in a Chrome 87 environment, instead of the legacy one in a
-// Chrome 38 environment. Both with a webOS 23 user agent here.
+// With `modern` on the command line, bootPage runs the bundle
+// in a Chrome 87 environment, instead of a Chrome 38
+// environment. Both with a webOS 23 user agent here.
 const RED = 403;
 const GREEN = 404;
 const FIVE = 53; // Skip to Next Chapter, by default.

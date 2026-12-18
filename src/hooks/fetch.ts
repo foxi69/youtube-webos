@@ -94,7 +94,7 @@ export class FetchRegistry extends CustomEventTarget<EventMap> {
   }
 
   static async #dumpBody(resource: Request | Response) {
-    // By instanceof, not the constructor's name: the legacy bundle minifies
+    // By instanceof, not the constructor's name: the build minifies
     // the names of the fetch polyfill's Request and Response.
     const isRequest =
       typeof Request === 'function' && resource instanceof Request;

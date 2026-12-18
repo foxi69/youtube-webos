@@ -14,9 +14,7 @@ const { t, run } = createReporter();
 // The page's clock: real time plus an offset the cases move forward.
 let offset = 0;
 
-// The bundle of the build the command line names (the modern one in a Chrome
-// 87 environment with a webOS 23 user agent, the legacy one in a Chrome 38
-// one), with no network.
+// The run the command line names, with no network.
 const { win } = bootPage({
   html: '<!doctype html><html><body><ytlr-app></ytlr-app></body></html>',
   consoleErrors: false,

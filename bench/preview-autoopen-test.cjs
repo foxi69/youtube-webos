@@ -89,7 +89,7 @@ const channelPage = (id) => ({
 function boot(cfg, early) {
   let nativeParse;
   const { win, errors } = bootPage({
-    // The webOS 23 user agent on both builds.
+    // The webOS 23 user agent in both runs.
     userAgent: UA.webos23,
     config: cfg,
     storage: { 'ytaf-sidebar-entries': LEARNT_SIDEBAR },

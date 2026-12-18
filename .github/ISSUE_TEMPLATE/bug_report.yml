@@ -19,17 +19,6 @@ body:
       required: true
 
   - type: dropdown
-    id: package
-    attributes:
-      label: Package
-      options:
-        - webOS 22+ (`_webOS22+.ipk`)
-        - Legacy (`.ipk`, webOS 3-6)
-        - Not sure
-    validations:
-      required: false
-
-  - type: dropdown
     id: install
     attributes:
       label: Installed with
@@ -88,7 +77,5 @@ body:
     attributes:
       label: Checks
       options:
-        - label: The official YouTube app is uninstalled.
-          required: true
         - label: The settings panel opens with the 🟩 Green button.
         - label: It still happens after closing the app fully and starting it again.

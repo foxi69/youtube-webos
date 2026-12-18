@@ -21,9 +21,9 @@ export const chromeP = null;
 
 /**
  * [ytaf] The formatter's \p{...} regexes are built from strings at runtime.
- * As literals, Babel expands them into enormous character classes for the
- * legacy build (~200 KB); browsers older than Chrome 64 (webOS 4 and below)
- * can't run them at all, so formatting is switched off there instead.
+ * As literals, Babel expands them into enormous character classes
+ * (~200 KB); browsers older than Chrome 64 (webOS 4 and below)
+ * can't run them at all, so formatter.js uses the Title Case one there.
  */
 export const unicodeRegExpSupported = (() => {
   try {

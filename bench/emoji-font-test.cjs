@@ -9,8 +9,7 @@
  * in place, a sequence twemoji draws in parts, a symbol it leaves as text,
  * the elements it stays out of, a title gone before the frame, a page with
  * more emoji than the cache holds, and the fonts it adds. The module is
- * legacy-only: on the modern build, and on webOS 5 with the legacy one, it
- * must do nothing.
+ * for webOS 3 and 4 only: from webOS 5 on it must do nothing.
  *
  *   node bench/emoji-font-test.cjs <bundle> [legacy|modern]
  *
@@ -19,12 +18,12 @@
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const tick = () => new Promise((r) => setTimeout(r, 0));
-// webOS 5 (2020): the legacy build, but past the TVs this fix is for.
+// webOS 5 (2020): past the TVs this fix is for.
 const UA_WEBOS5 = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager webOS.TV-2020';
 
 const { t, run } = createReporter();
@@ -244,7 +243,7 @@ async function legacyCases() {
     t(n('fix off: nothing drawn'), h.doc.querySelector('emoji-render') === null && late.textContent === W(GRIN));
   }
 
-  // ---- webOS 5 on the legacy build: not for it ----
+  // ---- webOS 5 in a legacy run: not for it ----
   {
     const h = boot({ ua: UA_WEBOS5, html: `<span id="pre">${W(GRIN)}</span>` });
     await h.frame();
@@ -263,8 +262,6 @@ async function modernCases() {
   await h.frame();
   const late = h.title(W(GRIN));
   await h.frame();
-  // Its marks: the twemoji image address and the element it draws into.
-  t(n('the module is not in the build'), code.indexOf('ajax/libs/twemoji') === -1 && code.indexOf('emoji-render') === -1);
   t(n('no legacy font rules, no font link'), !h.doc.documentElement.classList.contains('ytaf-legacy-emoji') &&
     !h.doc.querySelector('link[href^="https://fonts.googleapis.com/"]'));
   t(n('wrapped emoji are left as text'), h.doc.querySelector('emoji-render') === null && late.textContent === W(GRIN));

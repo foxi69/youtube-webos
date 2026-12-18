@@ -11,8 +11,8 @@ const { createReporter, flavorFromArgs, bootPage, trustedKey, wait, until, UA } 
 
 const GREEN = 404;
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment.
-// The legacy one runs with no environment applied (see boot); the user agent
+// `modern`: the bundle, in a Chrome 87 environment.
+// A legacy run has no environment applied (see boot); the user agent
 // is webOS 23 on both.
 const { modern } = flavorFromArgs();
 
@@ -35,7 +35,7 @@ function boot(cfg, width, resizeObserver = true) {
   let guide;
   const { win, errors } = bootPage({
     userAgent: UA.webos23,
-    // No Chromium 38 environment for the legacy bundle: it takes
+    // No Chromium 38 environment in a legacy run: it takes
     // ResizeObserver, and the feature with it.
     environment: modern,
     restoreRemove: false,

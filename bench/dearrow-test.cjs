@@ -10,7 +10,7 @@
  * the badge; a known video rewritten inside the parse; a big answer that does
  * not evict the asked video; DeArrow switched off putting back what it
  * replaced; the panel section; and title formatting: every format in the
- * webOS 22+ build, Title Case alone in the legacy one.
+ * webOS 22 environment, Title Case alone in the webOS 3 one.
  *
  * Usage: node bench/dearrow-test.cjs [bundle] [legacy|modern]
  */
@@ -345,8 +345,8 @@ run(async () => {
     const el = render(win, item);
     const r = parse(browse([item]));
     await waitFor(() => shownTitle(el) === 'the iPhone review', 2000);
-    // A thumbnail copy first (a blob on the webOS 22+ build, a data URL on the
-    // legacy one): turned off, the blobs are freed.
+    // A thumbnail copy first (a blob on webOS 22, a data URL on
+    // webOS 3): turned off, the blobs are freed.
     await waitFor(() => tileThumb(itemsOf(r)[0]).indexOf('COPY') !== -1, 2000);
     t('a thumbnail copy before turning it off', tileThumb(itemsOf(r)[0]).indexOf('COPY') !== -1, tileThumb(itemsOf(r)[0]));
     const revoked = [];
@@ -958,14 +958,14 @@ run(async () => {
     t('no unhandled promise rejection while thumbnails are decided', unhandled.length === 0, unhandled.join(' | '));
   }
 
-  // ---- Title formatting: every format on webOS 22+, Title Case alone in the legacy build ----
+  // ---- Title formatting: every format from webOS 5 on, Title Case alone on webOS 3 and 4 ----
   {
     const f = boot({ dearrowTitleFormatting: 'sentence_case', dearrowCleanEmojis: true });
     const r = f.parse(browse([tile('downvoted01', 'THIS IS AN AMAZING VIDEO')]));
     await wait(200);
     const title = tileTitle(itemsOf(r)[0]);
     if (modern) t('Sentence case applies to YouTube\'s own titles', title === 'This is an amazing video', title);
-    else t('the legacy build has no Sentence case: the title stays as written', title === 'THIS IS AN AMAZING VIDEO', title);
+    else t('webOS 3 has no Sentence case: the title stays as written', title === 'THIS IS AN AMAZING VIDEO', title);
   }
   {
     const f = boot({ dearrowTitleFormatting: 'title_case', dearrowCleanEmojis: true });
@@ -975,7 +975,7 @@ run(async () => {
     ]));
     await wait(200);
     const [a, b] = itemsOf(r).map(tileTitle);
-    t('Title Case on both builds: shouting calmed, an acronym kept, the emoji and the exclamation marks gone',
+    t('Title Case on every TV: shouting calmed, an acronym kept, the emoji and the exclamation marks gone',
       a === 'You Won\'t Believe What NASA Found on Mars', a);
     t('Title Case: small words inside stay small, the word after a colon is capital',
       b === 'The Lord of the Rings: Return of the King', b);
@@ -988,7 +988,7 @@ run(async () => {
     t('Remove Emojis and Fancy Text off: the emoji stays', title === 'Top 10 Anime Betrayals \uD83D\uDE31', title);
   }
   {
-    // Cycling the row in the panel: only what this build's formatter has.
+    // Cycling the row in the panel: only what this TV's formatter has.
     const p = boot({ dearrowTitleFormatting: 'disable' });
     trustedKey(p.win, 404);
     await wait(50);
@@ -1004,7 +1004,7 @@ run(async () => {
       }
     }
     const distinct = seen.filter((v, i) => seen.indexOf(v) === i).sort();
-    t(modern ? 'the row steps through all six choices' : 'the legacy row steps through Disabled and Title Case only',
+    t(modern ? 'the row steps through all six choices' : 'on webOS 3 the row steps through Disabled and Title Case only',
       modern ? distinct.length === 6 : distinct.join('|') === 'Disabled|Title Case', seen.join(' > '));
   }
 });

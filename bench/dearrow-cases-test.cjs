@@ -14,8 +14,8 @@
 const crypto = require('crypto');
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const bundle = readBundle();
 const GREEN = 404;
@@ -97,7 +97,7 @@ function boot(cfg, { copySize = 1000 } = {}) {
     const canvas = this;
     return { drawImage: (img) => { canvas._src = img._src; } };
   };
-  // Each copy weighs copySize: blob bytes (webOS 22+), data URL characters
+  // Each copy weighs copySize: blob bytes (webOS 22), data URL characters
   // (legacy; jsdom's style parser drops a url() of about a thousand characters,
   // so only the budget case, which looks at titles, pads them that far).
   if (modern) {

@@ -17,8 +17,8 @@
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -141,7 +141,7 @@ function boot() {
       thumbnailQuality: 'off', enableAutoLogin: false, enableDeArrow: false,
       checkForUpdates: false, showWhatsNew: false
     },
-    // Set before the environment, which takes it away again on the legacy build.
+    // Set before the environment, which takes it away again in a legacy run.
     setup(win) { win.fetch = () => new Promise(() => {}); },
     beforeEval: installLayout
   });

@@ -20,7 +20,7 @@ const AFTER_PAGE_MS = 1000 + 300;
 const { t, run } = createReporter();
 
 // The bundle on the watch page, of the build the command line names (the
-// modern bundle in a Chrome 87 environment with a webOS 23 user agent, the
+// bundle in a Chrome 87 environment with a webOS 23 user agent, the
 // legacy one in a Chrome 38 one). Page script errors go to `errors`.
 function boot() {
   const { win, errors } = bootPage({

@@ -14,8 +14,8 @@
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait: sleep, until: waitFor } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const GREEN = 404;
@@ -50,7 +50,7 @@ function boot(cfg, start, hold = false) {
       thumbnailQuality: 'off', enableAutoLogin: false, checkForUpdates: false, showWhatsNew: false
     }, cfg),
     setup(win) {
-      // Set before the environment, which takes it away again on the legacy build.
+      // Set before the environment, which takes it away again in a legacy run.
       win.fetch = () => new Promise(() => {});
       RealDate = win.Date;
       class FakeDate extends RealDate {

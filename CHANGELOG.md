@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+YouTube Foxtended is an app of its own now, with one package for every TV. **It installs beside the old app, not over it:** uninstall the old one first, then sign in to the new one and set it up again. In this order, as uninstalling the old app clears the sign-in and settings of both.
+
 ## Added
 
 + **Hide the Ask, Super Thanks and Shopping Buttons** (Player, off by default): takes the three out of the player's button row, from the next video on; works without Ad Blocking. The Ask button was checked on a webOS 26 TV, the other two on what YouTube sends its TV app.
@@ -14,6 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Changed
 
++ The app id is `io.github.foxi69.foxtended` (before: `youtube.leanback.v4`, which YouTube's own app and YouTube AdFree have too), as webosbrew's repository asks. The TV's app list shows it as YouTube Foxtended.
++ One package for webOS 3 and newer in place of the two (webOS 22+ and webOS 3-6). Both repository links, `repo.json` and `repo-webos22.json`, give it.
++ DeArrow: every Title Formatting choice works on webOS 5 and 6 too, not only Title Case.
 + Ad Blocking also takes out YouTube's promo shelves (`promoShelfRenderer`) and the tiles marked as video ads (`TILE_CONTENT_TYPE_VIDEO_AD`). Neither showed up on the TV this was written with, so both go by their names in YouTube's data.
 
 ## Fixed
@@ -23,10 +28,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + Hide Repeated Videos: a playlist's row that a filter takes out by its title no longer hides its videos elsewhere on the page.
 + Thumbnail Size is no longer offered on webOS 4 and 5: their browser engine left the tiles as big as they were and only moved the page about. A size set there has no effect any more.
 + Ad Blocking and the other filters look inside the whole rows YouTube loads after the page (`appendContinuationItemsAction`, `reloadContinuationItemsCommand`): only single tiles were checked there, so an ad inside such a row stayed. A row left with nothing in it goes, as on the page itself.
-
-## Build
-
-+ A third package, `io.github.foxi69.foxtended`: the webOS 3+ build under an app id of our own, which webosbrew's default repository asks for. It installs as a separate app; the two `youtube.leanback.v4` packages and their repository links stay as they are.
 
 ## [0.12.0] - 2026/12/14
 

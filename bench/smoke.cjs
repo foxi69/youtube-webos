@@ -6,7 +6,7 @@
  *
  *   node bench/smoke.cjs <bundle> [legacy|modern]
  *
- * `modern`: the modern bundle, in a Chrome 87 environment with a webOS 23
+ * `modern`: the bundle, in a Chrome 87 environment with a webOS 23
  * user agent. The page comes from the harness; the checks are listed and
  * printed here ("PASS  name", "N/N checks passed"), as they always were.
  */

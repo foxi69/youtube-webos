@@ -30,7 +30,7 @@ const LEARNT = { 'ytaf-sidebar-entries': JSON.stringify([{ id: 'FEtopics_music',
 // `tectonic`: YouTube's player config as the page had it before the bundle ran.
 function boot(cfg, storage = {}, tectonic) {
   const { win, errors } = bootPage({
-    // The webOS 23 user agent on both builds.
+    // The webOS 23 user agent in both runs.
     userAgent: UA.webos23,
     config: cfg,
     storage,
@@ -38,7 +38,7 @@ function boot(cfg, storage = {}, tectonic) {
     // The legacy environment has no Element#remove here.
     restoreRemove: false,
     raf: 'none',
-    // Before the environment of the build is applied: on the legacy build
+    // Before the environment is applied: in a legacy run
     // this fetch is taken away with jsdom's, and the bundle's polyfill runs.
     setup: (w) => { w.fetch = () => Promise.reject(new Error('offline')); },
     beforeEval: (w) => { if (tectonic) w.tectonicConfig = tectonic; }

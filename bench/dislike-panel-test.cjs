@@ -15,8 +15,8 @@
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -434,7 +434,7 @@ run(async () => {
     await go(win, '#/watch?v=vidAAAAAAAA');
     await wait(20);
     // webOS 3/4 have no AbortController: the old request runs on, and its
-    // answer is cached. The modern build cancels it, so it is asked again.
+    // answer is cached. A modern run cancels it, so it is asked again.
     if (modern) {
       t(n('back to the first video: its cancelled request is made again'),
         b.asked.vidAAAAAAAA === 2, JSON.stringify(b.asked));

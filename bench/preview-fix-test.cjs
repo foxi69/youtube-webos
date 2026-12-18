@@ -9,9 +9,9 @@
  *
  *   node bench/preview-fix-test.cjs <bundle> [legacy|modern]
  *
- * legacy: the legacy bundle as webOS 3 (no elementsFromPoint: only the
+ * legacy: as webOS 3 (no elementsFromPoint: only the
  * surface pages over the video count) and as webOS 6 (elementsFromPoint: the
- * whole stack). modern: the modern bundle as webOS 23, on by default there too.
+ * whole stack). modern: as webOS 23, on by default there too.
  *
  * jsdom has no layout: getBoundingClientRect gives each element the rectangle
  * the case sets, and on webOS 6 document.elementsFromPoint returns, topmost
@@ -22,8 +22,8 @@
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -74,7 +74,7 @@ const ORDER = ['label1', 'tint1', 'glass1', 'shade1', 'thumb1', 'tile1', 'label2
 
 /** The bundle on the browse page as `webos` (3, 6 or 23), with `cfg` stored. */
 function boot(webos, cfg = {}) {
-  // webOS 6 runs the legacy bundle too, in the same Chrome 38 environment.
+  // webOS 6 runs in the same Chrome 38 environment.
   const { win, doc, errors, evaluate } = bootPage({
     code,
     html: PAGE,
