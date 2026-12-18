@@ -249,8 +249,13 @@ run speed-reload-state-test "$M" modern
 run handover-quality-test "$M"
 
 flush
+# The homebrew build is the legacy one under our own app id: only what differs.
 # perf_mon is a dev tool, not part of the app, and not measured.
 if [ ${#env[@]} -eq 0 ]; then
+  build --env homebrew
+  run appinfo-test homebrew
+  run about-test "$B" homebrew
+  flush
   build --env perf
   run perfmon-test "$B" legacy
   flush

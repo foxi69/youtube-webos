@@ -16,6 +16,9 @@ const { AssertNoBareRequirePlugin } = requireCjs('./tools/assert-no-bare-require
 /** @type {(env: Record<string, string>) => (import('webpack').Configuration)[]} */
 const makeConfig = (env) => {
   const isModern = env && env.modern;
+  // The package for webosbrew's default repository: the legacy build under an
+  // app id of our own, which that repository asks for. A separate app on the TV.
+  const isHomebrew = !!(env && env.homebrew);
   // Dev-only instrumentation; see src/perf_mon.js. Off unless `--env perf`.
   const withPerfMon = !!(env && env.perf);
   // Coverage runs of the bench tests (bench/ci.sh --coverage): source maps, and
@@ -165,14 +168,21 @@ const makeConfig = (env) => {
         new webpack.DefinePlugin({
           __YTAF_VERSION__: JSON.stringify(pkgJson.version + (process.env.YTAF_BUILD ? ` (${process.env.YTAF_BUILD})` : '')),
           // Which Homebrew Channel listing the update check reads (about.js).
-          __YTAF_FLAVOR__: JSON.stringify(isModern ? 'modern' : 'legacy'),
+          __YTAF_FLAVOR__: JSON.stringify(isHomebrew ? 'homebrew' : isModern ? 'modern' : 'legacy'),
           // A test build can read another listing (a folder with repo.json and
           // repo-webos22.json); release builds leave it empty.
           __YTAF_UPDATE_LISTING__: JSON.stringify(process.env.YTAF_UPDATE_LISTING || '')
         }),
         new CopyPlugin({
           patterns: [
-            { context: 'assets', from: '**/*' },
+            {
+              context: 'assets',
+              from: '**/*',
+              // dialAppName stays YouTube: the TV starts a cast by that name.
+              transform: (content, file) => (isHomebrew && path.basename(file) === 'appinfo.json'
+                ? JSON.stringify({ ...JSON.parse(content.toString()), id: 'io.github.foxi69.foxtended', title: 'YouTube Foxtended' }, null, 2)
+                : content)
+            },
             { context: 'src', from: 'index.html' }
           ]
         }),

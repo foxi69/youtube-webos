@@ -1,7 +1,8 @@
 name: Draft release
 
-# Every push to main builds both packages - the webOS 22+ one and the legacy
-# one for webOS 3-6 - and puts them in a DRAFT release. Drafts are visible
+# Every push to main builds the packages - the webOS 22+ one, the legacy one
+# for webOS 3-6 and the legacy one under our own app id for webosbrew's
+# repository - and puts them in a DRAFT release. Drafts are visible
 # only to people with write access, so nothing is published yet:
 #
 #   1. Download the .ipk for your TV from the draft on the Releases page and
@@ -92,7 +93,7 @@ jobs:
           node-version: 26
           cache: npm
 
-      - name: Build both packages
+      - name: Build the packages
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -112,6 +113,12 @@ jobs:
           npm run build
           npx ares-package -n dist -o legacy
           mv "legacy/youtube.leanback.v4_${VERSION}_all.ipk" out/
+
+          # The same legacy build under our own app id, for webosbrew's default
+          # repository (homebrew/manifest.json).
+          rm -rf dist
+          npm run build:homebrew
+          npx ares-package -n dist -o out
 
           ls -l out
           sha256sum out/*.ipk | tee -a "$GITHUB_STEP_SUMMARY"

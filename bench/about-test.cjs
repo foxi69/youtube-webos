@@ -5,7 +5,7 @@
  * notes and install through the Homebrew Channel), what the About tab says
  * for a newer, the same or no release, and What's New's own notes.
  *
- *   node bench/about-test.cjs <bundle> [legacy|modern]
+ *   node bench/about-test.cjs <bundle> [legacy|modern|homebrew]
  *
  * whats-new-test covers when What's New opens; until this test nothing read
  * a listing, opened the Update window with notes in it or installed from it.
@@ -19,11 +19,13 @@ const { ROOT, createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, 
 // `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
 // with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
 const { modern } = flavorFromArgs();
+// `homebrew`: the legacy bundle of the package with our own app id, which reads its manifest.
+const homebrewBuild = process.argv[3] === 'homebrew';
 const code = readBundle();
 const INSTALLED = JSON.parse(fs.readFileSync(ROOT + '/package.json', 'utf8')).version;
 
 const RAW = 'https://raw.githubusercontent.com/foxi69/youtube-webos/main/';
-const LISTING_URL = RAW + (modern ? 'repo-webos22.json' : 'repo.json');
+const LISTING_URL = RAW + (homebrewBuild ? 'homebrew/manifest.json' : modern ? 'repo-webos22.json' : 'repo.json');
 const CHANGELOG_URL = RAW + 'CHANGELOG.md';
 const IPK = 'https://example.com/youtube-webos_99.0.0.ipk';
 const SHA = 'ab'.repeat(32);
@@ -37,9 +39,10 @@ const HOUR = 3600 * 1000;
 
 const { t, run } = createReporter();
 
-const listing = (version, manifest = {}) => JSON.stringify({
-  packages: [{ id: 'youtube.leanback.v4', manifest: Object.assign({ version, ipkUrl: IPK, ipkHash: { sha256: SHA } }, manifest) }]
-});
+const listing = (version, extra = {}) => {
+  const manifest = Object.assign({ version, ipkUrl: IPK, ipkHash: { sha256: SHA } }, extra);
+  return JSON.stringify(homebrewBuild ? manifest : { packages: [{ id: 'youtube.leanback.v4', manifest }] });
+};
 
 // Newest first, as CHANGELOG.md has them.
 const CHANGELOG = [
@@ -142,7 +145,7 @@ function boot(opts = {}) {
   const reader = () => doc.querySelector('.ytaf-dialog-reader');
   const note = () => doc.querySelector('.ytaf-dialog-note');
   const status = () => doc.querySelector('.ytaf-dialog-status');
-  const listings = () => requests.filter((u) => /repo(?:-webos22)?\.json$/.test(u));
+  const listings = () => requests.filter((u) => /(?:repo(?:-webos22)?|homebrew\/manifest)\.json$/.test(u));
   const changelogs = () => requests.filter((u) => u === CHANGELOG_URL);
   const toasts = () => text('.ytaf-notification-container') || '';
   const stored = () => JSON.parse(win.localStorage.getItem('ytaf-update-check'));
@@ -181,7 +184,7 @@ const callsTo = (env, uri) => env.calls.filter((c) => c.uri === uri);
 const visible = (n) => !!n && n.style.display !== 'none';
 
 run(async () => {
-  const f = modern ? 'modern' : 'legacy';
+  const f = homebrewBuild ? 'homebrew' : modern ? 'modern' : 'legacy';
   const n = (s) => `${f}: ${s}`;
 
   // ---- A newer release, the Homebrew Channel installed ----

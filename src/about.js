@@ -3,7 +3,8 @@
  *
  * - Update check: once a day, a while after the app starts, the Homebrew
  *   Channel listing of this build's package (repo.json, or repo-webos22.json
- *   for the webOS 22+ build) is read from GitHub. A newer full release opens an
+ *   for the webOS 22+ build, homebrew/manifest.json for the package with our own
+ *   app id) is read from GitHub. A newer full release opens an
  *   "Update available" window on a browse page (never over a video), with the
  *   release notes of every version since the installed one, at most once a day
  *   per version: Update and Skip where the app can install it, else OK; the
@@ -47,7 +48,7 @@ const LISTING = typeof __YTAF_UPDATE_LISTING__ === 'string' && __YTAF_UPDATE_LIS
 
 const RAW = 'https://raw.githubusercontent.com/foxi69/youtube-webos/main/';
 const CHANGELOG_URL = RAW + 'CHANGELOG.md';
-const REPO_JSON_URL = (LISTING || RAW) + (FLAVOR === 'modern' ? 'repo-webos22.json' : 'repo.json');
+const REPO_JSON_URL = (LISTING || RAW) + ({ modern: 'repo-webos22.json', homebrew: 'homebrew/manifest.json' }[FLAVOR] || 'repo.json');
 const SUPPORT_URL = 'ko-fi.com/foxi69';
 const PROJECT_URL = 'github.com/foxi69/youtube-webos';
 const RELEASE_URL = 'github.com/foxi69/youtube-webos/releases/latest';
@@ -170,7 +171,8 @@ export function checkForUpdates() {
     .then((text) => {
       const data = JSON.parse(text);
       const pkg = data && data.packages && data.packages[0];
-      const manifest = (pkg && pkg.manifest) || {};
+      // homebrew/manifest.json is the manifest itself, not a listing.
+      const manifest = (FLAVOR === 'homebrew' ? data : pkg && pkg.manifest) || {};
       const latest = manifest.version;
       if (typeof latest !== 'string' || !/^\d+(?:\.\d+)*$/.test(latest)) throw new Error('no version');
       const ipk = typeof manifest.ipkUrl === 'string' && /^https:\/\//.test(manifest.ipkUrl)

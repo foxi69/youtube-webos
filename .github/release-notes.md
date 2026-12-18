@@ -22,6 +22,7 @@
 |:-:|---|---|
 | 🚀 | **[youtube.leanback.v4_@VERSION@_all_webOS22+.ipk](https://github.com/foxi69/youtube-webos/releases/download/v@VERSION@/youtube.leanback.v4_@VERSION@_all_webOS22%2B.ipk)** | **webOS 22 and newer** (2022+ TVs). Lighter and faster: pick this one when your TV supports it. |
 | 📺 | [youtube.leanback.v4_@VERSION@_all.ipk](https://github.com/foxi69/youtube-webos/releases/download/v@VERSION@/youtube.leanback.v4_@VERSION@_all.ipk) | **webOS 3-6** (2016-2021 TVs). Also runs on newer TVs. |
+| 🍺 | [io.github.foxi69.foxtended_@VERSION@_all.ipk](https://github.com/foxi69/youtube-webos/releases/download/v@VERSION@/io.github.foxi69.foxtended_@VERSION@_all.ipk) | **A separate app**, made for webosbrew's default repository (webOS 3 and newer). It installs beside the two above, with its own sign-in and settings, and is not an update of them. |
 
 > [!TIP]
 > Installed through Homebrew Channel with this fork's repository? Press **Update** on this app's entry there.

@@ -6,6 +6,7 @@
   "scripts": {
     "build": "webpack --mode=production",
     "build:modern": "webpack --mode=production --env modern",
+    "build:homebrew": "webpack --mode=production --env homebrew",
     "build:perf": "webpack --mode=production --env perf",
     "build:perf:modern": "webpack --mode=production --env modern --env perf",
     "build:dev": "webpack --mode=development",

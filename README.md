@@ -98,6 +98,7 @@
 |---|---|
 | `youtube.leanback.v4_<version>_all_webOS22+.ipk` | **webOS 22 and newer** (2022+ TVs, webOS 26 included). Lighter and faster; use this when your TV supports it. |
 | `youtube.leanback.v4_<version>_all.ipk` | **webOS 3-6** (2016-2021 TVs). Also runs on newer TVs. |
+| `io.github.foxi69.foxtended_<version>_all.ipk` | **A separate app**, made for webosbrew's default repository (webOS 3 and newer). It installs beside the two above, with its own sign-in and settings, and is not an update of them. |
 
 webOS 1 and 2 (2014-2015 TVs) are not supported by this build.
 

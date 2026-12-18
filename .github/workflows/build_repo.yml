@@ -47,6 +47,12 @@ jobs:
           npm run build
           npx ares-package -n dist -o legacy
           mv "legacy/youtube.leanback.v4_${VERSION}_all.ipk" out/
+
+          # The same legacy build under our own app id, for webosbrew's default
+          # repository (homebrew/manifest.json).
+          rm -rf dist
+          npm run build:homebrew
+          npx ares-package -n dist -o out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-ipks
@@ -125,10 +131,14 @@ jobs:
           
           standard_asset = None
           modern_asset = None
+          homebrew_asset = None
+          HOMEBREW_ID = 'io.github.foxi69.foxtended'
 
           for asset in release_data['assets']:
               if asset['name'].endswith('.ipk'):
-                  if 'webOS22+' in asset['name']:
+                  if asset['name'].startswith(HOMEBREW_ID + '_'):
+                      homebrew_asset = asset
+                  elif 'webOS22+' in asset['name']:
                       modern_asset = asset
                   else:
                       standard_asset = asset
@@ -218,6 +228,13 @@ jobs:
           write_repo('repo.json', legacy_pkg or modern_pkg)
           if modern_pkg:
               write_repo('repo-webos22.json', modern_pkg)
+          # homebrew/manifest.json: the package under our own app id. webosbrew's
+          # repository and that app's own update check read this one file.
+          homebrew_pkg = create_package(homebrew_asset) if homebrew_asset else None
+          if homebrew_pkg:
+              with open('homebrew/manifest.json', 'w') as f:
+                  json.dump({**homebrew_pkg['manifest'], 'id': HOMEBREW_ID}, f, indent=2)
+              print('homebrew/manifest.json generated')
 
         shell: python
         
@@ -234,7 +251,7 @@ jobs:
           git checkout main
 
           # Add and commit changes
-          git add repo*.json
+          git add repo*.json homebrew
 
           # main names the release too: the version a local build shows, and
           # the flags of the fork trail picture in the README. Only forward:
