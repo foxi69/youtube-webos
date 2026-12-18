@@ -252,7 +252,8 @@ does, and a drawing shows what you are about to choose.
 - **Arrows and OK:** Right goes into a topic, OK changes a setting or opens its choices, Left or Back goes back. Looking at a choice changes
   nothing until you press OK.
 - **Magic Remote:** click anything, the wheel rolls the list, and the X in the corner closes the settings.
-- 🟥 **Red** sets the chosen row back to its default. The value of a row you have changed is in bold.
+- 🟥 **Red** sets the chosen row back to its default; a list of channels or words asks for a second press first. The value of a row you have
+  changed is in bold.
 - A greyed-out row says what to turn on first.
 
 <p align="center">
