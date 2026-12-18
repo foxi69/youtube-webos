@@ -534,7 +534,7 @@ The actions are listed under [Remote control](#-remote-control).
 | **App version** | The version you have. OK looks for a newer one, and installs it where the TV lets the app do that. |  |
 | **Look by itself** | Once at every start. | On |
 | **Show what is new** | A list of the changes, once after an update. | On |
-| **All settings** | Sets every setting of this app back to its default. |  |
+| **All settings** | Sets every setting back to its default. Settings per account and the time saved stay as they are. |  |
 | **YouTube's player data** | For a TV that gets only low quality or keeps loading. Your settings and accounts stay, and the app restarts. |  |
 | **Support on Ko-fi** | The app is free and stays free. If you would like to support it, scan the code with your phone. |  |
 | **Project on GitHub** | The list of changes, and the place to report a problem. |  |
@@ -650,8 +650,8 @@ Releases are drafted automatically and published only after a test on the TV:
    release's version into `package.json`, `package-lock.json` and `assets/appinfo.json` on `main`, so a local build
    shows it, and moves the version flags of `screenshots/fork-trail.svg` on to the last three releases
    ([`tools/release-bump.cjs`](tools/release-bump.cjs)). None of them moves back for a release older than what
-   `main` has. Without a CHANGELOG section for the version it stops before any of this: add the section on `main` and
-   run the failed job again. Tick **Set as a pre-release** first to let testers download it while the Homebrew repository and
+   `main` has. Without a CHANGELOG section for the version it stops before it writes any of this: add the section on `main` and
+   run the workflow again. Tick **Set as a pre-release** first to let testers download it while the Homebrew repository and
    `main` stay on the latest full release.
 
 **Version rule:** the draft takes the version in `package.json` while that is not published yet, so raising it by
