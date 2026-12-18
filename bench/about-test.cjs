@@ -49,7 +49,7 @@ const CHANGELOG = [
   '+ **Bold** news with `code` and a [link](https://example.com/x).',
   '  carried on the next line', '',
   'A paragraph', 'over two lines.', '',
-  '## [1.0.0] - 2026-12-01', '', '- One point zero.', '',
+  '## [98.0.0] - 2026-12-01', '', '- One point zero.', '',
   `## [${INSTALLED}] - 2026-11-01`, '', '+ The installed one.', '',
   '## [0.9.1] - 2026-10-01', '', '+ An old one.', ''
 ].join('\n');
@@ -201,7 +201,7 @@ run(async () => {
       env.buttons().join() + ' / ' + env.focused());
     t(n('...and no install-from-a-computer note'), !visible(env.note()));
     t(n('the notes are those since the installed version, up to the listed one'),
-      env.versions().join() === '99.0.0,1.0.0', env.versions().join());
+      env.versions().join() === '99.0.0,98.0.0', env.versions().join());
     const tags = [...env.doc.querySelectorAll('.ytaf-dialog-reader .ytaf-cl-tag')].map((x) => x.textContent);
     t(n('...each tagged newer'), tags.join() === 'newer,newer', tags.join());
     const entry = env.doc.querySelector('.ytaf-dialog-reader .ytaf-cl-entry');
@@ -524,7 +524,7 @@ run(async () => {
     env.press(KEY.ENTER);
     await waitFor(() => env.dialogs().length === 1 && env.versions().length > 0);
     t(n('the Update window after it reads the notes again'), env.text('.ytaf-dialog-title') === 'Update available' &&
-      env.changelogs().length === 2 && env.versions().join() === '99.0.0,1.0.0', env.changelogs().length + ' ' + env.versions().join());
+      env.changelogs().length === 2 && env.versions().join() === '99.0.0,98.0.0', env.changelogs().length + ' ' + env.versions().join());
   }
   {
     const env = boot({ changelog: '<html>a captive portal</html>' });
