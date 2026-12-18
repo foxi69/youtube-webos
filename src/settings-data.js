@@ -31,7 +31,7 @@ export const TOPICS = [
   { name: 'Home feed', scene: 'feed', rows: [
     'Hide from the feed',
     ['enableAdBlock', 'Takes the ads out of Home, Search and Shorts, and stops them in videos.'],
-    ['removeGlobalShorts', 'Takes out the Shorts rows and every Short, on all pages.'],
+    ['removeGlobalShorts', 'Takes out the Shorts rows and every Short, on all pages. One that opens all the same is closed.'],
     ['removeLiveVideos', 'Takes out streams that are live now, on all pages.'],
     ['removeUpcomingVideos', 'Takes out premieres and streams that have not started.'],
     ['removeMembersOnly', 'Takes out videos you can only watch as a paying member of the channel.'],

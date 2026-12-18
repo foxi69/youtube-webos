@@ -267,7 +267,7 @@ does, and a drawing shows what you are about to choose.
 | Setting | What it does | Default |
 |---|---|---|
 | **Ads** | Takes the ads out of Home, Search and Shorts, and stops them in videos. | Hidden |
-| **Shorts** | Takes out the Shorts rows and every Short, on all pages. | Shown |
+| **Shorts** | Takes out the Shorts rows and every Short, on all pages. One that opens all the same is closed. | Shown |
 | **Live videos** | Takes out streams that are live now, on all pages. | Shown |
 | **Upcoming videos** | Takes out premieres and streams that have not started. | Shown |
 | **Members-only videos** | Takes out videos you can only watch as a paying member of the channel. | Shown |

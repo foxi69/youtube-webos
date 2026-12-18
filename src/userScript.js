@@ -41,6 +41,7 @@ import './app-quality-fix.js';
 import './comments-fix.js';
 import './watch.js';
 import './mute-previews.js';
+import './shorts-leave.js';
 import './preview-countdown.js';
 import './guide-fit.js';
 import './start-page.js';
