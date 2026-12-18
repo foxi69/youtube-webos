@@ -2256,9 +2256,10 @@ class SponsorBlockHandler {
 
     if (!targetSeg) return false;
     // Inside a longer one that is skipped by itself (a self-promo in a sponsor):
-    // that one would skip again at once, so back to its start.
-    targetSeg = this.skipSegments.find((seg) => seg.mode === 'auto_skip' && seg.start <= targetSeg.start &&
-        seg.end > targetSeg.start && (seg.start < targetSeg.start || seg.end > targetSeg.end)) || targetSeg;
+    // that one would skip again at once, so back to its start, or to that of one around it too.
+    const around = (seg) => seg.mode === 'auto_skip' && seg.start <= targetSeg.start &&
+        seg.end > targetSeg.start && (seg.start < targetSeg.start || seg.end > targetSeg.end);
+    for (let outer; (outer = this.skipSegments.find(around));) targetSeg = outer;
 
     this.tempWhitelistIndex = targetSeg.originalIndex;
     this.video.currentTime = targetSeg.start;

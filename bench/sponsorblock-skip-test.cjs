@@ -200,6 +200,19 @@ run(async () => {
     await env.playTo(31);
     t(n('...which then plays'), env.state.time === 31, env.state.seeks.join(','));
   }
+  {
+    // Three in a row, each over the next one: to the second's start would be skipped on by the first.
+    const env = await boot({}, [seg('sponsor', 30, 60), seg('selfpromo', 50, 90), seg('interaction', 70, 80)]);
+    await env.playTo(10);
+    await env.playTo(30.2);
+    const landed = env.state.time;
+    await env.playTo(100);
+    env.sb().skipToPreviousSegment();
+    await wait(40);
+    t(n('skip to previous, a chain of three: back to the first one\'s start'), landed === 90 && env.state.time === 30, `${landed} ${env.state.time}`);
+    await env.playTo(31);
+    t(n('...which then plays too'), env.state.time === 31, env.state.seeks.join(','));
+  }
 
   // ---- The highlight ----
   {
