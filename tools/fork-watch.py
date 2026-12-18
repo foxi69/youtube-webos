@@ -191,8 +191,8 @@ def state_issue():
 
 def open_report():
     """The newest report issue still open, or None."""
-    issues = get(f'/repos/{REPO}/issues', {'labels': LABEL, 'state': 'open', 'per_page': 100})
-    return next((i for i in issues or [] if i['title'].startswith('Fork watch ')
+    issues = get_all(f'/repos/{REPO}/issues', {'labels': LABEL, 'state': 'open'})
+    return next((i for i in issues if i['title'].startswith('Fork watch ')
                  and i['title'] != STATE_TITLE and 'pull_request' not in i), None)
 
 
