@@ -23,6 +23,8 @@ import { getHeatmap, buildHeatmapUri } from './heatmap-data.js';
 const HOST_SELECTORS = ['ytlr-multi-markers-player-bar-renderer', 'ytlr-progress-bar'];
 const TRACK_SELECTORS = ['[idomkey="progress-bar"]', '[idomkey="slider"]', '.ytLrProgressBarSliderBase'];
 const TICK_MS = 250;
+// A failed lookup is kept for a minute (heatmap-data.js); "no heatmap" is answered from its cache.
+const ASK_AGAIN_MS = 61000;
 // Height of the graph, as a share of the screen height (38px at 1080p), and
 // the gap between it and the track.
 const HEIGHT_VH = 0.035;
@@ -34,6 +36,7 @@ let timer = null;
 let videoId = '';
 let uri = '';
 let lookupId = '';
+let askAgainAt = 0;
 
 function write(next) {
   if (next === css && (!next || (styleEl && styleEl.isConnected))) return;
@@ -153,13 +156,15 @@ function draw() {
 
 function tick() {
   const id = currentVideoId();
-  if (id !== videoId) {
+  const changed = id !== videoId;
+  if (changed || (id && !uri && Date.now() > askAgainAt)) {
     videoId = id;
     uri = '';
     lastSig = '';
     write('');
     if (id) {
       lookupId = id;
+      askAgainAt = Date.now() + ASK_AGAIN_MS;
       getHeatmap(id).then((markers) => {
         if (lookupId !== id || videoId !== id || !timer) return;
         const video = getVideo();

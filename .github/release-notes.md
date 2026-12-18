@@ -22,7 +22,7 @@
 
 > [!TIP]
 > YouTube Foxtended 1.0.0 or newer installed through the Homebrew Channel? Press **Update** on its entry there.
-> Version 0.12 or older is another app, which this one does not update: uninstall it first, then install this one.
+> Version 0.12 or older is another app: uninstall it first, then install this one. Its own Update button puts this app beside it, not over it.
 
 ## ✨ What's new in @VERSION@
 

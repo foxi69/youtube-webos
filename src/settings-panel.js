@@ -389,7 +389,7 @@ export function createSettingsPanel(app) {
     const key = app.menuKey();
     const leaves = zone === 'topics' ? 'Close' : !opts ? 'Topics' : kindOf(now.key) === 'choice' ? 'Leave as it was' : 'Done';
     put('keys', (ok ? `<span class="h"><em>OK</em>${ok}</span>` : '') + `<button tabindex="-1" data-do="back"><em>Back</em>${leaves}</button>` +
-      (zone === 'rows' && changed(now.key) ? `<button tabindex="-1" data-do="default">${configRead('shortcut_key_red') === 'config_menu' ? '' : '<span class="k kr"></span>'}Default</button>` : '') +
+      (zone === 'rows' && changed(now.key) ? `<button tabindex="-1" data-do="default">${configRead('shortcut_key_red') === 'config_menu' ? '' : '<span class="k kr"></span>'}${asked && asked.label === now.key ? 'Again to empty the list' : 'Default'}</button>` : '') +
       (zone !== 'topics' && key ? `<button tabindex="-1" data-do="close"><span class="k" style="background:${key}"></span>Close</button>` : ''));
 
     Array.prototype.forEach.call(el.querySelectorAll('.focus,.cat.on'), (node) => { node.classList.remove('focus', 'on'); });
@@ -446,7 +446,7 @@ export function createSettingsPanel(app) {
       along = part;
       move();
     } else {
-      pos = hold.pos;
+      pos = Math.min(hold.pos, most);  // a name taken out: the list got shorter
       along = hold.along;
       if (node && zone !== 'topics' && top < pos) rollTo(top - 50);
       else if (node && zone !== 'topics' && low > pos + LIST_HEIGHT) rollTo(low - LIST_HEIGHT + 50);
@@ -660,6 +660,17 @@ export function createSettingsPanel(app) {
   el.toDefault = () => {
     const { key } = row();
     if (zone !== 'rows' || !changed(key)) return;
+    // A list the viewer typed in goes only at a second press.
+    if (kindOf(key) === 'names') {
+      const again = asked && asked.label === key;
+      calm();
+      if (!again) {
+        asked = { label: key };
+        askedTimer = setTimeout(() => { asked = null; refresh(); }, CONFIRM_MS);
+        draw();
+        return;
+      }
+    }
     const value = configGetDefault(key);
     configWrite(key, Array.isArray(value) ? value.slice() : value);
     const colourKey = colourKeyOf(key);

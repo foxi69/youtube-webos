@@ -76,7 +76,9 @@ jobs:
           IPKS: ${{ runner.temp }}/ipks
         run: |
           gh release upload "$TAG" "$IPKS"/*.ipk --clobber
-          gh release view "$TAG" --json body --jq .body | sed '/^\*\*Build:\*\*/d' > "$RUNNER_TEMP/notes.md"
+          # Not piped: a failed read would empty the published notes.
+          notes="$(gh release view "$TAG" --json body --jq .body)"
+          sed '/^\*\*Build:\*\*/d' <<< "$notes" > "$RUNNER_TEMP/notes.md"
           gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

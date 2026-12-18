@@ -8,14 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.0.0] - 2026/12/18
 
-YouTube Foxtended is an app of its own now, with one package for every TV. **It installs beside the old app, not over it:** uninstall the old one first, then sign in to the new one and set it up again. In this order, as uninstalling the old app clears the sign-in and settings of both.
+YouTube Foxtended is an app of its own now, with one package for every TV. **It installs beside the old app, not over it:** uninstall the old one first, then sign in to the new one and set it up again. In this order, as uninstalling the old app clears the sign-in and settings of both. The old app offers 1.0.0 as an update too; its Update button also puts the new app beside the old one, and the offer stays until the old app is gone.
 
 The settings are a new screen too: every setting of the old one is there, under a shorter name and with a line on what it does.
 
 ## Added
 
 + **A new settings screen**, on Green as before. Ten topics on the left (Home feed, Browsing, Picture and sound, Subtitles, Player, SponsorBlock, DeArrow, Remote, Appearance, App) and an Overview of the most used settings; each setting says what it does, and a drawing shows the choice before you take it. Arrows and OK, or the Magic Remote: click anything, roll the list with the wheel, close it with the X. Fox, Blue and Red stay, all of them also as Liquid Glass (Liquid Glass on) and in true black (OLED care on).
-+ **Red sets a setting back** to its default, on its row in the settings. The rows you have changed have their value in bold.
++ **Red sets a setting back** to its default, on its row in the settings. A list of channels or words asks for a second press first. The rows you have changed have their value in bold.
 + **A palette for the seek bar colours**: 24 colours to pick with the arrows, under the choices of each SponsorBlock part. A colour of your own from before stays to be picked.
 + **Parts in this video** (SponsorBlock): the marked parts of the video that is open, with their times, in the settings in place of the separate window.
 + **Ask, Thanks, Shopping** (Player, shown by default): Hidden takes the three out of the player's button row, from the next video on; works with Ads shown too. The Ask button was checked on a webOS 26 TV, the other two on what YouTube sends its TV app.
@@ -40,6 +40,11 @@ The settings are a new screen too: every setting of the old one is there, under 
 + Repeated videos, hidden: a playlist's row that a filter takes out by its title no longer hides its videos elsewhere on the page.
 + Thumbnail size is no longer offered on webOS 4 and 5: their browser engine left the tiles as big as they were and only moved the page about. A size set there has no effect any more.
 + Hiding ads and the other filters look inside the whole rows YouTube loads after the page (`appendContinuationItemsAction`, `reloadContinuationItemsCommand`): only single tiles were checked there, so an ad inside such a row stayed. A row left with nothing in it goes, as on the page itself.
++ Playback speed: a video opened from its playing preview for the second time keeps your speed too, instead of 1x. Turning the speed off on Home no longer loads the video you left there again.
++ SponsorBlock: going back to the last skipped part works when a shorter part lies inside a longer one (it was skipped again at once), and a long live stream shows no "Infinity:NaN:NaN" beside its time.
++ The most replayed graph is asked for again a minute after a failed try, not only with the next video.
++ Dislike count on webOS 4: the description panel notices again that it is on the screen.
++ Recommended videos hidden, and the only video of your queue opened: no empty part is left under the player.
 
 ## [0.12.0] - 2026/12/14
 

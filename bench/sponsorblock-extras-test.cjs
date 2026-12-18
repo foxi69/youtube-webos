@@ -1374,6 +1374,14 @@ run(async () => {
       JSON.stringify(rows) === JSON.stringify(['0:30Intro [selected]', '1:40Main part']), JSON.stringify(rows));
     await press(env.win, 13);
     t(n('show chapters, community: OK jumps to its start'), env.state.time === 30, String(env.state.time));
+    // Green with the list open: the settings take its place, and their keys are theirs.
+    await press(env.win, 52);
+    await wait(900);
+    const list = () => env.win.document.querySelector('.ytaf-chapter-list');
+    const before = !!list();
+    await press(env.win, 404);
+    t(n('show chapters: the settings opening over it close the list'), before && !list() &&
+      !!env.win.document.querySelector('.ytaf-ui-container'), `${before} ${!!list()}`);
   }
   {
     const env = await boot({ shortcut_key_4: 'chapter_list', sbCommunityChapters: false },

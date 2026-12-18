@@ -59,11 +59,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          is_published() { [ "$(gh release view "v$1" --json isDraft --jq .isDraft 2>/dev/null)" = "false" ]; }
+          # Read once, and the job stops if that fails: an error taken for "not
+          # published" would put this build over a published release.
+          releases="$(gh api "repos/${{ github.repository }}/releases?per_page=100")"
+          has() { jq -e --arg tag "v$1" --argjson draft "$2" 'any(.[]; .tag_name == $tag and .draft == $draft)' <<< "$releases" > /dev/null; }
           version="$(node -p "require('./package.json').version")"
           prerelease=false
-          if is_published "$version"; then
-            releases="$(gh api "repos/${{ github.repository }}/releases?per_page=100")"
+          if has "$version" false; then
             # Not releases/latest: it skips pre-releases.
             highest="$(jq -r '[.[] | select(.draft | not)] | max_by(.tag_name | ltrimstr("v") | split(".") | map(tonumber)) | "\(.tag_name) \(.prerelease)"' <<< "$releases")"
             read -r latest latest_pre <<< "$highest"
@@ -78,7 +80,7 @@ jobs:
               version="$major.$minor.$((patch + 1))"
             fi
           fi
-          if gh release view "v$version" > /dev/null 2>&1; then exists=true; else exists=false; fi
+          if has "$version" true || has "$version" false; then exists=true; else exists=false; fi
           echo "Version: $version (exists: $exists, published pre-release: $prerelease)" | tee -a "$GITHUB_STEP_SUMMARY"
           {
             echo "version=$version"
@@ -142,7 +144,8 @@ jobs:
             echo "Pre-release $TAG refreshed: ${{ github.server_url }}/${{ github.repository }}/releases/tag/$TAG" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           elif [ "${{ steps.version.outputs.exists }}" = "true" ]; then
-            gh release edit "$TAG" --draft --target "$GITHUB_SHA" --title "YouTube Foxtended $VERSION" --notes-file notes.md
+            # Without --draft: one published meanwhile would be taken back to a draft.
+            gh release edit "$TAG" --target "$GITHUB_SHA" --title "YouTube Foxtended $VERSION" --notes-file notes.md
             gh release upload "$TAG" out/*.ipk --clobber
           else
             gh release create "$TAG" out/*.ipk --draft --target "$GITHUB_SHA" --title "YouTube Foxtended $VERSION" --notes-file notes.md

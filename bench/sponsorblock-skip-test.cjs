@@ -188,6 +188,18 @@ run(async () => {
     await env.playTo(31);
     t(n('...and that segment then plays'), env.state.time === 31, env.state.seeks.join(','));
   }
+  {
+    // A self-promo inside the sponsor: to its start would be skipped on at once by the sponsor.
+    const env = await boot({}, [seg('sponsor', 30, 60), seg('selfpromo', 40, 45)]);
+    await env.playTo(10);
+    await env.playTo(30.2);
+    await env.playTo(70);
+    env.sb().skipToPreviousSegment();
+    await wait(40);
+    t(n('skip to previous, one inside another: back to the outer one\'s start'), env.state.time === 30, String(env.state.time));
+    await env.playTo(31);
+    t(n('...which then plays'), env.state.time === 31, env.state.seeks.join(','));
+  }
 
   // ---- The highlight ----
   {

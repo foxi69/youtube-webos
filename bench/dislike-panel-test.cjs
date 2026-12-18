@@ -555,6 +555,11 @@ run(async () => {
     io.report(false);
     t(n('out of view: the highlight is cleared'),
       !p.items[2].classList.contains('bNqvrc') && b.ryd().isPanelFocused === false);
+    // Chromium 53 (webOS 4): the entries have intersectionRatio, not isIntersecting.
+    io.cb([{ target: io.targets[0], intersectionRatio: 0.5 }]);
+    t(n('in view, as webOS 4 says it: highlighted again'), p.items[2].classList.contains('bNqvrc'));
+    io.cb([{ target: io.targets[0], intersectionRatio: 0 }]);
+    t(n('out of view, as webOS 4 says it: cleared'), !p.items[2].classList.contains('bNqvrc'));
   } else {
     // ---- YouTube's own focus mark decides where Down starts ----
     const b = await boot(() => 50);

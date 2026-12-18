@@ -405,5 +405,14 @@
   {"id":"settings-look-only","file":"src/settings-panel.js","from":"  function leaveOptions() {\n    trial = {};","to":"  function leaveOptions() {","why":"a choice only looked at stays on the screen as if it were set"},
   {"id":"settings-wheel-lost","file":"src/settings-panel.js","from":"if (ARROWS[code] === 'left' || !lost()) {","to":"if (true) {","why":"after the wheel, the next key jumps back to the row that was rolled away"},
   {"id":"settings-default-colour","file":"src/settings-panel.js","from":"      configWrite(colourKey, configGetDefault(colourKey));\n","to":"","why":"the red key leaves the part's colour as it was"},
-  {"id":"settings-textbox-left","file":"src/settings-panel.js","from":"(ARROWS[code] === 'left' && atStart)","to":"ARROWS[code] === 'left'","why":"Left inside the typed text leaves the text box"}
+  {"id":"settings-textbox-left","file":"src/settings-panel.js","from":"(ARROWS[code] === 'left' && atStart)","to":"ARROWS[code] === 'left'","why":"Left inside the typed text leaves the text box"},
+  {"id":"chapter-list-settings","file":"src/ui.js","from":"    // Left open, it would take the settings' arrows, OK and Back.\n    closeChapterList();\n","to":"","why":"the chapter list stays open under the settings"},
+  {"id":"panel-list-default","file":"src/settings-panel.js","from":"    if (kindOf(key) === 'names') {","to":"    if (kindOf(key) === 'none') {","why":"Red empties a typed list at one press"},
+  {"id":"dislike-old-observer","file":"src/return-dislike.js","from":"isIntersecting === undefined ? intersectionRatio > 0 : isIntersecting","to":"isIntersecting","why":"webOS 4 never sees the panel in view"},
+  {"id":"speed-visit","file":"src/playback-speed.js","from":"    if (!onPlaybackPage()) resumedVideoId = null;\n","to":"","why":"a video opened again from its preview stays at 1x"},
+  {"id":"speed-off-home","file":"src/playback-speed.js","from":"    if (!onPlaybackPage()) return;\n    const player = getPlayer();","to":"    const player = getPlayer();","why":"turning the speed off on Home loads the last video there"},
+  {"id":"sb-back-outer","file":"src/sponsorblock.js","from":"        seg.end > targetSeg.start && (seg.start < targetSeg.start || seg.end > targetSeg.end)) || targetSeg;","to":"        false) || targetSeg;","why":"back to a segment inside another is skipped on at once"},
+  {"id":"replayed-again","file":"src/most-replayed.js","from":"if (changed || (id && !uri && Date.now() > askAgainAt)) {","to":"if (changed) {","why":"a failed heatmap lookup is never tried again"},
+  {"id":"queue-own-pivot","file":"src/adblock.js","from":"!queueShelf(videoId)) {","to":"!queueShelf()) {","why":"an empty part is left under the player"},
+  {"id":"sb-label-live","file":"src/sponsorblock-labels.js","from":"duration > 0 && isFinite(duration)) {","to":"duration > 0) {","why":"Infinity:NaN:NaN on a live stream"}
 ]

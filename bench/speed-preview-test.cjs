@@ -171,6 +171,27 @@ run(async () => {
   t('carried on into Shorts: loaded again at the speed', player.loads[player.loads.length - 1] === 'ssssssssss1@12',
     player.loads.join());
 
+  // ---- The same video carried on again, after a visit to Home ----
+  speed.releaseAudioSink();
+  const visits = player.loads.length;
+  await setPage(win, 'WEB_PAGE_TYPE_BROWSE');
+  await setPage(win, 'WEB_PAGE_TYPE_SHORTS');
+  await wait(AFTER_PAGE_MS);
+  t('the same video opened again from its preview: at the speed again', player.loads.length === visits + 1, player.loads.join());
+
+  // ---- Turned off on Home: the player there still has the video that was left ----
+  speed.releaseAudioSink();
+  await setPage(win, 'WEB_PAGE_TYPE_BROWSE');
+  speed.stop();
+  await wait(1000);
+  t('turned off on Home: the video left is not loaded there', player.loads.length === visits + 1, player.loads.join());
+  await setPage(win, 'WEB_PAGE_TYPE_WATCH');
+  t('...and the speed is 1x after it', speed.getSpeed() === 1, String(speed.getSpeed()));
+  await wait(AFTER_PAGE_MS);
+  await setPage(win, 'WEB_PAGE_TYPE_BROWSE');
+  speed.setSpeed(1.5);
+  await wait(1000);
+
   // ---- The player between two videos: getVideoData throws ----
   speed.releaseAudioSink();
   const loadsBefore = player.loads.length;

@@ -320,6 +320,26 @@ run(async () => {
     env.win.close();
   }
 
+  // ---- A failed lookup is tried again ----
+  {
+    const env = boot();
+    const host = env.doc.querySelector(HOST);
+    env.box(host, 100, 900, 1720, 80);
+    env.box(host.querySelector('[idomkey="progress-bar"]'), 160, 950, 1600, 6);
+    await wait(TICK * 2);
+    env.lookups[0].onerror();
+    await wait(TICK * 2);
+    t(n('a failed lookup: nothing drawn, not asked again at once'), env.rule() === '' && env.lookups.length === 1);
+    const { now } = env.win.Date;
+    env.win.Date.now = () => now() + 62000;
+    await wait(TICK * 2);
+    t(n('...asked again after a minute'), env.lookups.length === 2 && env.lookups[1].videoId === A, String(env.lookups.length));
+    if (env.lookups[1]) env.answer(env.lookups[1], heatmap(VALUES_A));
+    await wait(TICK * 2);
+    t(n('...and drawn'), graphPath(env.rule()) !== '');
+    env.win.close();
+  }
+
   // ---- The setting off from the start ----
   {
     const env = boot({ on: false, answers: { [A]: heatmap(VALUES_A) } });

@@ -336,7 +336,7 @@ function createSpeedController({
 
   // A playback set up at 1x that goes on in the watch page: a preview YouTube
   // carries on there, or a MediaSource made before the page turned. Loaded
-  // again at the speed once it plays, at most once per video.
+  // again at the speed once it plays, at most once per video and visit.
   let resumedVideoId = null;
   function resumeOnPlaybackPage() {
     if (getSpeed() === 1 || activeSink || pending) return false;
@@ -441,6 +441,7 @@ function createSpeedController({
   /** The video was left (another page than the watch page or Shorts). */
   function leaveVideo() {
     qualityPickVideoId = null;
+    if (!onPlaybackPage()) resumedVideoId = null;
     // Also called with the watch page still there (a page update of the
     // account selector over it): the video plays on, and so does its speed.
     if (deferredSpeed === null || onPlaybackPage()) return;
@@ -503,6 +504,8 @@ function createSpeedController({
     // Stop any previous Web Audio engine immediately so it doesn't keep playing
     // while the new MediaSource is being set up.
     releaseAudioSink();
+    // On Home the player still has the video that was left: loading it would play it there.
+    if (!onPlaybackPage()) return;
     const player = getPlayer();
     if (!player) return;
     // From where it plays now: the video went on through the key wait

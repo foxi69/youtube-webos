@@ -112,6 +112,9 @@ run(async () => {
     await wait(100);
     env.action('addToQueue', { videoId: 'aaaaaaaaaaa', title: 'First' });
     t('with Hide Recommended Videos: the Queue row stays', title(rows(env.parse(watchNext()))[0]) === 'Queue (1)');
+    const own = Object.assign(watchNext(), { currentVideoEndpoint: { watchEndpoint: { videoId: 'aaaaaaaaaaa' } } });
+    t('...but with only the video the page opens in the queue, no empty part is left',
+      !env.parse(own).contents.singleColumnWatchNextResults.pivot);
     const off = boot({ enableAdBlock: false });
     await wait(100);
     off.action('addToQueue', { videoId: 'aaaaaaaaaaa', title: 'First' });

@@ -321,6 +321,8 @@ function showOptionsPanel(visible) {
 
   if (visible && !optionsPanelVisible) {
     panelReturnFocus = document.activeElement;
+    // Left open, it would take the settings' arrows, OK and Back.
+    closeChapterList();
     // The blackout sits above the panel, which would open unseen.
     endOledBlackout();
 
@@ -781,9 +783,6 @@ function handleChapterListWheel(evt) {
   selectChapterRow(Math.max(0, Math.min(last, chapterList.index + (evt.deltaY > 0 ? 1 : -1))));
 }
 window.addEventListener('wheel', handleChapterListWheel, { passive: false, capture: true });
-
-// Another page or video, or the settings panel opening: the list goes.
-window.addEventListener('ytaf-panel-show', closeChapterList);
 
 function performBurstSeek(seconds, video) {
     if (!video) video = getVideo();

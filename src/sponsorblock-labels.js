@@ -297,7 +297,7 @@ export function buildCss(segments, duration, noSkips = false) {
     }
   }
 
-  if (configRead('sbShowTimeWithSkips') && !noSkips && duration > 0 && !isNaN(duration)) {
+  if (configRead('sbShowTimeWithSkips') && !noSkips && duration > 0 && isFinite(duration)) {
     const skipped = skippableSeconds(segments, duration);
     // Nothing to remove means nothing worth saying - the bracketed figure would
     // just repeat the duration already next to it.

@@ -73,6 +73,15 @@ setTimeout(async () => {
     const msgs = [...win.document.querySelectorAll('.message')].map((m) => m.textContent);
     t('a duplicate channel is not added and says Already blocked',
       channels.value === '1 channel' && msgs.includes('Already blocked: LINUS tech tips'), channels.value + ' / ' + msgs.join(' | '));
+    // Red on the row: a typed list goes only at the second press.
+    channels.open();
+    win.document.querySelector('[data-do="back"]').click();
+    const empty = () => win.document.querySelector('[data-do="default"]');
+    const listed = () => win.document.querySelector('.row[data-key="blockedChannels"] .tip').textContent;
+    empty().click();
+    t('Default on a list of names asks first', listed() === '1 channel' && /Again to empty/.test(empty().textContent), listed());
+    empty().click();
+    t('...and empties it at the second press', listed() !== '1 channel' && !empty(), listed());
     t('no jsdomError on the watch page', errors.length === 0, errors[0]);
   }
 
