@@ -11,9 +11,15 @@ import { showNotification } from './notifications.js';
  * YouTube's own back command: history.back() changes the address only, and the
  * Short plays on (youtube.com/tv, 2026-12-18).
  */
+const hidden = () => configRead('enableAdBlock') && configRead('removeGlobalShorts');
+let visit = 0;
+
 window.addEventListener('ytaf-page-update', (evt) => {
-  if (!evt.detail.isShorts || !configRead('enableAdBlock') || !configRead('removeGlobalShorts')) return;
+  const mine = ++visit;
+  if (!evt.detail.isShorts || !hidden()) return;
   ResolveCommandRegistry.getInstance().then((registry) => {
+    // Early after the start YouTube's commands can come late: the Short may be left by then.
+    if (mine !== visit || !hidden()) return;
     registry.dispatchCommand({ signalAction: { signal: 'HISTORY_BACK' } });
     showNotification('Short closed: Shorts are hidden in the settings');
   }, (err) => console.warn('[Shorts] the Short stays open:', err));
