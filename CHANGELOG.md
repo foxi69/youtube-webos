@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-## [1.0.0] - 2026/12/18
+## [1.0.0] - 2026/12/19
 
 YouTube Foxtended is an app of its own now, with one package for every TV. **It installs beside the old app, not over it:** uninstall the old one first, then sign in to the new one and set it up again. In this order, as uninstalling the old app clears the sign-in and settings of both. The old app offers 1.0.0 as an update too; its Update button also puts the new app beside the old one, and the offer stays until the old app is gone.
 
