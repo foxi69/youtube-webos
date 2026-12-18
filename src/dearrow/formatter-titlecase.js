@@ -1,4 +1,4 @@
-// What webOS 3 and 4 use in place of DeArrow's own formatter (formatter.js):
+// What webOS 3 to 5 use in place of DeArrow's own formatter (formatter.js):
 // DeArrow's Title Case from a port of its formatter that
 // needs no \p{...} regular expressions (src/vendor/bolli, from Bolli YouTube),
 // so it runs on Chrome 38 too, at about a quarter of the size. It gives the

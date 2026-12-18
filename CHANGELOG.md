@@ -18,7 +18,7 @@ YouTube Foxtended is an app of its own now, with one package for every TV. **It 
 
 + The app id is `io.github.foxi69.foxtended` (before: `youtube.leanback.v4`, which YouTube's own app and YouTube AdFree have too), as webosbrew's repository asks. The TV's app list shows it as YouTube Foxtended.
 + One package for webOS 3 and newer in place of the two (webOS 22+ and webOS 3-6). Both repository links, `repo.json` and `repo-webos22.json`, give it.
-+ DeArrow: every Title Formatting choice works on webOS 5 and 6 too, not only Title Case.
++ DeArrow: every Title Formatting choice works on webOS 6 too, not only Title Case.
 + Ad Blocking also takes out YouTube's promo shelves (`promoShelfRenderer`) and the tiles marked as video ads (`TILE_CONTENT_TYPE_VIDEO_AD`). Neither showed up on the TV this was written with, so both go by their names in YouTube's data.
 
 ## Fixed

@@ -1,6 +1,6 @@
 // DeArrow's titles: the crowdsourced one when it is trusted, else YouTube's
 // own, either formatted as Title Formatting says by the extension's own
-// formatter (formatter.js; webOS 3 and 4 have Title Case alone).
+// formatter (formatter.js; webOS 3 to 5 have Title Case alone).
 import { configRead } from '../config.js';
 import { formatTitleInternal, TitleFormatting } from './formatter.js';
 import { deArrowOn } from './state.js';

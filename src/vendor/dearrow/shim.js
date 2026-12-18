@@ -22,12 +22,13 @@ export const chromeP = null;
 /**
  * [ytaf] The formatter's \p{...} regexes are built from strings at runtime.
  * As literals, Babel expands them into enormous character classes
- * (~200 KB); browsers older than Chrome 64 (webOS 4 and below)
- * can't run them at all, so formatter.js uses the Title Case one there.
+ * (~200 KB); browsers without \p{Extended_Pictographic} (webOS 5 and below;
+ * \p{...} itself is Chrome 64) can't run them, so formatter.js uses the Title
+ * Case one there.
  */
 export const unicodeRegExpSupported = (() => {
   try {
-    new RegExp('\\p{L}', 'u');
+    new RegExp('[\\p{L}\\p{Extended_Pictographic}]', 'u');
     return true;
   } catch {
     return false;

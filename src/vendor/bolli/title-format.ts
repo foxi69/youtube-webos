@@ -1,6 +1,6 @@
 /**
  * [ytaf] DeArrow's title formatter without \p{...} regular expressions, for
- * webOS 3 and 4: src/vendor/dearrow's cannot run before Chrome 64.
+ * webOS 3 to 5, which cannot run src/vendor/dearrow's.
  *
  * From Bolli YouTube (github.com/aktiwers/bolli-youtube, GPL-3.0-only),
  * src/youtube/api/title-format.ts at 27445b1 (0.1.382), itself ported from

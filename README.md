@@ -465,7 +465,7 @@ The actions each key can take are listed under [Remote control](#-remote-control
 | Show the DeArrow Logo on Crowdsourced Titles/Thumbnails | On |
 | Crowdsourced Titles | On |
 | Casual Mode: Keep Titles Voted Fine | Off |
-| Title Formatting (Disabled, Title Case; on webOS 5 and newer also Sentence case, lower case, First letter uppercase, Capitalize Words) | Title Case on an English TV, else Disabled |
+| Title Formatting (Disabled, Title Case; on webOS 6 and newer also Sentence case, lower case, First letter uppercase, Capitalize Words) | Title Case on an English TV, else Disabled |
 | Remove Emojis and Fancy Text | On |
 | Crowdsourced Thumbnails | On |
 | Without a Crowdsourced Thumbnail (Random Frame, Start/Middle/End Frame, Original, Blank) | Random Frame |

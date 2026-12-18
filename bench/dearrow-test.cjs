@@ -160,6 +160,13 @@ function boot(cfg, opts = {}) {
         return 'data:image/jpeg;base64,COPY' + encodeURIComponent(this._src);
       };
     }
+    if (opts.noPictographic) {
+      const check = (args) => { if (/Extended_Pictographic/.test(String(args[0]))) throw new win.SyntaxError('Invalid property name'); };
+      win.RegExp = new Proxy(win.RegExp, {
+        construct(target, args) { check(args); return Reflect.construct(target, args); },
+        apply(target, self, args) { check(args); return Reflect.apply(target, self, args); }
+      });
+    }
     // jsdom lays nothing out: a tile is on screen only when render() says so.
     win.HTMLElement.prototype.getBoundingClientRect = function () {
       return this.__box || { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
@@ -958,7 +965,7 @@ run(async () => {
     t('no unhandled promise rejection while thumbnails are decided', unhandled.length === 0, unhandled.join(' | '));
   }
 
-  // ---- Title formatting: every format from webOS 5 on, Title Case alone on webOS 3 and 4 ----
+  // ---- Title formatting: every format from webOS 6 on, Title Case alone on older TVs ----
   {
     const f = boot({ dearrowTitleFormatting: 'sentence_case', dearrowCleanEmojis: true });
     const r = f.parse(browse([tile('downvoted01', 'THIS IS AN AMAZING VIDEO')]));
@@ -986,6 +993,15 @@ run(async () => {
     await wait(200);
     const title = tileTitle(itemsOf(r)[0]);
     t('Remove Emojis and Fancy Text off: the emoji stays', title === 'Top 10 Anime Betrayals \uD83D\uDE31', title);
+  }
+  if (modern) {
+    // webOS 5 (Chrome 68) knows \p{L}, but not \p{Extended_Pictographic}.
+    const f = boot({ dearrowTitleFormatting: 'title_case', dearrowCleanEmojis: true }, { noPictographic: true });
+    const r = f.parse(browse([tile('downvoted01', 'top 10 anime betrayals \uD83D\uDE31')]));
+    await wait(200);
+    const title = tileTitle(itemsOf(r)[0]);
+    t('webOS 5: Title Case and the emoji taken out, without \\p{Extended_Pictographic}',
+      title === 'Top 10 Anime Betrayals' && f.errors.length === 0, title + ' | ' + f.errors.join(' | '));
   }
   {
     // Cycling the row in the panel: only what this TV's formatter has.

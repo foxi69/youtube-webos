@@ -590,7 +590,7 @@ const configOptions = new Map([
   // dearrow/lookup.js: titles as uploaded, not translated by YouTube (oEmbed).
   // The key keeps DeArrow's name from when it was a DeArrow option: no migration.
   ['dearrowUntranslatedTitles', { default: false, desc: 'Show Original Titles (Not Translated)' }],
-  // Every title shown, crowdsourced or YouTube's own (webOS 3 and 4: Title Case alone).
+  // Every title shown, crowdsourced or YouTube's own (webOS 3 to 5: Title Case alone).
   ['dearrowTitleFormatting', { default: isEnglishUI ? 'title_case' : 'disable', desc: 'Title Formatting' }],
   ['dearrowCleanEmojis', { default: true, desc: 'Remove Emojis and Fancy Text' }],
   ['dearrowCrowdThumbnails', { default: true, desc: 'Crowdsourced Thumbnails' }],
