@@ -96,7 +96,7 @@ jobs:
           
           # --- CONFIGURATION ---
           APP_INFO_PATH = 'assets/appinfo.json' 
-          ICON_PATH_IN_REPO = 'assets/icon.png'
+          ICON_PATH_IN_REPO = 'homebrew/icon.png'
           # ---------------------
           
           if not os.path.exists(APP_INFO_PATH):

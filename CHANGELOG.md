@@ -26,6 +26,7 @@ The settings are a new screen too: every setting of the old one is there, under 
 
 + The app id is `io.github.foxi69.foxtended` (before: `youtube.leanback.v4`, which YouTube's own app and YouTube AdFree have too), as webosbrew's repository asks. The TV's app list shows it as YouTube Foxtended.
 + One package for webOS 3 and newer in place of the two (webOS 22+ and webOS 3-6). Both repository links, `repo.json` and `repo-webos22.json`, give it.
++ The Homebrew Channel lists the app with an icon of its own, a fox that is a TV. On the TV's home screen the icon stays as it was.
 + DeArrow: every Title style (Title Formatting before) works on webOS 6 too, not only Title Case.
 + The settings have new names, shorter and in plain words, and the switches that take something away say Shown or Hidden: Ad Blocking is **Ads**, Force Max Quality is **Best quality**, Bypass Nag Screens is **Skip the questions**, Auto Skip is **Skip**, Manual Skip is **Ask first**. The README lists them all.
 + Shorts, set to Hidden: a Short that opens in YouTube's Shorts player all the same is closed again, back to the page before it. A Short opened by its address plays as an ordinary video, and stays. The idea is from webosbrew/youtube-webos#515.
