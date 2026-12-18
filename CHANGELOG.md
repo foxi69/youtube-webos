@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026/12/18
+
 YouTube Foxtended is an app of its own now, with one package for every TV. **It installs beside the old app, not over it:** uninstall the old one first, then sign in to the new one and set it up again. In this order, as uninstalling the old app clears the sign-in and settings of both.
 
 The settings are a new screen too: every setting of the old one is there, under a shorter name and with a line on what it does.
@@ -2369,7 +2371,8 @@ SponsorBlock Optimizations:
 
 - Created basic web app which launches YouTube TV.
 
-[Unreleased]: https://github.com/foxi69/youtube-webos/compare/v0.12.0...main
+[Unreleased]: https://github.com/foxi69/youtube-webos/compare/v1.0.0...main
+[1.0.0]: https://github.com/foxi69/youtube-webos/compare/v0.12.0...v1.0.0
 [0.12.0]: https://github.com/foxi69/youtube-webos/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/foxi69/youtube-webos/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/foxi69/youtube-webos/compare/v0.10.0...v0.11.0
