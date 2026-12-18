@@ -167,6 +167,7 @@ function tick() {
       askAgainAt = Date.now() + ASK_AGAIN_MS;
       getHeatmap(id).then((markers) => {
         if (lookupId !== id || videoId !== id || !timer) return;
+        askAgainAt = Date.now() + ASK_AGAIN_MS; // a failure is kept from its answer on, not from the question
         const video = getVideo();
         const duration = video && isFinite(video.duration) ? video.duration : 0;
         uri = markers ? buildHeatmapUri(markers, duration) : '';

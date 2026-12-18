@@ -2037,7 +2037,7 @@ class SponsorBlockHandler {
         const seg = this.skipSegments[segmentIdx];
         
         // The one gone back to plays to its end, whichever others lie over it.
-        if (this.tempWhitelistIndex !== -1 && !this.skipSegments.some((s) =>
+        if (this.tempWhitelistIndex !== -1 && !this.backSegments.some((s) =>
             s.originalIndex === this.tempWhitelistIndex && currentTime >= s.start && currentTime < s.end)) {
             this.tempWhitelistIndex = -1;
         }
@@ -2255,10 +2255,9 @@ class SponsorBlockHandler {
     }
 
     if (!targetSeg) return false;
-    // Inside a longer one that is skipped by itself (a self-promo in a sponsor):
-    // that one would skip again at once, so back to its start, or to that of one around it too.
+    // Part of a longer one that is skipped by itself (a self-promo in a sponsor): back to the whole of it.
     const around = (seg) => seg.mode === 'auto_skip' && seg.start <= targetSeg.start &&
-        seg.end > targetSeg.start && (seg.start < targetSeg.start || seg.end > targetSeg.end);
+        seg.end >= targetSeg.end && (seg.start < targetSeg.start || seg.end > targetSeg.end);
     // A manual one is offered at its own start, whatever it lies in.
     for (let outer; targetSeg.mode !== 'manual_skip' && (outer = this.skipSegments.find(around));) targetSeg = outer;
 

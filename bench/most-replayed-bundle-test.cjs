@@ -327,13 +327,19 @@ run(async () => {
     env.box(host, 100, 900, 1720, 80);
     env.box(host.querySelector('[idomkey="progress-bar"]'), 160, 950, 1600, 6);
     await wait(TICK * 2);
+    // It fails 8 seconds later, and the minute counts from there.
+    const { now } = env.win.Date;
+    let later = 8000;
+    env.win.Date.now = () => now() + later;
     env.lookups[0].onerror();
     await wait(TICK * 2);
     t(n('a failed lookup: nothing drawn, not asked again at once'), env.rule() === '' && env.lookups.length === 1);
-    const { now } = env.win.Date;
-    env.win.Date.now = () => now() + 62000;
+    later = 62000;
     await wait(TICK * 2);
-    t(n('...asked again after a minute'), env.lookups.length === 2 && env.lookups[1].videoId === A, String(env.lookups.length));
+    t(n('...nor a minute after it was sent'), env.lookups.length === 1, String(env.lookups.length));
+    later = 70000;
+    await wait(TICK * 2);
+    t(n('...asked again a minute after it failed'), env.lookups.length === 2 && env.lookups[1].videoId === A, String(env.lookups.length));
     if (env.lookups[1]) env.answer(env.lookups[1], heatmap(VALUES_A));
     await wait(TICK * 2);
     t(n('...and drawn'), graphPath(env.rule()) !== '');
