@@ -451,7 +451,7 @@ run(async () => {
   // fails; the next playing state does not pause and set it again.
   {
     const { log, s, emit } = boot({ forceQuality: 'max' }, { quality: 'hd720', state: 1, qualityThrows: true });
-    await wait(80);
+    await until(() => log.calls.includes('quality-threw') && log.calls.lastIndexOf('play') > log.calls.indexOf('quality-threw'));
     t('playing, range set, then a failure: precondition: paused, the range went through, the next call threw',
       log.calls.includes('pause') && log.calls.includes('range:hd2160') && log.calls.includes('quality-threw'), log.calls.join());
     t('playing, range set, then a failure: playback goes on after the failed call',
