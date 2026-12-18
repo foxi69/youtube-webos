@@ -21,7 +21,8 @@
 **[io.github.foxi69.foxtended_@VERSION@_all.ipk](https://github.com/foxi69/youtube-webos/releases/download/v@VERSION@/io.github.foxi69.foxtended_@VERSION@_all.ipk)**: one package for every TV, webOS 3 (2016) to webOS 26.
 
 > [!TIP]
-> Installed through Homebrew Channel with this fork's repository? Press **Update** on this app's entry there.
+> YouTube Foxtended 1.0.0 or newer installed through the Homebrew Channel? Press **Update** on its entry there.
+> Version 0.12 or older is another app, which this one does not update: uninstall it first, then install this one.
 
 ## ✨ What's new in @VERSION@
 
@@ -30,9 +31,10 @@
 ## 📦 Install
 
 > [!NOTE]
-> The official YouTube app can stay, but a cast from the phone then opens there. Uninstall it to cast to this app.
+> The official YouTube app can stay, but a cast from the phone then opens there. To cast to this app, uninstall it
+> before you sign in here: uninstalling it can clear this app's sign-in and settings too.
 
-- 🍺 **[Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel)**: add the repository, then press **Update** on this app's entry for each new release.
+- 🍺 **[Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel)**: add the repository and install the app from it; for each new release press **Update** on its entry.
 
   `https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo.json`
 

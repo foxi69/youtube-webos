@@ -113,7 +113,7 @@ webOS 1 and 2 (2014-2015 TVs) are not supported.
 - ⌨️ **[webOS TV CLI tools](https://webostv.developer.lge.com/develop/tools/cli-installation)**:
   `ares-install io.github.foxi69.foxtended...ipk` (see [Development TV setup](#development-tv-setup)).
 
-**Updating:** with the repo link added, press **Update** on this app's entry in the Homebrew Channel. The app's own **Update** button needs a TV that lets the app reach the Homebrew Channel, which webOS 25 and newer do not. On a pre-release, the Homebrew Channel's **Update** would take you back to the older full release. Without the Homebrew Channel, install the new `.ipk` the same way as the first one.
+**Updating:** with the repo link added, press **Update** on this app's entry in the Homebrew Channel. The app's own **Update** button needs a TV that lets the app reach the Homebrew Channel, which webOS 25 and newer do not. Version 0.12 or older is another app, so there is no **Update** from it to this one, nor back: uninstall the one you have, then install the other. On a pre-release of 1.0.0 or newer, the Homebrew Channel's **Update** would take you back to the older full release. Without the Homebrew Channel, install the new `.ipk` the same way as the first one.
 
 ## 🩺 Troubleshooting
 
@@ -640,22 +640,25 @@ Releases are drafted automatically and published only after a test on the TV:
 1. Every push to `main` runs [Draft release](.github/workflows/release.yml). It builds the `.ipk` and puts
    it in a **draft** release `v<version>`, with [`.github/release-notes.md`](.github/release-notes.md) and the
    CHANGELOG as release notes. Drafts are visible only to the repository's owner and collaborators.
-2. Download the `.ipk` from the draft on the [Releases](https://github.com/foxi69/youtube-webos/releases) page and
+2. Give the notes their number on `main`, by a pull request: `## [Unreleased]` in CHANGELOG.md becomes
+   `## [<version>] - <yyyy/mm/dd>`. The website and the app's update window show numbered versions only.
+3. Download the `.ipk` from the draft on the [Releases](https://github.com/foxi69/youtube-webos/releases) page and
    install it on the TV.
-3. If it works, open the draft and press **Publish release**. A full release creates the tag and runs
+4. If it works, open the draft and press **Publish release**. A full release creates the tag and runs
    [Update Homebrew Repository](.github/workflows/build_repo.yml), which points `repo.json`, `repo-webos22.json`
    (the same, for whoever added that link) and `homebrew/manifest.json` (for webosbrew's repository) at the new release, so Homebrew Channel offers the update. It also writes the
    release's version into `package.json`, `package-lock.json` and `assets/appinfo.json` on `main`, so a local build
    shows it, and moves the version flags of `screenshots/fork-trail.svg` on to the last three releases
    ([`tools/release-bump.cjs`](tools/release-bump.cjs)). None of them moves back for a release older than what
-   `main` has. Tick **Set as a pre-release** first to let testers download it while the Homebrew repository and
+   `main` has. Without a CHANGELOG section for the version it stops before any of this: add the section on `main` and
+   run the failed job again. Tick **Set as a pre-release** first to let testers download it while the Homebrew repository and
    `main` stay on the latest full release.
 
 **Version rule:** the draft takes the version in `package.json` while that is not published yet, so raising it by
 hand wins. Otherwise later pushes refresh the highest published release if it is a pre-release, or else the open
 draft; with neither, a new draft starts one patch above the highest published release (0.8.8 -> 0.8.9). A draft's
 build writes its version into `package.json` and `appinfo.json` on the runner only; `main` takes it when the release
-is published as a full release (step 3). Drafts of other versions are deleted.
+is published as a full release (step 4). Drafts of other versions are deleted.
 
 ### New work on other forks
 

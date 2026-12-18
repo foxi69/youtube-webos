@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 jobs:
-  # A draft and a pre-release show their commit in the settings heading and in
+  # A draft and a pre-release show their commit in the settings (App) and in
   # the notes, to tell their builds apart. A full release does not: publishing
   # does not rebuild, so its package is built again here from the same
   # commit, without the commit in the label, before repo.json takes its
@@ -27,6 +27,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check that the changelog has this version
+        # The website and the update window of installed apps read main's
+        # CHANGELOG.md and leave [Unreleased] out: without the section, people
+        # would be offered an update that says nothing about itself.
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          git fetch --depth=1 origin main
+          git show FETCH_HEAD:CHANGELOG.md > "$RUNNER_TEMP/changelog.md"
+          if ! grep -qF "## [${TAG#v}] - " "$RUNNER_TEMP/changelog.md"; then
+            echo "::error::CHANGELOG.md on main has no section for ${TAG#v}. Add it, then run this job again."
+            exit 1
+          fi
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
