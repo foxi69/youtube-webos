@@ -90,7 +90,8 @@
 ## 📦 Installation
 
 > [!IMPORTANT]
-> The official YouTube app can stay, but a cast from the phone then opens there. Uninstall it to cast to this app.
+> The official YouTube app can stay, but a cast from the phone then opens there. To cast to this app, uninstall it
+> before you sign in here: uninstalling it can clear this app's sign-in and settings too.
 
 **1. The package** is `io.github.foxi69.foxtended_<version>_all.ipk` on the [**Releases**](https://github.com/foxi69/youtube-webos/releases/latest) page: one for every TV from webOS 3 (2016) on.
 
