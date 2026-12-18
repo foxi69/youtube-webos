@@ -81,7 +81,6 @@ const PROFILE = {
   account: 'This account\'s own settings are in use.',
   guest: 'Guest: starts from the defaults each time, changes are not kept.'
 };
-const RED = '#e5383b';
 const CONFIRM_MS = 6000;
 const LIST_HEIGHT = 704;
 const PALETTE_WIDTH = 8;
@@ -390,7 +389,7 @@ export function createSettingsPanel(app) {
     const key = app.menuKey();
     const leaves = zone === 'topics' ? 'Close' : !opts ? 'Topics' : kindOf(now.key) === 'choice' ? 'Leave as it was' : 'Done';
     put('keys', (ok ? `<span class="h"><em>OK</em>${ok}</span>` : '') + `<button tabindex="-1" data-do="back"><em>Back</em>${leaves}</button>` +
-      (zone === 'rows' && changed(now.key) ? `<button tabindex="-1" data-do="default">${key === RED ? '' : '<span class="k kr"></span>'}Default</button>` : '') +
+      (zone === 'rows' && changed(now.key) ? `<button tabindex="-1" data-do="default">${configRead('shortcut_key_red') === 'config_menu' ? '' : '<span class="k kr"></span>'}Default</button>` : '') +
       (zone !== 'topics' && key ? `<button tabindex="-1" data-do="close"><span class="k" style="background:${key}"></span>Close</button>` : ''));
 
     Array.prototype.forEach.call(el.querySelectorAll('.focus,.cat.on'), (node) => { node.classList.remove('focus', 'on'); });
@@ -400,7 +399,7 @@ export function createSettingsPanel(app) {
     const lit = zone === 'topics' ? mark : chosen;
     if (lit) lit.classList.add('focus');
     const all = list.filter(isRow);
-    place(chosen, opts ? 'o' + now.key : 't' + topic, opts ? optAt / Math.max(1, lines.length - 1) : all.indexOf(now) / Math.max(1, all.length - 1));
+    place(chosen, opts ? 'o' + now.key : 't' + topic, opts ? Math.max(0, optAt) / Math.max(1, lines.length - 1) : all.indexOf(now) / Math.max(1, all.length - 1));
 
     // The keys belong to the screen, but for the text box while it is the chosen line.
     const box = opts && line && line.box ? ref.rail.querySelector('.ytaf-text-input') : null;
@@ -415,13 +414,13 @@ export function createSettingsPanel(app) {
     due = setTimeout(() => { due = 0; draw(); }, 0);
   }
 
-  // The left menu loaded again while its entries are listed: the chosen one stays chosen where it is now.
+  // The left menu loaded again while its entries are listed: the chosen one stays chosen where it is now,
+  // and with it gone none is (-1), so that OK changes no other one. The next arrow picks again.
   function entriesChanged() {
     const chosen = zone === 'choices' && lines[optAt];
     if (chosen && chosen.id) {
       lines = options(row());
-      const index = lines.map((line) => line.id).indexOf(chosen.id);
-      optAt = index === -1 ? Math.max(0, Math.min(optAt, lines.length - 1)) : index;
+      optAt = lines.map((line) => line.id).indexOf(chosen.id);
     }
     refresh();
   }

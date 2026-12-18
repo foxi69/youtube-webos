@@ -430,6 +430,16 @@ reporter.run(async () => {
     await wait(50);
     t('[sidebar] the chosen entry stays chosen when the menu comes in another order',
       was === 'Music' && names() === 'Search,Subscriptions,Gaming,Music' && chosen() === 'Music', `${was}; ${names()}; ${chosen()}`);
+    turned.items[2].guideSectionRenderer.items.pop();
+    win.JSON.parse(win.JSON.stringify(turned));
+    await wait(50);
+    const ok = () => win.document.querySelector('.ytaf-ui-container').dispatchEvent(trustedKey(win, 13));
+    ok();
+    t('[sidebar] with the chosen entry gone none is chosen, and OK hides no other one',
+      names() === 'Search,Subscriptions,Gaming' && chosen() === undefined && menu.value === 'All shown', `${names()}; ${chosen()}; ${menu.value}`);
+    menu.open();
+    win.document.querySelector('.ytaf-ui-container').dispatchEvent(trustedKey(win, 40));
+    t('[sidebar] and an arrow picks one again', chosen() === 'Subscriptions', String(chosen()));
     win.close();
   }
 

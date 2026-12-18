@@ -295,11 +295,14 @@ run(async () => {
     t(n(`...and follows it: Blue is ${action === 'None' ? 'off' : 'off, Yellow on'}`),
       (action === 'None' ? /Shows a Skip button/ : /Press Yellow to skip/).test(drawing()), (/class="note">([^<]*)/.exec(drawing()) || [])[1]);
   }
+  const menuOn = (key, name) => { setting(win, 'shortcut_key_' + key).pick(name); goTo('SponsorBlock', 'sbMode_intro'); };
+  const closeCues = () => panel().querySelectorAll('[data-do="close"] .k').length;
   const redCue = () => !!panel().querySelector('[data-do="default"] .kr');
   t(n('Red is named for Default'), redCue());
-  setting(win, 'shortcut_key_red').pick('Open settings');
-  goTo('SponsorBlock', 'sbMode_intro');
-  t(n('...but not when it closes the settings'), !redCue() && !!panel().querySelector('[data-do="default"]') && panel().querySelectorAll('[data-do="close"]').length === 2);
+  menuOn('red', 'Open settings');
+  t(n('...but not when it closes the settings'), !redCue() && !!panel().querySelector('[data-do="default"]') && closeCues() === 1);
+  menuOn('1', 'Open settings');
+  t(n('...nor when a number key opens them too'), !redCue() && closeCues() === 1, closeCues() + ' close');
 
   // ---- The focus stays in the settings ----
   d.getElementById('outside').focus();

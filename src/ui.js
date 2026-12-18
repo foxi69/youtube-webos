@@ -333,7 +333,11 @@ function showOptionsPanel(visible) {
           close: () => { panelInitBlock = false; showOptionsPanel(false); },
           videoChannel: currentVideoChannel,
           logo: () => LOGO_URLS[currentLogoVariant()],
-          menuKey: () => ({ red: '#e5383b', green: '#2fae4e', yellow: '#f5c518', blue: '#2f6fe0' })[shortcutKeys.find((k) => shortcutCache[k] === 'config_menu')] || ''
+          // The first coloured one, also when a number opens them too.
+          menuKey: () => {
+            const colours = { red: '#e5383b', green: '#2fae4e', yellow: '#f5c518', blue: '#2f6fe0' };
+            return colours[shortcutKeys.find((k) => colours[k] && shortcutCache[k] === 'config_menu')] || '';
+          }
         });
         document.body.appendChild(optionsPanel);
     }
