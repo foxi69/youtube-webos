@@ -146,6 +146,7 @@ jobs:
             exit 0
           elif [ "${{ steps.version.outputs.exists }}" = "true" ]; then
             # Published while this was building: its package stays as people got it.
+            # shortcut: a publish in the seconds from here to the upload is not seen; publish only with no run going.
             draft="$(gh release view "$TAG" --json isDraft --jq .isDraft)"
             if [ "$draft" != "true" ]; then
               echo "$TAG was published meanwhile: left alone" | tee -a "$GITHUB_STEP_SUMMARY"

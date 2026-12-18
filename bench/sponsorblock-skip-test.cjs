@@ -213,6 +213,35 @@ run(async () => {
     await env.playTo(31);
     t(n('...which then plays too'), env.state.time === 31, env.state.seeks.join(','));
   }
+  {
+    // Two from the same start and one over both: the longest is gone back to, and plays to its end.
+    const env = await boot({}, [seg('sponsor', 30, 40), seg('selfpromo', 30, 60), seg('interaction', 35, 45), seg('sponsor', 100, 120)]);
+    await env.playTo(10);
+    await env.playTo(30.2);
+    const landed = env.state.time;
+    await env.playTo(70);
+    env.sb().skipToPreviousSegment();
+    await wait(40);
+    const back = env.state.time;
+    for (const at of [31, 36, 41, 50, 59]) await env.playTo(at);
+    t(n('skip to previous, two from one start: the longer one plays to its end'), landed === 60 && back === 30 &&
+      env.state.time === 59, `${landed} ${back} ${env.state.time}`);
+    await env.playTo(90);
+    await env.playTo(100.2);
+    t(n('...and the one after it is skipped as ever'), env.state.time === 120, String(env.state.time));
+  }
+  {
+    // One to ask about inside one skipped by itself: it is offered at its own start, so back to that.
+    const env = await boot({ sbMode_selfpromo: 'manual_skip' }, [seg('sponsor', 30, 60), seg('selfpromo', 40, 45)]);
+    await env.playTo(10);
+    await env.playTo(30.2);
+    const landed = env.state.time;
+    await env.playTo(70);
+    env.sb().skipToPreviousSegment();
+    await wait(40);
+    t(n('skip to previous, a manual one inside: back to its own start'), landed === 40 && env.state.time === 40,
+      `${landed} ${env.state.time}`);
+  }
 
   // ---- The highlight ----
   {

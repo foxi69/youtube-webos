@@ -2036,7 +2036,9 @@ class SponsorBlockHandler {
         // We are inside a segment
         const seg = this.skipSegments[segmentIdx];
         
-        if (this.tempWhitelistIndex !== -1 && seg.originalIndex !== this.tempWhitelistIndex) {
+        // The one gone back to plays to its end, whichever others lie over it.
+        if (this.tempWhitelistIndex !== -1 && !this.skipSegments.some((s) =>
+            s.originalIndex === this.tempWhitelistIndex && currentTime >= s.start && currentTime < s.end)) {
             this.tempWhitelistIndex = -1;
         }
 
@@ -2064,9 +2066,7 @@ class SponsorBlockHandler {
             return;
         }
         
-        if (seg.originalIndex === this.tempWhitelistIndex) {
-            return;
-        }
+        if (this.tempWhitelistIndex !== -1) return;
         if (this.isUndone(seg)) return;
 
         const config = configGetAll();
@@ -2259,7 +2259,8 @@ class SponsorBlockHandler {
     // that one would skip again at once, so back to its start, or to that of one around it too.
     const around = (seg) => seg.mode === 'auto_skip' && seg.start <= targetSeg.start &&
         seg.end > targetSeg.start && (seg.start < targetSeg.start || seg.end > targetSeg.end);
-    for (let outer; (outer = this.skipSegments.find(around));) targetSeg = outer;
+    // A manual one is offered at its own start, whatever it lies in.
+    for (let outer; targetSeg.mode !== 'manual_skip' && (outer = this.skipSegments.find(around));) targetSeg = outer;
 
     this.tempWhitelistIndex = targetSeg.originalIndex;
     this.video.currentTime = targetSeg.start;
