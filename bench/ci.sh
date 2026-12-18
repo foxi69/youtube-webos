@@ -135,6 +135,7 @@ run sponsorblock-extras-test "$B" legacy
 run audio-only-test "$B" legacy
 run queue-shelf-test "$B" legacy
 run shorts-leave-test "$B" legacy
+run early-browse-test "$B" legacy
 run pivot-filters-test "$B"
 run settings-reset-test "$B"
 run clear-player-data-test "$B"
@@ -217,7 +218,7 @@ run webos-version-test "$M" modern
 # dependency-test (the emoji fix), speed-legacy-install-test and
 # emoji-loop-test, which are about webOS 3 and 4.
 for t in smoke adblock-test panel-test module-behaviour-test upstream-fixes-test \
-  new-features-test feed-features-test video-formats-test settings-backup-test caption-style-test subtitle-look-test oled-gradients-test speed-remember-test sponsorblock-extras-test audio-only-test queue-shelf-test shorts-leave-test dislike-timing-test per-account-test \
+  new-features-test feed-features-test video-formats-test settings-backup-test caption-style-test subtitle-look-test oled-gradients-test speed-remember-test sponsorblock-extras-test audio-only-test queue-shelf-test shorts-leave-test early-browse-test dislike-timing-test per-account-test \
   pivot-filters-test settings-reset-test clear-player-data-test preview-handover-test speed-preview-test \
   whats-new-test guide-fit-test keyboard-search-test screensaver-test quality-tag-test \
   watch-time-test search-filter-test low-memory-style-test review-fixes-test \
