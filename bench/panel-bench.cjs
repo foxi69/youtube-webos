@@ -31,6 +31,9 @@ const pumpFrame = () => { const q = rafQ; rafQ = []; for (const cb of q) cb(Date
 let created = 0;
 const realCreate = win.document.createElement.bind(win.document);
 win.document.createElement = function (t) { created++; return realCreate(t); };
+// The icons and the drawings.
+const realCreateNS = win.document.createElementNS.bind(win.document);
+win.document.createElementNS = function (ns, t) { created++; return realCreateNS(ns, t); };
 
 win.localStorage.setItem('ytaf-configuration', win.JSON.stringify({
   enableAdBlock: true, enableLegacyEmojiFix: true, enableSponsorBlock: true,
@@ -55,13 +58,13 @@ setTimeout(async () => {
   const visible = !!panel && panel.style.display === 'block';
   console.log(`=== ${label} ===`);
   console.log(`panel visible after the keypress : ${visible}`);
-  console.log(`createElement calls IN the handler: ${openCreated}`);
+  console.log(`elements made IN the handler      : ${openCreated}`);
   console.log(`handler wall time                 : ${openMs.toFixed(2)} ms`);
 
   // Let any deferred build work run.
   const beforeDefer = created;
   for (let f = 0; f < 30; f++) { pumpFrame(); await tick(); }
-  console.log(`createElement calls deferred to later frames: ${created - beforeDefer}`);
+  console.log(`elements made in later frames     : ${created - beforeDefer}`);
 
   console.log(`  ${'TOTAL panel'.padEnd(13)} ${String(panel ? panel.getElementsByTagName('*').length : 0).padStart(4)}`);
   console.log(`\nJSON:${JSON.stringify({ openCreated, openMs: +openMs.toFixed(2), deferred: created - beforeDefer, visible })}`);

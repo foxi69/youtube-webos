@@ -21,7 +21,7 @@
  *
  * The page's timers run ten times faster; the minute's refresh is run by hand.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, until, wait, setting } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -206,6 +206,8 @@ run(async () => {
     const env = await boot({ enableAutoLogin: true, autoSelectAccount: true }, { raw });
     env.openSelector();
     await pageMs(1000);
+    // The Enter is timed from the Down: on a busy computer it comes later.
+    await until(() => env.keys.length >= want.split(',').length);
     const codes = env.keys.map((k) => k.code).join();
     t(n(name + ': ' + (want === '13' ? 'Enter' : 'Down, then Enter')), codes === want && env.errors.length === 0, codes + ' ' + env.errors.join(' | '));
     env.win.close();
@@ -234,6 +236,7 @@ run(async () => {
       { identity: { identityType: 'UNAUTHENTICATED_IDENTITY_TYPE_GUEST' } });
     env.openSelector();
     await pageMs(1000);
+    await until(() => env.keys.length >= 2);
     const codes = env.keys.map((k) => k.code).join();
     const gap = env.keys.length === 2 ? env.keys[1].at - env.keys[0].at : -1;
     t(n('a guest: Down, then Enter a moment later'), codes === '40,13' && gap >= 200 / SPEED - 5, `${codes} gap=${gap}`);

@@ -3,7 +3,6 @@ __pycache__/
 *.tsbuildinfo
 dist/
 coverage/
-dist-mut/
 
 # Made locally: the packages (out/, legacy/, as build_repo.yml packs them;
 # _ipk_stash/ by build-local modern.cmd) and release-notes.sh's notes.md.

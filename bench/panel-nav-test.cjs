@@ -207,8 +207,8 @@ run(async () => {
   t(n('the focus is in the text box'), !!box() && focused() === box());
   box().value = 'abc';
   box().setSelectionRange(1, 1);
-  press(KEY.LEFT);
-  t(n('Left inside the text stays in the box'), focused() === box(), where());
+  const left = trustedKey(win, KEY.LEFT, box());
+  t(n('Left inside the text stays in the box, and moves the cursor'), focused() === box() && !left.defaultPrevented, where());
   press(KEY.OK);
   t(n('OK adds the word and empties the box'), box().value === '' && JSON.stringify(await stored('blockedKeywords')) === '["abc"]', JSON.stringify(config().blockedKeywords));
   box().value = 'ABC';

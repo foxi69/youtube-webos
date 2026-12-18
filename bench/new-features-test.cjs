@@ -436,10 +436,9 @@ reporter.run(async () => {
     const ok = () => win.document.querySelector('.ytaf-ui-container').dispatchEvent(trustedKey(win, 13));
     ok();
     t('[sidebar] with the chosen entry gone none is chosen, and OK hides no other one',
-      names() === 'Search,Subscriptions,Gaming' && chosen() === undefined && menu.value === 'All shown', `${names()}; ${chosen()}; ${menu.value}`);
-    menu.open();
+      names() === 'Search,Subscriptions,Gaming' && chosen() === undefined, `${names()}; ${chosen()}`);
     win.document.querySelector('.ytaf-ui-container').dispatchEvent(trustedKey(win, 40));
-    t('[sidebar] and an arrow picks one again', chosen() === 'Subscriptions', String(chosen()));
+    t('[sidebar] and an arrow in the same list picks one again', chosen() === 'Search' && menu.value === 'All shown', chosen() + '; ' + menu.value);
     win.close();
   }
 
@@ -460,7 +459,7 @@ reporter.run(async () => {
     const row = setting(h.win, 'aiVideos');
     t('[settings] AI videos shows the stored choice, and says what Hidden needs',
       row.value === 'Hidden' && /Hidden needs Ads set to Hidden/.test(row.text), row.value + ' ' + row.text);
-    t('[settings] AI videos stays usable with the ads shown', !row.dead);
+    t('[settings] AI videos can be set with the ads shown', !row.dead && row.pick('Marked') === 'Marked' && setting(h.win, 'enableAdBlock').value === 'Shown', row.value);
     h.win.close();
   }
   {

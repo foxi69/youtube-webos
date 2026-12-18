@@ -40,9 +40,10 @@ setTimeout(async () => {
     const rows = settingRows(win);
     t('every topic has rows, each with a name and a value', panel.querySelectorAll('.cat').length === new Set(rows.map((r) => r.topic)).size &&
       rows.length > 100 && rows.every((r) => r.key && r.name && r.value), rows.filter((r) => !r.name || !r.value).map((r) => r.key).join());
+    const keysOf = (topic, kind) => rows.filter((r) => r.topic === topic && kind.test(r.key)).map((r) => r.key.replace(kind, '')).sort().join();
     t('a key is asked about in one place: SponsorBlock has a row for each kind of part, Remote one for each key',
-      rows.filter((r) => r.topic === 'SponsorBlock' && /^sbMode_/.test(r.key)).length === 10 &&
-      rows.filter((r) => r.topic === 'Remote').length === 14, rows.filter((r) => r.topic === 'Remote').length);
+      keysOf('SponsorBlock', /^sbMode_/) === 'filler,highlight,hook,interaction,intro,musicofftopic,outro,preview,selfpromo,sponsor' &&
+      keysOf('Remote', /^shortcut_key_/) === '0,1,2,3,4,5,6,7,8,9,blue,green,red,yellow', keysOf('SponsorBlock', /^sbMode_/) + ' ' + keysOf('Remote', /^shortcut_key_/));
     // Pressed and let go, past the time in which the screen ignores it.
     const green = () => { key(win, GREEN, win.document.body, 'keyup'); key(win, GREEN); };
     await wait(600);

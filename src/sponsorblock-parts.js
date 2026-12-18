@@ -15,7 +15,10 @@ export function onMarkedParts(fn) {
 
 export function setMarkedParts(segments) {
   parts = segments.slice().sort((a, b) => a.segment[0] - b.segment[0]);
-  listeners.forEach((fn) => { fn(); });
+  // A listener that fails must not stop SponsorBlock's own start, stop or redraw.
+  listeners.forEach((fn) => {
+    try { fn(); } catch (e) { console.warn('[SponsorBlock] Parts list:', e); }
+  });
 }
 
 function partName(category) {

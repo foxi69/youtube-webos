@@ -157,9 +157,9 @@ const configs = [
   {
     // `ignores` field must be in the very bottom config.
     // src/vendor: third-party code, kept as its authors wrote it.
-    // dist-mut (the mutation sweep's builds) and coverage (c8's HTML report)
-    // are generated too; .gitignore lists them, but ESLint does not read it.
-    ignores: ['dist/**/*', 'dist-mut/**/*', 'coverage/**/*', '**/*-polyfill.*', 'src/vendor/**/*']
+    // coverage (c8's HTML report) is generated too; .gitignore lists it, but
+    // ESLint does not read that.
+    ignores: ['dist/**/*', 'coverage/**/*', '**/*-polyfill.*', 'src/vendor/**/*']
   }
 ] as const satisfies Linter.Config[];
 
