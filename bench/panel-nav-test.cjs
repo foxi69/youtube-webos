@@ -244,17 +244,17 @@ run(async () => {
 
   // ---- Looking at everything changes nothing ----
   win.ytaf_showOptionsPanel(true);
-  const before = JSON.stringify(await stored('') || config());
+  await wait(250); // a change is stored after 200 ms
+  const before = JSON.stringify(config());
   let lists = 0;
-  for (const { key } of settingRows(win)) {
-    if (key.charAt(0) === '@') continue;
-    const two = /^(?:On|Off|Shown|Hidden)$/.test(setting(win, key).value) && !/^(?:aiVideos|force|sbMode|timeRem|clockMode|search|subtitle|shrink)/.test(key);
-    if (two || setting(win, key).dead) continue;
+  for (const { key, dead, opens } of settingRows(win)) {
+    if (key.charAt(0) === '@' || dead || !opens) continue;
     const lines = setting(win, key).open().length;
     lists++;
     for (let i = 0; i < Math.min(lines, 6); i++) press(KEY.DOWN);
     press(KEY.BACK);
   }
+  await wait(250);
   t(n('every list opened and looked through: nothing is changed, and nothing broke'),
     lists > 30 && JSON.stringify(config()) === before && errors.length === 0, lists + ' ' + errors.join(' | '));
 

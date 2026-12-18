@@ -52,9 +52,10 @@ run(async () => {
     parent.set(false);
     const off = keys.map((key) => setting(win, key)).filter((s) => !(s.dead && s.text.indexOf(says) === 0));
     t(n(`${first} off: greyed out, and "${says}"`), off.length === 0, off.map((s) => s.text).join(' | '));
-    for (const key of keys) setting(win, key).click();
+    // Looked at after each: the next setting looked up would leave a list that opened.
+    const opened = keys.filter((key) => { setting(win, key).click(); return !!win.document.querySelector('.opt'); });
     t(n('...OK on them does nothing, their own values stay'),
-      JSON.stringify(keys.map((key) => setting(win, key).value)) === JSON.stringify(values) && !win.document.querySelector('.opt'));
+      JSON.stringify(keys.map((key) => setting(win, key).value)) === JSON.stringify(values) && opened.length === 0, opened.join());
     parent.set(true);
     t(n('...and back on: they can be changed again'), keys.every((key) => !setting(win, key).dead));
   }
@@ -81,7 +82,9 @@ run(async () => {
   t(n('every setting has a row, or is known to have none'), kept.length > 100 && missing.length === 0, kept.length + ' kept, without a row: ' + missing.join(', '));
   const twice = rows.filter((key, i) => rows.indexOf(key) !== i);
   t(n('only the rows of Overview are there twice'), twice.slice().sort().join() === rows.slice(0, 6).sort().join(), twice.join());
-  t(n('each row has a name and an explanation'), settingRows(win).every((r) => r.name && (r.text || r.name !== r.key)));
+  for (const key of ['enableAdBlock', 'enableSponsorBlock', 'enableDeArrow']) setting(win, key).set(true);
+  const mute = settingRows(win).filter((r) => !r.name || r.name === r.key || !setting(win, r.key).text.trim());
+  t(n('each row has a name and an explanation'), mute.length === 0, mute.map((r) => r.key).join());
 
   t(n('no page errors'), errors.length === 0, errors.join(' | '));
 });

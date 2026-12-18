@@ -389,7 +389,7 @@ export function createSettingsPanel(app) {
       (zone === 'rows' && changed(now.key) ? '<button tabindex="-1" data-do="default"><span class="k kr"></span>Default</button>' : '') +
       (zone !== 'topics' && key ? `<button tabindex="-1" data-do="close"><span class="k" style="background:${key}"></span>Close</button>` : ''));
 
-    Array.prototype.forEach.call(el.querySelectorAll('.focus,.cat.on'), (node) => { node.classList.remove('focus', 'on'); node.classList.remove('on'); });
+    Array.prototype.forEach.call(el.querySelectorAll('.focus,.cat.on'), (node) => { node.classList.remove('focus', 'on'); });
     const mark = ref.cats.children[topic];
     mark.classList.add('on');
     const chosen = ref.rail.querySelector(opts ? `[data-opt="${optAt}"]` : `[data-row="${at}"]`);

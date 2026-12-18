@@ -577,11 +577,21 @@ const t = (name, ok, extra) => {
     const after = await seen();
     t(n('the down arrow goes to the next topic'), after.inside && after.topic !== before.topic, `${before.topic} -> ${after.topic}`);
     await page.keyboard.press('ArrowRight');
+    const first = await seen();
     for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowDown');
     await page.waitForTimeout(500); // the list glides
     const deep = await seen();
     t(n('Down takes a long list along, the chosen row in full view'),
-      deep.overflow && !/translateY\(-?0px\)/.test(deep.moved) && deep.inView && deep.inside, JSON.stringify(deep));
+      deep.overflow && deep.text !== first.text && /translateY\(-[1-9]/.test(deep.moved) && deep.inView && deep.inside, JSON.stringify(deep));
+    // Another topic is there at once: its list does not glide in from where the last one stood.
+    const off = await page.evaluate(() => {
+      const el = document.querySelector('.ytaf-ui-container');
+      const top = (name) => el.querySelector(`[data-ref="${name}"]`).getBoundingClientRect().top;
+      const topics = [...el.querySelectorAll('.cat')];
+      topics[topics.findIndex((c) => c.classList.contains('on')) + 1].click();
+      return Math.round(top('rail') - top('list'));
+    });
+    t(n('a topic opens with its list at the top, without gliding there'), off === 0, off);
   }
 
   // The engine's own fetch through the bundle's hook.

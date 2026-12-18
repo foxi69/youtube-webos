@@ -461,7 +461,7 @@ function inSettings(win, fn) {
   return out;
 }
 
-/** Every row of the settings as { key, topic, name, text, value, dead }. */
+/** Every row of the settings as { key, topic, name, text, value, dead, opens }; `opens`: OK opens a list, not the other of two choices. */
 function settingRows(win) {
   const rows = [];
   inSettings(win, () => eachTopic(win, (topic) => {
@@ -469,7 +469,7 @@ function settingRows(win) {
       rows.push({
         key: row.getAttribute('data-key'), topic: topic.textContent, name: row.querySelector('b').textContent,
         text: (row.querySelector('small') || {}).textContent || '', value: row.querySelector('.tip').textContent,
-        dead: row.classList.contains('dead')
+        dead: row.classList.contains('dead'), opens: !!row.querySelector('.tip svg')
       });
     }
   }));
@@ -553,6 +553,12 @@ function setting(win, key) {
     pick(text) {
       return visit(() => {
         press();
+        // Of two choices OK takes the other one.
+        if (here()) {
+          if (valueOf(here()) !== text) press();
+          if (valueOf(here()) !== text) throw new Error(`no "${text}" for ${key}`);
+          return text;
+        }
         const line = lines().find((x) => nameOf(x) === text);
         if (!line) throw new Error(`no "${text}" for ${key}: ${lines().map(nameOf).join(' | ')}`);
         line.click();

@@ -25,9 +25,9 @@
 .ytaf-ui-container .rail { position: relative; transition: transform .18s ease-out; will-change: transform; }
 .ytaf-ui-container .fade { position: absolute; left: 0; right: 0; top: 0; height: 56px; background: linear-gradient(var(--win), transparent); opacity: 0; transition: opacity .18s; pointer-events: none; }
 .ytaf-ui-container .fade.lo { top: auto; bottom: 0; background: linear-gradient(transparent, var(--win)); }
-.ytaf-ui-container .still .rail,
-.ytaf-ui-container .still .track i,
-.ytaf-ui-container .still .fade { transition: none; }
+.ytaf-ui-container.still .rail,
+.ytaf-ui-container.still .track i,
+.ytaf-ui-container.still .fade { transition: none; }
 .ytaf-ui-container .grp { padding: 0 4px 12px; font-size: 27px; color: var(--soft); }
 .ytaf-ui-container .row+.grp { padding-top: 30px; }
 .ytaf-ui-container .row { display: flex; align-items: center; width: 100%; height: 98px; margin-bottom: 6px; padding: 0 24px; background: var(--row); border: 3px solid transparent; border-radius: 16px; }

@@ -701,10 +701,11 @@ run(async () => {
     await wait(300);
     t('OK in the text box adds the entry once', JSON.stringify(config().blockedKeywords) === '["Spoiler"]', JSON.stringify(config().blockedKeywords));
     t('...and the row counts it', keywords.value === '1 word', keywords.value);
-    keywords.pick('Spoiler');
+    keywords.open().find((line) => line.textContent === 'Spoiler').click();
+    // Looked at before anything else draws the settings again.
+    t('the focus stays in the settings after a removal', win.document.querySelector('.ytaf-ui-container').contains(win.document.activeElement));
     await wait(300);
     t('OK on the entry takes it out', JSON.stringify(config().blockedKeywords) === '[]');
-    t('the focus stays in the settings after a removal', win.document.querySelector('.ytaf-ui-container').contains(win.document.activeElement));
 
     const ads = setting(win, 'enableAdBlock').set(false);
     t('the feed filters wait for Ads while those are shown', keywords.dead && setting(win, 'blockedChannels').dead);
