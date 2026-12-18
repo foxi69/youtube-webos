@@ -24,6 +24,15 @@ const boot = (cfg, segments, opts = {}) => {
   return bootSponsorBlock(cfg, segments, opts);
 };
 
+/** Plays to each time in turn: '' when nothing jumped on the way, else where it did. */
+async function through(env, times) {
+  for (const at of times) {
+    await env.playTo(at);
+    if (env.state.time !== at) return `${at} -> ${env.state.time}`;
+  }
+  return '';
+}
+
 run(async () => {
   const f = modern ? 'modern' : 'legacy';
   const n = (s) => `${f}: ${s}`;
@@ -210,8 +219,8 @@ run(async () => {
     env.sb().skipToPreviousSegment();
     await wait(40);
     t(n('skip to previous, a chain of three: back to the last one that lies in no other'), landed === 90 && env.state.time === 50, `${landed} ${env.state.time}`);
-    for (const at of [51, 61, 75, 89]) await env.playTo(at);
-    t(n('...which plays to its end, the first one over it or not'), env.state.time === 89, env.state.seeks.join(','));
+    const jump = await through(env, [51, 61, 75, 89]);
+    t(n('...which plays to its end, the first one over it or not'), jump === '', jump);
   }
   {
     // One right after the other: two parts, and the key goes back one at a time.
@@ -223,9 +232,9 @@ run(async () => {
     env.sb().skipToPreviousSegment();
     await wait(40);
     const back = env.state.time;
-    for (const at of [61, 89]) await env.playTo(at);
-    t(n('skip to previous, two that touch: the second one, to its end'), landed === 90 && back === 60 && env.state.time === 89,
-      `${landed} ${back} ${env.state.time}`);
+    const jump = await through(env, [61, 75, 89]);
+    t(n('skip to previous, two that touch: the second one, to its end'), landed === 90 && back === 60 && jump === '',
+      `${landed} ${back} ${jump}`);
     await env.playTo(61);
     env.sb().skipToPreviousSegment();
     await wait(40);
@@ -251,9 +260,9 @@ run(async () => {
     env.sb().skipToPreviousSegment();
     await wait(40);
     const back = env.state.time;
-    for (const at of [31, 36, 41, 50, 59]) await env.playTo(at);
-    t(n('skip to previous, two from one start: the longer one plays to its end'), landed === 60 && back === 30 &&
-      env.state.time === 59, `${landed} ${back} ${env.state.time}`);
+    const jump = await through(env, [31, 36, 41, 50, 59]);
+    t(n('skip to previous, two from one start: the longer one plays to its end'), landed === 60 && back === 30 && jump === '',
+      `${landed} ${back} ${jump}`);
     await env.playTo(90);
     await env.playTo(100.2);
     t(n('...and the one after it is skipped as ever'), env.state.time === 120, String(env.state.time));
