@@ -46,7 +46,7 @@ run(async () => {
     config: {
       enableAdBlock: true, enableSponsorBlock: true, enableReturnYouTubeDislike: true,
       thumbnailQuality: 'off', enableAutoLogin: false, enableDeArrow: false,
-      checkForUpdates: false, showWhatsNew: false
+      checkForUpdates: false, showWhatsNew: false, sbTimeSaved: 3725, sbSkipCount: 7
     },
     // Set before the environment, which takes it away again in a legacy run.
     setup(w) { w.fetch = () => new Promise(() => {}); },
@@ -91,6 +91,10 @@ run(async () => {
 
   // ---- The topics ----
   d.getElementById('outside').focus();
+  press(KEY.GREEN);
+  panel().querySelector('[data-do="close"]').click();
+  t(n('the X closes them at once, also in the half second the keys wait'), !isOpen() && focused() === d.getElementById('outside'));
+  await wait(250); // the rest of a held press is swallowed
   press(KEY.GREEN);
   const openedAt = Date.now();
   t(n('green opens the settings, on the first topic, with the focus in them'),
@@ -258,9 +262,44 @@ run(async () => {
   t(n('every list opened and looked through: nothing is changed, and nothing broke'),
     lists > 30 && JSON.stringify(config()) === before && errors.length === 0, lists + ' ' + errors.join(' | '));
 
-  // ---- A change made elsewhere ----
+  // ---- The time saved ----
   goTo('SponsorBlock', '@saved');
-  t(n('the time saved is shown as it is'), tip() === setting(win, '@saved').value && /0 skips so far/.test(setting(win, '@saved').text), tip());
+  const besideRow = () => panel().querySelector('.side .txt').textContent;
+  t(n('the time saved is shown in hours and minutes, with the skips'), tip() === '1 h 2 min' && /\b7 skips so far/.test(besideRow()), tip() + ' ' + besideRow());
+  press(KEY.OK);
+  t(n('OK counts both from zero'), tip() === '0 s' && /\b0 skips so far/.test(besideRow()), tip() + ' ' + besideRow());
+
+  // ---- What the viewer typed, and the drawings ----
+  const keywords = setting(win, 'blockedKeywords');
+  keywords.open();
+  box().value = 'var(--fox)';
+  press(KEY.OK);
+  t(n('a word that looks like a colour of the theme is shown as typed'), all('.opt span').some((x) => x.textContent === 'var(--fox)'), lit().textContent);
+  keywords.pick('var(--fox)');
+  const drawing = () => (panel().querySelector('.shot') || {}).innerHTML || '';
+  setting(win, 'clockMode').open();
+  const clocks = [0, 1, 2].map(() => { press(KEY.DOWN); return drawing(); });
+  t(n('the choices of the clock are seen in a drawing'), clocks.every((x) => x && !/var\(--/.test(x)) && clocks[0] !== clocks[1], clocks.map((x) => x.length).join());
+  press(KEY.BACK);
+  setting(win, 'searchType').open();
+  t(n('a choice no drawing shows has none'), drawing() === '');
+  press(KEY.BACK);
+
+  // ---- The keys named on the screen ----
+  setting(win, 'sbMode_intro').pick('Ask first');
+  t(n('the drawing names the key that skips'), goTo('SponsorBlock', 'sbMode_intro') && (await wait(250), /Press Blue to skip/.test(drawing())), drawing().slice(-400));
+  for (const [key, action] of [['blue', 'None'], ['yellow', 'Skip or go to highlight']]) {
+    setting(win, 'shortcut_key_' + key).pick(action);
+    goTo('SponsorBlock', 'sbMode_intro');
+    await wait(250);
+    t(n(`...and follows it: Blue is ${action === 'None' ? 'off' : 'off, Yellow on'}`),
+      (action === 'None' ? /Shows a Skip button/ : /Press Yellow to skip/).test(drawing()), (/class="note">([^<]*)/.exec(drawing()) || [])[1]);
+  }
+  const redCue = () => !!panel().querySelector('[data-do="default"] .kr');
+  t(n('Red is named for Default'), redCue());
+  setting(win, 'shortcut_key_red').pick('Open settings');
+  goTo('SponsorBlock', 'sbMode_intro');
+  t(n('...but not when it closes the settings'), !redCue() && !!panel().querySelector('[data-do="default"]') && panel().querySelectorAll('[data-do="close"]').length === 2);
 
   // ---- The focus stays in the settings ----
   d.getElementById('outside').focus();
@@ -293,7 +332,7 @@ run(async () => {
   press(KEY.GREEN);
   await wait(550);
   panel().querySelector('[data-do="close"]').click();
-  t(n('the X closes them with the pointer'), !isOpen());
+  t(n('the X closes them with the pointer, and the clock may show again'), !isOpen() && !d.documentElement.classList.contains('ytaf-settings-open'));
 
   // The opener disabled while they are open: its focus() does nothing, and the
   // hidden settings must still let go of the focus.

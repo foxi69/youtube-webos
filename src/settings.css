@@ -2,8 +2,10 @@
    theme's colour before the sheet goes into the page: Chromium 38 (webOS 3)
    has no custom properties. No inset, flex gap or grid either, for the same
    engine. */
-/* The whole screen, drawn at 1920 x 1080 and scaled to the TV's (settings-panel.js). */
-.ytaf-ui-container { position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; z-index: 1000; outline: 0; background: rgba(0, 0, 0, .62); color: var(--ink); font: 500 32px/1.2 "ytaf-barlow", "Arial Narrow", sans-serif; text-align: left; }
+/* The whole screen, drawn at 1920 x 1080 and scaled to the TV's (settings-panel.js).
+   Above the clock (1199) and the Skip button (1200), which a pointer could press
+   through it; below the notifications (10001). */
+.ytaf-ui-container { position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; z-index: 9000; outline: 0; background: rgba(0, 0, 0, .62); color: var(--ink); font: 500 32px/1.2 "ytaf-barlow", "Arial Narrow", sans-serif; text-align: left; }
 .ytaf-ui-container.glass { background: rgba(0, 0, 0, .22); }
 .ytaf-ui-container * { box-sizing: border-box; min-width: 0; }
 .ytaf-ui-container button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left; outline: 0; }

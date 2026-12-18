@@ -70,7 +70,7 @@ function place(button) {
 }
 
 /** The key set to Manual Skip / Jump to Highlight, as the button names it, or '' for none. */
-function skipKeyName() {
+export function skipKeyName() {
   for (const color of ['blue', 'red', 'green', 'yellow']) {
     if (configRead(`shortcut_key_${color}`) === 'sb_manual_skip') return KEY_NAMES[color];
   }

@@ -329,7 +329,8 @@ function showOptionsPanel(visible) {
 		panelInitBlock = true;
         setTimeout(() => { panelInitBlock = false; }, 500);
         optionsPanel = createSettingsPanel({
-          close: () => showOptionsPanel(false),
+          // Its own X and Back work at once; the half second is for the key that opened it.
+          close: () => { panelInitBlock = false; showOptionsPanel(false); },
           videoChannel: currentVideoChannel,
           logo: () => LOGO_URLS[currentLogoVariant()],
           menuKey: () => ({ red: '#e5383b', green: '#2fae4e', yellow: '#f5c518', blue: '#2f6fe0' })[shortcutKeys.find((k) => shortcutCache[k] === 'config_menu')] || ''

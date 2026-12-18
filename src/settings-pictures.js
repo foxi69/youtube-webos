@@ -6,6 +6,7 @@
  */
 import { escapeText } from './markup.js';
 import { configGetDesc } from './config.js';
+import { skipKeyName } from './sponsorblock-skip-button.js';
 import { VERSION_LABEL } from './version.js';
 import qrKofiUrl from './icons/qr-kofi.svg';
 import qrGithubUrl from './icons/qr-github.svg';
@@ -155,9 +156,10 @@ function sponsor(key) {
   const sb = on('enableSponsorBlock');
   const marks = !sb ? '' : PARTS.filter((p) => look.get('sbMode_' + p[0]) !== 'disable').map((p) =>
     `<i style="left:${p[1]}%;width:${p[2]}%;background:${look.colour('sbMode_' + p[0])}${p === part ? ';top:-8px;height:24px;border-radius:4px' : ''}"></i>`).join('');
+  const skipKey = skipKeyName();
   const says = {
     auto_skip: part[0] === 'highlight' ? 'Starts at the highlight' : part[3] + ' skipped',
-    ask: 'Go to the highlight?', manual_skip: 'Press Blue to skip', seek_bar: 'Plays, marked in colour'
+    ask: 'Go to the highlight?', manual_skip: skipKey ? `Press ${skipKey} to skip` : 'Shows a Skip button', seek_bar: 'Plays, marked in colour'
   }[look.get('sbMode_' + part[0])] || 'Plays, not marked';
   return `<div class="vid">${film(1)}<div class="shade"></div>${note(sb ? says : 'Every part plays')}<div class="vt">${part[3]}</div>${bar(marks)}` +
     times('18:24' + (key === 'sbShowTimeWithSkips' && on(key) ? ' (13:52)' : '')) + '</div>';
@@ -202,6 +204,9 @@ function app(key) {
     (code ? `<img alt="" style="width:238px;height:238px;border-radius:10px;background:#fff;margin-bottom:16px" src="${code[0]}"/><span>${code[1]}</span>` :
       `<img alt="" style="width:176px;height:176px" src="${look.logo}"/><span class="ytaf-about-version">YouTube Foxtended ${escapeText(VERSION_LABEL)}</span>`) + '</div>';
 }
+
+// In a topic without a drawing beside its rows: the settings whose choices can be seen in one.
+export const PICTURED = ['aiVideos', 'minVideoLength', 'maxVideoAge', 'forceQuality', 'uiBrightness', 'logoStyle', 'clockMode'];
 
 export function picture(key, scene, view) {
   look = view;

@@ -572,6 +572,21 @@ const t = (name, ok, extra) => {
         overflow: el.querySelector('[data-ref="rail"]').offsetHeight > el.querySelector('[data-ref="list"]').offsetHeight,
         moved: el.querySelector('[data-ref="rail"]').style.transform, inView: r.top >= list.top - 1 && r.bottom <= list.bottom + 1 };
     });
+    // The Skip button of a part is not to be pressed through the settings, which have the whole screen.
+    const overSkip = await page.evaluate(() => {
+      const skip = document.createElement('div');
+      skip.className = 'ytaf-sb-skip-button';
+      skip.textContent = 'Skip';
+      document.body.appendChild(skip);
+      const r = skip.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      const on = { width: r.width, hit: !!hit && !!hit.closest('.ytaf-ui-container') };
+      skip.className = 'webOs-watch';
+      on.clock = getComputedStyle(skip).visibility;
+      skip.remove();
+      return on;
+    });
+    t(n('the settings lie over the Skip button, and the clock is hidden'), overSkip.width > 0 && overSkip.hit && overSkip.clock === 'hidden', JSON.stringify(overSkip));
     const before = await seen();
     await page.keyboard.press('ArrowDown');
     const after = await seen();

@@ -143,7 +143,9 @@ const makeConfig = (env) => {
         new CopyPlugin({
           patterns: [
             { context: 'assets', from: '**/*' },
-            { context: 'src', from: 'index.html' }
+            { context: 'src', from: 'index.html' },
+            // The licence of the font in the bundle goes with it.
+            { context: 'src/fonts', from: 'OFL.txt', to: 'Barlow-OFL.txt' }
           ]
         }),
         new TransformAsyncModulesPlugin({

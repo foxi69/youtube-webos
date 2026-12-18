@@ -54,6 +54,10 @@ run(async () => {
     button.click();
     await sleep(300);
     t('a press after leaving counts as the first', stored().enableAdBlock === false, String(stored().enableAdBlock));
+    win.dispatchEvent(new win.CustomEvent('ytaf-profile-change', { detail: {} }));
+    button.click();
+    await sleep(300);
+    t('a press before another account came counts as the first', stored().enableAdBlock === false, String(stored().enableAdBlock));
     button.click();
     t('the row says so after the reset', button.value === 'Done', button.value);
     await sleep(300);

@@ -25,3 +25,8 @@ html:not(.oled-theme-active) .webOs-watch:not(.ytaf-clock-faint) {
   right: auto;
   left: 0;
 }
+
+/* Half of it would stick out from behind the settings. */
+.ytaf-settings-open .webOs-watch {
+  visibility: hidden;
+}

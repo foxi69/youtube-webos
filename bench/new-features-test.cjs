@@ -9,7 +9,7 @@
  * environment, instead of a Chrome 38 one. Both run with a
  * webOS 23 user agent.
  */
-const { createReporter, bootPage, wait, UA, setting, settingRows } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, wait, UA, setting, settingRows } = require('./harness.cjs');
 
 const PREMIUM_URL = 'https://www.gstatic.com/youtube/img/branding/livingroom/premium/wordmark_truncated/fullcolor_white_57_2x_v2.png';
 const DEFAULT_URL = 'https://www.gstatic.com/youtube/img/branding/livingroom/youtube/wordmark/fullcolor_white_57_2x_v2.png';
@@ -417,8 +417,19 @@ reporter.run(async () => {
     const said = win.document.querySelector('.grp.say');
     t('[sidebar] before the menu has loaded, the row says so', !!said && /None yet/.test(said.textContent));
     win.JSON.parse(win.JSON.stringify(sideGuide()));
-    const rows = menu.list().length;
-    t('[sidebar] and lists the entries once it has', rows === 4, String(rows));
+    await wait(50);
+    // The list that is open, not one opened again.
+    const names = () => Array.from(win.document.querySelectorAll('.opt span:not([class])'), (x) => x.textContent).join();
+    t('[sidebar] and lists the entries once it has', names() === 'Search,Subscriptions,Music,Gaming', names());
+    const chosen = () => (win.document.querySelector('.opt.focus span') || {}).textContent;
+    for (let i = 0; i < 2; i++) win.document.querySelector('.ytaf-ui-container').dispatchEvent(trustedKey(win, 40));
+    const was = chosen();
+    const turned = sideGuide();
+    turned.items[2].guideSectionRenderer.items.reverse();
+    win.JSON.parse(win.JSON.stringify(turned));
+    await wait(50);
+    t('[sidebar] the chosen entry stays chosen when the menu comes in another order',
+      was === 'Music' && names() === 'Search,Subscriptions,Gaming,Music' && chosen() === 'Music', `${was}; ${names()}; ${chosen()}`);
     win.close();
   }
 

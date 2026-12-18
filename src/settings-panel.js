@@ -15,7 +15,7 @@ import {
 } from './config.js';
 import { COLOURS, TOPICS, choicesOf, colourKeyOf, kindOf, needOf } from './settings-data.js';
 import { escapeText as esc, fillWith } from './markup.js';
-import { picture } from './settings-pictures.js';
+import { PICTURED, picture } from './settings-pictures.js';
 import { aboutRows } from './about.js';
 import { clearPlayerData } from './clear-player-data.js';
 import { blockChannel } from './long-press-menu.js';
@@ -81,6 +81,7 @@ const PROFILE = {
   account: 'This account\'s own settings are in use.',
   guest: 'Guest: starts from the defaults each time, changes are not kept.'
 };
+const RED = '#e5383b';
 const CONFIRM_MS = 6000;
 const LIST_HEIGHT = 704;
 const PALETTE_WIDTH = 8;
@@ -110,7 +111,7 @@ export function createSettingsPanel(app) {
   let optAt = 0;
   // A choice being looked at: the drawing shows it, nothing is stored yet.
   let trial = {};
-  // The @ row waiting for a second OK, or that has just done its work.
+  // The @ row waiting for a second OK, or that has just done its work or could not.
   let asked = null;
   let askedTimer = 0;
 
@@ -139,12 +140,12 @@ export function createSettingsPanel(app) {
 
   function twice(label, action) {
     return {
-      value: () => (asked && asked.label === label ? (asked.done ? 'Done' : 'Press OK again') : label),
+      value: () => (asked && asked.label === label ? (asked.done ? 'Done' : asked.failed ? 'Failed, OK tries again' : 'Press OK again') : label),
       run() {
         clearTimeout(askedTimer);
         if (asked && asked.label === label && !asked.done) {
-          asked = { label, done: true };
-          action();
+          const failed = action() === false;
+          asked = { label, done: !failed, failed };
         } else {
           asked = { label, done: false };
         }
@@ -288,13 +289,13 @@ export function createSettingsPanel(app) {
   let skin = '';
   // What each part was last drawn from: only what differs is written again, so the list stays and can glide.
   let was = {};
+  // Only for the sheet and the drawings: a word or a name the viewer typed stays as it was typed.
   const fill = (text) => text.replace(/var\((--[a-z]+)\)/g, (m, name) => vars[name]);
 
   function put(name, html) {
-    const filled = fill(html);
-    if (was[name] === filled) return;
-    was[name] = filled;
-    fillWith(ref[name], filled);
+    if (was[name] === html) return;
+    was[name] = html;
+    fillWith(ref[name], html);
   }
 
   function dress() {
@@ -332,6 +333,8 @@ export function createSettingsPanel(app) {
   const CALM = window.matchMedia ? window.matchMedia('(prefers-reduced-motion:reduce)') : { matches: false };
   let late = 0;
   let moved = false;
+  // The choices on the screen, as last drawn.
+  let lines = [];
 
   function rowMarkup(r, i, picture) {
     const need = needOf(r);
@@ -356,7 +359,8 @@ export function createSettingsPanel(app) {
     const now = row();
     const opts = zone === 'choices';
     const withPicture = !!TOPICS[topic].picture;
-    const lines = opts ? options(now) : [];
+    lines = opts ? options(now) : [];
+    const pictured = withPicture || (opts && PICTURED.indexOf(now.key) !== -1);
     put('cats', TOPICS.map((t, i) => `<button tabindex="-1" class="cat" data-cat="${i}">${t.name}</button>`).join(''));
     put('title', esc(opts ? nameOf(now.key) : TOPICS[topic].name));
     ref.main.className = 'main' + (withPicture || opts ? ' split' : '');
@@ -367,8 +371,8 @@ export function createSettingsPanel(app) {
     if (withPicture || opts) {
       const plain = kindOf(now.key) === 'choice' && changed(now.key) && !same(configRead(now.key), configGetDefault(now.key));
       const def = needOf(now) || (plain ? 'Default: ' + (choicesOf(now.key).filter((c) => c.value === configGetDefault(now.key))[0] || { text: '' }).text : '');
-      if (withPicture) pic = `<div class="fr"><div class="shot">${picture(now.key, now.scene, look)}</div></div>`;
-      words = `<p class="txt"${withPicture ? '' : ' style="margin:0"'}>${esc(explain(now))}</p><p class="def">${esc(def)}</p>`;
+      if (pictured) pic = `<div class="fr"><div class="shot">${fill(picture(now.key, now.scene, look))}</div></div>`;
+      words = `<p class="txt"${pictured ? '' : ' style="margin:0"'}>${esc(explain(now))}</p><p class="def">${esc(def)}</p>`;
     }
     put('words', words);
     // Moving down a list: the list glides first and the picture follows, so no frame is lost to drawing it.
@@ -386,7 +390,7 @@ export function createSettingsPanel(app) {
     const key = app.menuKey();
     const leaves = zone === 'topics' ? 'Close' : !opts ? 'Topics' : kindOf(now.key) === 'choice' ? 'Leave as it was' : 'Done';
     put('keys', (ok ? `<span class="h"><em>OK</em>${ok}</span>` : '') + `<button tabindex="-1" data-do="back"><em>Back</em>${leaves}</button>` +
-      (zone === 'rows' && changed(now.key) ? '<button tabindex="-1" data-do="default"><span class="k kr"></span>Default</button>' : '') +
+      (zone === 'rows' && changed(now.key) ? `<button tabindex="-1" data-do="default">${key === RED ? '' : '<span class="k kr"></span>'}Default</button>` : '') +
       (zone !== 'topics' && key ? `<button tabindex="-1" data-do="close"><span class="k" style="background:${key}"></span>Close</button>` : ''));
 
     Array.prototype.forEach.call(el.querySelectorAll('.focus,.cat.on'), (node) => { node.classList.remove('focus', 'on'); });
@@ -409,6 +413,17 @@ export function createSettingsPanel(app) {
   function refresh() {
     if (due || !isOpen()) return;
     due = setTimeout(() => { due = 0; draw(); }, 0);
+  }
+
+  // The left menu loaded again while its entries are listed: the chosen one stays chosen where it is now.
+  function entriesChanged() {
+    const chosen = zone === 'choices' && lines[optAt];
+    if (chosen && chosen.id) {
+      lines = options(row());
+      const index = lines.map((line) => line.id).indexOf(chosen.id);
+      optAt = index === -1 ? Math.max(0, Math.min(optAt, lines.length - 1)) : index;
+    }
+    refresh();
   }
 
   // ---- the place of the list ----
@@ -665,6 +680,7 @@ export function createSettingsPanel(app) {
   window.addEventListener('resize', () => { if (isOpen()) fit(); });
 
   el.show = (visible) => {
+    document.documentElement.classList.toggle('ytaf-settings-open', visible);  // the clock would stick out (watch.css)
     if (visible) {
       el.style.display = 'block';
       fit();
@@ -684,8 +700,8 @@ export function createSettingsPanel(app) {
     if (key.charAt(0) !== '@') { tell(key); tell(colourKeyOf(key)); }
   }); });
   tell('sbTimeSaved');
-  window.addEventListener('ytaf-profile-change', refresh);
-  window.addEventListener(SIDEBAR_ENTRIES_EVENT, refresh);
+  window.addEventListener('ytaf-profile-change', () => { calm(); refresh(); });  // a Reset half done was for the other account
+  window.addEventListener(SIDEBAR_ENTRIES_EVENT, entriesChanged);
   onMarkedParts(refresh);
   return el;
 }

@@ -24,7 +24,8 @@ import { isWebOS25, simulatorMode } from './webos-utils.js';
  * applies (at once if left out)]. A key that starts with @ is no setting: the
  * row does something, or lists something (settings-panel.js and about.js).
  * `scene` picks the drawing (settings-pictures.js); with `picture` it stands
- * beside the rows, else it shows only beside the choices of one.
+ * beside the rows, else it shows only beside the choices that can be seen in
+ * it (PICTURED there).
  */
 export const TOPICS = [
   { name: 'Home feed', scene: 'feed', rows: [
@@ -200,7 +201,7 @@ export const TOPICS = [
     ['checkForUpdates', 'Once at every start.'],
     ['showWhatsNew', 'A list of the changes, once after an update.'],
     'Start again',
-    ['@reset', 'Sets every setting of this app back to its default.'],
+    ['@reset', 'Sets every setting back to its default. Settings per account and the time saved stay as they are.'],
     ['@clear', 'For a TV that gets only low quality or keeps loading. Your settings and accounts stay, and the app restarts.'],
     'Support',
     ['@kofi', 'The app is free and stays free. If you would like to support it, scan the code with your phone.'],

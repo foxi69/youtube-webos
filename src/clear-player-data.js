@@ -38,15 +38,16 @@ function clearPending() {
   }
 }
 
-/** Marks the data to clear and reloads the app; the keys go as it starts again. */
+/** Marks the data to clear and reloads the app; the keys go as it starts again. False if it could not be marked. */
 export function clearPlayerData() {
   try {
     window.localStorage.setItem(PENDING_KEY, '1');
   } catch (error) {
     console.error('[ClearPlayerData] Could not mark the data:', error);
-    return;
+    return false;
   }
   window.location.reload();
+  return true;
 }
 
 clearPending();

@@ -72,6 +72,26 @@ run(async () => {
     t('no page errors', otherErrors(errors).length === 0, otherErrors(errors).join(' | '));
   }
 
+  // ---- The mark cannot be stored: it says so, and the next press tries again ----
+  {
+    const { win, errors } = boot(storageWith({}));
+    const button = setting(win, '@clear');
+    const proto = win.Storage.prototype;
+    const setItem = proto.setItem;
+    proto.setItem = function(key, value) {
+      if (key === PENDING) throw new Error('full');
+      return setItem.call(this, key, value);
+    };
+    button.click();
+    button.click();
+    t('a mark that cannot be stored is not called Done', button.value === 'Failed, OK tries again', button.value);
+    t('...and does not reload', reloads(errors) === 0, String(reloads(errors)));
+    proto.setItem = setItem;
+    button.click();
+    await sleep(50);
+    t('...and the next press marks the data and reloads', win.localStorage.getItem(PENDING) === '1' && reloads(errors) === 1, button.value);
+  }
+
   // ---- The next start: the player and device keys go, the rest stays ----
   {
     const { win, errors } = boot(storageWith({ [PENDING]: '1' }));
