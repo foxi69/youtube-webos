@@ -208,8 +208,8 @@ and the [Releases](https://github.com/foxi69/youtube-webos/releases) page.
 
 | Button | Default | Notes |
 |---|---|---|
-| 🟩 Green | Open/close the settings | If no button is set to *Open settings*, Green is forced back to it. In the settings it closes them. |
-| 🟥 Red | Black screen | Blacks out the screen while the sound plays. Notifications stay visible and the clock is hidden. In the settings it sets the chosen row back to its default, unless Red is the button that opens them: then it closes them. |
+| 🟩 Green | Open/close the settings | If no button is set to *Open settings*, Green is forced back to it. The button set to *Open settings* also closes them. |
+| 🟥 Red | Black screen | Blacks out the screen while the sound plays. Notifications stay visible and the clock is hidden. In the settings it sets the chosen row back to its default, unless Red is set to *Open settings*. |
 | 🟨 Yellow | *None* (YouTube's own search) | Can be set to any action, see below. While it is *None*, YouTube's search binding keeps working. |
 | 🟦 Blue | Skip or go to highlight | Just after SponsorBlock has skipped something, it takes the skip back. |
 | 5 | Next chapter | |
@@ -246,7 +246,7 @@ letters to the app; webOS 25 and 26 do not (see *Type with a keyboard*).
 
 ## ⚙️ Settings
 
-Open them with 🟩 **Green**, or with the 🦊 button the Magic Remote pointer shows. The topics are on the left, each setting says what it
+Open and close them with 🟩 **Green** (or the button you set to *Open settings*), or open them with the 🦊 button the Magic Remote pointer shows. The topics are on the left, each setting says what it
 does, and a drawing shows what you are about to choose.
 
 - **Arrows and OK:** Right goes into a topic, OK changes a setting or opens its choices, Left or Back goes back. Looking at a choice changes
