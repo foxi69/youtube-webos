@@ -78,8 +78,6 @@
 .ytaf-ui-container .keys em { font-style: normal; font-weight: 600; color: var(--ink); margin-right: 12px; }
 .ytaf-ui-container .k { width: 44px; height: 18px; border-radius: 9px; display: block; }
 .ytaf-ui-container .kr { background: #e5383b; }
-.ytaf-ui-container .kg { background: #2fae4e; }
-.ytaf-ui-container .ky { background: #f5c518; }
 .ytaf-ui-container .shot { position: relative; width: 592px; height: 333px; border-radius: 8px; overflow: hidden; background: #0c0c0d; color: #fff; }
 
 /* the box to type a name into, the first line of a list */
