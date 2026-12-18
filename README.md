@@ -209,7 +209,7 @@ and the [Releases](https://github.com/foxi69/youtube-webos/releases) page.
 | Button | Default | Notes |
 |---|---|---|
 | 🟩 Green | Open/close the settings | If no button is set to *Open settings*, Green is forced back to it. In the settings it closes them. |
-| 🟥 Red | Black screen | Blacks out the screen while the sound plays. Notifications stay visible and the clock is hidden. In the settings it sets the chosen row back to its default. |
+| 🟥 Red | Black screen | Blacks out the screen while the sound plays. Notifications stay visible and the clock is hidden. In the settings it sets the chosen row back to its default, unless Red is the button that opens them: then it closes them. |
 | 🟨 Yellow | *None* (YouTube's own search) | Can be set to any action, see below. While it is *None*, YouTube's search binding keeps working. |
 | 🟦 Blue | Skip or go to highlight | Just after SponsorBlock has skipped something, it takes the skip back. |
 | 5 | Next chapter | |
@@ -253,7 +253,7 @@ does, and a drawing shows what you are about to choose.
   nothing until you press OK.
 - **Magic Remote:** click anything, the wheel rolls the list, and the X in the corner closes the settings.
 - 🟥 **Red** sets the chosen row back to its default; a list of channels or words asks for a second press first. The value of a row you have
-  changed is in bold.
+  changed is in bold. If Red is set to *Open settings*, it closes them instead: click **Default** at the bottom with the Magic Remote.
 - A greyed-out row says what to turn on first.
 
 <p align="center">

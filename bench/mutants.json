@@ -418,7 +418,7 @@
   {"id":"sb-back-manual","file":"src/sponsorblock.js","from":"targetSeg.mode !== 'manual_skip' && (outer","to":"(outer","why":"back to a manual segment goes to the start of the one around it"},
   {"id":"sb-back-plays","file":"src/sponsorblock.js","from":"if (this.tempWhitelistIndex !== -1 && !this.backSegments.some((s) =>\n            s.originalIndex === this.tempWhitelistIndex && currentTime >= s.start && currentTime < s.end)) {","to":"if (this.tempWhitelistIndex !== -1 && seg.originalIndex !== this.tempWhitelistIndex) {","why":"another segment over the one gone back to skips it on"},
   {"id":"replayed-again","file":"src/most-replayed.js","from":"if (changed || (id && !uri && Date.now() > askAgainAt)) {","to":"if (changed) {","why":"a failed heatmap lookup is never tried again"},
-  {"id":"replayed-settled","file":"src/most-replayed.js","from":"        askAgainAt = Date.now() + ASK_AGAIN_MS; // a failure","to":"        // a failure","why":"a lookup that fails slowly is tried again a minute late"},
+  {"id":"replayed-late","file":"src/most-replayed.js","from":"const ASK_AGAIN_MS = 5000;","to":"const ASK_AGAIN_MS = 61000;","why":"a failed lookup is tried again up to a minute late, after a slow failure or a return to the page"},
   {"id":"queue-own-pivot","file":"src/adblock.js","from":"!queueShelf(videoId)) {","to":"!queueShelf()) {","why":"an empty part is left under the player"},
   {"id":"sb-label-live","file":"src/sponsorblock-labels.js","from":"duration > 0 && isFinite(duration)) {","to":"duration > 0) {","why":"Infinity:NaN:NaN on a live stream"},
   {"id":"dearrow-mix","file":"src/dearrow/sweep.js","from":"if (contentId && !VIDEO_CONTENT_RE.test(contentId)) return undefined;","to":"","why":"a mix gets its first video's title"}

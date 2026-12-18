@@ -337,6 +337,13 @@ run(async () => {
     later = 62000;
     await wait(TICK * 2);
     t(n('...nor a minute after it was sent'), env.lookups.length === 1, String(env.lookups.length));
+    // Leaving the app and coming back does not start the minute again.
+    for (const hidden of [true, false]) {
+      Object.defineProperty(env.doc, 'hidden', { configurable: true, get: () => hidden });
+      env.doc.dispatchEvent(new env.win.Event('visibilitychange'));
+    }
+    await wait(TICK * 2);
+    t(n('...nor when the app is opened again'), env.lookups.length === 1, String(env.lookups.length));
     later = 70000;
     await wait(TICK * 2);
     t(n('...asked again a minute after it failed'), env.lookups.length === 2 && env.lookups[1].videoId === A, String(env.lookups.length));
