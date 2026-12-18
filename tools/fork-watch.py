@@ -11,7 +11,9 @@ merging is left out: nothing to port), and so are issues opened on
 them since the last run that are still open (feature requests and bug
 reports worth a look). When anything is new, one
 issue (label "fork-watch") is opened with the findings, so it arrives as a
-GitHub notification. Nothing is merged or pushed - porting stays a decision.
+GitHub notification. While an earlier report is still open, the findings go
+there as a comment instead (it notifies too; an edited body would not).
+Nothing is merged or pushed - porting stays a decision.
 
 A branch with no commit in common with our main (a fork that rewrote its
 history, as NicholasBly did at 0.8.5) cannot be compared: its own commits
@@ -185,6 +187,13 @@ def state_issue():
             break
         data, link = request('GET', m.group(1))
     return None
+
+
+def open_report():
+    """The newest report issue still open, or None."""
+    issues = get(f'/repos/{REPO}/issues', {'labels': LABEL, 'state': 'open', 'per_page': 100})
+    return next((i for i in issues or [] if i['title'].startswith('Fork watch ')
+                 and i['title'] != STATE_TITLE and 'pull_request' not in i), None)
 
 
 def last_run_time(state):
@@ -571,8 +580,13 @@ def main():
         print(body)
         return
     posted = cut(body)
-    request('POST', f'/repos/{REPO}/issues', {'title': title, 'body': posted, 'labels': [LABEL]})
-    print('Opened issue:', title)
+    report = open_report()
+    if report:
+        request('POST', f"/repos/{REPO}/issues/{report['number']}/comments", {'body': f'# {title}\n\n{posted}'})
+        print(f"Commented on #{report['number']}:", title)
+    else:
+        request('POST', f'/repos/{REPO}/issues', {'title': title, 'body': posted, 'labels': [LABEL]})
+        print('Opened issue:', title)
     # Marked only when the issue lists it: one cut off the end stays pending,
     # and its fork is read again for the next report.
     pending = set()

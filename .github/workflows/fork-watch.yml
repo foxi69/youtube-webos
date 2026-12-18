@@ -5,7 +5,8 @@ name: Fork watch
 # the original FriedChickenButt/youtube-webos, pull requests opened or
 # updated on those three repositories, and issues newly opened on them that
 # are still open - and opens an
-# issue (label "fork-watch") listing it. Suggestions only: nothing is merged.
+# issue (label "fork-watch") listing it, or comments on the last one while it
+# is still open. Suggestions only: nothing is merged.
 # See tools/fork-watch.py.
 
 on:
