@@ -48,8 +48,11 @@ function askAgain() {
   ResolveCommandRegistry.getInstance().then((registry) => {
     const observer = new MutationObserver(check);
     function check() {
-      if (!document.body.classList.contains('WEB_PAGE_TYPE_BROWSE')) return;
+      const { className } = document.body;
+      if (className.indexOf('WEB_PAGE_TYPE_') === -1) return; // no page is drawn yet
       observer.disconnect();
+      // From another page YouTube asks for Home itself, and the hook is there by then.
+      if (className.indexOf('WEB_PAGE_TYPE_BROWSE') === -1) return;
       console.info('[EarlyBrowse] Home was drawn before the filters: asking for it again');
       registry.dispatchCommand({ signalAction: { signal: 'SOFT_RELOAD_PAGE' } });
     }
