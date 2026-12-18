@@ -251,7 +251,7 @@ does, and a drawing shows what you are about to choose.
 
 - **Arrows and OK:** Right goes into a topic, OK changes a setting or opens its choices, Left or Back goes back. Looking at a choice changes
   nothing until you press OK.
-- **Magic Remote:** click anything, the wheel rolls the list, and the X in the corner closes the settings.
+- **Magic Remote:** what you point at is the chosen one, as with the arrows (a topic's page opens with a click). Click anything, the wheel rolls the list, and the X in the corner closes the settings.
 - 🟥 **Red** sets the chosen row back to its default; a list of channels or words asks for a second press first. The value of a row you have
   changed is in bold. If Red is set to *Open settings*, it closes them instead: click **Default** at the bottom with the Magic Remote.
 - A greyed-out row says what to turn on first.

@@ -23,7 +23,7 @@ import { showNotification } from './notifications.js';
 import { formatTimeSaved } from './sponsorblock-extras.js';
 import { markedParts, onMarkedParts } from './sponsorblock-parts.js';
 import { SIDEBAR_ENTRIES_EVENT, entryName, getSidebarEntries, hiddenIds } from './sidebar.js';
-import { REMOTE_KEYS, SELECTORS, isWatchPage } from './utils.js';
+import { REMOTE_KEYS, SELECTORS, isWatchPage, isPointerOk } from './utils.js';
 import css from './settings.css';
 import font500 from './fonts/barlow-500.woff';
 import font600 from './fonts/barlow-600.woff';
@@ -108,6 +108,11 @@ export function createSettingsPanel(app) {
   let zone = 'topics';
   let at = 1;
   let optAt = 0;
+  // The pointer is on this topic (-1: on none): it is the chosen one, and its page opens with a press,
+  // not on the pointer's way to a row.
+  let over = -1;
+  // The row chosen before the pointer went over others (-1: it did not), for the Default button.
+  let before = -1;
   // A choice being looked at: the drawing shows it, nothing is stored yet.
   let trial = {};
   // The @ row waiting for a second OK, or that has just done its work or could not.
@@ -351,7 +356,8 @@ export function createSettingsPanel(app) {
       `${picture ? '' : `<small>${esc(need || explain(r))}</small>`}</span><span class="tip">${tip}</span></button>`;
   }
 
-  function draw() {
+  /** @param {boolean} [pointing] the pointer chose it: the list stays where it is under it. */
+  function draw(pointing) {
     if (!isOpen()) return;
     dress();
     const list = rows();
@@ -382,7 +388,7 @@ export function createSettingsPanel(app) {
 
     let ok = 'Change';
     const line = lines[optAt];
-    if (zone === 'topics') ok = 'Open';
+    if (zone === 'topics' || over !== -1) ok = 'Open';
     else if (opts) ok = !line || now.key === '@segments' ? '' : line.box ? 'Add' : 'index' in line ? 'Take out' : line.channel ? 'Block' : 'id' in line ? 'Change' : 'Choose';
     else if (now.key === '@segments') ok = 'Open';
     else if (DO[now.key]) ok = DO[now.key].run ? 'Do it' : '';
@@ -396,13 +402,13 @@ export function createSettingsPanel(app) {
     const mark = ref.cats.children[topic];
     mark.classList.add('on');
     const chosen = ref.rail.querySelector(opts ? `[data-opt="${optAt}"]` : `[data-row="${at}"]`);
-    const lit = zone === 'topics' ? mark : chosen;
+    const lit = over !== -1 ? ref.cats.children[over] : zone === 'topics' ? mark : chosen;
     if (lit) lit.classList.add('focus');
     const all = list.filter(isRow);
-    place(chosen, opts ? 'o' + now.key : 't' + topic, opts ? Math.max(0, optAt) / Math.max(1, lines.length - 1) : all.indexOf(now) / Math.max(1, all.length - 1));
+    place(chosen, opts ? 'o' + now.key : 't' + topic, opts ? Math.max(0, optAt) / Math.max(1, lines.length - 1) : all.indexOf(now) / Math.max(1, all.length - 1), pointing);
 
     // The keys belong to the screen, but for the text box while it is the chosen line.
-    const box = opts && line && line.box ? ref.rail.querySelector('.ytaf-text-input') : null;
+    const box = over === -1 && opts && line && line.box ? ref.rail.querySelector('.ytaf-text-input') : null;
     if (document.activeElement !== (box || el)) (box || el).focus();
     ref.list.scrollTop = 0;
   }
@@ -435,7 +441,7 @@ export function createSettingsPanel(app) {
   let held = {};
   const spare = () => Math.max(0, ref.rail.offsetHeight - LIST_HEIGHT);
 
-  function place(node, name, part) {
+  function place(node, name, part, pointing) {
     if (name !== view) { el.classList.add('still'); view = name; }  // another page: there at once
     const hold = held[name];
     const most = spare();
@@ -448,8 +454,9 @@ export function createSettingsPanel(app) {
     } else {
       pos = Math.min(hold.pos, most);  // a name taken out: the list got shorter
       along = hold.along;
-      if (node && zone !== 'topics' && top < pos) rollTo(top - 50);
-      else if (node && zone !== 'topics' && low > pos + LIST_HEIGHT) rollTo(low - LIST_HEIGHT + 50);
+      const roll = node && zone !== 'topics' && !pointing;
+      if (roll && top < pos) rollTo(top - 50);
+      else if (roll && low > pos + LIST_HEIGHT) rollTo(low - LIST_HEIGHT + 50);
       else move();
     }
     if (el.classList.contains('still')) {
@@ -591,6 +598,7 @@ export function createSettingsPanel(app) {
   };
 
   el.addEventListener('keydown', (evt) => {
+    if (isPointerOk(evt)) { evt.preventDefault(); evt.stopPropagation(); return; }
     const code = evt.keyCode;
     const input = evt.target.tagName === 'INPUT' ? evt.target : null;
     // The text box keeps the keys it types with: Left until the cursor is at
@@ -605,10 +613,19 @@ export function createSettingsPanel(app) {
     }
     evt.preventDefault();
     evt.stopPropagation();
+    before = -1;
+    const on = over;
+    over = -1;
     if (code === 27 || code === REMOTE_KEYS.BACK.code) {
       if (!evt.repeat) back();
     } else if (ARROWS[code] || code === REMOTE_KEYS.ENTER.code) {
       if (code === REMOTE_KEYS.ENTER.code && evt.repeat) return;
+      // The keys go on from the topic the pointer was on.
+      if (on !== -1) {
+        if (on !== topic) openTopic(on);
+        else if (zone === 'choices') leaveOptions();
+        zone = 'topics';
+      }
       if (ARROWS[code] === 'left' || !lost()) {
         if (ARROWS[code]) arrow(ARROWS[code]);
         else ok();
@@ -620,6 +637,35 @@ export function createSettingsPanel(app) {
   // A click leaves the focus where it is, but for the text box.
   el.addEventListener('mousedown', (evt) => { if (evt.target.tagName !== 'INPUT') evt.preventDefault(); });
 
+  // What the pointer is on is the chosen one. Chrome sends a move too when the list rolls under a resting pointer.
+  let lastX = -1;
+  let lastY = -1;
+  el.addEventListener('mousemove', (evt) => {
+    if (evt.clientX === lastX && evt.clientY === lastY) return;
+    lastX = evt.clientX;
+    lastY = evt.clientY;
+    const node = evt.target.closest('.keys,[data-cat],[data-row],[data-opt]');
+    if (!node) return;
+    const index = (name) => (node.hasAttribute(name) ? Number(node.getAttribute(name)) : -1);
+    const now = [zone, over, at, optAt].join();
+    over = index('data-cat');
+    if (index('data-row') !== -1) {
+      if (before === -1) before = at;
+      zone = 'rows';
+      at = index('data-row');
+    } else if (index('data-opt') !== -1) optAt = index('data-opt');
+    else if (over === -1 && before !== -1) {  // on the keys' line
+      at = before;
+      before = -1;
+    }
+    if (now === [zone, over, at, optAt].join()) return;
+    calm();
+    if (zone === 'choices') tryOut();
+    moved = true;
+    held[view] = { pos, along };
+    draw(true);
+  });
+
   el.addEventListener('click', (evt) => {
     const node = evt.target.closest('[data-do],[data-cat],[data-row],[data-opt]');
     if (!node) return;
@@ -628,9 +674,11 @@ export function createSettingsPanel(app) {
     if (does === 'back') { back(); return; }
     if (does === 'default') { el.toDefault(); return; }
     if (does === 'add') { addName(row().key); draw(); return; }
+    over = -1;
+    before = -1;
     if (node.hasAttribute('data-cat')) {
       openTopic(Number(node.getAttribute('data-cat')));
-      zone = 'rows';
+      zone = 'topics';  // the pointer is still on it
     } else {
       held[view] = { pos, along };  // what the pointer is on stays under it
       if (node.hasAttribute('data-row')) {
@@ -659,7 +707,7 @@ export function createSettingsPanel(app) {
   /** The red key: the chosen setting back to its default. */
   el.toDefault = () => {
     const { key } = row();
-    if (zone !== 'rows' || !changed(key)) return;
+    if (zone !== 'rows' || over !== -1 || !changed(key)) return;
     // A list the viewer typed in goes only at a second press.
     if (kindOf(key) === 'names') {
       const again = asked && asked.label === key;
@@ -699,6 +747,8 @@ export function createSettingsPanel(app) {
     } else {
       calm();
       trial = {};
+      over = -1;
+      before = -1;
       clearTimeout(late);
       el.style.display = 'none';
     }

@@ -34,7 +34,7 @@
 import { configRead, configAddChangeListener, CONFIG_KEY } from './config.js';
 import { showNotification } from './notifications.js';
 import { VERSION_LABEL } from './version.js';
-import { REMOTE_KEYS } from './utils.js';
+import { REMOTE_KEYS, isPointerOk } from './utils.js';
 import { lunaCall } from './webos-utils.js';
 
 /* global __YTAF_UPDATE_LISTING__ */
@@ -392,7 +392,7 @@ function onDialogKey(evt) {
   // Released with the window still open (a button that keeps it): nothing
   // left to swallow once it closes another way.
   if (evt.type === 'keyup' && evt.keyCode === swallowKeyUp) swallowKeyUp = null;
-  if (evt.type !== 'keydown') return;
+  if (evt.type !== 'keydown' || isPointerOk(evt)) return;
   const code = evt.keyCode;
   const reader = dialog.reader;
   if (code === REMOTE_KEYS.UP.code || code === REMOTE_KEYS.DOWN.code) {
@@ -467,6 +467,7 @@ function openDialog({ title, subtitle, notes, extra, buttons, emptyText }) {
   box.appendChild(row);
   dialog = { root, reader, buttons: made, focus: 0 };
   document.body.appendChild(root);
+  root.addEventListener('mousedown', (evt) => evt.preventDefault());  // no button takes the focus (isPointerOk)
   focusButton(0);
 
   notes.then((entries) => {

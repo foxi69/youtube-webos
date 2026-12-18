@@ -14,7 +14,7 @@ The settings are a new screen too: every setting of the old one is there, under 
 
 ## Added
 
-+ **A new settings screen**, on Green as before. Ten topics on the left (Home feed, Browsing, Picture and sound, Subtitles, Player, SponsorBlock, DeArrow, Remote, Appearance, App) and an Overview of the most used settings; each setting says what it does, and a drawing shows the choice before you take it. Arrows and OK, or the Magic Remote: click anything, roll the list with the wheel, close it with the X. Fox, Blue and Red stay, all of them also as Liquid Glass (Liquid Glass on) and in true black (OLED care on).
++ **A new settings screen**, on Green as before. Ten topics on the left (Home feed, Browsing, Picture and sound, Subtitles, Player, SponsorBlock, DeArrow, Remote, Appearance, App) and an Overview of the most used settings; each setting says what it does, and a drawing shows the choice before you take it. Arrows and OK, or the Magic Remote: point at anything and click, roll the list with the wheel, close it with the X. Fox, Blue and Red stay, all of them also as Liquid Glass (Liquid Glass on) and in true black (OLED care on).
 + **Red sets a setting back** to its default, on its row in the settings. A list of channels or words asks for a second press first. The rows you have changed have their value in bold.
 + **A palette for the seek bar colours**: 24 colours to pick with the arrows, under the choices of each SponsorBlock part. A colour of your own from before stays to be picked.
 + **Parts in this video** (SponsorBlock): the marked parts of the video that is open, with their times, in the settings in place of the separate window.
@@ -43,6 +43,7 @@ The settings are a new screen too: every setting of the old one is there, under 
 + Playback speed: a video opened from its playing preview for the second time keeps your speed too, instead of 1x. Turning the speed off on Home no longer loads the video you left there again.
 + SponsorBlock: going back to the last skipped part works when a shorter part lies inside a longer one (it was skipped again at once), and a long live stream shows no "Infinity:NaN:NaN" beside its time.
 + Another account chosen: the first Home is filtered too. YouTube draws it before the app's script starts, so it could show an ad; now it is loaded once more. An ad can still show until then, about a second on the TV this was tested on.
++ What's new and the update window, with the Magic Remote's pointer: OK presses the button under the pointer. It pressed the chosen one too, wherever the pointer was.
 + The most replayed graph is asked for again a minute after a failed try, not only with the next video.
 + DeArrow: a mix or a playlist that shows the thumbnail of one of its videos keeps its own title and picture.
 + Dislike count on webOS 4: the description panel notices again that it is on the screen.

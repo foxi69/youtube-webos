@@ -79,6 +79,20 @@ run(async () => {
       if (!panel().contains(focused())) lost.push(keyCode + ' -> ' + (focused() && focused().tagName));
     }
   };
+  // OK with the pointer on `node`, as the TV sends it (webOS 26): YouTube adds an OK of its own,
+  // and the click goes nowhere when what was pressed is gone by then. Chrome 38 has no isTrusted.
+  const untrusted = { isTrusted: modern ? false : undefined };
+  let x = 0;
+  const hover = (node) => node.dispatchEvent(new win.MouseEvent('mousemove', { bubbles: true, clientX: ++x }));
+  const point = (node, resting) => {
+    if (!resting) hover(node);
+    const mouse = (type) => node.dispatchEvent(new win.MouseEvent(type, { bubbles: true, cancelable: true }));
+    mouse('mousedown');
+    trustedKey(win, KEY.OK, node, 'keydown', untrusted);
+    mouse('mouseup');
+    trustedKey(win, KEY.OK, node, 'keyup', untrusted);
+    if (panel().contains(node)) mouse('click');
+  };
   /** With the arrows to a topic's rows, and down to one of them. */
   const goTo = (topic, key) => {
     for (let i = 0; i < 4 && !inTopics(); i++) press(KEY.LEFT);
@@ -222,6 +236,10 @@ run(async () => {
   box().setSelectionRange(0, 0);
   press(KEY.LEFT);
   t(n('Left at the start of the box goes back to the row'), rowKey() === 'blockedKeywords', where());
+  press(KEY.OK);
+  hover(all('.cat')[6]);
+  press(KEY.OK);
+  t(n('from the text box, OK opens the topic the pointer is on'), title() === all('.cat')[6].textContent && !inTopics() && focused() === panel(), where());
 
   // ---- The wheel and the pointer ----
   const long = rows[0].indexOf('shortcut') === 0 ? 'Remote' : 'Home and search';
@@ -244,7 +262,43 @@ run(async () => {
   panel().querySelector('[data-do="back"]').click();
   t(n('a click on Back goes back to the row'), rowKey() === otherKey, where());
   all('.cat')[0].click();
-  t(n('a click on a topic opens it'), title() === 'Overview' && rowKey() === 'enableAdBlock', where());
+  t(n('a click on a topic opens it, and it stays the chosen one'), title() === 'Overview' && inTopics() && lit() === all('.cat')[0], where());
+
+  const adsWere = config().enableAdBlock;
+  // The arrows chose a row, and the pointer comes back where it was, without a move.
+  press(KEY.RIGHT);
+  const adsChosen = rowKey() === 'enableAdBlock';
+  point(all('.cat')[3], true);
+  t(n('OK with the pointer on a topic opens that one, and leaves the chosen row alone'),
+    adsChosen && title() === all('.cat')[3].textContent && await stored('enableAdBlock') === adsWere, where());
+  point(all('.cat')[0]);
+  point(all('.row')[0]);
+  t(n('OK with the pointer on a row changes it, once'), await stored('enableAdBlock') === !adsWere, where());
+  point(lit());
+  t(n('...and back'), await stored('enableAdBlock') === adsWere, where());
+
+  // What the pointer is on is the chosen one.
+  goTo('Browsing', rowKey());
+  const list = all('.row');
+  const keyOf = (i) => list[i].getAttribute('data-key');
+  list[0].click();
+  if (title() !== 'Browsing') press(KEY.BACK);
+  hover(all('.row')[2]);
+  t(n('the row the pointer is on is the chosen one'), rowKey() === keyOf(2) && all('.focus').length === 1, where());
+  press(KEY.DOWN);
+  t(n('...and the arrows go on from it'), rowKey() === keyOf(3), where());
+  hover(all('.row')[1]);
+  hover(panel().querySelector('.keys'));
+  t(n('on its way to the buttons below the pointer leaves the row as it was'), rowKey() === keyOf(3), where());
+  hover(all('.cat')[6]);
+  t(n('a topic the pointer is on is the chosen one, the page stays until a press'),
+    inTopics() && lit() === all('.cat')[6] && all('.focus').length === 1 && title() === 'Browsing', where());
+  press(KEY.DOWN);
+  t(n('...and the arrows go on from it'), inTopics() && lit() === all('.cat')[7] && title() === all('.cat')[7].textContent, where());
+  hover(all('.cat')[2]);
+  hover(all('.row')[1] || all('.row')[0]);
+  t(n('past a topic to a row: the page is the same'), title() === all('.cat')[7].textContent && !inTopics(), where());
+  all('.cat')[0].click();
 
   // ---- Looking at everything changes nothing ----
   win.ytaf_showOptionsPanel(true);

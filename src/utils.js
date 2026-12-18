@@ -288,6 +288,17 @@ export function isSyntheticKeyEcho(evt) {
   return Date.now() - lastSentAt < ECHO_WINDOW_MS && COLOR_CODE_MAP.get(evt.keyCode || evt.charCode) === lastSentColor;
 }
 
+/**
+ * Whether `evt` is the OK that YouTube sends to what is under the pointer when
+ * the remote is pressed there, right after the mousedown (webOS 26). The click
+ * still comes and does the work. Chrome 38 has no isTrusted: a press of the
+ * remote goes to what has the focus there.
+ */
+export function isPointerOk(evt) {
+  if (evt.keyCode !== REMOTE_KEYS.ENTER.code) return false;
+  return evt.isTrusted === undefined ? evt.target !== document.activeElement : !evt.isTrusted;
+}
+
 export function sendKey(keyDef, target = document.body) {
   if (!keyDef?.code) { 
       if (process.env.NODE_ENV !== 'production') console.warn('[Utils] Invalid key definition');

@@ -6,7 +6,7 @@
  * Usage: node bench/whats-new-test.cjs [bundle] [legacy|modern]
  */
 const fs = require('fs');
-const { createReporter, bootPage, wait: sleep, until } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, wait: sleep, until } = require('./harness.cjs');
 
 const INSTALLED = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
 const SEEN = 'ytaf-seen-version';
@@ -41,6 +41,13 @@ run(async () => {
   await sleep(2500);
   t('the window opens on the browse page', open(picker));
   t('and the version counts as seen then', seen(picker) === INSTALLED, seen(picker));
+  // YouTube adds an OK of its own to a press with the pointer (webOS 26); the chosen button is not what was pressed.
+  trustedKey(picker, 13, picker.document.querySelector('.ytaf-dialog-title'), 'keydown', { isTrusted: false });
+  t('OK with the pointer beside the buttons presses none', open(picker));
+  trustedKey(picker, 13, picker.document.querySelector('.ytaf-dialog-title'), 'keydown', { isTrusted: undefined });
+  t('...nor on Chrome 38, which has no isTrusted', open(picker));
+  trustedKey(picker, 13, picker.document.activeElement, 'keydown', { isTrusted: undefined });
+  t('OK of the remote presses the chosen one', !open(picker));
 
   // No update: nothing to show.
   const same = boot('WEB_PAGE_TYPE_BROWSE', { 'ytaf-configuration': CONFIG, [SEEN]: INSTALLED });
