@@ -357,6 +357,14 @@ check('request: a GET whose answer is cut off twice, then whole, succeeds',
 opener, st = urlopen_failing(1, 404)
 fw.urllib.request.urlopen = opener
 check('request: a GET 404 is skipped at once', fw.get('/x') is None and st['n'] == 1, st)
+for name in ('open_report', 'state_issue'):
+    opener, st = urlopen_failing(1, 422)
+    fw.urllib.request.urlopen = opener
+    try:
+        found = getattr(fw, name)()
+        check(f'{name}: a refused issue list stops the run, not "no issue"', False, found)
+    except RuntimeError:
+        check(f'{name}: a refused issue list stops the run, not "no issue"', st['n'] == 1, st)
 fw.urllib.request.urlopen = real_urlopen
 
 # --- cut(): a report over GitHub's body limit is cut, and says so ---

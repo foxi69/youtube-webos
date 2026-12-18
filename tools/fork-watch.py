@@ -146,12 +146,21 @@ def get(path, params=None):
     return request('GET', path, params=params)[0]
 
 
-def get_all(path, params=None, limit=1000, until=None):
+def answered(data, path):
+    """`data`, unless request() skipped the read: taken for an empty list, a second issue would be opened."""
+    if data is None:
+        raise RuntimeError(f'{path} could not be read')
+    return data
+
+
+def get_all(path, params=None, limit=1000, until=None, required=False):
     """Follows Link: rel="next" pagination; stops after a page whose last item `until` accepts."""
     out = []
     params = dict(params or {}, per_page=100)
     data, link = request('GET', path, params=params)
     while True:
+        if required:
+            answered(data, path)
         if not data:
             break
         out.extend(data)
@@ -176,9 +185,10 @@ def state_issue():
     # Oldest first, page by page until it turns up: the state issue is
     # opened on the first run, but one opened again (the first deleted) comes
     # after every report so far.
-    data, link = request('GET', f'/repos/{REPO}/issues',
+    path = f'/repos/{REPO}/issues'
+    data, link = request('GET', path,
                          params={'labels': LABEL, 'state': 'all', 'sort': 'created', 'direction': 'asc', 'per_page': 100})
-    while data:
+    while answered(data, path):
         for issue in data:
             if issue.get('title') == STATE_TITLE and 'pull_request' not in issue:
                 return issue
@@ -191,7 +201,7 @@ def state_issue():
 
 def open_report():
     """The newest report issue still open, or None."""
-    issues = get_all(f'/repos/{REPO}/issues', {'labels': LABEL, 'state': 'open'})
+    issues = get_all(f'/repos/{REPO}/issues', {'labels': LABEL, 'state': 'open'}, required=True)
     return next((i for i in issues if i['title'].startswith('Fork watch ')
                  and i['title'] != STATE_TITLE and 'pull_request' not in i), None)
 
