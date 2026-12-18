@@ -1,6 +1,4 @@
-import { aiVideoModes, subtitlesAtStartModes, logoStyles, timeRemainingModes, thumbnailQualityModes, videoCodecModes, uiThemes, clockModes, clockBackgroundModes, startPageModes, minVideoLengthModes, seekStepModes, maxVideoAgeModes, searchUploadDateModes, dearrowTitleFormats, dearrowThumbnailFallbacks, forceQualityModes, subtitlePositionModes, videoZoomModes, subtitleDelayModes, subtitleTextColorModes, subtitleOutlineModes, subtitleBackgroundModes, subtitleOpacityModes, sbMinSegmentLengthModes, searchDurationModes, searchTypeModes, searchFeatureModes, tileSizeModes, thumbnailTextModes } from './config.js';
-import { tileSizeSupported } from './tile-size.js';
-import { configAddChangeListener, configRead, configWrite, configGetDesc, segmentTypes, configGetDefault, shortcutActions, sbModes, sbModesHighlight, videoPreviewModes, videoQualityDisplayModes, configGetProfileStatus, configResetCounters } from './config.js';
+import { configAddChangeListener, configRead, configWrite } from './config.js';
 import './ui.css';
 import './auto-login.js';
 import './return-dislike.js';
@@ -8,27 +6,21 @@ import { initVideoQuality } from './video-quality.js';
 import { initLogoStyle } from './logo-style.js';
 import { initMathLetters } from './math-letters.js';
 import { initPlaybackSpeed, stepSpeed, resetSpeed, toggleSpeed, toggleFixedSpeed } from './playback-speed.js';
-import { toggleChannelWhitelist, formatTimeSaved, titleTrayChannel } from './sponsorblock-extras.js';
+import { toggleChannelWhitelist, titleTrayChannel } from './sponsorblock-extras.js';
 import { formatTime } from './sponsorblock-labels.js';
 import { toggleAudioOnly } from './audio-only.js';
-import sponsorBlockUI from './Sponsorblock-UI.js';
-import { sendKey, REMOTE_KEYS, COLOR_CODE_MAP, isGuestMode, isWatchPage, isShortsPage, isSearchPage, SELECTORS, getVideo, SYNTHETIC_KEY_FLAG, isSyntheticKeyEcho, isAutoplayOn, isLiveStream, rendererChapterStarts, rendererChapters } from './utils.js';
+import { sendKey, REMOTE_KEYS, COLOR_CODE_MAP, isWatchPage, isShortsPage, isSearchPage, SELECTORS, getVideo, SYNTHETIC_KEY_FLAG, isSyntheticKeyEcho, isAutoplayOn, isLiveStream, rendererChapterStarts, rendererChapters } from './utils.js';
 import { initTrackingBlock, destroyTrackingBlock } from './adblock.js';
 import logoOrangeUrl from './icons/logo-orange.png';
 import logoBlueUrl from './icons/logo-blue.png';
 import logoRedUrl from './icons/logo-red.png';
 import logoDarkUrl from './icons/logo-dark.png';
-import { isWebOS25, simulatorMode } from './webos-utils.js';
-import { GUIDE_FIT_SUPPORTED } from './guide-fit.js';
-import { subtitleTranslateLanguages, pickTrack, currentTarget } from './subtitle-translate.js';
+import { pickTrack, currentTarget } from './subtitle-translate.js';
 import { showNotification, setNotificationOled, setNotificationTheme } from './notifications.js';
-import { blockChannel, openFocusedLongPressMenu } from './long-press-menu.js';
-import { VERSION_LABEL } from './version.js';
-import { buildAboutPage } from './about.js';
+import { openFocusedLongPressMenu } from './long-press-menu.js';
+import { createSettingsPanel } from './settings-panel.js';
 import { clearQueue, playNextInQueue } from './video-queue.js';
 import { toggleRepeat } from './repeat-video.js';
-import { titleFormatChoices } from './dearrow/index.js';
-import { getSidebarEntries, hiddenIds, entryName, SIDEBAR_ENTRIES_EVENT } from './sidebar.js';
 import { onWebClientRefused } from './web-client.js';
 
 // YouTube puts every element that scrolls back to its top (a capture "scroll"
@@ -62,14 +54,14 @@ window.addEventListener('scroll', (evt) => {
   });
 });
 
-// The Magic Remote wheel over the settings panel scrolls the page under the
-// pointer by itself. YouTube also turns each notch into an Up or Down key (a
-// wheel listener on document), which moved the focus a row and scrolled the
-// page to it again, so the page jumped. Stopped on window, before YouTube's;
-// no preventDefault, so the page still scrolls.
+// The Magic Remote wheel over the settings rolls their list. YouTube turns each
+// notch into an Up or Down key (a wheel listener on document), so the event
+// ends here, on window, before YouTube's.
 window.addEventListener('wheel', (evt) => {
   const target = evt.target;
-  if (target instanceof Element && target.closest('.ytaf-ui-container')) evt.stopImmediatePropagation();
+  if (!(target instanceof Element) || !target.closest('.ytaf-ui-container')) return;
+  evt.stopImmediatePropagation();
+  if (optionsPanel) optionsPanel.roll(evt);
 }, true);
 
 let lastSafeFocus = null;
@@ -110,23 +102,6 @@ let panelInitBlock = false;
 const shortcutCache = {};
 // Define keys including colors
 const shortcutKeys = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'red', 'green', 'yellow', 'blue'];
-
-const COLOR_KEYS = new Set(['red', 'green', 'yellow', 'blue']);
-
-// The settings panel's tabs, in order. `focus` is what takes focus when the
-// tab is opened from inside a page. The old Main tab grew past the height of a
-// 1080p screen, so it is split into Filters, Player and Interface.
-const SETTINGS_PAGES = [
-  { id: 'filters', name: 'Filters', focus: 'input' },
-  { id: 'player', name: 'Player', focus: 'input, .shortcut-control-row' },
-  { id: 'interface', name: 'Interface', focus: 'input, .shortcut-control-row' },
-  { id: 'sponsor', name: 'SponsorBlock', focus: '.shortcut-control-row, input' },
-  { id: 'shortcuts', name: 'Shortcuts', focus: '.shortcut-control-row' },
-  { id: 'ui-tweaks', name: 'UI Tweaks', focus: '.shortcut-control-row, input' },
-  { id: 'about', name: 'About', focus: 'button, input' }
-];
-const SPONSOR_PAGE = 3;
-const ABOUT_PAGE = 6;
 
 const cachedSelectors = {
     comments: null,
@@ -264,94 +239,6 @@ const isEngagementPanelVisible = () => {
     return !!(panel && window.getComputedStyle(panel).display !== 'none');
 };
 
-// --- Settings panel navigation ---
-//
-// The arrows move focus between the tab buttons and the controls of the open
-// page by where they sit on screen. This used to be the WICG spatial-navigation
-// polyfill (~110 KB, and a focusin listener with a forced layout on every focus
-// change in the whole app) for what is a handful of rows; the search below is
-// all the panel needs. Ported from mirijanristic's fork (panel/keyboard.js).
-
-// The aligned cycle rows carry a hidden spacer checkbox (dummyBox) - it is
-// tabIndex -1 and must never be a target.
-const PANEL_FOCUSABLES = 'input:not([disabled]), .shortcut-control-row, button:not([disabled])';
-
-/** The controls of `page` that can take focus, in document order. */
-function pageFocusables(page) {
-  const out = [];
-  if (!page) return out;
-  const nodes = page.querySelectorAll(PANEL_FOCUSABLES);
-  for (let i = 0; i < nodes.length; i++) {
-    if (nodes[i].tabIndex !== -1) out.push(nodes[i]);
-  }
-  return out;
-}
-
-/**
- * The box a move measures: a checkbox's whole label row (or cycle row), not the
- * small box at its left, which would overlap nothing above or below it.
- */
-function boxOf(el) {
-  const row = el.tagName === 'INPUT' ? el.closest('label, .shortcut-control-row') : null;
-  return (row || el).getBoundingClientRect();
-}
-
-/**
- * The candidate nearest to `from` in `dir`, judged by the centres of their
- * boxes (boxOf). Left and Right stay within the row: only candidates that
- * overlap `from` vertically count. Up and Down need a candidate at least half a
- * row ahead - in the two-column Filters section the rows of one line are not
- * quite the same height (the last label's margin stretches its neighbour), and
- * a centre a fraction of a pixel lower must not count as "below". They prefer a
- * candidate that overlaps `from` horizontally but take the nearest one
- * otherwise. Among those, the one closest ahead wins, then the one closest
- * sideways. Returns null when nothing lies that way.
- */
-function nearestInDirection(from, dir, candidates) {
-  const a = boxOf(from);
-  const ax = (a.left + a.right) / 2;
-  const ay = (a.top + a.bottom) / 2;
-  const vertical = dir === 'up' || dir === 'down';
-  const minAhead = vertical ? Math.max(1, a.height / 2) : 0;
-  let best = null;
-  let bestOverlap = false;
-  let bestAhead = Infinity;
-  let bestAside = Infinity;
-
-  for (let i = 0; i < candidates.length; i++) {
-    const el = candidates[i];
-    if (el === from) continue;
-    const b = boxOf(el);
-    if (b.width === 0 && b.height === 0) continue;
-    const bx = (b.left + b.right) / 2;
-    const by = (b.top + b.bottom) / 2;
-
-    let ahead;
-    if (dir === 'up') ahead = ay - by;
-    else if (dir === 'down') ahead = by - ay;
-    else if (dir === 'left') ahead = ax - bx;
-    else ahead = bx - ax;
-    if (ahead <= minAhead) continue;
-
-    const aside = vertical ? Math.abs(bx - ax) : Math.abs(by - ay);
-    const overlap = vertical
-      ? b.right > a.left && b.left < a.right
-      : b.bottom > a.top && b.top < a.bottom;
-    if (!vertical && !overlap) continue;
-
-    let better;
-    if (overlap !== bestOverlap) better = overlap;
-    else if (ahead !== bestAhead) better = ahead < bestAhead;
-    else better = aside < bestAside;
-    if (better) {
-      best = el;
-      bestOverlap = overlap;
-      bestAhead = ahead;
-      bestAside = aside;
-    }
-  }
-  return best;
-}
 const ARROW_KEY_CODE = { 
   [REMOTE_KEYS.LEFT.code]: 'left', 
   [REMOTE_KEYS.UP.code]: 'up', 
@@ -391,252 +278,7 @@ const createElement = (tag, props = {}, ...children) => {
   return el;
 };
 
-// --- UI Construction Functions ---
-
-function createConfigCheckbox(key) {
-  const elmInput = createElement('input', { type: 'checkbox', checked: configRead(key), events: { change: (evt) => configWrite(key, evt.target.checked) }});
-  
-  // The text sits in its own element: as a bare text node with a leading
-  // non-breaking space, a label that wrapped to two lines (two-column
-  // sections) indented only its first line, so the second hung to the left.
-  const labelText = createElement('span', { class: 'label-text', text: configGetDesc(key) });
-  const labelContent = createElement('div', { class: 'label-content', style: { fontSize: '2.1vh' } }, elmInput, labelText);
-  const elmLabel = createElement('label', {}, labelContent);
-  
-  configAddChangeListener(key, (evt) => elmInput.checked = evt.detail.newValue);
-  
-  return elmLabel;
-}
-
-// `variant` is an extra class on the section, used to opt a section into the
-// two-column layout. Sizing and spacing moved to ui.css so the whole panel can
-// be retuned in one place instead of through inline styles on every section.
-function createSection(title, elements, variant) {
-  const legend = createElement('div', { text: title, class: 'section-title' });
-  const fieldset = createElement('div', { class: 'ytaf-settings-section' + (variant ? ' ' + variant : '') }, legend, ...elements);
-  return fieldset;
-}
-
-// --- Generic UI Components Factory ---
-
-function createGenericControlRow(labelText, displayValueGetter, onLeft, onRight, onClick, extraElements = null) {
-  const valueText = createElement('span', { class: 'current-value' });
-  const updateDisplay = () => valueText.textContent = displayValueGetter();
-  // A row greyed out by another setting is out of the focus order (tabIndex
-  // -1); a Magic Remote click on it or its arrows changes nothing either.
-  const act = (fn) => { if (container.tabIndex !== -1) fn(); };
-
-  const container = createElement('div', { 
-    class: 'shortcut-control-row',
-    style: { padding: '0.6vh 0', margin: '0.2vh 0' }, 
-    tabIndex: 0,
-    events: {
-      keydown: (e) => {
-        if (e.keyCode === REMOTE_KEYS.LEFT.code) { act(onLeft); e.stopPropagation(); e.preventDefault(); }
-        else if (e.keyCode === REMOTE_KEYS.RIGHT.code || e.keyCode === REMOTE_KEYS.ENTER.code) { act(onRight); e.stopPropagation(); e.preventDefault(); }
-      },
-      click: () => act(onClick)
-    }
-  },
-    createElement('span', { text: labelText, class: 'shortcut-label', style: { fontSize: '2.1vh' } }),
-    createElement('div', { class: 'shortcut-value-container' },
-      createElement('span', { text: '<', class: 'arrow-btn', events: { click: (e) => { e.stopPropagation(); act(onLeft); } } }),
-      valueText,
-      createElement('span', { text: '>', class: 'arrow-btn', events: { click: (e) => { e.stopPropagation(); act(onRight); } } })
-    )
-  );
-
-  if (extraElements) {
-     container.querySelector('.shortcut-value-container').appendChild(extraElements);
-  }
-
-  return { container, updateDisplay };
-}
-
-function createCycleControl(configKey, labelText, modesArray, displayMap = null, extraElements = null) {
-    const displayValueGetter = () => displayMap ? displayMap[configRead(configKey)] || configRead(configKey) : configRead(configKey);
-    const cycle = (dir) => {
-        let idx = modesArray.indexOf(configRead(configKey));
-        if (idx === -1) idx = 0;
-        idx = dir === 'next' ? (idx + 1) % modesArray.length : (idx - 1 + modesArray.length) % modesArray.length;
-        configWrite(configKey, modesArray[idx]);
-        updateDisplay();
-    };
-
-    const { container, updateDisplay } = createGenericControlRow(
-        labelText, displayValueGetter,
-        () => cycle('prev'), () => cycle('next'), () => cycle('next'),
-        extraElements
-    );
-
-    configAddChangeListener(configKey, updateDisplay);
-    updateDisplay();
-    return container;
-}
-
-/**
- * A cycle control that lines up with the checkbox rows around it.
- *
- * A .shortcut-control-row has no checkbox, so its label starts flush against
- * the row edge while every neighbouring label starts one checkbox-width in. The
- * hidden input below reserves exactly that width, which is cheaper and steadier
- * across themes than hard-coding a padding value that has to track the checkbox
- * CSS by hand.
- */
-function createAlignedCycleControl(configKey, displayMap) {
-  const control = createCycleControl(configKey, configGetDesc(configKey),
-    Object.keys(displayMap), displayMap);
-  return alignControlLabel(control, configGetDesc(configKey));
-}
-
-/** Lines a .shortcut-control-row's label up with the checkbox rows (see above). */
-function alignControlLabel(control, text) {
-  const label = control.querySelector('.shortcut-label');
-  if (label) {
-    label.style.color = 'inherit'; 
-    label.style.display = 'flex';
-    label.style.alignItems = 'center';
-	label.style.lineHeight = 'inherit';
-    
-    // A spacer only: never a focus target (Up/Down, the wrap-around).
-    const dummyBox = createElement('input', {
-      tabIndex: -1,
-      style: {
-        visibility: 'hidden',
-        paddingLeft: '2.2vh'
-      }
-    });
-    dummyBox.setAttribute('type', 'checkbox');
-    
-    label.textContent = '';
-    label.appendChild(dummyBox);
-    // A margin, not a leading space, so a wrapped second line lines up with the first.
-    label.appendChild(createElement('span', { text, style: { marginLeft: '0.25em' } }));
-  }
-
-  return control;
-}
-
-/**
- * The time SponsorBlock saved, under its settings: "Time saved: 1 h 23 min
- * (456 skips)", kept up to date while the panel is open, with a button that
- * sets it back to nothing.
- */
-function createSbStatsLine() {
-  const text = createElement('span', {});
-  const update = () => {
-    const count = Number(configRead('sbSkipCount')) || 0;
-    text.textContent = `Time saved: ${formatTimeSaved(configRead('sbTimeSaved'))} (${count} ${count === 1 ? 'skip' : 'skips'})`;
-  };
-  const reset = createElement('button', {
-    class: 'ytaf-list-btn', text: 'Reset', tabIndex: 0,
-    events: { click: () => configResetCounters() }
-  });
-  configAddChangeListener('sbTimeSaved', update);
-  configAddChangeListener('sbSkipCount', update);
-  update();
-  return createElement('div', { class: 'ytaf-sb-stats', style: { padding: '8px 4px 4px 4.3vh' } }, text, reset);
-}
-
-const createLogoControl = () => createAlignedCycleControl('logoStyle', logoStyles);
-const createVideoCodecControl = () => createAlignedCycleControl('forceVideoCodec', videoCodecModes);
-
-// The per-account switch, with a line under it saying which settings are in
-// use. When no account can be told from the identity record, the line lists
-// the record's field names (never values) so the case can be reported.
-function createPerAccountControl() {
-  const control = createConfigCheckbox('perAccountSettings');
-  const status = createElement('div', { class: 'ytaf-profile-status', style: { fontSize: '1.7vh', opacity: '0.75', paddingLeft: '4.3vh' } });
-  const update = () => {
-    const { state, fields } = configGetProfileStatus();
-    let text = '';
-    if (state === 'account') text = 'Using this account\'s own settings';
-    else if (state === 'guest') text = 'Guest: starts from the default settings each time, changes are not kept';
-    else if (state === 'unknown') {
-      text = 'Account not recognised - shared settings in use' +
-        (fields.length ? ' (fields: ' + fields.join(', ') + ')' : '');
-    }
-    status.textContent = text;
-    status.style.display = text ? '' : 'none';
-  };
-  configAddChangeListener('perAccountSettings', update);
-  window.addEventListener('ytaf-profile-change', update);
-  update();
-  return createElement('div', {}, control, status);
-}
-
-function createSegmentControl(key) {
-  const isHighlight = key === 'sbMode_highlight';
-  const modesMap = isHighlight ? sbModesHighlight : sbModes;
-  const modes = Object.keys(modesMap);
-  const colorKey = isHighlight ? 'poi_highlightColor' : key.replace('sbMode_', '') + 'Color';
-
-  const hasColorPicker = segmentTypes[key.replace('sbMode_', '')] || (isHighlight && segmentTypes['poi_highlight']);
-  let extraElements = null;
-
-  if (hasColorPicker) {
-      const resetButton = createElement('button', { 
-          text: 'R', 
-          class: 'reset-color-btn', 
-          tabIndex: -1,
-          events: { 
-            click: (evt) => { evt.preventDefault(); evt.stopPropagation(); configWrite(colorKey, configGetDefault(colorKey)); }
-          }
-      });
-      const colorInput = createElement('input', { 
-          type: 'color', 
-          value: configRead(colorKey), 
-          tabIndex: -1,
-          events: { 
-              click: (evt) => { evt.stopPropagation(); },
-              input: (evt) => configWrite(colorKey, evt.target.value) 
-          }
-      });
-      
-      configAddChangeListener(colorKey, (evt) => { colorInput.value = evt.detail.newValue; window.sponsorblock?.drawOverlay(); });
-      extraElements = createElement('div', { style: { display: 'flex', marginLeft: '10px' } }, resetButton, colorInput);
-  }
-
-  return createCycleControl(key, configGetDesc(key), modes, modesMap, extraElements);
-}
-
-function createShortcutControl(keyIdentifier) {
-  const configKey = `shortcut_key_${keyIdentifier}`;
-  const actions = Object.keys(shortcutActions);
-  const isColor = COLOR_KEYS.has(keyIdentifier);
-  
-  const labelText = isColor 
-    ? `${keyIdentifier.charAt(0).toUpperCase() + keyIdentifier.slice(1)} Button` 
-    : `Key ${keyIdentifier}`;
-
-  return createCycleControl(configKey, labelText, actions, shortcutActions);
-}
-
-function createPreviewControl(key) {
-  return createAlignedCycleControl(key, videoPreviewModes);
-}
-
-// A percentage stepped with Left/Right and clamped at both ends.
-function createOpacityControl(key, step = 5, min = 0, max = 100) {
-  
-  const displayValueGetter = () => `${configRead(key)}%`;
-  
-  const changeValue = (delta) => {
-    let val = configRead(key);
-    val = Math.min(max, Math.max(min, val + delta));
-    configWrite(key, val);
-    updateDisplay();
-  };
-
-  const { container, updateDisplay } = createGenericControlRow(
-      configGetDesc(key), displayValueGetter,
-      () => changeValue(-step), () => changeValue(step), () => changeValue(step)
-  );
-  
-  configAddChangeListener(key, updateDisplay);
-  updateDisplay();
-  return alignControlLabel(container, configGetDesc(key));
-}
+// --- Settings screen ---
 
 // The channel of the video being watched, as the player names it, or ''.
 // webOS 25 leaves the player's author empty, so the first item of the
@@ -651,782 +293,6 @@ function currentVideoChannel() {
   } catch { /* the tray below */ }
   return author || titleTrayChannel();
 }
-
-/**
- * A list setting (Blocked Channels, title keywords): its entries as buttons
- * that remove them, then a text box with an Add button. The text box takes a
- * USB or Bluetooth keyboard, or the TV's own keyboard on OK; OK with text in
- * it adds the text. `channelButton` adds a button that blocks the channel of
- * the video being watched, shown while there is one.
- */
-function createListEditor(key, { placeholder, emptyText, channelButton }) {
-  const entries = createElement('div', { class: 'ytaf-list-entries' });
-  const input = createElement('input', { type: 'text', class: 'ytaf-text-input', placeholder });
-
-  const render = () => {
-    entries.textContent = '';
-    const values = configRead(key);
-    if (!values.length) entries.appendChild(createElement('div', { class: 'ytaf-list-empty', text: emptyText }));
-    values.forEach((value, index) => {
-      entries.appendChild(createElement('button', {
-        class: 'ytaf-list-btn',
-        text: '\u2715 ' + value,
-        title: 'Remove',
-        tabIndex: 0,
-        events: { click: () => removeAt(index) }
-      }));
-    });
-  };
-
-  // The focused entry goes away with its button, so the focus moves on to the
-  // entry that takes its place, or to the text box.
-  const removeAt = (index) => {
-    const values = configRead(key).slice();
-    values.splice(index, 1);
-    configWrite(key, values);
-    const buttons = entries.querySelectorAll('.ytaf-list-btn');
-    (buttons[Math.min(index, buttons.length - 1)] || input).focus();
-  };
-
-  const add = () => {
-    const value = input.value.trim();
-    input.value = '';
-    if (!value) return;
-    const values = configRead(key);
-    const lower = value.toLowerCase();
-    for (let i = 0; i < values.length; i++) {
-      if (String(values[i]).toLowerCase() === lower) {
-        showNotification((key === 'blockedChannels' ? 'Already blocked: ' : 'Already in the list: ') + value);
-        return;
-      }
-    }
-    configWrite(key, values.concat([value]));
-  };
-  // OK in the text box (the panel's key handler).
-  input.ytafSubmit = add;
-
-  const children = [entries];
-  if (channelButton) {
-    const button = createElement('button', {
-      class: 'ytaf-list-btn ytaf-list-action',
-      tabIndex: 0,
-      events: { click: () => { blockChannel(currentVideoChannel()); input.focus(); } }
-    });
-    const update = () => {
-      const channel = currentVideoChannel();
-      const blocked = channel && configRead(key).some((v) => String(v).toLowerCase() === channel.toLowerCase());
-      button.textContent = 'Block the Channel of This Video: ' + channel;
-      button.style.display = channel && !blocked ? '' : 'none';
-    };
-    configAddChangeListener(key, update);
-    window.addEventListener('ytaf-panel-show', update);
-    update();
-    children.push(button);
-  }
-  children.push(createElement('div', { class: 'ytaf-list-input-row' }, input,
-    createElement('button', { class: 'ytaf-list-btn', text: 'Add', tabIndex: 0, events: { click: () => { add(); input.focus(); } } })));
-
-  configAddChangeListener(key, render);
-  render();
-  return createElement('div', { class: 'ytaf-list-editor' },
-    createElement('div', { class: 'ytaf-list-title', text: configGetDesc(key) }), ...children);
-}
-
-/**
- * Hide Left Menu Entries: a switch for each entry of YouTube's left menu, as
- * it was last loaded (sidebar.js); a ticked one is hidden. The switches are
- * rebuilt when the menu brings other entries, and only ticked or unticked
- * when the setting changes, so the focused one stays.
- */
-function createSidebarSection() {
-  const KEY = 'hiddenSidebarEntries';
-  const hint = createElement('div', { text: 'Ticked entries are taken out of the left menu from the next start of the app. Home always stays', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh', width: '100%' } });
-  // In two columns, so the switches are the section's own children.
-  const section = createSection('Hide Left Menu Entries', [hint], 'ytaf-section-2col');
-  let rows = [];
-  let inputs = [];
-
-  const setHidden = (id, hide) => {
-    const values = hiddenIds().filter((v) => v !== id);
-    if (hide) values.push(id);
-    configWrite(KEY, values);
-  };
-  const sync = () => {
-    const hidden = hiddenIds();
-    inputs.forEach((input) => { input.checked = hidden.indexOf(input.ytafEntryId) !== -1; });
-  };
-  const render = () => {
-    rows.forEach((row) => { if (row.parentNode) row.parentNode.removeChild(row); });
-    rows = [];
-    inputs = [];
-    const entries = getSidebarEntries();
-    if (!entries.length) {
-      rows.push(createElement('div', { class: 'ytaf-list-empty', style: { width: '100%' }, text: 'None yet: they show here once YouTube has loaded its left menu.' }));
-    }
-    entries.forEach((entry) => {
-      const input = createElement('input', { type: 'checkbox', events: { change: (evt) => setHidden(entry.id, evt.target.checked) } });
-      input.ytafEntryId = entry.id;
-      inputs.push(input);
-      const labelText = createElement('span', { class: 'label-text', text: entryName(entry) });
-      rows.push(createElement('label', {}, createElement('div', { class: 'label-content', style: { fontSize: '2.1vh' } }, input, labelText)));
-    });
-    rows.forEach((row) => { section.insertBefore(row, hint); });
-    sync();
-  };
-
-  configAddChangeListener(KEY, sync);
-  window.addEventListener(SIDEBAR_ENTRIES_EVENT, render);
-  render();
-  return section;
-}
-
-// --- Main Options Panel Logic ---
-
-function createOptionsPanel() {
-  const elmContainer = createElement('div', { 
-    class: isGuestMode() ? 'ytaf-ui-container guest-mode' : 'ytaf-ui-container',
-    style: { display: 'none' }, 
-    tabIndex: 0,
-    events: {
-      focus: () => console.info('Options panel focused!'),
-      blur: () => console.info('Options panel blurred!')
-    }
-  });
-
-  // Chrome 38 to 59 (webOS 3/4) have no :focus-within, and a selector they do
-  // not know drops the whole rule - so the label row of the focused checkbox
-  // carries a class instead (ui.css). From mirijanristic's fork.
-  const markLabel = (evt, on) => {
-    const label = evt.target.closest ? evt.target.closest('label') : null;
-    if (label) label.classList.toggle('ytaf-focused', on);
-  };
-  elmContainer.addEventListener('focusin', (evt) => markLabel(evt, true));
-  elmContainer.addEventListener('focusout', (evt) => markLabel(evt, false));
-
-  let activePage = 0;
-  elmContainer.activePage = 0;
-  // One element per entry of SETTINGS_PAGES, filled as each page is built.
-  const pages = [];
-
-  const tabMenu = createElement('div', { 
-    class: 'ytaf-tab-menu',
-    events: {
-      mouseleave: () => {
-        const activeTabBtn = tabBtns[activePage];
-        if (activeTabBtn && document.activeElement && document.activeElement.classList.contains('ytaf-tab-btn')) {
-            activeTabBtn.focus();
-        }
-      }
-    }
-  });
-  const tabBtns = SETTINGS_PAGES.map(({ name }, index) => createElement('button', {
-      class: index === 0 ? 'ytaf-tab-btn active' : 'ytaf-tab-btn',
-      text: name,
-      tabIndex: 0,
-      events: { 
-        click: () => setActivePage(index),
-        mouseenter: (e) => e.target.focus()
-      }
-    }));
-  tabBtns.forEach(btn => { tabMenu.appendChild(btn); });
-
-	const setActivePage = (pageIndex) => {
-	  if (pageIndex === activePage) return; // Don't do work if we are already on this tab
-	  ensurePage(pageIndex);   // may still be queued behind the idle build chain
-	  // 1. Deactivate old state
-	  pages[activePage].style.display = 'none';
-	  tabBtns[activePage].classList.remove('active');
-
-	  // 2. Set new state
-	  activePage = elmContainer.activePage = pageIndex;
-	  pages[activePage].style.display = 'block';
-	  tabBtns[activePage].classList.add('active');
-
-	  // 3. Focus management
-	  const activeEl = document.activeElement;
-	  const isTabFocused = activeEl && activeEl.classList.contains('ytaf-tab-btn');
-	  
-	  if (!isTabFocused) {
-		const focusTarget = pages[activePage].querySelector(SETTINGS_PAGES[activePage].focus);
-		if (focusTarget) focusTarget.focus();
-	  }
-	  
-	  // 4. Handle SponsorBlock popup state
-	  sponsorBlockUI.togglePopup(activePage === SPONSOR_PAGE && isWatchPage());
-	};
-
-  // The tab buttons and the controls of the open page.
-  const panelFocusables = () => tabBtns.concat(pageFocusables(pages[activePage]));
-  // Focuses a control and scrolls the open page so it is in full view, with
-  // half a row of its neighbours: focus() alone does not scroll on every TV.
-  // The first and the last control take the page to its top and its end, so
-  // what sits above the first or below the last (a heading, a note, the
-  // page's padding) comes into view with the arrows too, not only with the
-  // Magic Remote wheel. The part in view is the page's box within the panel's.
-  const focusInView = (el) => {
-    el.focus();
-    const page = pages[activePage];
-    if (!page || !page.contains(el)) return;
-    const shown = pageFocusables(page).filter((c) => c.getClientRects().length > 0);
-    if (el === shown[0]) { page.scrollTop = 0; return; }
-    if (el === shown[shown.length - 1]) { page.scrollTop = page.scrollHeight; return; }
-    const pageBox = page.getBoundingClientRect();
-    const panelBox = elmContainer.getBoundingClientRect();
-    const top = Math.max(pageBox.top, panelBox.top);
-    const bottom = Math.min(pageBox.bottom, panelBox.bottom);
-    const row = boxOf(el);
-    const margin = row.height / 2;
-    if (row.bottom + margin > bottom) page.scrollTop += row.bottom + margin - bottom;
-    else if (row.top - margin < top) page.scrollTop -= top - row.top + margin;
-  };
-  // Up and Down inside a page stay among the page's own controls, and Up
-  // reaches the tabs only from the top one. By position on screen alone, a
-  // control scrolled up behind the tabs lies farther up than the tabs, so Up
-  // went to the tabs and the top of a long page (UI Tweaks) never scrolled
-  // back into view; Down from the tabs, measured from a scrolled page, landed
-  // in its middle instead of on its first control.
-  const moveFocus = (dir) => {
-    const from = document.activeElement;
-    const page = pages[activePage];
-    const vertical = dir === 'up' || dir === 'down';
-    if (vertical && page) {
-      const controls = pageFocusables(page).filter((c) => c.getClientRects().length > 0);
-      let target = null;
-      if (tabBtns.indexOf(from) !== -1) {
-        if (dir === 'down') target = controls[0] || null;
-      } else if (page.contains(from)) {
-        target = nearestInDirection(from, dir, controls);
-        if (!target && dir === 'up') target = tabBtns[activePage];
-      }
-      if (target) {
-        focusInView(target);
-        return;
-      }
-      if (page.contains(from) || tabBtns.indexOf(from) !== -1) return;
-    }
-    const target = nearestInDirection(from, dir, panelFocusables());
-    if (target) focusInView(target);
-  };
-
-  // Keyboard Navigation for the Options Panel
-  elmContainer.addEventListener('keydown', (evt) => {
-    if (getKeyColor(evt.charCode || evt.keyCode) === 'green') return; // Let global handler handle close if mapped to green (or config_menu logic)
-
-    // A text box keeps the keys it types with, Left and Right included (they
-    // move the cursor) until the cursor is at that end of the text, where they
-    // move on to the Add button and back; Up and Down still leave it. OK adds
-    // what was typed, or with nothing typed is left to the TV, which opens its
-    // keyboard.
-    const textBox = isTextBox(document.activeElement) ? document.activeElement : null;
-    if (textBox) {
-      const code = evt.keyCode;
-      if (code === REMOTE_KEYS.ENTER.code) {
-        if (textBox.value.trim() && textBox.ytafSubmit) {
-          textBox.ytafSubmit();
-          evt.preventDefault();
-        }
-        evt.stopPropagation();
-        return;
-      }
-      const isVertical = code === REMOTE_KEYS.UP.code || code === REMOTE_KEYS.DOWN.code;
-      const caret = typeof textBox.selectionStart === 'number' ? textBox.selectionStart : 0;
-      const leavesBox = (code === REMOTE_KEYS.RIGHT.code && caret >= textBox.value.length) ||
-        (code === REMOTE_KEYS.LEFT.code && caret === 0 && textBox.selectionEnd === 0);
-      if (!isVertical && !leavesBox && code !== 27 && code !== REMOTE_KEYS.BACK.code) {
-        evt.stopPropagation();
-        return;
-      }
-    }
-
-    if (evt.keyCode in ARROW_KEY_CODE) {
-      const dir = ARROW_KEY_CODE[evt.keyCode];
-      const preFocus = document.activeElement;
-
-      if (dir === 'left' || dir === 'right') {
-        // Prevent modifying row from navigating away
-        if (preFocus.classList.contains('shortcut-control-row')) return;
-
-        moveFocus(dir);
-        
-        // Tab menu wrap-around logic
-        if (preFocus === document.activeElement && preFocus.classList.contains('ytaf-tab-btn')) {
-			const idx = tabBtns.indexOf(preFocus);
-			if (dir === 'right' && idx === tabBtns.length - 1) tabBtns[0].focus();
-			else if (dir === 'left' && idx === 0) tabBtns[tabBtns.length - 1].focus();
-		}
-
-        // Moving along the tabs opens the tab under the focus, so the open tab
-        // and the focused one are never two different buttons: Down then leads
-        // into the page that is on screen.
-        const focusedTab = tabBtns.indexOf(document.activeElement);
-        if (focusedTab !== -1) setActivePage(focusedTab);
-        
-        evt.preventDefault(); evt.stopPropagation(); return;
-      } else if (dir === 'up' || dir === 'down') {
-        moveFocus(dir);
-
-        if (preFocus === document.activeElement) {
-          const activeTabBtn = tabBtns[activePage];
-          const focusables = [activeTabBtn].concat(pageFocusables(pages[activePage])).filter(Boolean);
-          
-          if (focusables.length > 0) {
-            if (dir === 'up') focusInView(focusables[focusables.length - 1]);
-            else if (dir === 'down') focusInView(focusables[0]);
-          }
-        }
-        evt.preventDefault(); evt.stopPropagation(); return;
-      }
-    } else if (evt.keyCode === REMOTE_KEYS.ENTER.code) {
-      if (evt instanceof KeyboardEvent) document.activeElement.click();
-    } else if (evt.keyCode === 27 || evt.keyCode === REMOTE_KEYS.BACK.code) { // Escape / remote Back
-      showOptionsPanel(false);
-    }
-    evt.preventDefault(); evt.stopPropagation();
-  }, true);
-
-  const toggleTheme = (evt) => { 
-      evt.preventDefault(); 
-      evt.stopPropagation(); 
-      // Fox -> blue -> red -> Fox.
-      const order = Object.keys(uiThemes);
-      const next = order[(order.indexOf(configRead('uiTheme')) + 1) % order.length];
-      configWrite('uiTheme', next);
-      const activeTab = tabBtns[activePage];
-      if (activeTab) activeTab.focus();
-  };
-  // All start hidden; updateLogoState() shows the one for the current theme.
-  const createLogo = (src, cls) => createElement('img', { src, alt: 'Logo', class: `ytaf-logo ${cls}`, title: 'Click to switch theme', style: { display: 'none' }, events: { click: toggleTheme }});
-  
-  const elmHeading = createElement('h1', {},
-    createElement('span', { text: 'YouTube Foxtended ' + VERSION_LABEL }),
-    createLogo(logoOrangeUrl, 'logo-orange'),
-    createLogo(logoBlueUrl, 'logo-blue'),
-    createLogo(logoRedUrl, 'logo-red'),
-    createLogo(logoDarkUrl, 'logo-dark')
-  );
-  elmContainer.appendChild(elmHeading);
-  elmContainer.appendChild(tabMenu);
-
-  // A page element: the first one visible, the others hidden until their tab
-  // is picked. They are appended in build order, which does not matter since
-  // only one is ever displayed.
-  // The room a page has under the heading and the tabs, so a long page
-  // scrolls inside the panel. ui.css says 94vh - 15vh, but the heading and the
-  // tabs take more than 15vh, so the bottom rows of a full page were cut off
-  // by the panel's edge instead of scrolling into view. Measured when the
-  // panel is shown; the pages built later get the same.
-  let pageMaxHeight = '';
-  const fitPages = () => {
-    const screenH = window.innerHeight || document.documentElement.clientHeight || 0;
-    const page = pages[activePage];
-    if (!screenH || !page) return;
-    const frame = window.getComputedStyle(elmContainer);
-    const pageStyle = window.getComputedStyle(page);
-    // Where the open page starts in the panel: the heading, the tabs and their margins.
-    const room = screenH * 0.94 - page.offsetTop -
-      (parseFloat(frame.borderTopWidth) || 0) - (parseFloat(frame.borderBottomWidth) || 0) -
-      (parseFloat(pageStyle.paddingTop) || 0) - (parseFloat(pageStyle.paddingBottom) || 0);
-    if (room < 100) return;
-    pageMaxHeight = Math.floor(room) + 'px';
-    for (let i = 0; i < pages.length; i++) {
-      if (pages[i]) pages[i].style.maxHeight = pageMaxHeight;
-    }
-  };
-  elmContainer.fitPages = fitPages;
-
-  const makePage = (index) => {
-    const page = createElement('div', {
-      class: 'ytaf-settings-page ytaf-page-sectioned',
-      id: `ytaf-page-${SETTINGS_PAGES[index].id}`,
-      style: index === 0 ? {} : { display: 'none' }
-    });
-    pages[index] = page;
-    if (pageMaxHeight) page.style.maxHeight = pageMaxHeight;
-    elmContainer.appendChild(page);
-    return page;
-  };
-
-  // --- Page 1: Filters ---
-  const pageFilters = makePage(0);
-  
-  const elAdBlock = createConfigCheckbox('enableAdBlock');
-  const elTrackingBlock = createConfigCheckbox('enableTrackingBlock');
-  const cosmeticGroup = [elAdBlock, elTrackingBlock];
-  const elRemoveGlobalShorts = createConfigCheckbox('removeGlobalShorts');
-  const elRemoveLiveVideos = createConfigCheckbox('removeLiveVideos');
-  const elRemoveTopLiveGames = createConfigCheckbox('removeTopLiveGames');
-  const elRemoveMixes = createConfigCheckbox('removeMixes');
-  const elRemoveMostRelevant = createConfigCheckbox('removeMostRelevant');
-  const elHideRecommended = createConfigCheckbox('hideRecommendedVideos');
-  const elRemoveUpcoming = createConfigCheckbox('removeUpcomingVideos');
-  const elRemoveMembersOnly = createConfigCheckbox('removeMembersOnly');
-  // Show, Mark or Remove: not greyed out with Ad Blocking off, as Mark works
-  // without it. Remove does nothing then, and its value says so.
-  const aiVideoLabels = Object.assign({}, aiVideoModes);
-  Object.defineProperty(aiVideoLabels, 'remove', {
-    enumerable: true,
-    get: () => (configRead('enableAdBlock') ? aiVideoModes.remove : aiVideoModes.remove + ' (needs Ad Blocking)')
-  });
-  const elAiVideos = createAlignedCycleControl('aiVideos', aiVideoLabels);
-  elAiVideos.id = 'ytaf-ai-videos';
-  configAddChangeListener('enableAdBlock', () => {
-    const value = elAiVideos.querySelector('.current-value');
-    if (value) value.textContent = aiVideoLabels[configRead('aiVideos')] || configRead('aiVideos');
-  });
-  cosmeticGroup.push(elRemoveGlobalShorts, elRemoveLiveVideos, elRemoveTopLiveGames, elRemoveMostRelevant, elRemoveUpcoming, elRemoveMembersOnly, elRemoveMixes, elHideRecommended, elAiVideos);
-
-  pageFilters.appendChild(createSection('Cosmetic Filtering', cosmeticGroup, 'ytaf-section-2col'));
-
-  // Dependency Management
-  // A row greyed out with Ad Blocking off still shows its own value (a ticked
-  // box stays ticked, and counts again once Ad Blocking is back on); its label
-  // says why it does nothing now.
-  const markNeedsAdBlock = (el, enabled) => {
-    const text = el && el.querySelector('.label-text, .section-title');
-    if (!text) return;
-    if (text.ytafBaseText === undefined) text.ytafBaseText = text.textContent;
-    text.textContent = enabled ? text.ytafBaseText : text.ytafBaseText + ' (needs Ad Blocking)';
-  };
-  const setState = (el, enabled) => { if (!el) return; const input = el.querySelector('input'); if (input) { input.disabled = !enabled; el.style.opacity = enabled ? '1' : '0.5'; }};
-
-  // Tracking Block rides on the same JSON.parse hook and network hooks as Ad
-  // Blocking, so it genuinely does nothing while Ad Blocking is off. Greying it
-  // out is what tells the user that, instead of leaving a checkbox that looks
-  // armed but is inert.
-  const adBlockDependents = [elTrackingBlock, elRemoveGlobalShorts, elRemoveLiveVideos, elRemoveTopLiveGames, elRemoveMostRelevant, elRemoveUpcoming, elRemoveMembersOnly, elRemoveMixes, elHideRecommended];
-  const updateDependencyState = () => {
-    const enabled = configRead('enableAdBlock');
-    adBlockDependents.forEach(el => { setState(el, enabled); markNeedsAdBlock(el, enabled); });
-  };
-  
-  elAdBlock.querySelector('input').addEventListener('change', updateDependencyState);
-  if (elRemoveGlobalShorts) {
-    elRemoveGlobalShorts.querySelector('input').addEventListener('change', updateDependencyState);
-    configAddChangeListener('removeGlobalShorts', updateDependencyState);
-  }
-  configAddChangeListener('enableAdBlock', updateDependencyState);
-  updateDependencyState();
-
-  // Feed filters. Ad Blocking's like the ones above: greyed out and out of the
-  // focus order while it is off. Built in the first frame after the panel is
-  // up, with the deferred pages below, so opening the panel does not pay for
-  // it; it sits at the bottom of the page, below what the panel opens on.
-  let buildFeedSection = () => {
-    const feedSection = createSection('Feed Filters', [
-      createConfigCheckbox('hideWatchedVideos'),
-      createAlignedCycleControl('minVideoLength', minVideoLengthModes),
-      createAlignedCycleControl('maxVideoAge', maxVideoAgeModes),
-      createConfigCheckbox('hideDuplicateVideos'),
-      createListEditor('blockedChannels', {
-        placeholder: 'Channel name, then OK',
-        emptyText: 'None. Block one here, or with a long press on a video (UI Tweaks tab).',
-        channelButton: true
-      }),
-      createListEditor('blockedKeywords', {
-        placeholder: 'A word or phrase, then OK',
-        emptyText: 'None.'
-      })
-    ]);
-    pageFilters.appendChild(feedSection);
-    const updateFeedSection = () => {
-      const enabled = configRead('enableAdBlock');
-      feedSection.style.opacity = enabled ? '1' : '0.5';
-      markNeedsAdBlock(feedSection, enabled);
-      const controls = feedSection.querySelectorAll('input, button');
-      for (let i = 0; i < controls.length; i++) {
-        if (controls[i].tabIndex !== -1 || controls[i].disabled) controls[i].disabled = !enabled;
-      }
-      const rows = feedSection.querySelectorAll('.shortcut-control-row');
-      for (let i = 0; i < rows.length; i++) rows[i].tabIndex = enabled ? 0 : -1;
-    };
-    configAddChangeListener('enableAdBlock', updateFeedSection);
-    // The entries are rebuilt when a list changes.
-    configAddChangeListener('blockedChannels', updateFeedSection);
-    configAddChangeListener('blockedKeywords', updateFeedSection);
-    updateFeedSection();
-  };
-
-  // Remember Playback Speed acts only with Playback Speed Control on.
-  const elRememberSpeed = createConfigCheckbox('rememberPlaybackSpeed');
-  const updateRememberSpeedRow = () => setState(elRememberSpeed, configRead('enablePlaybackSpeed') !== false);
-  configAddChangeListener('enablePlaybackSpeed', updateRememberSpeedRow);
-  updateRememberSpeedRow();
-  // --- Page 2: Player ---
-  const pagePlayer = makePage(1);
-  pagePlayer.appendChild(createSection('Video Player',
-  [createAlignedCycleControl('forceQuality', forceQualityModes),
-  createElement('div', { text: 'Up to: the best quality up to that size; applies at once (raised while paused: when it plays on)', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  createConfigCheckbox('removeUpscaledFormats'),
-  createElement('div', { text: 'YouTube\'s "Super resolution" levels are upscaled from a smaller video by AI; the real ones play instead', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  createAlignedCycleControl('showVideoQuality', videoQualityDisplayModes),
-  createElement('div', { text: 'At Start: a notice with the quality for a few seconds when a video starts. Under Title: a tag after the channel, views and date line', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  createConfigCheckbox('enablePlaybackSpeed'),
-  elRememberSpeed,
-  createVideoCodecControl(),
-  createAlignedCycleControl('videoZoom', videoZoomModes),
-  createElement('div', { text: 'Fill crops the picture to fill the screen, for a 4:3 video or another shape than the screen. It does not look for black bars: bars inside a 16:9 video stay, bars inside a 4:3 one may be cropped with the rest. Not on Shorts. Tested on webOS 26; an older TV may ignore it. Also a shortcut action', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  createAlignedCycleControl('subtitleTranslateLang', subtitleTranslateLanguages),
-  createAlignedCycleControl('subtitlesAtStart', subtitlesAtStartModes),
-  createElement('div', { text: 'Off: no subtitles until you turn them on. Translated: only the Auto-Translate Subtitles language above', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  createConfigCheckbox('noSubtitlesSpokenLanguage'),
-  createElement('div', { text: 'With Translated: a video whose sound is already in the Auto-Translate Subtitles language starts without them. A dubbed video counts by the sound it starts with', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  createAlignedCycleControl('subtitlePosition', subtitlePositionModes),
-  createElement('div', { text: 'Lifts the subtitles, for a TV or soundbar that covers the bottom of the picture', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  createAlignedCycleControl('subtitleDelay', subtitleDelayModes),
-  createElement('div', { text: 'For subtitles out of step with the sound. Applies to the next subtitles loaded: turn them off and on again', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  createConfigCheckbox('forceOriginalAudio'),
-  createConfigCheckbox('audioOnlyStream'),
-  createElement('div', { text: 'With the Audio-Only Mode action: only the sound is downloaded and played, not the hidden picture. The video loads again where it is when the mode goes on or off. Only at 1x: at another speed the picture is only hidden', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  createAlignedCycleControl('timeRemainingMode', timeRemainingModes),
-  createConfigCheckbox('showMostReplayed'),
-  createConfigCheckbox('hideEndcards'),
-  createConfigCheckbox('hidePromoButtons'),
-  createConfigCheckbox('openCommentsAtEnd'),
-  createElement('div', { text: 'Only with autoplay off: with it on, opening them would stop the countdown to the next video', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  createConfigCheckbox('shrinkVideoBesideMenus'),
-  createElement('div', { text: 'The video gets smaller and plays on beside the comments, Save, description and settings menus, instead of behind them. Tested on webOS 26', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  createConfigCheckbox('enableScrollSeek'),
-  createAlignedCycleControl('seekStep', seekStepModes),
-  createConfigCheckbox('enableReturnYouTubeDislike')]));
-  pagePlayer.appendChild(createSection('Subtitle Look', [
-    createAlignedCycleControl('subtitleTextColor', subtitleTextColorModes),
-    createAlignedCycleControl('subtitleOutline', subtitleOutlineModes),
-    createAlignedCycleControl('subtitleBackground', subtitleBackgroundModes),
-    createElement('div', { text: "Custom text colours and backgrounds override YouTube's choices. Pick YouTube's Default to use its subtitle settings again", style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-    createAlignedCycleControl('subtitleOpacity', subtitleOpacityModes),
-    createElement('div', { text: 'Dims the subtitles: lower is fainter, easier on the eyes in the dark', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } })
-  ]));
-  // The logo in the header also cycles the theme, but a remote cannot focus
-  // it, so the setting needs a row of its own to be reachable on a TV.
-  // Keep the Clock On During Playback, Show Watch Time and Clock Background mean nothing with the clock off.
-  const elClockDuringPlayback = createConfigCheckbox('clockDuringPlayback');
-  const elShowWatchTime = createConfigCheckbox('showWatchTime');
-  const elClockBackground = createAlignedCycleControl('clockBackground', clockBackgroundModes);
-  const updateClockRow = () => {
-    const clockOn = configRead('clockMode') !== 'off';
-    setState(elClockDuringPlayback, clockOn);
-    setState(elShowWatchTime, clockOn);
-    // A cycle row: greyed out and out of the focus order.
-    elClockBackground.style.opacity = clockOn ? '1' : '0.5';
-    elClockBackground.tabIndex = clockOn ? 0 : -1;
-  };
-  configAddChangeListener('clockMode', updateClockRow);
-  updateClockRow();
-  // Auto Login acts only while Bypass Nag Screens is on (auto-login.js).
-  const elAutoSelectAccount = createConfigCheckbox('autoSelectAccount');
-  const updateAutoLoginRow = () => setState(elAutoSelectAccount, !!configRead('enableAutoLogin'));
-  configAddChangeListener('enableAutoLogin', updateAutoLoginRow);
-  updateAutoLoginRow();
-  const interfaceGroup = [createAlignedCycleControl('uiTheme', uiThemes), createConfigCheckbox('enableAutoLogin'), elAutoSelectAccount, createPerAccountControl(), createAlignedCycleControl('thumbnailQuality', thumbnailQualityModes), createConfigCheckbox('dearrowUntranslatedTitles'), createElement('div', { text: 'Video titles as their uploader wrote them, where YouTube shows them translated into your language. One request to YouTube per video shown', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }), createLogoControl(), createAlignedCycleControl('clockMode', clockModes), elClockDuringPlayback, elShowWatchTime, elClockBackground, createConfigCheckbox('enableOledCareMode'), createConfigCheckbox('disableNotifications'), createConfigCheckbox('keyboardSearch'), createAlignedCycleControl('searchUploadDate', searchUploadDateModes), createAlignedCycleControl('searchDuration', searchDurationModes), createAlignedCycleControl('searchType', searchTypeModes), createAlignedCycleControl('searchFeature', searchFeatureModes), createConfigCheckbox('pointerSettingsButton'), createConfigCheckbox('disableAnimations'), createConfigCheckbox('keepAppOpenWhenPaused')];
-  // The cast block only exists on webOS 25 (see userScript.js).
-  // Shown only where userScript.js starts it: webOS 25, not the simulator.
-  if (isWebOS25() && !simulatorMode) interfaceGroup.push(createConfigCheckbox('blockWebosCast'));
-  // --- Page 3: Interface ---
-  makePage(2).appendChild(createSection('Interface', interfaceGroup));
-
-  // --- Pages 4-6: built off the critical path ---
-  //
-  // Only the first three pages (the old Main page) are built up front -
-  // building every page inside the keydown handler cost 170ms on webOS 3, most
-  // of it on display:none pages. The rest build one per animation frame once
-  // the panel is up, and setActivePage() forces a synchronous build if the user
-  // beats the chain.
-  const pageBuilders = [
-    null,
-    null,
-    null,
-    function buildSponsorPage() {
-  // --- Page 4: SponsorBlock ---
-    const pageSponsor = makePage(SPONSOR_PAGE);
-    pageSponsor.classList.remove('ytaf-page-sectioned');
-    pageSponsor.appendChild(createConfigCheckbox('enableSponsorBlock'));
-  
-    const elmBlock = createElement('blockquote', {},
-      ...['Sponsor', 'Intro', 'Outro', 'Interaction', 'SelfPromo', 'MusicOfftopic', 'Filler', 'Hook', 'Preview'].map(s => createSegmentControl(`sbMode_${s.toLowerCase()}`)),
-      createSegmentControl('sbMode_highlight'),
-      createConfigCheckbox('enableMutedSegments'),
-      createConfigCheckbox('sbPeriodicRefresh'),
-  	createConfigCheckbox('skipSegmentsOnce'),
-      createConfigCheckbox('sbFullVideoLabel'),
-      createConfigCheckbox('sbShowTimeWithSkips'),
-      createAlignedCycleControl('sbMinSegmentLength', sbMinSegmentLengthModes),
-      createConfigCheckbox('sbCommunityChapters'),
-      createElement('div', { text: 'Skip to Next/Previous Chapter goes by the chapters SponsorBlock users made, on a video with none of its own', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-      createConfigCheckbox('sbReportSkips'),
-      createElement('div', { text: 'Tells sponsor.ajay.app which segments were skipped (their ids only), for the counts SponsorBlock shows their submitters', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-      createListEditor('sbWhitelistChannels', {
-        placeholder: 'Channel name, then OK',
-        emptyText: 'None. A key set to "SponsorBlock: Never Skip on This Channel" adds the channel playing.'
-      }),
-      createSbStatsLine()
-    );
-    pageSponsor.appendChild(elmBlock);
-    pageSponsor.appendChild(createElement('div', {}, createElement('small', { text: 'Sponsor segments skipping - https://sponsor.ajay.app' })));
-
-      },
-    function buildShortcutsPage() {
-  // --- Page 5: Shortcuts ---
-    const pageShortcuts = makePage(4);
-    pageShortcuts.classList.remove('ytaf-page-sectioned');
-    shortcutKeys.forEach(key => { pageShortcuts.appendChild(createShortcutControl(key)); });
-  
-      },
-    function buildUITweaksPage() {
-  // --- Page 6: UI Tweaks ---
-    const pageUITweaks = makePage(5);
-  
-    // The shelf opacity is a rule of OLED-Care Mode's: greyed out and out of
-    // the focus order while that is off, like DeArrow's cycle rows.
-    const shelfOpacity = createOpacityControl('videoShelfOpacity');
-    const syncShelfOpacity = () => {
-      const on = !!configRead('enableOledCareMode');
-      shelfOpacity.style.opacity = on ? '1' : '0.5';
-      shelfOpacity.tabIndex = on ? 0 : -1;
-    };
-    configAddChangeListener('enableOledCareMode', syncShelfOpacity);
-    syncShelfOpacity();
-    // Fix Black Tile Previews the other way round: always on with OLED-Care
-    // Mode (preview-fix.js), shown checked and greyed out while that is on;
-    // the stored value comes back when it is turned off.
-    const fixPreviews = createConfigCheckbox('fixBlackPreviews');
-    const syncFixPreviews = () => {
-      const forced = !!configRead('enableOledCareMode');
-      const input = fixPreviews.querySelector('input');
-      input.checked = forced || !!configRead('fixBlackPreviews');
-      input.disabled = forced;
-      fixPreviews.style.opacity = forced ? '0.5' : '1';
-    };
-    configAddChangeListener('enableOledCareMode', syncFixPreviews);
-    configAddChangeListener('fixBlackPreviews', syncFixPreviews);
-    syncFixPreviews();
-    const playerUITweaks = [
-        shelfOpacity,
-        createElement('div', { text: 'Adjusts opacity of black background underneath videos (Requires OLED-care mode)', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-        createOpacityControl('uiBrightness', 10, 40, 100),
-        createElement('div', { text: 'Dims the YouTube menus and thumbnails; never the playing video or this panel', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  	  createPreviewControl('videoPreviews'),
-  	  createElement('div', { text: 'Default leaves the previews to YouTube\'s own setting. Off and With sound set it; Without sound turns previews on and mutes them. No effect where YouTube shows no previews', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  	  createConfigCheckbox('continuePreviews'),
-  	  createElement('div', { text: 'OK on a tile whose preview is playing carries that playback on, full screen, instead of loading the video again', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  	  createConfigCheckbox('previewsOpenVideo'),
-  	  createElement('div', { text: 'A preview left playing opens its video full screen after about 40 s, as YouTube does. With Force Max Quality on, YouTube then usually loads the video again at that quality instead of carrying the preview\'s on; with Open Playing Previews Without Reloading on, it carries it on. Off, a channel page\'s header buttons play no preview, as YouTube opens its video 8 s into one. Applies to what loads after the change: restart the app for a page already shown, though a guest with Separate Settings for Each Account on loses the change at a restart', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  	  createConfigCheckbox('playlistPreviews'),
-  	  createElement('div', { text: 'Previews on the rows of Watch Later and other playlists. Some TVs (webOS 25) play them behind the page: heard, not seen. Applies to rows loaded after the change: restart the app for a playlist already opened, though a guest with Separate Settings for Each Account on loses the change at a restart', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  	  fixPreviews,
-  	  createElement('div', { text: 'Shows the picture of a tile preview that plays its sound over a black tile. No change on a TV that shows it anyway. Always on with OLED-Care Mode, whose black background would cover the preview',style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  	  // Left out where it cannot run (webOS 3 and 4, guide-fit.js).
-  	  ...(GUIDE_FIT_SUPPORTED ? [
-  	    createConfigCheckbox('fitPageBesideGuide'),
-  	    createElement('div', { text: 'Shrinks the page beside the open left menu, instead of pushing its right side off the screen', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } })
-  	  ] : []),
-  	  createConfigCheckbox('removeLowMemoryStyle'),
-  	  createElement('div', { text: 'Takes away the black boxes YouTube puts behind the player\'s titles and timestamps when it saves memory', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-  	  createConfigCheckbox('removeBlackBorders')
-    ];
-
-    pageUITweaks.appendChild(createSection('Player UI Tweaks', playerUITweaks));
-
-    // Where the app starts and what the tiles and their menus show. On this
-    // page, which has room, as the Interface page is full.
-    pageUITweaks.appendChild(createSection('Browsing', [
-      createAlignedCycleControl('startPage', startPageModes),
-      createConfigCheckbox('extendLongPressMenu'),
-      ...(tileSizeSupported ? [
-        createAlignedCycleControl('thumbnailSize', tileSizeModes),
-        createElement('div', { text: 'Smaller tiles on Home, the other browse pages and Search, so more fit in a row. 100% is the size YouTube draws', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-        createAlignedCycleControl('thumbnailTextSize', thumbnailTextModes),
-        createElement('div', { text: 'Full Size keeps the titles as big as at 100%, with a little more room between the rows. No effect while Thumbnail Size is 100%', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } })
-      ] : []),
-      createConfigCheckbox('keepFocusedRowSize'),
-      createElement('div', { text: 'YouTube draws the row you are on bigger on Home. On, it stays the size of the others, so more of the next row shows. Applies to rows loaded after the change: restart the app for a Home page already shown', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-      createConfigCheckbox('scrollLongTitles'),
-      createElement('div', { text: 'A title cut to two lines scrolls up in its box once the tile has been focused for 2 seconds, then starts again', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } })
-    ]));
-
-    pageUITweaks.appendChild(createSidebarSection());
-
-    // DeArrow: the switch and the logo, then the title and thumbnail options,
-    // greyed out while it is off (and the thumbnail fallback while
-    // crowdsourced thumbnails are). Its own section here rather than a tab:
-    // a seventh tab does not fit the panel's width. webOS 3 and 4 have
-    // Title Case alone (dearrow/formatter.js).
-    const elDeArrowBadge = createConfigCheckbox('dearrowShowBadge');
-    const deArrowTitleRows = [createConfigCheckbox('dearrowCrowdTitles'), createConfigCheckbox('dearrowCasualMode'),
-      createElement('div', { text: 'Keeps YouTube\'s own title where DeArrow\'s casual voters found it fine (funny, clever, descriptive...), instead of a crowdsourced one. Where YouTube shows titles translated, it needs Show Original Titles on (Interface): the votes are for the title as uploaded', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } }),
-      createAlignedCycleControl('dearrowTitleFormatting', titleFormatChoices(dearrowTitleFormats)),
-      createConfigCheckbox('dearrowCleanEmojis')];
-    const elDeArrowFallback = createAlignedCycleControl('dearrowThumbnailFallback', dearrowThumbnailFallbacks);
-    const elDeArrowFallbackHelp = createElement('div', { text: 'Random Frame: a frame DeArrow picks from the video; for it the id of every video shown is sent to DeArrow\'s servers, with the other choices only of videos that have a crowdsourced thumbnail. Start, middle and end frames: YouTube\'s own', style: { color: '#aaa', fontSize: '18px', padding: '4px 12px 12px 4.3vh' } });
-    const deArrowThumbRows = [createConfigCheckbox('dearrowCrowdThumbnails'), elDeArrowFallback, elDeArrowFallbackHelp];
-    pageUITweaks.appendChild(createSection('DeArrow', [
-      createConfigCheckbox('enableDeArrow'),
-      elDeArrowBadge,
-      ...deArrowTitleRows,
-      ...deArrowThumbRows,
-      createElement('div', {}, createElement('small', { text: 'Crowdsourced titles and thumbnails, in place of clickbait - https://dearrow.ajay.app' }))
-    ]));
-    const updateDeArrowRows = () => {
-      const on = !!configRead('enableDeArrow');
-      const thumbsOn = !!configRead('dearrowCrowdThumbnails');
-      [elDeArrowBadge, ...deArrowTitleRows, ...deArrowThumbRows].forEach((row) => {
-        const fallbackRow = row === elDeArrowFallback || row === elDeArrowFallbackHelp;
-        const enabled = on && (!fallbackRow || thumbsOn);
-        if (row.classList.contains('shortcut-control-row')) {
-          // A cycle row: greyed out and out of the focus order.
-          row.style.opacity = enabled ? '1' : '0.5';
-          row.tabIndex = enabled ? 0 : -1;
-        } else if (row.querySelector('input')) {
-          setState(row, enabled);
-        } else {
-          row.style.opacity = enabled ? '1' : '0.5';
-        }
-      });
-    };
-    configAddChangeListener('enableDeArrow', updateDeArrowRows);
-    configAddChangeListener('dearrowCrowdThumbnails', updateDeArrowRows);
-    updateDeArrowRows();
-
-      },
-    function buildAbout() {
-  // --- Page 7: About (about.js) ---
-    const pageAbout = makePage(ABOUT_PAGE);
-    buildAboutPage(pageAbout, createElement, createConfigCheckbox, createSection);
-      }
-  ];
-
-  const ensurePage = (index) => {
-    const build = pageBuilders[index];
-    if (!build) return;
-    pageBuilders[index] = null;   // clear first: a builder must never run twice
-    build();
-  };
-  elmContainer.ensurePage = ensurePage;
-
-  // Chain the remaining builders one per frame so no single frame does all of
-  // it. Bails out early if the user already forced them via a tab press.
-  elmContainer.buildDeferredPages = () => {
-    let index = 1;
-    const step = () => {
-      if (buildFeedSection) {
-        const build = buildFeedSection;
-        buildFeedSection = null;
-        build();
-        requestAnimationFrame(step);
-        return;
-      }
-      while (index < pageBuilders.length && !pageBuilders[index]) index++;
-      if (index >= pageBuilders.length) return;
-      ensurePage(index++);
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  };
-
-  return elmContainer;
-}
-
-// Lazy Load: optionsPanel is not created here.
-// document.body.appendChild(optionsPanel); removed
 
 /** Ends the OLED blackout, if it is on. */
 function endOledBlackout() {
@@ -1462,42 +328,23 @@ function showOptionsPanel(visible) {
     if (!optionsPanel) {
 		panelInitBlock = true;
         setTimeout(() => { panelInitBlock = false; }, 500);
-        optionsPanel = createOptionsPanel();
+        optionsPanel = createSettingsPanel({
+          close: () => showOptionsPanel(false),
+          videoChannel: currentVideoChannel,
+          logo: () => LOGO_URLS[currentLogoVariant()],
+          menuKey: () => ({ red: '#e5383b', green: '#2fae4e', yellow: '#f5c518', blue: '#2f6fe0' })[shortcutKeys.find((k) => shortcutCache[k] === 'config_menu')] || ''
+        });
         document.body.appendChild(optionsPanel);
-        
-        // Apply startup states that depend on panel existence
-        applyOledMode(configRead('enableOledCareMode'));
-        applyTheme(configRead('uiTheme'));
     }
 
     console.info('Showing and focusing options panel!');
-    optionsPanel.style.display = 'block';
-    // Measured in the next frame, not here: the measuring forces a layout,
-    // which would hold up the key press that opens the panel.
-    requestAnimationFrame(optionsPanel.fitPages);
-    // Rows that depend on the page under the panel (the video's channel).
-    window.dispatchEvent(new CustomEvent('ytaf-panel-show'));
-    // The other three tabs are built here, one per frame, now that the panel is
-    // on screen. Doing it inside the keydown handler is what made opening the
-    // panel a 170ms freeze on webOS 3.
-    if (optionsPanel.buildDeferredPages) optionsPanel.buildDeferredPages();
-    if (optionsPanel.activePage === SPONSOR_PAGE && (isWatchPage())) sponsorBlockUI.togglePopup(true);
-    else sponsorBlockUI.togglePopup(false);
-    
-    // Find best initial focus
-    const activeTabBtn = optionsPanel.querySelector('.ytaf-tab-btn.active');
-    if (activeTabBtn) {
-        activeTabBtn.focus();
-        lastSafeFocus = activeTabBtn;
-    } else {
-        optionsPanel.focus();
-        lastSafeFocus = optionsPanel;
-    }
+    hidePointerButton();
+    optionsPanel.show(true);
+    lastSafeFocus = optionsPanel;
     optionsPanelVisible = true;
   } else if (!visible && optionsPanelVisible && optionsPanel) {
     console.info('Hiding options panel!');
-    optionsPanel.style.display = 'none';
-    sponsorBlockUI.togglePopup(false);
+    optionsPanel.show(false);
     optionsPanel.blur();
     optionsPanelVisible = false;
     lastSafeFocus = null;
@@ -1526,17 +373,11 @@ function showOptionsPanel(visible) {
 document.addEventListener('focus', (e) => {
   if (!optionsPanelVisible || !optionsPanel) return;
   const target = e.target;
-  const isSafeFocus = (optionsPanel && optionsPanel.contains(target)) || (target.closest && target.closest('.sb-segments-popup'));
-  if (isSafeFocus) lastSafeFocus = target;
+  if (optionsPanel.contains(target)) lastSafeFocus = target;
   else {
     e.stopPropagation();
     e.preventDefault();
-    if (lastSafeFocus && lastSafeFocus.isConnected) lastSafeFocus.focus();
-    else {
-      const firstVisibleInput = optionsPanel.querySelector('.ytaf-tab-btn.active, .ytaf-settings-page[style*="block"] input:not([disabled]), .ytaf-settings-page[style*="block"] .shortcut-control-row');
-      if (firstVisibleInput) firstVisibleInput.focus();
-      else optionsPanel.focus();
-    }
+    (lastSafeFocus && lastSafeFocus.isConnected ? lastSafeFocus : optionsPanel).focus();
   }
 }, true);
 
@@ -2783,7 +1624,7 @@ const eventHandler = (evt) => {
   const isNumberKey = evt.type === 'keydown' && evt.keyCode >= 48 && evt.keyCode <= 57;
 
   if (isNumberKey) {
-      if (isSearchPage()) return true;
+      if (isSearchPage() && !optionsPanelVisible) return true;
       keyName = String(evt.keyCode - 48);
   }
 
@@ -2791,6 +1632,14 @@ const eventHandler = (evt) => {
 
   // Get Action
   const action = shortcutCache[keyName];
+  // With the settings open the only shortcut is the key that closes them; Red
+  // puts the chosen setting back to its default.
+  if (optionsPanelVisible && action !== 'config_menu') {
+    if (keyName === 'red' && !evt.repeat) optionsPanel.toDefault();
+    evt.preventDefault();
+    evt.stopImmediatePropagation();
+    return false;
+  }
   if (!action || action === 'none') return true;
 
   // Scope & Context Checking (O(1) Efficiency)
@@ -2829,8 +1678,6 @@ const eventHandler = (evt) => {
       evt.stopPropagation();
       return false;
   }
-
-  if (optionsPanelVisible && action !== 'config_menu') { evt.preventDefault(); evt.stopPropagation(); return false; }
 
   shortcutDebounceTime = 100;
   lastShortcutTime = now;
@@ -3391,14 +2238,6 @@ function currentLogoVariant() {
     : 'logo-blue';
 }
 
-function updateLogoState() {
-  const wanted = currentLogoVariant();
-  document.querySelectorAll('.ytaf-logo').forEach((logo) => {
-    logo.style.display = logo.classList.contains(wanted) ? '' : 'none';
-  });
-  syncPointerButtonTheme();
-}
-
 // The shelf backdrop's opacity, written as a rule of its own rather than a CSS
 // custom property: Chromium 38 (webOS 3) has no var() and dropped the whole
 // declaration, leaving the shelf un-blacked. From mirijanristic's fork.
@@ -3419,23 +2258,18 @@ function applyOledMode(enabled) {
   // html.oled-theme-active. We toggle on documentElement (not body) because
   // YouTube rewrites body.className on navigation/panel transitions — a body
   // gate would silently drop OLED whenever YT touched the class string.
-  if (optionsPanel) optionsPanel.classList.toggle('oled-care', enabled);
   setNotificationOled(enabled);
 
   document.documentElement.classList.toggle('oled-theme-active', !!enabled);
   if (enabled) syncOledShelfOpacity();
   else document.documentElement.classList.remove('oled-transparent-shelf');
 
-  updateLogoState();
+  syncPointerButtonTheme();
 }
 
 function applyTheme(theme) {
-  if (optionsPanel) {
-      optionsPanel.classList.toggle('theme-classic-red', theme === 'classic-red');
-      optionsPanel.classList.toggle('theme-fox', theme === 'fox');
-  }
   setNotificationTheme(theme);
-  updateLogoState();
+  syncPointerButtonTheme();
 }
 
 // The key that opens the settings panel. With none bound (the viewer gave the
@@ -3524,7 +2358,7 @@ window.addEventListener('ytaf-page-update', syncUiBrightness);
 // and colours of the current theme, see syncPointerButtonTheme) shows while
 // the pointer is in use - on a real move, never on its own - and fades a few
 // seconds after the last one, or as soon as webOS hides the pointer. A click
-// opens or closes the panel. It is a plain <div> with no tabindex (tabIndex
+// opens the settings. It is a plain <div> with no tabindex (tabIndex
 // -1) and takes no focus on click, so neither D-pad navigation nor YouTube's
 // focus model can ever land on it.
 const POINTER_BUTTON_HIDE_MS = 4000;
@@ -3548,8 +2382,7 @@ function createPointerButton() {
       mouseup: swallow,
       click: (evt) => {
         swallow(evt);
-        showOptionsPanel(!optionsPanelVisible);
-        showPointerButton();
+        showOptionsPanel(true);
       }
     }
   }, createElement('img', { src: logoOrangeUrl, alt: '' }));
@@ -3571,7 +2404,8 @@ function syncPointerButtonTheme() {
 }
 
 function showPointerButton() {
-  if (!configRead('pointerSettingsButton') || !document.body) return;
+  // Not over the settings, which have a Close button there.
+  if (!configRead('pointerSettingsButton') || !document.body || optionsPanelVisible) return;
   if (!pointerButton) pointerButton = createPointerButton();
   pointerButton.classList.toggle('ytaf-below-clock', configRead('clockMode') !== 'off');
   pointerButton.classList.add('ytaf-visible');

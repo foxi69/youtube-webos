@@ -7,9 +7,8 @@
  *
  * Usage: node bench/feed-features-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait, UA } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, wait, UA, setting, settingRows } = require('./harness.cjs');
 
-const GREEN = 404;
 const ENTER = 13;
 const RIGHT = 39;
 const pad = 'z'.repeat(600);
@@ -682,53 +681,39 @@ run(async () => {
 
   // ---- Settings panel ----
   {
-    const { win, pump, config, errors } = boot({});
-    key(win, GREEN, win.document.body);
-    for (let i = 0; i < 20; i++) pump();
-    const filters = win.document.querySelector('#ytaf-page-filters');
-    const titles = Array.from(filters.querySelectorAll('.section-title')).map((e) => e.textContent);
-    t('Filters tab has a Feed Filters section', titles.indexOf('Feed Filters') !== -1, titles.join('|'));
-    const inputs = filters.querySelectorAll('.ytaf-text-input');
-    t('two list editors with a text box each', inputs.length === 2, inputs.length);
-
-    const keywords = inputs[1];
-    keywords.focus();
-    const typed = key(win, 65, keywords);
-    t('typing in the text box is not blocked by the panel', !typed.defaultPrevented);
-    keywords.value = 'ab';
-    keywords.setSelectionRange(1, 1);
-    key(win, RIGHT, keywords);
-    t('Right inside the text moves the cursor, not the focus', win.document.activeElement === keywords);
-    keywords.value = '  Spoiler  ';
-    key(win, ENTER, keywords);
-    keywords.value = 'spoiler';
-    key(win, ENTER, keywords);
+    const { win, config, errors } = boot({});
+    const rows = settingRows(win);
+    const has = (key) => rows.some((r) => r.key === key);
+    const keywords = setting(win, 'blockedKeywords');
+    const box = () => win.document.querySelector('.ytaf-text-input');
+    keywords.open();
+    t('the words to hide have a text box, with the focus in it', !!box() && win.document.activeElement === box());
+    const typed = key(win, 65, box());
+    t('typing in the text box is not blocked by the settings', !typed.defaultPrevented);
+    box().value = 'ab';
+    box().setSelectionRange(1, 1);
+    key(win, RIGHT, box());
+    t('Right inside the text moves the cursor, not the focus', win.document.activeElement === box());
+    box().value = '  Spoiler  ';
+    key(win, ENTER, box());
+    box().value = 'spoiler';
+    key(win, ENTER, box());
     await wait(300);
     t('OK in the text box adds the entry once', JSON.stringify(config().blockedKeywords) === '["Spoiler"]', JSON.stringify(config().blockedKeywords));
-    const entry = keywords.closest('.ytaf-list-editor').querySelector('.ytaf-list-entries .ytaf-list-btn');
-    t('the entry is listed as a button', entry && entry.textContent.indexOf('Spoiler') !== -1);
-    entry.click();
+    t('...and the row counts it', keywords.value === '1 word', keywords.value);
+    keywords.pick('Spoiler');
     await wait(300);
-    t('pressing the entry removes it', JSON.stringify(config().blockedKeywords) === '[]');
-    t('the focus stays in the panel after a removal', filters.contains(win.document.activeElement));
+    t('OK on the entry takes it out', JSON.stringify(config().blockedKeywords) === '[]');
+    t('the focus stays in the settings after a removal', win.document.querySelector('.ytaf-ui-container').contains(win.document.activeElement));
 
-    const adBlock = filters.querySelector('input[type=checkbox]');
-    adBlock.checked = false;
-    adBlock.dispatchEvent(new win.Event('change'));
-    t('the feed filters are greyed out with Ad Blocking off', keywords.disabled && filters.querySelector('.ytaf-list-btn').disabled);
-    adBlock.checked = true;
-    adBlock.dispatchEvent(new win.Event('change'));
-    t('and come back with it', !keywords.disabled);
+    const ads = setting(win, 'enableAdBlock').set(false);
+    t('the feed filters wait for Ads while those are shown', keywords.dead && setting(win, 'blockedChannels').dead);
+    ads.set(true);
+    t('and come back with it', !keywords.dead);
 
-    const labels = (sel) => Array.from(win.document.querySelectorAll(sel + ' .label-text, ' + sel + ' .shortcut-label')).map((e) => e.textContent.trim());
-    const player = labels('#ytaf-page-player');
-    t('Player tab: Prefer Original Audio and the seek step', player.indexOf('Prefer Original Audio over Dubbed') !== -1 &&
-      player.some((l) => l.indexOf('Left/Right Seek Step') !== -1), player.join('|'));
-    const iface = labels('#ytaf-page-ui-tweaks');
-    t('UI Tweaks tab: Start Page, long-press menu and DeArrow', iface.some((l) => l.indexOf('Start Page') !== -1) &&
-      iface.indexOf('More Options in the Long-Press Menu') !== -1 && iface.indexOf('DeArrow') !== -1, iface.join('|'));
-    t('Filters tab: Hide Recommended Videos Under the Player', labels('#ytaf-page-filters').indexOf('Hide Recommended Videos Under the Player') !== -1);
-    t('no jsdomError (panel)', errors.length === 0, errors[0]);
+    t('rows for the original language, the jump, the start page, the long-press menu, DeArrow and the videos under the player',
+      ['forceOriginalAudio', 'seekStep', 'startPage', 'extendLongPressMenu', 'enableDeArrow', 'hideRecommendedVideos'].every(has));
+    t('no jsdomError (settings)', errors.length === 0, errors[0]);
   }
 
   // ---- Left/Right seek step ----

@@ -4,7 +4,7 @@
  *
  * Usage: node bench/subtitle-look-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait, until, UA } = require('./harness.cjs');
+const { createReporter, bootPage, wait, UA, setting, settingRows } = require('./harness.cjs');
 
 function boot(config, beforeEval) {
   return bootPage({
@@ -84,26 +84,11 @@ run(async () => {
     t('...with the sharp outline (no blur, black)', shadows(look.shadow).length === (small ? 12 : 24) &&
       shadows(look.shadow).every((x) => / 0 rgba?\(0, 0, 0[,)]/.test(x)), look.shadow);
 
-    trustedKey(win, 404);
-    await until(() => win.document.querySelector('.ytaf-ui-container'));
-    const panel = win.document.querySelector('.ytaf-ui-container');
-    for (let i = 0; i < 20; i++) panel.ensurePage(i);
-    const rowOf = (label) => [...panel.querySelectorAll('.shortcut-control-row')]
-      .find((r) => (r.querySelector('.shortcut-label') || {}).textContent.trim() === label);
-    // Clicks a row on until it shows the value (at most once round).
-    const cycleTo = (label, value) => {
-      const row = rowOf(label);
-      if (!row) return false;
-      const shown = () => row.querySelector('.current-value').textContent;
-      for (let i = 0; i < 25 && shown() !== value; i++) row.click();
-      return shown() === value;
-    };
-    const back = cycleTo('Subtitle Text Colour', 'YouTube\'s Default') &&
-      cycleTo('Subtitle Outline', 'YouTube\'s Default') && cycleTo('Subtitle Background', 'YouTube\'s Default') &&
-      cycleTo('Subtitle Opacity', '100%');
+    const back = ['subtitleTextColor', 'subtitleOutline', 'subtitleBackground'].every((key) => setting(win, key).pick('As in YouTube') === 'As in YouTube') &&
+      setting(win, 'subtitleOpacity').pick('100%') === '100%';
     await wait(50);
     const after = lookOf(win, line);
-    t('...back to YouTube\'s Default in the panel: the player\'s look again', back &&
+    t('...back to As in YouTube in the settings: the player\'s look again', back &&
       sameLook(after, { ...theirs, shadow: playerShadow }), JSON.stringify(after));
     t('...with no page error', errors.length === 0, errors[0]);
   }
@@ -148,54 +133,26 @@ run(async () => {
       parts.includes('2.25px 2.25px 2.25px rgb(34, 34, 34)'), soft.slice(0, 80));
   }
 
-  // ---- Changed in the panel ----
+  // ---- Changed in the settings ----
   {
     const { win, errors } = boot({});
-    trustedKey(win, 404);
-    await until(() => win.document.querySelector('.ytaf-ui-container'));
-    const panel = win.document.querySelector('.ytaf-ui-container');
-    for (let i = 0; i < 20; i++) panel.ensurePage(i);
-    const rowOf = (label) => [...panel.querySelectorAll('.shortcut-control-row')]
-      .find((r) => (r.querySelector('.shortcut-label') || {}).textContent.trim() === label);
-    const outline = rowOf('Subtitle Outline');
-    const section = outline?.closest('.ytaf-settings-section');
-    const labels = section ? [...section.querySelectorAll('.shortcut-label')].map((label) => label.textContent.trim()) : [];
-    t('Player has a Subtitle Look section with four controls',
-      section?.querySelector('.section-title').textContent === 'Subtitle Look' &&
-      labels.join('|') === 'Subtitle Text Colour|Subtitle Outline|Subtitle Background|Subtitle Opacity',
-      labels.join('|'));
-    t('Player omits the single-value Subtitle Outline Colour row', !rowOf('Subtitle Outline Colour'));
-    if (!outline) return;
-    outline.click();
-    t('Subtitle Outline on to Outline (soft)', outline.querySelector('.current-value').textContent === 'Outline (soft)' &&
-      subsClasses(win) === 'ytaf-subs-edge-soft', subsClasses(win));
-    outline.click();
-    t('Subtitle Outline on to Outline (sharp)', outline.querySelector('.current-value').textContent === 'Outline (sharp)' &&
-      subsClasses(win) === 'ytaf-subs-edge-sharp', subsClasses(win));
-    outline.click();
-    t('Subtitle Outline on to Outline (bold)', outline.querySelector('.current-value').textContent === 'Outline (bold)' &&
-      subsClasses(win) === 'ytaf-subs-edge-bold', subsClasses(win));
-    outline.click();
-    t('Subtitle Outline wraps from bold to YouTube\'s Default',
-      outline.querySelector('.current-value').textContent === 'YouTube\'s Default' && subsClasses(win) === '', subsClasses(win));
-    const opacity = rowOf('Subtitle Opacity');
-    t('Subtitle Opacity starts at 100% (20 levels)', !!opacity &&
-      opacity.querySelector('.current-value').textContent === '100%');
-    if (opacity) {
-      opacity.click();
-      opacity.click();
-      const css = (win.document.getElementById('ytaf-subtitle-look') || {}).textContent || '';
-      t('...on to 90%: the lines are dimmed', opacity.querySelector('.current-value').textContent === '90%' &&
-        subsClasses(win) === 'ytaf-subs-opacity-p90' &&
-        /html\.ytaf-subs-opacity-p90 \.ytp-caption-segment \{ opacity: 0\.9 !important; \}/.test(css), subsClasses(win));
-      for (let i = 0; i < 17; i++) opacity.click();
-      t('...down to 5%, the last level', opacity.querySelector('.current-value').textContent === '5%' &&
-        subsClasses(win) === 'ytaf-subs-opacity-p5' &&
-        /html\.ytaf-subs-opacity-p5 \.ytp-caption-segment \{ opacity: 0\.05 !important; \}/.test(css), subsClasses(win));
-      opacity.click();
-      t('...and wraps to 100%, with no opacity class', opacity.querySelector('.current-value').textContent === '100%' &&
-        subsClasses(win) === '', subsClasses(win));
+    const rows = settingRows(win).filter((r) => r.topic === 'Subtitles');
+    t('Subtitles has the colour, the outline, the background and the opacity',
+      ['subtitleTextColor', 'subtitleOutline', 'subtitleBackground', 'subtitleOpacity'].every((key) => rows.some((r) => r.key === key)), rows.map((r) => r.key).join());
+    const outline = setting(win, 'subtitleOutline');
+    for (const [text, kind] of [['Soft', 'soft'], ['Sharp', 'sharp'], ['Bold', 'bold']]) {
+      t('Outline on to ' + text, outline.step() === text && subsClasses(win) === 'ytaf-subs-edge-' + kind, outline.value + ' ' + subsClasses(win));
     }
+    t('Outline wraps from Bold to As in YouTube', outline.step() === 'As in YouTube' && subsClasses(win) === '', outline.value + ' ' + subsClasses(win));
+    const opacity = setting(win, 'subtitleOpacity');
+    const css = () => (win.document.getElementById('ytaf-subtitle-look') || {}).textContent || '';
+    t('Opacity starts at 100%', opacity.value === '100%', opacity.value);
+    t('...90%: the lines are dimmed', opacity.pick('90%') === '90%' && subsClasses(win) === 'ytaf-subs-opacity-p90' &&
+      /html\.ytaf-subs-opacity-p90 \.ytp-caption-segment \{ opacity: 0\.9 !important; \}/.test(css()), subsClasses(win));
+    for (let i = 0; i < 17; i++) opacity.step();
+    t('...down to 5%, the last level', opacity.value === '5%' && subsClasses(win) === 'ytaf-subs-opacity-p5' &&
+      /html\.ytaf-subs-opacity-p5 \.ytp-caption-segment \{ opacity: 0\.05 !important; \}/.test(css()), subsClasses(win));
+    t('...and wraps to 100%, with no opacity class', opacity.step() === '100%' && subsClasses(win) === '', opacity.value + ' ' + subsClasses(win));
     t('...with no page error', errors.length === 0, errors[0]);
   }
 

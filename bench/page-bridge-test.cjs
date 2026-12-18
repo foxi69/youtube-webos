@@ -22,7 +22,6 @@ const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, dispat
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
-const GREEN = 404;
 
 const { t, run } = createReporter();
 
@@ -131,34 +130,6 @@ run(async () => {
     const env = boot({}, { page: 'WEB_PAGE_TYPE_WATCH' });
     t(n('opened on the watch page: the event at once, as the bundle loads'), env.pageEvents.length === 1 &&
       flags(env.pageEvents[0]) === '1000', JSON.stringify(env.pageEvents));
-  }
-
-  // ---- Guest or signed in (the panel's guest-only row) ----
-  const guestPanel = async (storage) => {
-    const env = boot({}, { storage });
-    await wait(30);
-    press(env.win, GREEN);
-    await wait(30);
-    const panel = env.doc.querySelector('.ytaf-ui-container');
-    // null without a panel: no answer, so a missing panel fails either check.
-    return { env, guest: panel ? panel.classList.contains('guest-mode') : null };
-  };
-  {
-    const identity = (type) => JSON.stringify({ data: { identityType: type } });
-    const guest = await guestPanel({ 'yt.leanback.default::last-identity-used': identity('UNAUTHENTICATED_IDENTITY_TYPE_GUEST') });
-    t(n('the last identity a guest: the panel is the guest one'), guest.guest === true);
-    const signedIn = await guestPanel({
-      'yt.leanback.default::last-identity-used': identity('IDENTITY_TYPE_SIGNED_IN'),
-      'yt.leanback.default::AUTONAV_FOR_LIVING_ROOM': JSON.stringify({ data: { guest: true } })
-    });
-    t(n('the last identity signed in: not a guest, whatever autoplay says'), signedIn.guest === false);
-    const autonav = await guestPanel({ 'yt.leanback.default::AUTONAV_FOR_LIVING_ROOM': JSON.stringify({ data: { guest: true } }) });
-    t(n('no identity, autoplay saved for a guest: a guest'), autonav.guest === true);
-    const autonavUser = await guestPanel({ 'yt.leanback.default::AUTONAV_FOR_LIVING_ROOM': JSON.stringify({ data: { guest: false } }) });
-    t(n('no identity, autoplay saved for an account: not a guest'), autonavUser.guest === false);
-    const broken = await guestPanel({ 'yt.leanback.default::last-identity-used': '{not json' });
-    t(n('a broken identity record: not a guest, and no error'), broken.guest === false && broken.env.errors.length === 0,
-      broken.env.errors.join(' | '));
   }
 
   // ---- Keys the bundle sends, without a KeyboardEvent constructor ----

@@ -13,14 +13,12 @@
  * XMLHttpRequest the test answers); the bar's and track's boxes are set by
  * the test, as jsdom lays nothing out.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
-const LABEL = 'Show Most Replayed Graph Above the Seek Bar';
-const GREEN = 404;
 const TICK = 300;   // a little over the module's 250 ms
 const DURATION = 200;
 
@@ -113,23 +111,7 @@ function graphPath(rule) {
   return d ? d[1] : '';
 }
 
-function toggleSetting(win) {
-  const doc = win.document;
-  if (!doc.querySelector('.ytaf-ui-container')) {
-    trustedKey(win, GREEN);
-  }
-  const panel = doc.querySelector('.ytaf-ui-container');
-  if (!panel) throw new Error('the settings panel did not open');
-  for (let i = 0; i < 20; i++) panel.ensurePage(i);
-  const labels = panel.querySelectorAll('label');
-  let row = null;
-  for (let i = 0; i < labels.length; i++) if (labels[i].textContent.trim() === LABEL) row = labels[i];
-  if (!row) throw new Error('no "' + LABEL + '" switch in the panel');
-  const input = row.querySelector('input');
-  input.checked = !input.checked;
-  input.dispatchEvent(new win.Event('change', { bubbles: true }));
-  return input.checked;
-}
+const toggleSetting = (win) => setting(win, 'showMostReplayed').click().checked;
 
 run(async () => {
   const f = modern ? 'modern' : 'legacy';

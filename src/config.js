@@ -33,19 +33,19 @@ export const uiThemes = {
  * sort: YouTube no longer sorts by upload date (see hooks/json-stringify.ts).
  */
 export const searchUploadDateModes = {
-  any: 'Any Time',
-  hour: 'Last Hour',
+  any: 'Any time',
+  hour: 'Last hour',
   today: 'Today',
-  week: 'This Week',
-  month: 'This Month',
-  year: 'This Year'
+  week: 'This week',
+  month: 'This month',
+  year: 'This year'
 };
 
 /** Search: Duration, Type and Only (hooks/json-stringify.ts). */
 export const searchDurationModes = {
   any: 'Any',
   short: 'Under 4 min',
-  medium: '4-20 min',
+  medium: '4 to 20 min',
   long: 'Over 20 min'
 };
 export const searchTypeModes = {
@@ -67,9 +67,9 @@ export const searchFeatureModes = {
 export const clockModes = {
   off: 'Off',
   time: 'Time',
-  datetime: 'Date and Time',
-  daydatetime: 'Day, Date and Time',
-  fulldaydatetime: 'Full Day, Date and Time'
+  datetime: 'Date and time',
+  daydatetime: 'Short day, date, time',
+  fulldaydatetime: 'Full day, date, time'
 };
 
 /** The clock's box: the see-through dark grey, or the old faint one. */
@@ -81,21 +81,21 @@ export const clockBackgroundModes = {
 // Show Video Quality: a notice when a video starts, the tag under the title, or both.
 export const videoQualityDisplayModes = {
   off: 'Off',
-  start: 'At Start',
-  title: 'Under Title',
+  start: 'At start',
+  title: 'Under the title',
   both: 'Both'
 };
 
 /** What the time label under the seek bar adds before the duration (NicholasBly/youtube-webos#195). */
 export const timeRemainingModes = {
   off: 'Off',
-  remaining: 'Remaining',
-  end: 'End Time',
+  remaining: 'Time left',
+  end: 'Ends at',
   both: 'Both'
 };
 
 export const logoStyles = {
-  default: 'Default',
+  default: 'As in YouTube',
   premium: 'Premium',
   hidden: 'Hidden'
 };
@@ -120,59 +120,59 @@ export const thumbnailQualityModes = {
   off: 'Off',
   safe: 'Original',
   eager: 'Fast',
-  sd: 'Smooth (SD)'
+  sd: 'Smooth'
 };
 
 export const shortcutActions = {
   none: 'None',
-  refresh_page: 'Refresh Page',
-  chapter_skip: 'Skip to Next Chapter',
-  chapter_skip_prev: 'Skip to Previous Chapter',
-  chapter_list: 'Show Chapters',
-  sb_skip_prev: 'Skip to Last SponsorBlock Segment',
-  seek_15_fwd: 'Fast Forward (Burst)',
-  seek_15_back: 'Rewind (Burst)',
-  play_pause: 'Play/Pause',
-  toggle_subs: 'Toggle Subtitles',
-  toggle_comments: 'Toggle Comments',
-  toggle_description: 'Toggle Description',
-  save_to_playlist: 'Save / Watch Later',
-  oled_toggle: 'Toggle OLED Black Overlay',
-  sleep_timer: 'Sleep Timer (15/30/60/90/120 min, off)',
-  audio_only: 'Toggle Audio-Only Mode',
-  video_zoom: 'Video Zoom (Fit / Fill)',
-  repeat_video: 'Repeat Video (on/off)',
-  sb_manual_skip: 'Manual Skip / Jump to Highlight',
-  sb_whitelist_channel: 'SponsorBlock: Never Skip on This Channel (on/off)',
-  jump_to_live: 'Jump to Live',
-  config_menu: 'Open/Close Settings',
-  speed_up: 'Playback Speed +',
-  speed_down: 'Playback Speed -',
-  speed_reset: 'Playback Speed Reset (1x)',
-  speed_toggle: 'Toggle Speed (1x / Last)',
-  speed_1_25: 'Playback Speed 1.25x (again: 1x)',
-  speed_1_5: 'Playback Speed 1.5x (again: 1x)',
-  speed_1_75: 'Playback Speed 1.75x (again: 1x)',
-  speed_2: 'Playback Speed 2x (again: 1x)',
-  like_video: 'Like Video (on/off)',
-  queue_next: 'Play Next in Queue',
-  queue_clear: 'Clear Queue',
-  long_press_menu: 'Open Long-Press Menu'
+  refresh_page: 'Reload the page',
+  chapter_skip: 'Next chapter',
+  chapter_skip_prev: 'Previous chapter',
+  chapter_list: 'Show chapters',
+  sb_skip_prev: 'Back to the last skipped part',
+  seek_15_fwd: 'Fast forward',
+  seek_15_back: 'Rewind',
+  play_pause: 'Play or pause',
+  toggle_subs: 'Subtitles',
+  toggle_comments: 'Comments',
+  toggle_description: 'Description',
+  save_to_playlist: 'Save or Watch later',
+  oled_toggle: 'Black screen',
+  sleep_timer: 'Sleep timer',
+  audio_only: 'Sound only',
+  video_zoom: 'Zoom',
+  repeat_video: 'Repeat the video',
+  sb_manual_skip: 'Skip or go to highlight',
+  sb_whitelist_channel: 'Never skip on this channel',
+  jump_to_live: 'Jump to live',
+  config_menu: 'Open settings',
+  speed_up: 'Speed up',
+  speed_down: 'Speed down',
+  speed_reset: 'Speed back to 1x',
+  speed_toggle: 'Speed 1x or last',
+  speed_1_25: 'Speed 1.25x',
+  speed_1_5: 'Speed 1.5x',
+  speed_1_75: 'Speed 1.75x',
+  speed_2: 'Speed 2x',
+  like_video: 'Like',
+  queue_next: 'Next in queue',
+  queue_clear: 'Clear the queue',
+  long_press_menu: 'Long-press menu'
 };
 
 
 export const sbModes = {
-  auto_skip: 'Auto Skip',
-  manual_skip: 'Manual Skip',
-  seek_bar: 'Show in Seek Bar',
-  disable: 'Disable'
+  auto_skip: 'Skip',
+  manual_skip: 'Ask first',
+  seek_bar: 'Show in seek bar',
+  disable: 'Off'
 };
 
 export const sbModesHighlight = {
-  auto_skip: 'Auto Skip to Start',
-  ask: 'Ask when video loads',
-  seek_bar: 'Show in Seek Bar',
-  disable: 'Disable'
+  auto_skip: 'Go straight to it',
+  ask: 'Ask when it loads',
+  seek_bar: 'Show in seek bar',
+  disable: 'Off'
 };
 
 /**
@@ -181,7 +181,7 @@ export const sbModesHighlight = {
  * preview starts. Without sound also mutes them (mute-previews.js).
  */
 export const videoPreviewModes = {
-  default: 'Default',
+  default: 'As in YouTube',
   off: 'Off',
   muted: 'Without sound',
   sound: 'With sound'
@@ -191,7 +191,7 @@ export const videoPreviewModes = {
 /** The page the app opens on (start-page.js). */
 /** Thumbnail Size (tile-size.js): 100% is YouTube's own. */
 export const tileSizeModes = { 100: '100%', 90: '90%', 80: '80%', 70: '70%', 60: '60%' };
-export const thumbnailTextModes = { scaled: 'With Thumbnails', full: 'Full Size' };
+export const thumbnailTextModes = { scaled: 'With the thumbnail', full: 'Full size' };
 
 export const startPageModes = {
   home: 'Home',
@@ -207,7 +207,7 @@ export const startPageModes = {
  * a language is set; where the translation cannot be had, none).
  */
 export const subtitlesAtStartModes = {
-  youtube: "YouTube's Choice",
+  youtube: 'As in YouTube',
   off: 'Off',
   translated: 'Translated'
 };
@@ -217,9 +217,9 @@ export const subtitlesAtStartModes = {
  * marked with a badge, or removed (Remove needs Ad Blocking).
  */
 export const aiVideoModes = {
-  show: 'Show',
-  mark: 'Mark',
-  remove: 'Remove'
+  show: 'Shown',
+  mark: 'Marked',
+  remove: 'Hidden'
 };
 
 /**
@@ -258,7 +258,7 @@ export const maxVideoAgeModes = {
 export const forceQualityModes = {
   off: 'Off',
   max: 'Max',
-  up2160: 'Up to 2160p (4K)',
+  up2160: 'Up to 2160p',
   up1440: 'Up to 1440p',
   up1080: 'Up to 1080p',
   up720: 'Up to 720p',
@@ -293,15 +293,15 @@ export const sbMinSegmentLengthModes = {
  * Not bare numbers as keys: an object lists those first, out of order.
  */
 export const subtitleDelayModes = {
-  m2000: '2 s Earlier',
-  m1000: '1 s Earlier',
-  m500: '0.5 s Earlier',
-  m250: '0.25 s Earlier',
+  m2000: '2 s earlier',
+  m1000: '1 s earlier',
+  m500: '0.5 s earlier',
+  m250: '0.25 s earlier',
   off: 'Off',
-  p250: '0.25 s Later',
-  p500: '0.5 s Later',
-  p1000: '1 s Later',
-  p2000: '2 s Later'
+  p250: '0.25 s later',
+  p500: '0.5 s later',
+  p1000: '1 s later',
+  p2000: '2 s later'
 };
 
 /** A Subtitle Delay mode in milliseconds (negative: earlier); 0 for Off. */
@@ -313,28 +313,28 @@ export function subtitleDelayMs(mode) {
 
 /** Subtitle Text Colour (subtitle-look.js). */
 export const subtitleTextColorModes = {
-  default: "YouTube's Default",
+  default: 'As in YouTube',
   white: 'White',
-  lightGrey: 'Light Grey',
+  lightGrey: 'Light grey',
   grey: 'Grey',
-  darkGrey: 'Dark Grey',
+  darkGrey: 'Dark grey',
   yellow: 'Yellow',
   orange: 'Orange',
   red: 'Red',
-  lightRed: 'Light Red'
+  lightRed: 'Light red'
 };
 
 /** Subtitle Outline (subtitle-look.js). */
 export const subtitleOutlineModes = {
-  default: "YouTube's Default",
-  soft: 'Outline (soft)',
-  sharp: 'Outline (sharp)',
-  bold: 'Outline (bold)'
+  default: 'As in YouTube',
+  soft: 'Soft',
+  sharp: 'Sharp',
+  bold: 'Bold'
 };
 
 /** Subtitle Background (subtitle-look.js). */
 export const subtitleBackgroundModes = {
-  default: "YouTube's Default",
+  default: 'As in YouTube',
   none: 'None',
   black50: 'Black 50%',
   black75: 'Black 75%',
@@ -353,14 +353,14 @@ export const videoZoomModes = {
 
 /** Subtitle Position (caption-style.js). */
 export const subtitlePositionModes = {
-  default: 'Default',
+  default: 'Normal',
   raised: 'Higher',
   high: 'Highest'
 };
 
 /** Left/Right Seek Step, in seconds while the player controls are hidden. '0': YouTube's own. */
 export const seekStepModes = {
-  0: "YouTube's Default",
+  0: 'As in YouTube',
   5: '5 s',
   10: '10 s',
   15: '15 s',
@@ -380,8 +380,8 @@ export const videoCodecModes = {
   auto: 'Auto',
   av1: 'AV1',
   vp9: 'VP9',
-  avc: 'AVC (H.264)',
-  hevc: 'HEVC (H.265)',
+  avc: 'AVC',
+  hevc: 'HEVC',
   no_av1: 'Avoid AV1'
 };
 
@@ -390,12 +390,12 @@ const isEnglishUI = typeof navigator !== 'undefined' && /^en\b/i.test(navigator.
 
 /** DeArrow's title formatting, in the extension's order (dearrow/titles.js). */
 export const dearrowTitleFormats = {
-  disable: 'Disabled',
+  disable: 'As written',
   title_case: 'Title Case',
   sentence_case: 'Sentence case',
   lower_case: 'lower case',
-  first_letter_uppercase: 'First letter uppercase',
-  capitalize_words: 'Capitalize Words'
+  first_letter_uppercase: 'First letter',
+  capitalize_words: 'Every Word'
 };
 
 /**
@@ -405,201 +405,201 @@ export const dearrowTitleFormats = {
  * YouTube's own auto-generated frames (hq1, hq2, hq3).
  */
 export const dearrowThumbnailFallbacks = {
-  random: 'Random Frame',
-  start: 'Start Frame',
-  middle: 'Middle Frame',
-  end: 'End Frame',
-  original: 'Original',
+  random: 'Random frame',
+  start: 'Start frame',
+  middle: 'Middle frame',
+  end: 'End frame',
+  original: "YouTube's own",
   blank: 'Blank'
 };
 
 const configOptions = new Map([
-  ['uiTheme', { default: 'fox', desc: 'UI Theme' }],
+  ['uiTheme', { default: 'fox', desc: 'Colours' }],
   // Set once the Fox theme has been made the default for an existing install,
   // so a later switch back to blue or red sticks. Not shown in the panel.
   ['foxThemeApplied', { default: false, desc: 'Fox theme applied once' }],
-  ['enableAdBlock', { default: true, desc: 'Ad Blocking' }],
-  ['enableTrackingBlock', { default: false, desc: 'Reduce Telemetry & Tracking' }],
+  ['enableAdBlock', { default: true, desc: 'Ads' }],
+  ['enableTrackingBlock', { default: false, desc: 'Less tracking' }],
   // Off until switched on: every video opened sends its id to
   // returnyoutubedislikeapi.com, a third party.
-  ['enableReturnYouTubeDislike', { default: false, desc: 'Return YouTube Dislike' }],
-  ['thumbnailQuality', { default: 'off', desc: 'Max Thumbnail Quality' }],
-  ['removeGlobalShorts', { default: false, desc: 'Remove Shorts (Global)' }],
-  ['removeLiveVideos', { default: false, desc: 'Remove Live Videos (Global)' }],
-  ['removeUpcomingVideos', { default: false, desc: 'Remove Upcoming Videos' }],
-  ['removeMembersOnly', { default: false, desc: 'Remove Members-Only Videos' }],
-  ['aiVideos', { default: 'show', desc: 'AI Videos' }],
-  ['removeTopLiveGames', { default: false, desc: 'Remove Top Live Games' }],
+  ['enableReturnYouTubeDislike', { default: false, desc: 'Dislike count' }],
+  ['thumbnailQuality', { default: 'off', desc: 'Sharper thumbnails' }],
+  ['removeGlobalShorts', { default: false, desc: 'Shorts' }],
+  ['removeLiveVideos', { default: false, desc: 'Live videos' }],
+  ['removeUpcomingVideos', { default: false, desc: 'Upcoming videos' }],
+  ['removeMembersOnly', { default: false, desc: 'Members-only videos' }],
+  ['aiVideos', { default: 'show', desc: 'AI videos' }],
+  ['removeTopLiveGames', { default: false, desc: 'Top live games' }],
   // YouTube's generated Mix playlists (feed-filters.js isMixItem).
-  ['removeMixes', { default: false, desc: 'Remove Mixes' }],
-  ['removeMostRelevant', { default: false, desc: 'Remove "Most Relevant" Shelf' }],
+  ['removeMixes', { default: false, desc: 'Mixes' }],
+  ['removeMostRelevant', { default: false, desc: '"Most relevant" row' }],
   // The rows under a playing video (NicholasBly/youtube-webos#207).
-  ['hideRecommendedVideos', { default: false, desc: 'Hide Recommended Videos Under the Player' }],
+  ['hideRecommendedVideos', { default: false, desc: 'Videos under the player' }],
   // Feed filters (feed-filters.js). Like the filters above, they need Ad Blocking on.
-  ['hideWatchedVideos', { default: false, desc: 'Hide Watched Videos' }],
-  ['minVideoLength', { default: '0', desc: 'Hide Videos Shorter Than' }],
-  ['maxVideoAge', { default: '0', desc: 'Hide Videos Older Than' }],
-  ['hideDuplicateVideos', { default: false, desc: 'Hide Repeated Videos' }],
+  ['hideWatchedVideos', { default: false, desc: 'Watched videos' }],
+  ['minVideoLength', { default: '0', desc: 'Shorter than' }],
+  ['maxVideoAge', { default: '0', desc: 'Older than' }],
+  ['hideDuplicateVideos', { default: false, desc: 'Repeated videos' }],
   // Names as YouTube shows them; compared without case.
-  ['blockedChannels', { default: [], desc: 'Blocked Channels' }],
-  ['blockedKeywords', { default: [], desc: 'Hide Videos Whose Title Contains' }],
+  ['blockedChannels', { default: [], desc: 'Blocked channels' }],
+  ['blockedKeywords', { default: [], desc: 'Words in the title' }],
   ['enableSponsorBlock', { default: true, desc: 'SponsorBlock' }],
-  ['enableMutedSegments', { default: false, desc: 'Allow segments that mute audio' }],
-  ['sbPeriodicRefresh', { default: true, desc: 'Periodically Check for New Segments' }],
-  ['skipSegmentsOnce', { default: false, desc: 'Skip Segments Once' }],
-  ['sbFullVideoLabel', { default: false, desc: 'Show an icon when a video is entirely an advertisement' }],
-  ['sbShowTimeWithSkips', { default: false, desc: 'Show time with skips removed' }],
+  ['enableMutedSegments', { default: false, desc: 'Parts that only mute' }],
+  ['sbPeriodicRefresh', { default: true, desc: 'Look for new parts' }],
+  ['skipSegmentsOnce', { default: false, desc: 'Skip only once' }],
+  ['sbFullVideoLabel', { default: false, desc: 'Mark all-ad videos' }],
+  ['sbShowTimeWithSkips', { default: false, desc: 'Length without skips' }],
   // Segments shorter than this, in seconds, are not skipped or muted ('0': all are).
-  ['sbMinSegmentLength', { default: '0', desc: 'Ignore Segments Shorter Than' }],
+  ['sbMinSegmentLength', { default: '0', desc: 'Leave parts under' }],
   // Skip to Next/Previous Chapter on a video without chapters: SponsorBlock's (ui.js).
-  ['sbCommunityChapters', { default: true, desc: 'Use Community Chapters When a Video Has None' }],
+  ['sbCommunityChapters', { default: true, desc: "Viewers' chapters" }],
   // Channel names, compared without case: nothing is skipped on their videos.
-  ['sbWhitelistChannels', { default: [], desc: 'Never Skip on These Channels' }],
+  ['sbWhitelistChannels', { default: [], desc: 'Never skip on' }],
   // Off until switched on: a third party learns which segments were skipped.
-  ['sbReportSkips', { default: false, desc: 'Count My Skips on SponsorBlock' }],
+  ['sbReportSkips', { default: false, desc: 'Count my skips' }],
   // The time skipping saved, in seconds, and the number of skips. Not shown as settings.
   ['sbTimeSaved', { default: 0, desc: 'SponsorBlock time saved' }],
   ['sbSkipCount', { default: 0, desc: 'SponsorBlock skips' }],
   ['sbMode_sponsor', { default: 'auto_skip', desc: 'Sponsor' }],
-  ['sbMode_intro', { default: 'auto_skip', desc: 'Intermission/Intro' }],
-  ['sbMode_outro', { default: 'auto_skip', desc: 'Endcards/Credits' }],
-  ['sbMode_interaction', { default: 'auto_skip', desc: 'Interaction Reminder' }],
-  ['sbMode_selfpromo', { default: 'auto_skip', desc: 'Self Promotion' }],
-  ['sbMode_musicofftopic', { default: 'auto_skip', desc: 'Non-Music Section' }],
-  ['sbMode_preview', { default: 'seek_bar', desc: 'Preview/Recap' }],
-  ['sbMode_filler', { default: 'seek_bar', desc: 'Filler/Tangents' }],
-  ['sbMode_hook', { default: 'seek_bar', desc: 'Hook/Greetings' }],
+  ['sbMode_intro', { default: 'auto_skip', desc: 'Intro' }],
+  ['sbMode_outro', { default: 'auto_skip', desc: 'Credits' }],
+  ['sbMode_interaction', { default: 'auto_skip', desc: '"Like and subscribe"' }],
+  ['sbMode_selfpromo', { default: 'auto_skip', desc: 'Self-promotion' }],
+  ['sbMode_musicofftopic', { default: 'auto_skip', desc: 'Talk in a music video' }],
+  ['sbMode_preview', { default: 'seek_bar', desc: 'Preview or recap' }],
+  ['sbMode_filler', { default: 'seek_bar', desc: 'Filler' }],
+  ['sbMode_hook', { default: 'seek_bar', desc: 'Hook or greeting' }],
   ['sbMode_highlight', { default: 'seek_bar', desc: 'Highlight' }],
-  ['hideEndcards', { default: false, desc: 'Hide Endcards' }],
-  ['hidePromoButtons', { default: false, desc: 'Hide the Ask, Super Thanks and Shopping Buttons' }],
+  ['hideEndcards', { default: false, desc: 'End cards' }],
+  ['hidePromoButtons', { default: false, desc: 'Ask, Thanks, Shopping' }],
   // ui.js: the comments panel at the end of a watched video, autoplay off only.
-  ['openCommentsAtEnd', { default: false, desc: 'Open Comments at the End of a Video' }],
+  ['openCommentsAtEnd', { default: false, desc: 'Comments at the end' }],
   // The player responses say whether subtitles start on; this says off.
-  ['subtitlesAtStart', { default: 'youtube', desc: 'Subtitles When a Video Starts' }],
+  ['subtitlesAtStart', { default: 'youtube', desc: 'When a video starts' }],
   // subtitle-translate.js: with Translated, a video already in the target language starts without subtitles.
-  ['noSubtitlesSpokenLanguage', { default: false, desc: 'No Subtitles on Videos in That Language' }],
+  ['noSubtitlesSpokenLanguage', { default: false, desc: 'None if it is spoken' }],
   // Drops the dubbed audio tracks from the player response, so the original plays.
-  ['forceOriginalAudio', { default: false, desc: 'Prefer Original Audio over Dubbed' }],
+  ['forceOriginalAudio', { default: false, desc: 'Original language' }],
   // audio-only.js: Audio-Only Mode asks the player for the sound alone.
-  ['audioOnlyStream', { default: false, desc: 'Audio-Only Mode Streams Audio Only' }],
+  ['audioOnlyStream', { default: false, desc: 'Sound only saves data' }],
   // caption-style.js: the subtitles lifted above where YouTube puts them.
-  ['videoZoom', { default: 'fit', desc: 'Video Zoom' }],
+  ['videoZoom', { default: 'fit', desc: 'Zoom' }],
   // YouTube's own "squeezeback" beside a side menu (player-animation.js).
-  ['shrinkVideoBesideMenus', { default: false, desc: 'Shrink the Video Beside Menus' }],
-  ['subtitlePosition', { default: 'default', desc: 'Subtitle Position' }],
+  ['shrinkVideoBesideMenus', { default: false, desc: 'Shrink beside menus' }],
+  ['subtitlePosition', { default: 'default', desc: 'Position' }],
   // caption-style.js: the subtitles' times moved (subtitleDelayModes).
-  ['subtitleDelay', { default: 'off', desc: 'Subtitle Delay' }],
+  ['subtitleDelay', { default: 'off', desc: 'Delay' }],
   // subtitle-look.js: colour, outline and background of the subtitles.
-  ['subtitleTextColor', { default: 'default', desc: 'Subtitle Text Colour' }],
-  ['subtitleOutline', { default: 'default', desc: 'Subtitle Outline' }],
-  ['subtitleBackground', { default: 'default', desc: 'Subtitle Background' }],
-  ['subtitleOpacity', { default: 'default', desc: 'Subtitle Opacity' }],
+  ['subtitleTextColor', { default: 'default', desc: 'Colour' }],
+  ['subtitleOutline', { default: 'default', desc: 'Outline' }],
+  ['subtitleBackground', { default: 'default', desc: 'Background' }],
+  ['subtitleOpacity', { default: 'default', desc: 'Strength' }],
   // caption-style.js: YouTube's own caption style record, kept. Not shown in the panel.
   ['captionStyleBackup', { default: {}, desc: 'Subtitle style kept' }],
-  ['seekStep', { default: '0', desc: 'Left/Right Seek Step (Controls Hidden)' }],
+  ['seekStep', { default: '0', desc: 'Left and Right jump' }],
   // Remaining time and/or the wall-clock end time beside the duration.
-  ['timeRemainingMode', { default: 'off', desc: 'Show Remaining Time / End Time' }],
+  ['timeRemainingMode', { default: 'off', desc: 'Time left' }],
   // YouTube's "most replayed" curve above the seek bar (most-replayed.js).
-  ['showMostReplayed', { default: false, desc: 'Show Most Replayed Graph Above the Seek Bar' }],
-  ['enableScrollSeek', { default: false, desc: 'Magic Remote: Scroll Wheel Seeks on Progress Bar' }],
-  ['enableAutoLogin', { default: true, desc: 'Bypass Nag Screens' }],
-  ['autoSelectAccount', { default: true, desc: 'Auto Login (off: always ask who is watching)' }],
-  ['logoStyle', { default: 'default', desc: 'YouTube Logo' }],
-  ['clockMode', { default: 'off', desc: 'Clock in UI' }],
-  ['clockDuringPlayback', { default: false, desc: 'Keep the Clock On During Playback' }],
+  ['showMostReplayed', { default: false, desc: 'Most replayed graph' }],
+  ['enableScrollSeek', { default: false, desc: 'Wheel seeks' }],
+  ['enableAutoLogin', { default: true, desc: 'Skip the questions' }],
+  ['autoSelectAccount', { default: true, desc: 'Sign in by itself' }],
+  ['logoStyle', { default: 'default', desc: 'YouTube logo' }],
+  ['clockMode', { default: 'off', desc: 'Clock' }],
+  ['clockDuringPlayback', { default: false, desc: 'Also during a video' }],
   // How long videos have played since the app started, after the time (watch-time.js).
-  ['showWatchTime', { default: false, desc: 'Show Watch Time With the Clock' }],
-  ['clockBackground', { default: 'glass', desc: 'Clock Background' }],
-  ['enableOledCareMode', { default: false, desc: 'OLED-Care Mode (True Black UI)' }],
-  ['videoShelfOpacity', { default: 100, desc: 'Video shelf opacity' }],
+  ['showWatchTime', { default: false, desc: 'Time watched' }],
+  ['clockBackground', { default: 'glass', desc: 'Clock background' }],
+  ['enableOledCareMode', { default: false, desc: 'OLED care' }],
+  ['videoShelfOpacity', { default: 100, desc: "Black under the player's rows" }],
   // Takes YouTube's low-memory class off <body> (app-quality-fix.js).
-  ['removeLowMemoryStyle', { default: true, desc: 'Remove Black Text Boxes' }],
-  ['keyboardSearch', { default: true, desc: 'Type in Search with a Keyboard' }],
-  ['searchUploadDate', { default: 'any', desc: 'Search: Upload Date' }],
-  ['searchDuration', { default: 'any', desc: 'Search: Duration' }],
-  ['searchType', { default: 'any', desc: 'Search: Type' }],
-  ['searchFeature', { default: 'any', desc: 'Search: Only' }],
+  ['removeLowMemoryStyle', { default: true, desc: 'Remove black text boxes' }],
+  ['keyboardSearch', { default: true, desc: 'Type with a keyboard' }],
+  ['searchUploadDate', { default: 'any', desc: 'Uploaded' }],
+  ['searchDuration', { default: 'any', desc: 'Length' }],
+  ['searchType', { default: 'any', desc: 'Kind' }],
+  ['searchFeature', { default: 'any', desc: 'Only with' }],
   // Named after what it first did (black borders); it now turns on the Liquid
   // Glass UI (html.ytaf-remove-borders). Not renamed: settings are never
   // migrated, so a new key would switch it off for everyone who has it on.
-  ['removeBlackBorders', { default: false, desc: 'New Liquid Glass UI' }],
-  ['videoPreviews', { default: 'default', desc: 'Video Previews' }],
+  ['removeBlackBorders', { default: false, desc: 'Liquid Glass' }],
+  ['videoPreviews', { default: 'default', desc: 'Video previews' }],
   // OK on a playing preview carries it on instead of loading the video again (adblock.js).
-  ['continuePreviews', { default: false, desc: 'Open Playing Previews Without Reloading' }],
+  ['continuePreviews', { default: false, desc: 'Carry the preview on' }],
   // Off: a playlist page's rows get no preview, and no preview opens the
   // video by itself (adblock.js, fixPreviewCommands).
-  ['playlistPreviews', { default: false, desc: 'Previews on Playlist Rows' }],
-  ['previewsOpenVideo', { default: false, desc: 'Previews Open the Video' }],
+  ['playlistPreviews', { default: false, desc: 'Previews in playlists' }],
+  ['previewsOpenVideo', { default: false, desc: 'Preview opens the video' }],
   // Every webOS (preview-fix.js, #67).
-  ['fixBlackPreviews', { default: true, desc: 'Fix Black Tile Previews' }],
+  ['fixBlackPreviews', { default: true, desc: 'Fix black previews' }],
   // About tab (about.js).
-  ['checkForUpdates', { default: true, desc: 'Check for Updates' }],
-  ['showWhatsNew', { default: true, desc: "Show What's New After an Update" }],
-  ['fitPageBesideGuide', { default: false, desc: 'Fit Page Beside Open Menu' }],
+  ['checkForUpdates', { default: true, desc: 'Look by itself' }],
+  ['showWhatsNew', { default: true, desc: 'Show what is new' }],
+  ['fitPageBesideGuide', { default: false, desc: 'Fit the page beside the menu' }],
   // Left menu entries taken out, by browse id (sidebar.js).
-  ['hiddenSidebarEntries', { default: [], desc: 'Hidden Left Menu Entries' }],
+  ['hiddenSidebarEntries', { default: [], desc: 'Left menu' }],
   // webOS 3-4 only (emoji-font.js, adblock.js). No switch in the panel: on
   // by default, and nothing is gained by turning it off.
   ['enableLegacyEmojiFix', { default: true, desc: 'Emoji + Characters Fix' }],
   // forceQualityModes: Off, Max or the best level up to a number of lines.
-  ['forceQuality', { default: 'off', desc: 'Force Max Quality' }],
+  ['forceQuality', { default: 'off', desc: 'Best quality' }],
   // Drops the formats YouTube upscaled with AI from player responses (adblock.js).
-  ['removeUpscaledFormats', { default: true, desc: 'Skip AI-Upscaled Qualities' }],
-  ['showVideoQuality', { default: 'off', desc: 'Show Video Quality' }],
-  ['forceVideoCodec', { default: 'auto', desc: 'Force Video Codec' }],
-  ['subtitleTranslateLang', { default: 'off', desc: 'Auto-Translate Subtitles' }],
-  ['enablePlaybackSpeed', { default: true, desc: 'Playback Speed Control' }],
+  ['removeUpscaledFormats', { default: true, desc: 'Skip AI-upscaled' }],
+  ['showVideoQuality', { default: 'off', desc: 'Show the quality' }],
+  ['forceVideoCodec', { default: 'auto', desc: 'Video codec' }],
+  ['subtitleTranslateLang', { default: 'off', desc: 'Translate to' }],
+  ['enablePlaybackSpeed', { default: true, desc: 'Speed menu' }],
   // playback-speed.js: the speed of the last run, set again at the start.
-  ['rememberPlaybackSpeed', { default: false, desc: 'Remember Playback Speed' }],
+  ['rememberPlaybackSpeed', { default: false, desc: 'Remember the speed' }],
   // The last speed set, and the last one other than 1x (Toggle Speed). Not shown in the panel.
   ['savedPlaybackSpeed', { default: 1, desc: 'Last playback speed' }],
   ['toggleSpeed', { default: 1.5, desc: 'Speed for Toggle Speed' }],
-  ['blockWebosCast', { default: true, desc: 'Block webOS Cast Service (webOS 25)' }],
-  ['disableNotifications', { default: false, desc: 'Disable Notifications' }],
+  ['blockWebosCast', { default: true, desc: "Block LG's own casting" }],
+  ['disableNotifications', { default: false, desc: 'Notifications' }],
   // A fox button in the top-right corner that the Magic Remote pointer can
   // click to open the panel: for remotes with no colour buttons (#189).
-  ['pointerSettingsButton', { default: true, desc: 'Settings Button for the Pointer' }],
-  ['disableAnimations', { default: false, desc: 'Disable Animations' }],
+  ['pointerSettingsButton', { default: true, desc: 'Fox button' }],
+  ['disableAnimations', { default: false, desc: 'Animations' }],
   // YouTube closes the app 20 minutes after a pause (screensaver-fix.js).
-  ['keepAppOpenWhenPaused', { default: false, desc: 'Keep App Open When Paused' }],
+  ['keepAppOpenWhenPaused', { default: false, desc: 'Stay open when paused' }],
   // Percent, 40-100 in steps of 10: dims the browse UI, never the video.
-  ['uiBrightness', { default: 100, desc: 'UI Brightness' }],
+  ['uiBrightness', { default: 100, desc: 'Menu brightness' }],
   // Each YouTube account on the TV keeps its own settings - see the
   // per-account profile code below.
-  ['perAccountSettings', { default: false, desc: 'Separate Settings for Each Account' }],
-  ['startPage', { default: 'home', desc: 'Start Page' }],
+  ['perAccountSettings', { default: false, desc: 'Settings per account' }],
+  ['startPage', { default: 'home', desc: 'Start page' }],
   // tile-size.js: smaller tiles on the browse pages and Search, more in a row.
-  ['thumbnailSize', { default: '100', desc: 'Thumbnail Size' }],
-  ['thumbnailTextSize', { default: 'scaled', desc: 'Thumbnail Text Size' }],
+  ['thumbnailSize', { default: '100', desc: 'Thumbnail size' }],
+  ['thumbnailTextSize', { default: 'scaled', desc: 'Text under them' }],
   // Home's focused row is not drawn bigger (adblock.js, fixPreviewCommands).
-  ['keepFocusedRowSize', { default: false, desc: "Keep the Focused Row's Size" }],
+  ['keepFocusedRowSize', { default: false, desc: "Keep the chosen row's size" }],
   // The focused tile's cut title scrolls up in its box (scroll-titles.js).
-  ['scrollLongTitles', { default: false, desc: 'Scroll Long Titles' }],
+  ['scrollLongTitles', { default: false, desc: 'Scroll long titles' }],
   // "Not interested", "Don't recommend channel" and "Block channel" in the
   // long-press menu of a video (long-press-menu.js).
-  ['extendLongPressMenu', { default: false, desc: 'More Options in the Long-Press Menu' }],
+  ['extendLongPressMenu', { default: false, desc: 'More in the long-press menu' }],
   // DeArrow (dearrow/): crowdsourced titles and thumbnails, from
   // NicholasBly/youtube-webos#200. Off until switched on: like Return YouTube
   // Dislike, it asks a third party (sponsor.ajay.app) - by hash prefix, as
   // SponsorBlock does; a video's frames name it to dearrow-thumb.ajay.app.
   ['enableDeArrow', { default: false, desc: 'DeArrow' }],
-  ['dearrowShowBadge', { default: true, desc: 'Show the DeArrow Logo on Crowdsourced Titles/Thumbnails' }],
-  ['dearrowCrowdTitles', { default: true, desc: 'Crowdsourced Titles' }],
+  ['dearrowShowBadge', { default: true, desc: 'Mark what it changed' }],
+  ['dearrowCrowdTitles', { default: true, desc: 'Better titles' }],
   // dearrow/titles.js: YouTube's title stays where casual voters found it fine.
-  ['dearrowCasualMode', { default: false, desc: 'Casual Mode: Keep Titles Voted Fine' }],
+  ['dearrowCasualMode', { default: false, desc: 'Keep the fine ones' }],
   // dearrow/lookup.js: titles as uploaded, not translated by YouTube (oEmbed).
   // The key keeps DeArrow's name from when it was a DeArrow option: no migration.
-  ['dearrowUntranslatedTitles', { default: false, desc: 'Show Original Titles (Not Translated)' }],
+  ['dearrowUntranslatedTitles', { default: false, desc: 'Original titles' }],
   // Every title shown, crowdsourced or YouTube's own (webOS 3 to 5: Title Case alone).
-  ['dearrowTitleFormatting', { default: isEnglishUI ? 'title_case' : 'disable', desc: 'Title Formatting' }],
-  ['dearrowCleanEmojis', { default: true, desc: 'Remove Emojis and Fancy Text' }],
-  ['dearrowCrowdThumbnails', { default: true, desc: 'Crowdsourced Thumbnails' }],
-  ['dearrowThumbnailFallback', { default: 'random', desc: 'Without a Crowdsourced Thumbnail' }]
+  ['dearrowTitleFormatting', { default: isEnglishUI ? 'title_case' : 'disable', desc: 'Title style' }],
+  ['dearrowCleanEmojis', { default: true, desc: 'Remove emojis' }],
+  ['dearrowCrowdThumbnails', { default: true, desc: 'Better pictures' }],
+  ['dearrowThumbnailFallback', { default: 'random', desc: 'If there is none' }]
 ]);
 
 // Register shortcut keys 0-9
 for (let i = 0; i < 10; i++) {
-  configOptions.set(`shortcut_key_${i}`, { default: i === 5 ? 'chapter_skip' : 'none', desc: `Key ${i} Action` });
+  configOptions.set(`shortcut_key_${i}`, { default: i === 5 ? 'chapter_skip' : 'none', desc: String(i) });
 }
 
 // Register shortcut keys Red, Green, Yellow, Blue. Yellow defaults to 'none' so
@@ -609,7 +609,7 @@ for (let i = 0; i < 10; i++) {
     if (color === 'red') def = 'oled_toggle';
     if (color === 'green') def = 'config_menu';
     if (color === 'blue') def = 'sb_manual_skip';
-    configOptions.set(`shortcut_key_${color}`, { default: def, desc: `${color.charAt(0).toUpperCase() + color.slice(1)} Button Action` });
+    configOptions.set(`shortcut_key_${color}`, { default: def, desc: color.charAt(0).toUpperCase() + color.slice(1) });
 });
 
 for (const [key, value] of Object.entries(segmentTypes)) {

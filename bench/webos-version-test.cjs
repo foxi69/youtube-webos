@@ -16,7 +16,7 @@
  * A legacy run has the Chrome 38 environment, a modern one the Chrome 87 one. Each page gets the user agent
  * of its row in the matrix instead of the harness's own two.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, settingRows } = require('./harness.cjs');
 
 const { flavor } = flavorFromArgs();
 const code = readBundle();
@@ -97,17 +97,6 @@ function load(entry) {
   return { win, errors, info, threw, fetched };
 }
 
-function openPanel(win) {
-  trustedKey(win, 404);
-  const panel = win.document.querySelector('.ytaf-ui-container');
-  if (!panel) return null;
-  // Only the first page is built on open, the others one per frame after
-  // (ui.js buildDeferredPages): build them all now.
-  if (typeof panel.ensurePage !== 'function') throw new Error('the panel has no ensurePage');
-  for (let i = 0; i < 20; i++) panel.ensurePage(i);
-  return panel.textContent;
-}
-
 run(async () => {
   for (const entry of MATRIX) {
     const v = entry.version;
@@ -157,14 +146,14 @@ run(async () => {
     const bufferLimit = info.some((l) => /Initiating buffer limit/.test(l));
     t(n + (oldTv ? 'the buffer limit is on' : 'no buffer limit'), bufferLimit === oldTv);
 
-    let text = null, panelThrew = null;
-    try { text = openPanel(win); } catch (e) { panelThrew = e; }
-    t(n + 'the settings panel opens', !panelThrew && text !== null, panelThrew && panelThrew.message);
-    if (text !== null) {
-      const has = (label) => text.indexOf(label) !== -1;
-      t(n + `panel: Block webOS Cast Service ${blocks ? 'offered' : 'not offered'}`,
-        has('Block webOS Cast Service') === blocks);
-      t(n + 'panel: Fix Black Tile Previews offered', has('Fix Black Tile Previews'));
+    let keys = null, threwThere = null;
+    try { keys = settingRows(win).map((r) => r.key); } catch (e) { threwThere = e; }
+    t(n + 'the settings open', !threwThere && !!keys && keys.length > 100, threwThere && threwThere.message);
+    if (keys) {
+      t(n + `settings: Block LG's own casting ${blocks ? 'offered' : 'not offered'}`, keys.includes('blockWebosCast') === blocks);
+      // From webOS 25 on, the TV does not pass a keyboard's letters to an app.
+      t(n + `settings: Type with a keyboard ${v >= 25 ? 'not offered' : 'offered'}`, keys.includes('keyboardSearch') === v < 25);
+      t(n + 'settings: Fix black previews offered', keys.includes('fixBlackPreviews'));
     }
     t(n + 'no console.error / jsdomError', errors.length === 0, errors.slice(0, 2).join(' || '));
     win.close();

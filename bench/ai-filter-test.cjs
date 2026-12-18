@@ -3,7 +3,7 @@
  *
  * Usage: node bench/ai-filter-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait, dispatchTrusted } = require('./harness.cjs');
+const { createReporter, bootPage, wait, dispatchTrusted, setting } = require('./harness.cjs');
 const BADGE = 'data-ytaf-ai-badge';
 // The summary line and the exit code are this test's own (at the end).
 const { t, counts } = createReporter();
@@ -138,13 +138,6 @@ const watchBadge = (win, el) => {
   observer.observe(el, { attributes: true, attributeFilter: [BADGE], attributeOldValue: true });
   return { observed, stop: () => observer.disconnect() };
 };
-// The AI Videos row (Show / Mark / Remove) in the opened panel.
-const openAiRow = async (h) => {
-  trustedKey(h.win, 404);
-  await wait(20);
-  return h.doc.querySelector('#ytaf-ai-videos');
-};
-const aiValue = (row) => row.querySelector('.current-value').textContent;
 const lockup = (videoId, contentType) => ({ lockupViewModel: {
   contentType: contentType || 'LOCKUP_CONTENT_TYPE_VIDEO', contentId: videoId,
   rendererContext: { commandContext: { onTap: { innertubeCommand: { watchEndpoint: { videoId } } } } }
@@ -262,13 +255,12 @@ function resultItems(win, out, surface) {
     await wait(150);
     const watch = watchBadge(h.win, pending);
     t('toggle setup: first AI card is already badged while second lookup is pending', existing.hasAttribute(BADGE) && !pending.hasAttribute(BADGE));
-    const row = await openAiRow(h);
-    // From Mark to Show: OK cycles Mark, Remove, Show.
-    for (let i = 0; i < 3 && aiValue(row) !== 'Show'; i++) row.click();
+    const row = setting(h.win, 'aiVideos');
+    row.pick('Shown');
     await wait(500);
     t('toggle off: existing badge removed and late AI reply never badges pending card',
       !existing.hasAttribute(BADGE) && !pending.hasAttribute(BADGE) && !watch.observed.added,
-      JSON.stringify({ existing: existing.getAttribute(BADGE), pending: pending.getAttribute(BADGE), added: watch.observed.added, mode: aiValue(row) }));
+      JSON.stringify({ existing: existing.getAttribute(BADGE), pending: pending.getAttribute(BADGE), added: watch.observed.added, mode: row.value }));
     watch.stop();
     h.close();
   }

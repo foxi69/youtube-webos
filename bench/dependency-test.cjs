@@ -8,7 +8,7 @@
  * The emoji fix is for webOS 3 and 4: the page is always the webOS 3 one
  * in the Chrome 38 environment, whatever follows the bundle's path.
  */
-const { createReporter, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, bootPage, wait, setting } = require('./harness.cjs');
 
 function boot(cfg) {
   const opened = [];
@@ -105,19 +105,13 @@ run(async () => {
       opened[0].indexOf('log_event') === -1, opened[0]);
   }
 
-  // --- The settings UI must show Tracking Block as unavailable ---
+  // --- The settings must show Less tracking as waiting for Ads ---
   {
-    const { win, pump } = boot({ enableAdBlock: false, enableTrackingBlock: true });
-    trustedKey(win, 404);
-    for (let i = 0; i < 20; i++) pump();
-    const inputs = win.document.querySelectorAll('#ytaf-page-filters input[type=checkbox]');
-    // Cosmetic Filtering order: Ad Block, Tracking Block, Shorts, LiveGames, MostRelevant
-    const tracking = inputs[1];
-    t('Tracking Block checkbox disabled when Ad Blocking is off',
-      !!tracking && tracking.disabled === true);
-    t('Tracking Block row greyed out',
-      !!tracking && tracking.closest('label').style.opacity === '0.5',
-      tracking && tracking.closest('label').style.opacity);
-    t('Ad Blocking checkbox itself stays enabled', inputs[0].disabled === false);
+    const { win } = boot({ enableAdBlock: false, enableTrackingBlock: true });
+    const tracking = setting(win, 'enableTrackingBlock');
+    t('Less tracking waits while the ads are shown, and says so', tracking.dead && /Set Ads to Hidden first/.test(tracking.text), tracking.text);
+    tracking.click();
+    t('...OK on it changes nothing', tracking.checked);
+    t('Ads itself can be set', !setting(win, 'enableAdBlock').dead);
   }
 });

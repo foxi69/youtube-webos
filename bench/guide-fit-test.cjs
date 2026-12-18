@@ -7,9 +7,8 @@
  *
  * Usage: node bench/guide-fit-test.cjs [bundle] [legacy|modern]
  */
-const { createReporter, flavorFromArgs, bootPage, trustedKey, wait, until, UA } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, bootPage, wait, UA, setting } = require('./harness.cjs');
 
-const GREEN = 404;
 
 // `modern`: the bundle, in a Chrome 87 environment.
 // A legacy run has no environment applied (see boot); the user agent
@@ -96,21 +95,17 @@ run(async () => {
     // The checks every 2 s after it ran without an error (one that threw would measure nothing either).
     t('a removed guide: no page error on the checks after it', errors.length === 0, errors[0]);
   }
-  // ---- The switch in the settings panel ----
+  // ---- The switch in the settings ----
   for (const supported of [true, false]) {
     const { win, guide, errors } = boot({ fitPageBesideGuide: true }, 400, supported);
     await wait(300);
-    trustedKey(win, GREEN);
-    const labels = () => Array.from(win.document.querySelectorAll('.ytaf-ui-container .label-text')).map((s) => s.textContent);
-    // The row after it on the same page: the page is built by then.
-    const built = await until(() => labels().indexOf('Remove Black Text Boxes') !== -1);
-    const shown = labels().indexOf('Fit Page Beside Open Menu') !== -1;
+    const shown = setting(win, 'fitPageBesideGuide').exists;
     const name = supported ? 'with ResizeObserver' : 'without ResizeObserver';
-    t(name + ': the page with the switch is built', built);
+    t(name + ': the settings are there', setting(win, 'removeLowMemoryStyle').exists);
     if (supported) {
-      t(name + ': the switch is in the panel', shown);
+      t(name + ': the switch is in the settings', shown);
     } else {
-      t(name + ': the switch is left out of the panel', !shown);
+      t(name + ': the switch is left out of the settings', !shown);
       t(name + ': the guide is never measured, the page is left alone', guide.measured === 0 &&
         !win.document.documentElement.hasAttribute('data-ytaf-guide-open'), guide.measured + ' measurements');
     }

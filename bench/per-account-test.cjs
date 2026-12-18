@@ -10,12 +10,11 @@
  *
  * Usage: node bench/per-account-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey: key, wait } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey: key, wait, setting } = require('./harness.cjs');
 
 const GREEN = 404;
 const CONFIG_KEY = 'ytaf-configuration';
 const IDENTITY_KEY = 'yt.leanback.default::last-identity-used';
-const RYD = 'Return YouTube Dislike';
 
 function boot(shared, identity, extraStorage = {}) {
   let NS;
@@ -53,18 +52,9 @@ function boot(shared, identity, extraStorage = {}) {
   return { win, NS, errors, pump, holdRechecks };
 }
 
-function checkbox(win, text) {
-  for (const label of win.document.querySelectorAll('.ytaf-ui-container label')) {
-    const span = label.querySelector('.label-text');
-    if (span && span.textContent === text) return label.querySelector('input');
-  }
-  return null;
-}
-
-function toggle(win, input) {
-  input.checked = !input.checked;
-  input.dispatchEvent(new win.Event('change', { bubbles: true }));
-}
+const dislikes = (win) => setting(win, 'enableReturnYouTubeDislike');
+/** What the settings say about whose settings are in use. */
+const status = (win) => setting(win, 'perAccountSettings').text;
 
 const profileKeys = (win) => {
   const out = [];
@@ -94,7 +84,7 @@ run(async () => {
   {
     const { win, errors } = boot({ perAccountSettings: false }, ACCOUNT_A);
     key(win, GREEN);
-    toggle(win, checkbox(win, RYD));
+    dislikes(win).click();
     await wait(300);
     t('off: no profile store is written', profileKeys(win).length === 0, profileKeys(win).join());
     t('off: change lands in the shared store', read(win, CONFIG_KEY).enableReturnYouTubeDislike === true);
@@ -117,13 +107,12 @@ run(async () => {
 
     key(win, GREEN);
     pump();
-    const status = win.document.querySelector('.ytaf-profile-status');
-    t('on: panel says the account has its own settings', status && /own settings/.test(status.textContent), status && status.textContent);
+    t('on: the settings say the account has its own', /This account's own settings are in use\.$/.test(status(win)), status(win));
 
     // Account B picks its own value.
     await chooseAccount(win, ACCOUNT_B);
-    t('switch: B starts from the shared settings', checkbox(win, RYD).checked === true);
-    toggle(win, checkbox(win, RYD));
+    t('switch: B starts from the shared settings', dislikes(win).checked === true);
+    dislikes(win).click();
     await wait(300);
     const keys2 = profileKeys(win);
     t('switch: B gets a store of its own', keys2.length === 2, keys2.join());
@@ -134,11 +123,11 @@ run(async () => {
 
     // Back to A, with a refreshed token: same profile, A's value back live.
     await chooseAccount(win, Object.assign({}, ACCOUNT_A, { accessToken: 'tok-a2' }));
-    t('switch back: A\'s value is applied live', checkbox(win, RYD).checked === true);
+    t('switch back: A\'s value is applied live', dislikes(win).checked === true);
     t('token refresh: no third profile', profileKeys(win).length === 2, profileKeys(win).join());
 
     await chooseAccount(win, ACCOUNT_B);
-    t('switch: B\'s value is applied live', checkbox(win, RYD).checked === false);
+    t('switch: B\'s value is applied live', dislikes(win).checked === false);
     t('on: no errors', errors.length === 0, errors.join(' | '));
   }
 
@@ -150,7 +139,7 @@ run(async () => {
     const { win } = boot({ perAccountSettings: true, enableReturnYouTubeDislike: false }, ACCOUNT_A,
       { [profileA]: { enableReturnYouTubeDislike: true } });
     key(win, GREEN);
-    t('startup: the account\'s stored value is loaded', checkbox(win, RYD).checked === true);
+    t('startup: the account\'s stored value is loaded', dislikes(win).checked === true);
   }
 
   // ---- Identity with no id: shared settings, field names reported ----
@@ -160,10 +149,9 @@ run(async () => {
     t('unknown: no profile store', profileKeys(win).length === 0, profileKeys(win).join());
     key(win, GREEN);
     pump();
-    const status = win.document.querySelector('.ytaf-profile-status');
-    const text = status ? status.textContent : '';
-    t('unknown: panel reports the field names', /not recognised/.test(text) && /identityType, accessToken/.test(text), text);
-    t('unknown: panel shows no field values', text.indexOf('secret-token') === -1);
+    const text = status(win);
+    t('unknown: the settings report the field names', /not recognised/.test(text) && /identityType, accessToken/.test(text), text);
+    t('unknown: the settings show no field values', text.indexOf('secret-token') === -1);
     t('unknown: no errors', errors.length === 0, errors.join(' | '));
   }
 
@@ -172,7 +160,7 @@ run(async () => {
     const { win } = boot({ perAccountSettings: false, enableReturnYouTubeDislike: true },
       { identityType: 'UNAUTHENTICATED_IDENTITY_TYPE_GUEST' });
     key(win, GREEN);
-    toggle(win, checkbox(win, 'Separate Settings for Each Account'));
+    setting(win, 'perAccountSettings').set(true);
     await wait(300);
     t('turn on as guest: no guest profile stored', profileKeys(win).length === 0, profileKeys(win).join());
     t('turn on: the shared values stay', read(win, CONFIG_KEY).enableReturnYouTubeDislike === true);
@@ -189,15 +177,15 @@ run(async () => {
     t('guest: an old guest profile is removed', win.localStorage.getItem(CONFIG_KEY + '::guest') === null);
     key(win, GREEN);
     pump();
-    const status = win.document.querySelector('.ytaf-profile-status');
-    const statusText = () => (status ? status.textContent : '');
-    t('guest: panel says the guest\'s changes are not kept',
-      statusText() === 'Guest: starts from the default settings each time, changes are not kept', statusText());
-    const ryd = checkbox(win, 'Return YouTube Dislike');
-    t('guest: starts from the defaults, not the shared settings', !!ryd && ryd.checked === false, ryd && String(ryd.checked));
-    const typing = checkbox(win, 'Type in Search with a Keyboard');
-    t('guest: the device settings of the TV still apply', !!typing && typing.checked === false, typing && String(typing.checked));
-    toggle(win, ryd);
+    const GUEST_TEXT = 'Guest: starts from the defaults each time, changes are not kept.';
+    const OWN_TEXT = 'This account\'s own settings are in use.';
+    const says = (text) => status(win).slice(-text.length) === text;
+    t('guest: the settings say the guest\'s changes are not kept', says(GUEST_TEXT), status(win));
+    const ryd = dislikes(win);
+    t('guest: starts from the defaults, not the shared settings', ryd.checked === false, ryd.value);
+    const typing = setting(win, 'keyboardSearch');
+    t('guest: the device settings of the TV still apply', typing.checked === false, typing.value);
+    ryd.click();
     await wait(300);
     t('guest: a change is not stored', profileKeys(win).length === 0 && read(win, CONFIG_KEY).enableReturnYouTubeDislike === true,
       profileKeys(win).join() + ' shared=' + read(win, CONFIG_KEY).enableReturnYouTubeDislike);
@@ -222,27 +210,27 @@ run(async () => {
       guestRechecks === '1500,5000' && ryd.checked === true && profileChanges === 0,
       'rechecks=' + guestRechecks + ' checked=' + ryd.checked + ' profile changes=' + profileChanges);
     // The guest's change back to the default, so the account's value shows.
-    toggle(win, ryd);
+    ryd.click();
     await wait(50);
     // Then an account: the switch does happen, from the shared settings.
     await chooseAccount(win, ACCOUNT_A);
     // At once, as the selector is left: before any recheck has run.
     t('...an account chosen next: its settings are applied live at once, with one profile change',
-      ryd.checked === true && profileChanges === 1 && statusText() === 'Using this account\'s own settings',
-      'checked=' + ryd.checked + ' profile changes=' + profileChanges + ' ' + statusText());
+      ryd.checked === true && profileChanges === 1 && says(OWN_TEXT),
+      'checked=' + ryd.checked + ' profile changes=' + profileChanges + ' ' + status(win));
     const accountRechecks = runRechecks();
     holdRechecks.on = false;
     t('...and still one profile change once its two rechecks ran',
       accountRechecks === '1500,5000' && ryd.checked === true && profileChanges === 1 &&
-      statusText() === 'Using this account\'s own settings',
-    'rechecks=' + accountRechecks + ' checked=' + ryd.checked + ' profile changes=' + profileChanges + ' ' + statusText());
+      says(OWN_TEXT),
+    'rechecks=' + accountRechecks + ' checked=' + ryd.checked + ' profile changes=' + profileChanges + ' ' + status(win));
     // Back to guest from the account: a new guest session, from the defaults
     // again, not from the account's settings or the shared ones.
     await chooseAccount(win, GUEST);
     await wait(50);
-    t('...guest chosen after the account: the defaults again', ryd.checked === false && statusText().indexOf('Guest') === 0,
-      'checked=' + ryd.checked + ' ' + statusText());
-    t('...and the device settings stay those of the TV', checkbox(win, 'Type in Search with a Keyboard').checked === false);
+    t('...guest chosen after the account: the defaults again', ryd.checked === false && says(GUEST_TEXT),
+      'checked=' + ryd.checked + ' ' + status(win));
+    t('...and the device settings stay those of the TV', typing.checked === false);
     t('guest: no errors', errors.length === 0, errors.join(' | '));
   }
 
@@ -253,14 +241,13 @@ run(async () => {
     // same change.
     const fresh = boot(null, ACCOUNT_A);
     key(fresh.win, GREEN);
-    toggle(fresh.win, checkbox(fresh.win, RYD));
+    dislikes(fresh.win).click();
     await wait(300);
     const want = read(fresh.win, CONFIG_KEY);
     const { win, errors } = boot('{"enableAdBlock":true,"enableSponsor', ACCOUNT_A);
     key(win, GREEN);
-    const box = checkbox(win, RYD);
-    const shownDefault = !!box && box.checked === false;
-    toggle(win, box);
+    const shownDefault = dislikes(win).checked === false;
+    dislikes(win).click();
     await wait(300);
     let saved;
     try { saved = read(win, CONFIG_KEY); } catch { saved = null; }
@@ -292,7 +279,7 @@ run(async () => {
     await wait(100);
     key(win, GREEN);
     await wait(100);
-    t('storage that refuses the read: the panel opens', !!checkbox(win, RYD));
+    t('storage that refuses the read: the settings open', dislikes(win).exists);
     t('...with no errors', errors.length === 0, errors.join(' | '));
   }
 

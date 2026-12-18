@@ -9,7 +9,7 @@
  *
  * Usage: node bench/scroll-titles-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, wait, setting } = require('./harness.cjs');
 
 const { t, run } = createReporter();
 const CLASS = 'ytaf-title-scroll';
@@ -58,15 +58,16 @@ function boot(cfg, preFocus) {
 const box = (win, id) => win.document.querySelector('#' + id + ' [data-full]');
 const animCss = (win) => [...win.document.querySelectorAll('style')].map((s) => s.textContent).join('');
 
-// The panel's switch, with the panel closed again (a press in its first
-// 500 ms is ignored) and the focus back on the page.
-async function panelSwitch(win) {
-  trustedKey(win, 404);
-  for (const tab of win.document.querySelectorAll('.ytaf-tab-btn')) tab.click();
-  const label = [...win.document.querySelectorAll('label')].find((l) => /Scroll Long Titles/.test(l.textContent));
+// The setting's row, with the settings closed again (a press in their first
+// 500 ms is ignored) and the focus back on the page. A click on the row, hidden
+// by then, still turns it over: that takes the focus from nothing.
+async function closedRow(win) {
+  const on = setting(win, 'scrollLongTitles').checked;
+  const row = win.document.querySelector('.row[data-key="scrollLongTitles"]');
+  row.click();
   await wait(600);
   trustedKey(win, 404);
-  return label && label.querySelector('input[type=checkbox]');
+  return { on, row };
 }
 
 run(async () => {
@@ -77,8 +78,7 @@ run(async () => {
     await wait(2300);
     t('off: the focused tile\'s title stays as it is',
       focused === 'long' && !box(win, 'long').classList.contains(CLASS) && !box(win, 'long').style.height, focused);
-    const input = await panelSwitch(win);
-    t('panel: a Scroll Long Titles switch, off by default', !!input && !input.checked);
+    t('a Scroll long titles switch, off by default', !(await closedRow(win)).on);
     t('off: no page errors', errors.length === 0, errors.join(' | '));
   }
   {
@@ -123,15 +123,15 @@ run(async () => {
     // Switched off with the tile still focused: only the setting's change
     // listener can stop it.
     const { win, errors } = boot({ scrollLongTitles: true });
-    const input = await panelSwitch(win);
+    const { row } = await closedRow(win);
     win.document.getElementById('long').focus();
     await wait(2300);
     const long = box(win, 'long');
     const before = long.classList.contains(CLASS) && win.document.activeElement.id === 'long';
-    input.click();
+    row.click();
     const after = win.document.activeElement.id;
     t('switched off while it scrolls: the box gets back what it had',
-      before && after === 'long' && !input.checked && !long.classList.contains(CLASS) && !long.style.height, after);
+      before && after === 'long' && !long.classList.contains(CLASS) && !long.style.height, after);
     t('switch: no page errors', errors.length === 0, errors.join(' | '));
   }
   {

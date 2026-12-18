@@ -6,9 +6,8 @@
  *
  * Usage: node bench/search-font-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, UA } = require('./harness.cjs');
+const { createReporter, bootPage, UA, settingRows } = require('./harness.cjs');
 
-const GREEN = 404;
 
 const { t, done } = createReporter();
 
@@ -40,22 +39,12 @@ function boot(cfg, page) {
 
 const fontOf = (win) => win.getComputedStyle(win.document.querySelector('.prqC5c')).fontFamily || '';
 
-// The panel's labels, every tab opened.
-function panelLabels(win) {
-  trustedKey(win, GREEN);
-  for (const tab of win.document.querySelectorAll('.ytaf-tab-btn')) tab.click();
-  return [...win.document.querySelectorAll('label')].map((l) => l.textContent);
-}
-
 {
   const { win, errors } = boot({}, 'WEB_PAGE_TYPE_SEARCH');
   t('search page: the titles keep YouTube\'s font', fontOf(win) === YT_FONT, fontOf(win));
-  // The panel must have opened: a UI Tweaks switch that stays is there first.
-  const labels = panelLabels(win);
-  t('precondition: the panel is open, with New Liquid Glass UI on UI Tweaks',
-    labels.some((l) => /New Liquid Glass UI/.test(l)), labels.length + ' labels');
-  t('no switch for the search font in it', !labels.some((l) => /Search Results Font/.test(l)));
-  t('no switch for the multiline titles in it', !labels.some((l) => /Multiline Titles/.test(l)));
+  const rows = settingRows(win);
+  t('precondition: the settings are read', rows.some((r) => r.key === 'removeBlackBorders'), rows.length + ' rows');
+  t('no switch for the search font or the multiline titles in them', !rows.some((r) => /font|multiline/i.test(r.name)));
   t('no page errors', errors.length === 0, errors.join(' | '));
 }
 {

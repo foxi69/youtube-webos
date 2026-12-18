@@ -1,469 +1,322 @@
 /**
- * The settings panel driven with the remote's arrows, OK and Back, as on a TV:
- * moving along the tabs (and round at either end), into a page and through its
- * rows in order and back, round from the last row to the tabs, the two-column
- * Filters section, the choice rows (Left/Right step the value), OK on a
- * checkbox and on a choice row, the text box handing Left/Right on at its
- * ends, the logo, the focus trap, and Back. Until this test nothing ran the
- * panel's own key handling (moveFocus, nearestInDirection, focusInView).
+ * The settings screen driven with the remote's arrows, OK and Back, as on a TV:
+ * the topics, the rows of a topic and the choices of a row; the palette, the
+ * text box, the left menu's entries; what only looking at a choice leaves as
+ * it was; the list that rolls with the arrows and with the wheel; the pointer;
+ * the red key; the focus, which stays in the screen and goes back to where it
+ * was; and Back. src/settings-panel.js.
  *
  *   node bench/panel-nav-test.cjs <bundle> [legacy|modern]
  *
- * jsdom lays nothing out, and the moves are made by where things are on
- * screen, so the test lays the panel out itself (layoutRect below): the tabs in
- * a line along the top, then the open page's rows one under another, two to a
- * line in a two-column section, the text box and its Add button side by side.
- * The page scrolls: its rows move up by its scrollTop.
+ * jsdom lays nothing out, so the test gives every line of the list a height
+ * and a place of its own (installLayout below).
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, setting, settingRows } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
-const KEY = { LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, OK: 13, BACK: 461, ESC: 27, GREEN: 404 };
+const KEY = { LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, OK: 13, BACK: 461, ESC: 27, RED: 403, GREEN: 404 };
+// A line of the list, and the part of the list on screen (LIST_HEIGHT in settings-panel.js).
+const LINE = 100;
+const VIEW = 704;
 
 const { t, run } = createReporter();
 
-// ---- The layout ----
-// The panel, the tabs along its top, the open page under them. A page is
-// shorter than its rows, so the long ones scroll.
-const PANEL = { left: 0, top: 0, width: 1200, height: 900 };
-const TAB = { left: 100, top: 100, width: 140, height: 40, pitch: 150 };
-const PAGE = { left: 80, top: 200, width: 1040, height: 400 };
-const ROW = 50;          // one line of rows
-const ROW_H = 40;
-
-const hasClass = (el, c) => !!(el && el.classList && el.classList.contains(c));
-const rect = (left, top, width, height) =>
-  ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top });
-const ZERO = rect(0, 0, 0, 0);
-// What takes a box of its own in a page: a checkbox's label row, a choice row, a button, a text box.
-const isUnit = (el) => el.tagName === 'LABEL' || el.tagName === 'BUTTON' || el.tagName === 'INPUT' ||
-  hasClass(el, 'shortcut-control-row');
-
-function shown(el) {
-  if (!el.isConnected) return false;
-  for (let n = el; n; n = n.parentElement) if (n.style && n.style.display === 'none') return false;
-  return true;
-}
-function pageOf(el) {
-  for (let n = el; n; n = n.parentElement) if (hasClass(n, 'ytaf-settings-page')) return n;
-  return null;
-}
-// The outermost unit `el` is in (a checkbox's is its label).
-function unitOf(el, page) {
-  let unit = null;
-  for (let n = el; n && n !== page; n = n.parentElement) if (isUnit(n)) unit = n;
-  return unit;
-}
-// Each shown unit of `page` with its line and column.
-function layoutPage(page) {
-  const map = new Map();
-  const perParent = new Map();
-  let line = -1;
-  const all = page.getElementsByTagName('*');
-  for (let i = 0; i < all.length; i++) {
-    const el = all[i];
-    if (!isUnit(el) || unitOf(el, page) !== el || !shown(el)) continue;
-    const parent = el.parentElement;
-    const k = perParent.get(parent) || 0;
-    perParent.set(parent, k + 1);
-    if (hasClass(parent, 'ytaf-section-2col')) {
-      if (k % 2 === 0) line++;
-      map.set(el, { line, box: [100 + (k % 2) * 500, 480] });
-    } else if (hasClass(parent, 'ytaf-list-input-row')) {
-      if (k === 0) line++;
-      map.set(el, { line, box: k === 0 ? [100, 700] : [820 + (k - 1) * 200, 180] });
-    } else {
-      line++;
-      map.set(el, { line, box: [100, 1000] });
-    }
-  }
-  map.lines = line + 1;
-  return map;
-}
-
-const scrollTops = new WeakMap();
-const contentHeight = (page) => Math.max(PAGE.height, layoutPage(page).lines * ROW);
-const maxScroll = (page) => contentHeight(page) - PAGE.height;
-
-function layoutRect(el) {
-  if (!shown(el)) return ZERO;
-  if (hasClass(el, 'ytaf-ui-container')) return rect(PANEL.left, PANEL.top, PANEL.width, PANEL.height);
-  if (hasClass(el, 'ytaf-tab-btn')) {
-    const i = Array.prototype.indexOf.call(el.parentElement.children, el);
-    return rect(TAB.left + i * TAB.pitch, TAB.top, TAB.width, TAB.height);
-  }
-  if (hasClass(el, 'ytaf-settings-page')) return rect(PAGE.left, PAGE.top, PAGE.width, PAGE.height);
-  const page = pageOf(el);
-  if (!page) return ZERO;
-  const unit = unitOf(el, page);
-  const at = unit && layoutPage(page).get(unit);
-  if (!at) return ZERO;
-  const top = PAGE.top + at.line * ROW - (scrollTops.get(page) || 0);
-  const row = rect(at.box[0], top, at.box[1], ROW_H);
-  // A checkbox is a small box at the left of its label row.
-  if (el !== unit && el.tagName === 'INPUT') return rect(row.left + 10, row.top + 5, 30, 30);
-  return row;
-}
-
+/** Each line of the list under the one before it, LINE high. */
 function installLayout(win) {
-  const E = win.Element.prototype;
-  E.getBoundingClientRect = function () { return layoutRect(this); };
-  E.getClientRects = function () { const r = layoutRect(this); return r.width || r.height ? [r] : []; };
-  const top = Object.getOwnPropertyDescriptor(E, 'scrollTop');
-  const height = Object.getOwnPropertyDescriptor(E, 'scrollHeight');
-  Object.defineProperty(E, 'scrollTop', {
-    configurable: true,
-    get() { return hasClass(this, 'ytaf-settings-page') ? scrollTops.get(this) || 0 : top.get.call(this); },
-    set(v) {
-      if (hasClass(this, 'ytaf-settings-page')) scrollTops.set(this, Math.max(0, Math.min(maxScroll(this), v)));
-      else top.set.call(this, v);
-    }
+  const E = win.HTMLElement.prototype;
+  const rail = (el) => el.parentElement && el.parentElement.getAttribute('data-ref') === 'rail';
+  Object.defineProperty(E, 'offsetTop', {
+    configurable: true, get() { return rail(this) ? Array.prototype.indexOf.call(this.parentElement.children, this) * LINE : 0; }
   });
-  Object.defineProperty(E, 'scrollHeight', {
-    configurable: true,
-    get() { return hasClass(this, 'ytaf-settings-page') ? contentHeight(this) : height.get.call(this); }
+  Object.defineProperty(E, 'offsetHeight', {
+    configurable: true, get() { return rail(this) ? LINE : this.getAttribute('data-ref') === 'rail' ? this.children.length * LINE : 0; }
   });
 }
 
-// ---- The bundle ----
-function boot() {
-  const { win, doc, errors, frames } = bootPage({
+run(async () => {
+  const f = modern ? 'modern' : 'legacy';
+  const n = (s) => `${f}: ${s}`;
+  const { win, doc: d, errors } = bootPage({
     code,
     inner: '<button id="outside">YouTube</button>',
-    // The idle build chain runs only when the test lets it (pump).
-    raf: 'manual',
     config: {
       enableAdBlock: true, enableSponsorBlock: true, enableReturnYouTubeDislike: true,
       thumbnailQuality: 'off', enableAutoLogin: false, enableDeArrow: false,
       checkForUpdates: false, showWhatsNew: false
     },
     // Set before the environment, which takes it away again in a legacy run.
-    setup(win) { win.fetch = () => new Promise(() => {}); },
+    setup(w) { w.fetch = () => new Promise(() => {}); },
     beforeEval: installLayout
   });
-  const pump = () => { for (let i = 0; i < 20; i++) frames.pump(); };
-  return { win, d: doc, errors, pump };
-}
-
-run(async () => {
-  const f = modern ? 'modern' : 'legacy';
-  const n = (s) => `${f}: ${s}`;
-  const { win, d, errors, pump } = boot();
   await wait(50);
 
   const panel = () => d.querySelector('.ytaf-ui-container');
-  const tabs = () => Array.prototype.slice.call(d.querySelectorAll('.ytaf-tab-btn'));
-  const page = (id) => d.getElementById('ytaf-page-' + id);
-  const focused = () => d.activeElement;
+  const all = (sel) => Array.prototype.slice.call(panel().querySelectorAll(sel));
   const isOpen = () => !!panel() && panel().style.display === 'block';
+  const focused = () => d.activeElement;
+  const lit = () => panel().querySelector('.focus');
+  const title = () => panel().querySelector('[data-ref="title"]').textContent;
+  const topicOn = () => panel().querySelector('.cat.on').textContent;
+  const rowKey = () => lit() && lit().getAttribute('data-key');
+  const choice = () => lit() && lit().classList.contains('opt') ? lit().querySelector('span').textContent : '';
+  const inTopics = () => !!lit() && lit().classList.contains('cat');
+  const where = () => `${topicOn()} / ${title()} / ${lit() ? lit().textContent.slice(0, 40) : 'nothing'}`;
+  const config = () => JSON.parse(win.localStorage.getItem('ytaf-configuration'));
+  const stored = async (key) => { await wait(250); return config()[key]; };
+  const shift = () => -Number(/translateY\((-?\d+)px\)/.exec(panel().querySelector('[data-ref="rail"]').style.transform)[1]);
   // A press of the remote: keydown and keyup on whatever has the focus.
   let presses = 0;
   const lost = [];
-  const press = (keyCode) => {
-    for (const type of ['keydown', 'keyup']) {
-      trustedKey(win, keyCode, focused() || d.body, type);
-    }
-    if (isOpen()) {
+  const press = (keyCode, times = 1) => {
+    for (let i = 0; i < times; i++) {
+      for (const type of ['keydown', 'keyup']) trustedKey(win, keyCode, focused() || d.body, type);
+      if (!isOpen()) continue;
       presses++;
       if (!panel().contains(focused())) lost.push(keyCode + ' -> ' + (focused() && focused().tagName));
     }
   };
-  // The controls a page offers the remote, in order (PANEL_FOCUSABLES in src/ui.js).
-  const controlsOf = (p) => Array.prototype.slice.call(
-    p.querySelectorAll('input:not([disabled]), .shortcut-control-row, button:not([disabled])'))
-    .filter((el) => el.tabIndex !== -1);
-  const describe = (el) => {
-    if (!el) return 'nothing';
-    const row = el.closest('label, .shortcut-control-row') || el;
-    return el.tagName + ' "' + row.textContent.trim().slice(0, 40) + '"';
-  };
-  // In full view with half a row to spare above and below (focusInView), or,
-  // for the first and the last row, with the page at its top or its end.
-  const inView = (el, rows) => {
-    const r = layoutRect(el.tagName === 'INPUT' ? (el.closest('label, .shortcut-control-row') || el) : el);
-    const p = pageOf(el);
-    if (el === rows[0]) return p.scrollTop === 0 && r.top >= PAGE.top;
-    if (el === rows[rows.length - 1]) return p.scrollTop === maxScroll(p) && r.bottom <= PAGE.top + PAGE.height;
-    return r.top - ROW_H / 2 >= PAGE.top && r.bottom + ROW_H / 2 <= PAGE.top + PAGE.height;
-  };
-  const value = (row) => row.querySelector('.current-value').textContent;
-  const stored = async (key) => { await wait(250); return JSON.parse(win.localStorage.getItem('ytaf-configuration'))[key]; };
-  const rowNamed = (p, text) => Array.prototype.slice.call(p.querySelectorAll('.shortcut-control-row'))
-    .find((r) => r.querySelector('.shortcut-label').textContent.trim() === text);
-  const checkboxNamed = (p, text) => {
-    const label = Array.prototype.slice.call(p.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === text);
-    return label && label.querySelector('input');
+  /** With the arrows to a topic's rows, and down to one of them. */
+  const goTo = (topic, key) => {
+    for (let i = 0; i < 4 && !inTopics(); i++) press(KEY.LEFT);
+    press(KEY.UP, 12);
+    for (let i = 0; i < 12 && topicOn() !== topic; i++) press(KEY.DOWN);
+    press(KEY.RIGHT);
+    for (let i = 0; i < 40 && rowKey() !== key; i++) press(KEY.DOWN);
+    return rowKey() === key;
   };
 
+  // ---- The topics ----
   d.getElementById('outside').focus();
-  // ---- Opening, and the tabs before the idle build has run ----
   press(KEY.GREEN);
   const openedAt = Date.now();
-  t(n('green opens the panel with the focus on the Filters tab'), isOpen() && focused() === tabs()[0],
-    describe(focused()));
-
-  press(KEY.RIGHT);
-  t(n('Right on a tab moves to the next tab and opens it'),
-    focused() === tabs()[1] && hasClass(tabs()[1], 'active') && page('player').style.display === 'block' &&
-    page('filters').style.display === 'none', describe(focused()));
-  press(KEY.RIGHT);
-  press(KEY.RIGHT);
-  const sponsor = page('sponsor');
-  t(n('Right onto a tab whose page is not built yet builds and opens it'),
-    focused() === tabs()[3] && !!sponsor && sponsor.style.display === 'block', describe(focused()));
-  press(KEY.DOWN);
-  t(n('Down from that tab goes into its page, to its first row'),
-    !!sponsor && focused() === controlsOf(sponsor)[0] && sponsor.contains(focused()), describe(focused()));
+  t(n('green opens the settings, on the first topic, with the focus in them'),
+    isOpen() && inTopics() && lit().textContent === 'Overview' && panel().contains(focused()), where());
+  const topics = all('.cat').map((c) => c.textContent);
   press(KEY.UP);
-  t(n('...and Up from there back to the tab'), focused() === tabs()[3], describe(focused()));
+  t(n('Up on the first topic stays there'), lit().textContent === topics[0], where());
+  const seen = [];
+  for (let i = 0; i < topics.length; i++) { seen.push(title()); press(KEY.DOWN); }
+  t(n('Down goes through the topics, each shown as it is reached, and stays on the last'),
+    seen.join() === topics.join() && topicOn() === topics[topics.length - 1], seen.join());
+  press(KEY.UP, topics.length);
 
-  press(KEY.RIGHT); press(KEY.RIGHT); press(KEY.RIGHT);
-  t(n('About is the last tab'), focused() === tabs()[6], describe(focused()));
+  // ---- The rows ----
   press(KEY.RIGHT);
-  t(n('Right on the last tab goes round to the first'),
-    focused() === tabs()[0] && page('filters').style.display === 'block', describe(focused()));
+  t(n('Right goes into the topic, to its first row'), rowKey() === 'enableAdBlock', where());
   press(KEY.LEFT);
-  t(n('Left on the first tab goes round to the last'),
-    focused() === tabs()[6] && page('about').style.display === 'block', describe(focused()));
-  for (let i = 0; i < 5; i++) press(KEY.LEFT);
-  t(n('Left along the tabs back to Player'), focused() === tabs()[1] && hasClass(tabs()[1], 'active'),
-    describe(focused()));
+  t(n('Left goes back to the topics'), inTopics() && topicOn() === 'Overview', where());
+  press(KEY.OK);
+  t(n('OK goes into the topic too'), rowKey() === 'enableAdBlock', where());
 
-  pump();   // the idle chain: the other pages and the Filters page's feed section
-
-  // ---- Down through a page and back up ----
-  const player = page('player');
-  const rows = controlsOf(player);
+  t(n('a long topic is reached'), goTo('Home and search', 'startPage') || goTo('Remote', 'shortcut_key_red'), where());
+  const rows = all('.row').map((r) => r.getAttribute('data-key'));
+  press(KEY.UP, rows.length);
   const walk = (keyCode) => {
-    const seen = [];
+    const keys = [];
     let outOfView = '';
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < rows.length; i++) {
+      keys.push(rowKey());
+      const top = lit().offsetTop - shift();
+      if (top < 0 || top + LINE > VIEW) outOfView = outOfView || rowKey() + ' at ' + top;
       press(keyCode);
-      if (!player.contains(focused())) break;
-      seen.push(focused());
-      if (!inView(focused(), rows) && !outOfView) outOfView = describe(focused()) + ' scrollTop=' + player.scrollTop;
     }
-    return { seen, outOfView };
+    return { keys, outOfView };
   };
-
   const down = walk(KEY.DOWN);
-  t(n('Down walks the Player rows in order, one at a time'),
-    down.seen.length === rows.length && down.seen.every((el, i) => el === rows[i]),
-    down.seen.length + ' of ' + rows.length + ', first wrong: ' + describe(down.seen.find((el, i) => el !== rows[i])));
-  t(n('every row Down lands on is in full view, with half a row around it'), !down.outOfView, down.outOfView);
-  t(n('the page is long enough to scroll'), maxScroll(player) > 0, String(maxScroll(player)));
-  t(n('Down on the last row goes back to the open tab'), focused() === tabs()[1], describe(focused()));
-  t(n('...leaving the page scrolled to its end'), player.scrollTop === maxScroll(player), String(player.scrollTop));
-  press(KEY.DOWN);
-  t(n('Down from the tab lands on the first row although the page is scrolled'),
-    focused() === rows[0] && player.scrollTop === 0, describe(focused()) + ' scrollTop=' + player.scrollTop);
-  press(KEY.UP);
-  t(n('Up from the first row goes to the open tab, not the tab above it'),
-    focused() === tabs()[1], describe(focused()));
-  press(KEY.UP);
-  t(n('Up on the tab goes round to the last row, the page scrolled to its end'),
-    focused() === rows[rows.length - 1] && player.scrollTop === maxScroll(player),
-    describe(focused()) + ' scrollTop=' + player.scrollTop);
+  t(n('Down walks the rows in order, past the headings, each in full view'),
+    down.keys.join() === rows.join() && rows.length > 7 && !down.outOfView, down.outOfView || down.keys.join());
+  t(n('Down on the last row stays there, the list at its end'),
+    rowKey() === rows[rows.length - 1] && shift() === all('[data-ref="rail"] > *').length * LINE - VIEW, where() + ' ' + shift());
   const up = walk(KEY.UP);
-  const back = rows.slice(0, -1).reverse();
-  t(n('Up walks the rows back in order, each in full view'),
-    up.seen.length === back.length && up.seen.every((el, i) => el === back[i]) && !up.outOfView,
-    up.seen.length + ' of ' + back.length + ' ' + up.outOfView);
-  t(n('...and from the first row to the tab'), focused() === tabs()[1] && player.scrollTop === 0,
-    describe(focused()) + ' scrollTop=' + player.scrollTop);
+  t(n('Up walks them back, to the top of the list'),
+    up.keys.slice().reverse().join() === rows.join() && !up.outOfView && rowKey() === rows[0] && shift() === 0, up.outOfView || up.keys.join());
 
-  // ---- A choice row and a checkbox ----
-  const codec = rowNamed(player, 'Force Video Codec');
-  let steps = 0;
-  while (focused() !== codec && steps++ < 20) press(KEY.DOWN);
-  t(n('Down reaches the Force Video Codec row'), !!codec && focused() === codec, describe(focused()));
-  const was = codec && value(codec);
+  // ---- A switch ----
+  t(n('a switch is reached with the arrows'), goTo('Picture and sound', 'removeUpscaledFormats'), where());
+  const tip = () => lit().querySelector('.tip').textContent;
+  t(n('...on, by default'), tip() === 'On', tip());
   press(KEY.RIGHT);
-  t(n('Right on a choice row picks the next choice, the focus stays'),
-    was === 'Auto' && value(codec) === 'AV1' && focused() === codec && hasClass(tabs()[1], 'active'),
-    was + ' -> ' + value(codec) + ', focus ' + describe(focused()));
-  press(KEY.LEFT);
-  press(KEY.LEFT);
-  t(n('Left from the first choice goes round to the last'), value(codec) === 'Avoid AV1' && focused() === codec,
-    value(codec));
+  t(n('Right leaves a switch as it is'), tip() === 'On' && rowKey() === 'removeUpscaledFormats', tip());
   press(KEY.OK);
-  t(n('OK on a choice row steps it on once'), value(codec) === 'Auto', value(codec));
+  t(n('OK turns it off and saves it, and the row is marked as changed'), tip() === 'Off' && lit().classList.contains('mine') &&
+    await stored('removeUpscaledFormats') === false, tip());
   press(KEY.OK);
-  t(n('...and the choice is saved'), await stored('forceVideoCodec') === 'av1' && value(codec) === 'AV1',
-    value(codec));
+  t(n('OK again turns it on'), tip() === 'On' && !lit().classList.contains('mine') && await stored('removeUpscaledFormats') === true, tip());
 
-  steps = 0;
-  while (focused() !== rows[0] && steps++ < 20) press(KEY.UP);
-  const maxQuality = rows[0];
-  t(n('the first Player row is the Force Max Quality choice row'),
-    maxQuality === rowNamed(player, 'Force Max Quality') && focused() === maxQuality && value(maxQuality) === 'Off',
-    describe(focused()));
+  // ---- The choices of a row ----
+  goTo('Picture and sound', 'forceVideoCodec');
   press(KEY.OK);
-  t(n('OK picks Max and saves it'), value(maxQuality) === 'Max' &&
-    await stored('forceQuality') === 'max' && focused() === maxQuality,
-    value(maxQuality));
-  press(KEY.LEFT);
-  t(n('Left back to Off saves it off'), value(maxQuality) === 'Off' && await stored('forceQuality') === 'off',
-    value(maxQuality));
-
-  // A checkbox: Skip AI-Upscaled Qualities, on by default.
-  const upscaled = checkboxNamed(player, 'Skip AI-Upscaled Qualities');
-  steps = 0;
-  while (focused() !== upscaled && steps++ < 5) press(KEY.DOWN);
-  t(n('Down reaches the Skip AI-Upscaled Qualities checkbox'), !!upscaled && focused() === upscaled, describe(focused()));
-  press(KEY.OK);
-  t(n('OK unticks a checkbox and saves it'), upscaled.checked === false && await stored('removeUpscaledFormats') === false &&
-    focused() === upscaled, 'checked=' + upscaled.checked);
-  press(KEY.OK);
-  t(n('OK again ticks it'), upscaled.checked === true && await stored('removeUpscaledFormats') === true,
-    'checked=' + upscaled.checked);
-  steps = 0;
-  while (focused() !== rows[0] && steps++ < 20) press(KEY.UP);
-
-  // ---- The two-column Filters section ----
-  press(KEY.UP);
-  press(KEY.LEFT);
-  const filters = page('filters');
-  t(n('Up, then Left, to the Filters tab'), focused() === tabs()[0] && filters.style.display === 'block',
-    describe(focused()));
-  const cb = (text) => checkboxNamed(filters, text);
+  const codecs = all('.opt').map((o) => o.textContent);
+  t(n('OK on a row with more choices opens them, on the one in use'),
+    title() !== 'Picture and sound' && codecs.length > 2 && choice() === codecs[0] && lit().classList.contains('cur'), codecs.join(' | '));
   press(KEY.DOWN);
-  t(n('Down into Filters lands on Ad Blocking'), focused() === cb('Ad Blocking'), describe(focused()));
+  t(n('Down looks at the next one'), choice() === codecs[1], choice());
+  press(KEY.BACK);
+  t(n('Back leaves it as it was, on the same row'), rowKey() === 'forceVideoCodec' && tip() === codecs[0] &&
+    await stored('forceVideoCodec') === 'auto', where() + ' ' + tip());
   press(KEY.RIGHT);
-  const right = cb('Reduce Telemetry & Tracking');
-  t(n('Right in a two-column section moves to the other half of the line'), focused() === right,
-    describe(focused()));
-  press(KEY.RIGHT);
-  t(n('Right at the end of a line stays put'), focused() === right, describe(focused()));
-  const twoCol = Array.prototype.slice.call(filters.querySelectorAll('.ytaf-section-2col > label input'));
   press(KEY.DOWN);
-  t(n('Down keeps to the column'), focused() === twoCol[3], describe(focused()) + ' wanted ' + describe(twoCol[3]));
   press(KEY.LEFT);
-  t(n('Left to the other column'), focused() === twoCol[2], describe(focused()));
-  press(KEY.UP);
-  t(n('Up to the line above'), focused() === twoCol[0], describe(focused()));
+  t(n('so does Left'), rowKey() === 'forceVideoCodec' && tip() === codecs[0], where() + ' ' + tip());
+  press(KEY.OK);
+  press(KEY.DOWN);
+  press(KEY.OK);
+  t(n('OK takes the choice and goes back to the row'), rowKey() === 'forceVideoCodec' && tip() === codecs[1] &&
+    await stored('forceVideoCodec') !== 'auto', where() + ' ' + tip());
+  press(KEY.RED);
+  t(n('the red key sets the row back to its default'), tip() === codecs[0] && rowKey() === 'forceVideoCodec' &&
+    await stored('forceVideoCodec') === 'auto', where() + ' ' + tip());
 
-  // ---- The text box hands Left and Right on at its ends ----
-  const box = filters.querySelector('.ytaf-text-input[placeholder="A word or phrase, then OK"]');
-  const add = box && box.parentElement.querySelector('button');
-  t(n('the feed section with its text boxes is built'), !!box && !!add);
-  if (box && add) {
-    box.focus();
-    box.value = 'abc';
-    box.setSelectionRange(1, 1);
-    press(KEY.RIGHT);
-    t(n('Right inside typed text stays in the text box'), focused() === box, describe(focused()));
-    box.setSelectionRange(3, 3);
-    press(KEY.RIGHT);
-    t(n('Right at the end of the text moves on to the Add button'), focused() === add, describe(focused()));
-    press(KEY.LEFT);
-    t(n('Left from Add goes back to the text box'), focused() === box, describe(focused()));
-    box.value = '';
+  // ---- A SponsorBlock part: what to do with it, and its colour under that ----
+  goTo('SponsorBlock', 'sbMode_intro');
+  press(KEY.OK);
+  const swatches = all('.sws button').map((b) => b.getAttribute('aria-label').slice(-7));
+  const cell = () => swatches.indexOf(lit().getAttribute('aria-label') && lit().getAttribute('aria-label').slice(-7));
+  press(KEY.DOWN, all('.opt').length);
+  const first = cell();
+  t(n('Down past the last choice goes to the colours, to the one in use'), swatches[first] === '#00ffff', where() + ' ' + first);
+  press(KEY.DOWN);
+  t(n('Down goes to the line of colours below'), cell() === first + 8, String(cell()));
+  press(KEY.RIGHT);
+  t(n('Right to the next colour'), cell() === first + 9, String(cell()));
+  press(KEY.LEFT, 12);
+  t(n('Left stops at the start of the line'), cell() === 8, String(cell()));
+  press(KEY.UP);
+  press(KEY.UP);
+  t(n('Up from the first line goes back to the choices'), !!choice(), where());
+  press(KEY.DOWN);
+  press(KEY.DOWN);
+  const picked = swatches[cell()];
+  press(KEY.OK);
+  t(n('OK takes the colour, back on the row'), rowKey() === 'sbMode_intro' && await stored('introColor') === picked && picked !== '#00ffff', where() + ' ' + picked);
+  press(KEY.RED);
+  t(n('the red key sets the colour back too'), await stored('introColor') === '#00ffff', config().introColor);
+
+  // ---- The text box ----
+  t(n('the words to hide are reached'), goTo('What is shown', 'blockedKeywords') || goTo(topics[1], 'blockedKeywords'), where());
+  press(KEY.OK);
+  const box = () => panel().querySelector('.ytaf-text-input');
+  t(n('the focus is in the text box'), !!box() && focused() === box());
+  box().value = 'abc';
+  box().setSelectionRange(1, 1);
+  press(KEY.LEFT);
+  t(n('Left inside the text stays in the box'), focused() === box(), where());
+  press(KEY.OK);
+  t(n('OK adds the word and empties the box'), box().value === '' && JSON.stringify(await stored('blockedKeywords')) === '["abc"]', JSON.stringify(config().blockedKeywords));
+  box().value = 'ABC';
+  press(KEY.OK);
+  const said = Array.prototype.map.call(d.querySelectorAll('.message'), (m) => m.textContent);
+  t(n('the same word again is not added, and it says so'), (await stored('blockedKeywords')).length === 1 && said.indexOf('Already in the list: ABC') !== -1, said.join(' | '));
+  press(KEY.DOWN);
+  t(n('Down goes to the words already there'), choice() === 'abc' && focused() !== box(), where());
+  press(KEY.OK);
+  t(n('OK takes the word out'), (await stored('blockedKeywords')).length === 0 && focused() === box(), where());
+  box().setSelectionRange(0, 0);
+  press(KEY.LEFT);
+  t(n('Left at the start of the box goes back to the row'), rowKey() === 'blockedKeywords', where());
+
+  // ---- The wheel and the pointer ----
+  const long = rows[0].indexOf('shortcut') === 0 ? 'Remote' : 'Home and search';
+  goTo(long, rows[0]);
+  const roll = (deltaY) => panel().dispatchEvent(new win.WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }));
+  roll(100);
+  roll(100);
+  roll(100);
+  t(n('the wheel rolls the list, the chosen row stays the chosen one'), shift() > 2 * LINE && rowKey() === rows[0], shift() + ' ' + rowKey());
+  press(KEY.DOWN);
+  const top = lit().offsetTop - shift();
+  t(n('the next key picks a row in view, not the one rolled away'), rowKey() !== rows[1] && top >= 0 && top + LINE <= VIEW, rowKey() + ' at ' + top);
+  const rolled = shift();
+  const other = all('.row').filter((r) => r !== lit() && r.offsetTop >= rolled && r.offsetTop + LINE <= rolled + VIEW).pop();
+  const otherKey = other.getAttribute('data-key');
+  other.click();
+  t(n('a click chooses a row and the list stays under the pointer'), rowKey() === otherKey && shift() === rolled && title() === long, where() + ' ' + shift());
+  lit().click();
+  t(n('a click on the chosen row is OK'), title() !== long && all('.opt').length > 2, where());
+  panel().querySelector('[data-do="back"]').click();
+  t(n('a click on Back goes back to the row'), rowKey() === otherKey, where());
+  all('.cat')[0].click();
+  t(n('a click on a topic opens it'), title() === 'Overview' && rowKey() === 'enableAdBlock', where());
+
+  // ---- Looking at everything changes nothing ----
+  win.ytaf_showOptionsPanel(true);
+  const before = JSON.stringify(await stored('') || config());
+  let lists = 0;
+  for (const { key } of settingRows(win)) {
+    if (key.charAt(0) === '@') continue;
+    const two = /^(?:On|Off|Shown|Hidden)$/.test(setting(win, key).value) && !/^(?:aiVideos|force|sbMode|timeRem|clockMode|search|subtitle|shrink)/.test(key);
+    if (two || setting(win, key).dead) continue;
+    const lines = setting(win, key).open().length;
+    lists++;
+    for (let i = 0; i < Math.min(lines, 6); i++) press(KEY.DOWN);
+    press(KEY.BACK);
   }
+  t(n('every list opened and looked through: nothing is changed, and nothing broke'),
+    lists > 30 && JSON.stringify(config()) === before && errors.length === 0, lists + ' ' + errors.join(' | '));
 
-  // ---- A tab picked with the pointer from inside a page ----
-  tabs()[4].click();
-  const shortcuts = page('shortcuts');
-  const key0 = shortcuts.querySelector('.shortcut-control-row');
-  t(n('picking a tab with the pointer from a page focuses the first row of the new page'),
-    focused() === key0 && shortcuts.style.display === 'block', describe(focused()));
-  const action = value(key0);
-  press(KEY.RIGHT);
-  const next = value(key0);
-  press(KEY.LEFT);
-  t(n('Left and Right on a Shortcuts row change its action, not the tab'),
-    next !== action && value(key0) === action && focused() === key0 && hasClass(tabs()[4], 'active'),
-    action + ' -> ' + next + ' -> ' + value(key0));
+  // ---- A change made elsewhere ----
+  goTo('SponsorBlock', '@saved');
+  t(n('the time saved is shown as it is'), tip() === setting(win, '@saved').value && /0 skips so far/.test(setting(win, '@saved').text), tip());
 
-  // ---- The logo switches the theme ----
-  const themeRow = rowNamed(page('interface'), 'UI Theme');
-  const names = ['Fox', 'Blue', 'Red'];
-  const theme = themeRow && value(themeRow);
-  const logo = Array.prototype.slice.call(panel().querySelectorAll('.ytaf-logo')).find((l) => l.style.display !== 'none');
-  if (logo) logo.click();
-  t(n('the logo switches to the next theme'), !!logo && names.indexOf(theme) !== -1 &&
-    value(themeRow) === names[(names.indexOf(theme) + 1) % names.length], theme + ' -> ' + (themeRow && value(themeRow)));
-  t(n('...and puts the focus on the open tab'), focused() === tabs()[4], describe(focused()));
-
-  // ---- The focus stays in the panel ----
+  // ---- The focus stays in the settings ----
   d.getElementById('outside').focus();
-  t(n('focus taken outside the panel comes back to it'), focused() === tabs()[4], describe(focused()));
-  t(n('no key press left the focus outside the panel'), lost.length === 0 && presses > 50,
-    presses + ' presses; ' + lost.join(', '));
-
-  // ---- A greyed-out row is passed over ----
-  // UI Tweaks opens on Video shelf opacity, greyed out while OLED-Care Mode is
-  // off (the default): Down from the tab goes past it, to UI Brightness.
-  press(KEY.RIGHT);
-  const tweaks = page('ui-tweaks');
-  const shelf = tweaks && rowNamed(tweaks, 'Video shelf opacity');
-  press(KEY.DOWN);
-  t(n('Down passes over a greyed-out row'),
-    !!shelf && shelf.tabIndex === -1 && focused() === rowNamed(tweaks, 'UI Brightness'),
-    (shelf ? 'tabIndex ' + shelf.tabIndex : 'no shelf row') + ', on ' + describe(focused()));
-  press(KEY.UP);
-  press(KEY.LEFT);
-  t(n('...and back on the Shortcuts tab'), focused() === tabs()[4], describe(focused()));
+  t(n('focus taken outside comes back'), panel().contains(focused()), focused().tagName);
+  t(n('no key press left the focus outside'), lost.length === 0 && presses > 200, presses + ' presses; ' + lost.join(', '));
 
   // ---- Back ----
-  // The panel ignores toggles in its first half second.
+  // The settings ignore Green and Back in their first half second.
   await wait(Math.max(0, 550 - (Date.now() - openedAt)));
+  goTo('Player', 'enablePlaybackSpeed');
   press(KEY.BACK);
-  t(n('Back closes the panel'), !isOpen());
-  t(n('Back restores the page focus'), focused() === d.getElementById('outside'), describe(focused()));
+  t(n('Back on a row goes to the topics'), isOpen() && inTopics(), where());
+  press(KEY.BACK);
+  t(n('Back on the topics closes the settings'), !isOpen());
+  t(n('...and gives the page its focus back'), focused() === d.getElementById('outside'), focused().tagName);
   // Opened this time from another element: Escape must give the focus back to
   // that one, not to the first opener.
   const second = d.createElement('button');
   second.id = 'second-opener';
-  second.textContent = 'Other';
   d.body.appendChild(second);
   second.focus();
+  await wait(250);
   press(KEY.GREEN);
-  t(n('green opens it again on the tab that was open'), isOpen() && focused() === tabs()[4] &&
-    shortcuts.style.display === 'block', describe(focused()));
+  t(n('green opens them again on the topic that was open'), isOpen() && topicOn() === 'Player', where());
+  await wait(550);
   press(KEY.ESC);
-  t(n('Escape closes it too'), !isOpen());
-  t(n('Escape restores the focus to this opener'), focused() === second, describe(focused()));
+  t(n('Escape closes them too, the focus back on this opener'), !isOpen() && focused() === second, focused().tagName);
   second.remove();
-  // A second green within the shortcut debounce would be dropped.
   await wait(250);
   press(KEY.GREEN);
-  tabs()[0].click();
-  if (box) box.focus();
-  t(n('open again, the focus in the text box'), isOpen() && !!box && focused() === box, describe(focused()));
-  press(KEY.BACK);
-  t(n('Back closes it from the text box as well'), !!box && !isOpen());
+  await wait(550);
+  panel().querySelector('[data-do="close"]').click();
+  t(n('the X closes them with the pointer'), !isOpen());
 
-  // The opener disabled while the panel is open: its focus() does nothing,
-  // and the hidden panel must still let go of the focus.
+  // The opener disabled while they are open: its focus() does nothing, and the
+  // hidden settings must still let go of the focus.
+  d.getElementById('outside').focus();
   await wait(250);
   press(KEY.GREEN);
-  t(n('open again before the opener is disabled'), isOpen() && panel().contains(focused()), describe(focused()));
   await wait(550);
   d.getElementById('outside').disabled = true;
-  press(KEY.BACK);
-  t(n('disabled opener: focus is released from the hidden panel'),
-    !isOpen() && !panel().contains(focused()), describe(focused()));
+  press(KEY.GREEN);
+  t(n('disabled opener: focus is released from the hidden settings'), !isOpen() && !panel().contains(focused()), focused().tagName);
   d.getElementById('outside').disabled = false;
 
   await wait(250);
   const opener = d.getElementById('outside');
   opener.focus();
   press(KEY.GREEN);
-  t(n('open again from the opener, before it is removed'), isOpen() && panel().contains(focused()), describe(focused()));
   await wait(550);
   opener.remove();
   let refocused = 0;
   opener.focus = () => { refocused++; };
-  press(KEY.BACK);
+  press(KEY.GREEN);
   t(n('removed opener: it is not focused again'), refocused === 0, refocused);
-  t(n('removed opener: focus is released from the hidden panel'),
-    !isOpen() && !panel().contains(focused()), describe(focused()));
+  t(n('removed opener: focus is released from the hidden settings'), !isOpen() && !panel().contains(focused()), focused().tagName);
 
   t(n('no page errors'), errors.length === 0, errors.join(' | '));
 });

@@ -8,7 +8,7 @@
  *
  * Usage: node bench/upstream-fixes-test.cjs [dist/webOSUserScripts/userScript.js]
  */
-const { createReporter, bootPage, trustedKey, UA, wait } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, UA, wait, setting } = require('./harness.cjs');
 
 // With `modern` on the command line, bootPage runs the bundle
 // in a Chrome 87 environment, instead of a Chrome 38
@@ -100,7 +100,7 @@ setTimeout(async () => {
 
   // ---- SponsorBlock: the switch, and hash changes within a video ----
   {
-    const { win, key } = boot({ enableSponsorBlock: true },
+    const { win } = boot({ enableSponsorBlock: true },
       { url: 'https://www.youtube.com/tv#/watch?v=abcdefghijk', bodyClass: 'WEB_PAGE_TYPE_WATCH' });
     await wait(600);
     const first = win.sponsorblock;
@@ -112,15 +112,10 @@ setTimeout(async () => {
     await wait(50);
     t('another video gets its own', win.sponsorblock && win.sponsorblock.videoID === 'otherother1' && first.isDestroyed);
 
-    key(GREEN);
-    await wait(20);
-    win.document.querySelectorAll('.ytaf-tab-btn')[3].click();
-    await wait(20);
-    const box = win.document.querySelector('#ytaf-page-sponsor input[type=checkbox]');
-    box.click();
+    const sb = setting(win, 'enableSponsorBlock').set(false);
     await wait(50);
     t('turning the switch off stops it at once', !win.sponsorblock);
-    box.click();
+    sb.set(true);
     await wait(50);
     t('turning it on starts it for this video', win.sponsorblock && win.sponsorblock.videoID === 'otherother1');
   }
@@ -180,18 +175,11 @@ setTimeout(async () => {
 
   // ---- Force Max Quality off and on again at once ----
   {
-    const { win, key, clock } = boot({ forceQuality: 'off' });
+    const { win, clock } = boot({ forceQuality: 'off' });
     await wait(300);
     // All three clicks at one instant, well inside the 2 s throttle.
     clock.frozenAt = win.Date.now();
-    key(GREEN);
-    await wait(20);
-    win.document.querySelectorAll('.ytaf-tab-btn')[1].click();
-    await wait(20);
-    // A choice row: Right from Off is Max, Left from Max is Off.
-    const row = Array.from(win.document.querySelectorAll('#ytaf-page-player .shortcut-control-row'))
-      .find((r) => r.querySelector('.shortcut-label').textContent.trim() === 'Force Max Quality');
-    const flip = (on) => { row.focus(); trustedKey(win, on ? 39 : 37, row); };
+    const flip = (on) => setting(win, 'forceQuality').pick(on ? 'Max' : 'Off');
     const stored = () => win.localStorage.getItem('yt-player-quality');
     flip(true);
     await wait(20);

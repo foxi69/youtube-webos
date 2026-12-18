@@ -9,7 +9,7 @@
  * The <video> is a stand-in whose time the test moves: a 'timeupdate' after
  * each move, 'seeking'/'seeked' after each seek the bundle makes.
  */
-const { createReporter, flavorFromArgs, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, wait, setting } = require('./harness.cjs');
 const { VIDEO_ID, PRIMARY, FALLBACK, seg, bootSponsorBlock } = require('./sponsorblock-fixtures.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
@@ -263,23 +263,16 @@ run(async () => {
       /Jumped to Highlight/.test(env.toasts()), `${env.state.seeks.join(',')} ${env.toasts()}`);
   }
   {
-    // Auto Skip to Start switched off in the panel while the video still loads.
+    // Highlight set to another choice while the video still loads.
     const env = await boot({ sbMode_highlight: 'auto_skip' }, [seg('poi_highlight', 120, 120, 'poi')],
       { readyState: 0 });
-    const doc = env.win.document;
-    env.win.ytaf_showOptionsPanel(true);
-    await wait(30);
-    doc.querySelectorAll('.ytaf-tab-btn')[3].click();
-    await wait(30);
-    const row = [...doc.querySelectorAll('.shortcut-control-row')]
-      .find((r) => (r.querySelector('.shortcut-label') || {}).textContent === 'Highlight');
-    row.click();
+    const mode = setting(env.win, 'sbMode_highlight').step();
     await wait(30);
     env.state.ready = 1;
     env.video.dispatchEvent(new env.win.Event('loadedmetadata'));
     await wait(40);
     t(n('highlight mode changed while it waited: no jump once loaded'), env.state.seeks.length === 0 &&
-      !/Jumped to Highlight/.test(env.toasts()), `${row.textContent} | ${env.state.seeks.join(',')} ${env.toasts()}`);
+      !/Jumped to Highlight/.test(env.toasts()), `${mode} | ${env.state.seeks.join(',')} ${env.toasts()}`);
   }
 
   // ---- The fallback server ----

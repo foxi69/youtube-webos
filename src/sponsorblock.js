@@ -1,7 +1,7 @@
 import sha256 from 'tiny-sha256';
 import { configAddChangeListener, configRemoveChangeListener, segmentTypes, configGetAll, configRead, configWrite, configActiveProfile } from './config';
 import { showNotification } from './notifications.js';
-import sponsorBlockUI from './Sponsorblock-UI.js';
+import { setMarkedParts } from './sponsorblock-parts.js';
 import sponsorBlockLabels, { isFullVideoSegment, shorterThan } from './sponsorblock-labels.js';
 import { isLegacyWebOS } from './webos-utils.js';
 import { getVideo, rendererChapterStarts } from './utils.js';
@@ -1130,7 +1130,7 @@ class SponsorBlockHandler {
         this.start();
 
         const initVideoID = this.videoID;
-        sponsorBlockUI.updateSegments([]);
+        setMarkedParts([]);
 
         const hash = sha256(this.videoID);
         if (!hash) return;
@@ -1456,14 +1456,14 @@ class SponsorBlockHandler {
     }
 
     /**
-     * The segments the settings panel lists: not a whole-video label, and not
+     * The segments the settings screen lists: not a whole-video label, and not
      * a mute segment while "Allow segments that mute audio" is off, where it
      * is neither muted nor skipped (the extension does not even ask for them
      * then).
      */
     updateSegmentList() {
         const muting = !!configGetAll().enableMutedSegments;
-        sponsorBlockUI.updateSegments(this.segments.filter(s => !isFullVideoSegment(s) && s.category !== 'chapter' &&
+        setMarkedParts(this.segments.filter(s => !isFullVideoSegment(s) && s.category !== 'chapter' &&
             (muting || s.actionType !== 'mute')));
     }
 
@@ -2514,8 +2514,7 @@ class SponsorBlockHandler {
         this._observedRoot = null;
         this._stopVideoWait();
 
-        sponsorBlockUI.togglePopup(false);
-        sponsorBlockUI.updateSegments([]);
+        setMarkedParts([]);
         sponsorBlockLabels.clear();
         if (this.overlay) {
             this.overlay.remove();

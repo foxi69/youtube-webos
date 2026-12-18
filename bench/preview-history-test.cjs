@@ -9,7 +9,7 @@
  *
  * Usage: node bench/preview-history-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, until, wait } = require('./harness.cjs');
+const { createReporter, bootPage, until, wait, setting } = require('./harness.cjs');
 
 const { t, run } = createReporter();
 
@@ -170,13 +170,9 @@ run(async () => {
   // Tracking Block turned off in the panel puts back the XMLHttpRequest methods it found.
   const tb = boot('WEB_PAGE_TYPE_BROWSE', { enableAdBlock: true, enableTrackingBlock: true });
   t('Tracking Block on: its own requests are blocked', !tb.viaXHR(HOST + '/api/stats/qoe?x=1') && tb.viaXHR(watchtime(FINAL)));
-  trustedKey(tb.win, 404);
-  await until(() => tb.doc.querySelector('.ytaf-ui-container'));
-  const box = [...tb.doc.querySelectorAll('.ytaf-ui-container label')].find((l) => /Reduce Telemetry/.test(l.textContent));
-  const input = box && box.querySelector('input');
-  if (input) input.click();
+  setting(tb.win, 'enableTrackingBlock').set(false);
   await wait(50);
-  t('Tracking Block turned off in the panel: its requests go out again', !!input && tb.viaXHR(HOST + '/api/stats/qoe?x=1'));
+  t('Tracking Block turned off in the panel: its requests go out again', tb.viaXHR(HOST + '/api/stats/qoe?x=1'));
   t('and a preview ping is still dropped', !tb.viaXHR(playback(PREVIEW)) && !tb.viaFetch(watchtime(PREVIEW)));
   t('no errors with the panel', tb.errors.length === 0, tb.errors[0]);
 

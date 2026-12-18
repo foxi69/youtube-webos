@@ -1,13 +1,13 @@
 /**
- * The About tab of the settings panel, and what it shows without being opened:
+ * Updates, release notes and the project's pages: the rows about the app itself in
+ * the settings (App), and what is shown without opening them:
  *
  * - Update check: once a day, a while after the app starts, the Homebrew
  *   Channel listing of this app's package (repo.json) is read from GitHub. A newer full release opens an
  *   "Update available" window on a browse page (never over a video), with the
  *   release notes of every version since the installed one, at most once a day
  *   per version: Update and Skip where the app can install it, else OK; the
- *   tab shows the result, and
- *   a button checks again. Pre-releases are not in the listing, so a tester on
+ *   settings show the result, and their row checks again. Pre-releases are not in the listing, so a tester on
  *   one is never told to "update" to the release before it.
  * - Release notes: the windows below read them from GitHub (CHANGELOG.md on
  *   main) when they open, not bundled: the whole file is over 100 kB.
@@ -21,24 +21,21 @@
  *   the Homebrew Channel's own list), with its progress shown; the app closes
  *   when it is installed. A TV without the Homebrew Channel (an install from
  *   a computer, in Developer Mode) cannot install from the app at all: the
- *   webOS installer takes no requests from an app. There the tab says to
+ *   webOS installer takes no requests from an app. There the row says to
  *   install the update from a computer, with the release page's address.
  * - The windows take every key while they are open: Up and Down scroll the
  *   notes, Left and Right pick a button, OK presses it, Back closes.
- * - Support: the Ko-fi page and the project page, as text and as QR codes to
- *   scan with a phone, and buttons that open them in the TV's browser.
+ * - Support: the Ko-fi page and the project page, opened in the TV's browser
+ *   (settings-pictures.js shows their QR codes).
  *
  * The webOS calls (install, launch) go through PalmServiceBridge and are best
  * effort: a firmware that has no bridge or refuses the call gets a toast.
  */
-import { configRead, configAddChangeListener, configResetAll, CONFIG_KEY } from './config.js';
+import { configRead, configAddChangeListener, CONFIG_KEY } from './config.js';
 import { showNotification } from './notifications.js';
-import { clearPlayerData } from './clear-player-data.js';
 import { VERSION_LABEL } from './version.js';
 import { REMOTE_KEYS } from './utils.js';
 import { lunaCall } from './webos-utils.js';
-import qrKofiUrl from './icons/qr-kofi.svg';
-import qrGithubUrl from './icons/qr-github.svg';
 
 /* global __YTAF_UPDATE_LISTING__ */
 const LISTING = typeof __YTAF_UPDATE_LISTING__ === 'string' && __YTAF_UPDATE_LISTING__ ? __YTAF_UPDATE_LISTING__ : null;
@@ -155,12 +152,6 @@ function setUpdateState(state) {
   for (let i = 0; i < stateListeners.length; i++) stateListeners[i](state);
 }
 
-/** Calls `fn` with the update state now and on every change. */
-function onUpdateState(fn) {
-  stateListeners.push(fn);
-  fn(updateState);
-}
-
 /** Reads the newest released version; resolves to it, or null on failure. */
 export function checkForUpdates() {
   setUpdateState({ status: 'checking', latest: updateState.latest });
@@ -254,14 +245,14 @@ function installUpdate(ipk, report) {
   const done = (res) => res.returnValue === false || res.finished === true;
   const ok = lunaCall('luna://org.webosbrew.hbchannel.service/install', params, (res) => {
     if (res.returnValue === false) {
-      report(`Could not install: ${res.errorText || 'the Homebrew Channel refused the request'}. Install it from a computer instead (below).`, true);
+      report(`Could not install: ${res.errorText || 'the Homebrew Channel refused the request'}. Install it from a computer instead.`, true);
     } else if (res.finished) {
       report('Installed. The app closes now; start it again.', false);
     } else if (res.statusText || typeof res.progress === 'number') {
       report((res.statusText || 'Installing') + (typeof res.progress === 'number' ? ` ${Math.round(res.progress)}%` : ''), false);
     }
   }, (res) => !done(res));
-  if (!ok) report('This TV does not let the app reach the Homebrew Channel installer. Install it from a computer instead (below).', true);
+  if (!ok) report('This TV does not let the app reach the Homebrew Channel installer. Install it from a computer instead.', true);
 }
 
 // ---- changelog ------------------------------------------------------------
@@ -558,160 +549,73 @@ function openUpdateDialog(latest, ipk, homebrew) {
   });
 }
 
-// ---- the tab --------------------------------------------------------------
+// ---- the rows in the settings ---------------------------------------------
 
 /**
- * Fills the About page. `h` is ui.js's createElement, `checkbox` its
- * createConfigCheckbox and `section` its createSection.
+ * The rows of the settings screen's App topic that are about the app itself:
+ * { name, value(), more(), run() } each (settings-panel.js). `changed` is
+ * called when one of them has something new to show.
  */
-const CONFIRM_MS = 6000;
-
-/** A second press within a few seconds runs `action`: one OK too many must not do it. */
-function confirmButton(h, label, action) {
-  let timer = null;
-  const disarm = () => {
-    clearTimeout(timer);
-    timer = null;
-    button.textContent = label;
-  };
-  const button = h('button', {
-    class: 'ytaf-list-btn ytaf-list-action',
-    text: label,
-    tabIndex: 0,
-    events: {
-      blur: disarm,
-      click: () => {
-        if (timer === null) {
-          button.textContent = 'Press Again to ' + label;
-          timer = setTimeout(disarm, CONFIRM_MS);
-          return;
-        }
-        disarm();
-        action();
-      }
-    }
-  });
-  return button;
-}
-
-function resetButton(h) {
-  return confirmButton(h, 'Reset All Settings', () => {
-    configResetAll();
-    showNotification('All settings are back to their defaults');
-  });
-}
-
-// Clears YouTube's stored player data and reloads (clear-player-data.js).
-function clearPlayerDataButton(h) {
-  return confirmButton(h, 'Clear YouTube\'s Player Data', clearPlayerData);
-}
-
-export function buildAboutPage(page, h, checkbox, section) {
-  const status = h('div', { class: 'ytaf-about-line' });
-  const installStatus = h('div', { class: 'ytaf-about-line', style: { display: 'none' } });
-  let installing = false;
+export function aboutRows(changed) {
   // null until the TV answers whether the Homebrew Channel is there.
   let homebrew = null;
+  let installing = false;
   let installFailed = false;
-  const report = (text, failed) => {
-    installStatus.textContent = text;
-    installStatus.style.display = 'block';
-    if (failed) {
-      installing = false;
-      installFailed = true;
-      render(updateState);
-    }
-  };
-  const installButton = h('button', {
-    class: 'ytaf-list-btn ytaf-list-action',
-    tabIndex: 0,
-    style: { display: 'none' },
-    events: {
-      click: () => {
-        if (installing) return;
-        installing = true;
-        installUpdate(updateState.ipk, report);
-      }
-    }
-  });
-  // Without the Homebrew Channel: install from a computer (the TV's browser
-  // cannot install a package).
-  const computerNote = h('div', { class: 'ytaf-about-line', style: { display: 'none' } });
-  const render = (state) => {
-    status.textContent = describeUpdateState(state);
-    const newer = state.status === 'done' && isNewer(state.latest);
-    installButton.textContent = `Download and Install ${state.latest || ''}`.trim();
-    installButton.style.display = newer && state.ipk && canReachInstaller(homebrew || 'unknown') ? 'block' : 'none';
-    // Left out until the answer: which note is right depends on it, and a TV
-    // with the Homebrew Channel needs none.
-    // A failed install points to the note ("below"): the general one until the answer.
-    const known = homebrew || (installFailed ? 'unknown' : null);
-    computerNote.textContent = known ? computerInstallText(state.latest, known) : '';
-    computerNote.style.display = newer && known && (known !== 'yes' || installFailed || !state.ipk) ? 'block' : 'none';
-  };
-  onUpdateState(render);
+  let progress = '';
+  const newer = () => updateState.status === 'done' && isNewer(updateState.latest);
+  const canInstall = () => newer() && !!updateState.ipk && canReachInstaller(homebrew || 'unknown');
+  stateListeners.push(changed);
   detectHomebrew((answer) => {
     homebrew = answer;
-    render(updateState);
+    changed();
   });
-
-  page.appendChild(section('Version', [
-    h('div', { class: 'ytaf-about-line ytaf-about-version', text: 'YouTube Foxtended ' + VERSION_LABEL }),
-    h('div', { class: 'ytaf-about-line', text: 'Updates: press Update in the Homebrew Channel with the repository of this fork added, or install from a computer with webOS Dev Manager.' }),
-    status,
-    installButton,
-    installStatus,
-    computerNote,
-    h('button', {
-      class: 'ytaf-list-btn ytaf-list-action',
-      text: 'Check for Updates Now',
-      tabIndex: 0,
-      events: { click: () => { checkForUpdates(); } }
-    }),
-    checkbox('checkForUpdates'),
-    checkbox('showWhatsNew')
-  ]));
-
-  page.appendChild(section('Settings', [
-    resetButton(h),
-    clearPlayerDataButton(h),
-    h('div', {
-      class: 'ytaf-about-line',
-      text: 'For a TV that gets only low resolutions or buffers until the app is reinstalled: clears what YouTube keeps about its player and the TV, and restarts the app. Your settings and signed-in accounts stay.'
-    })
-  ]));
-
   // Without the service bridge (webOS 25) the app cannot start the browser.
   const canOpenBrowser = typeof window.PalmServiceBridge === 'function';
-  const qr = (src, title, url) => {
-    const box = h('div', { class: 'ytaf-about-qr' },
-      h('img', { src, alt: url }),
-      h('div', { class: 'ytaf-about-qr-title', text: title }),
-      h('div', { class: 'ytaf-about-qr-url', text: url }));
-    if (canOpenBrowser) {
-      box.appendChild(h('button', {
-        class: 'ytaf-list-btn',
-        text: 'Open in Browser',
-        tabIndex: 0,
-        events: { click: () => openInBrowser('https://' + url) }
-      }));
-    }
-    return box;
+  const page = (name, url) => ({
+    name,
+    value: () => (canOpenBrowser ? 'Open in browser' : 'Scan the code'),
+    run: canOpenBrowser ? () => openInBrowser('https://' + url) : null
+  });
+  return {
+    '@update': {
+      name: 'App version',
+      value: () => (canInstall() ? 'Install ' + updateState.latest : 'Check now'),
+      more() {
+        // The computer note waits for the answer: which one is right depends
+        // on it, and a TV with the Homebrew Channel needs none. After a
+        // failed install: the general one until the answer.
+        const known = homebrew || (installFailed ? 'unknown' : null);
+        const note = newer() && known && (known !== 'yes' || installFailed || !updateState.ipk) ? computerInstallText(updateState.latest, known) : '';
+        return [`You have ${VERSION_LABEL}.`, progress || describeUpdateState(updateState), note].filter(Boolean).join(' ');
+      },
+      run() {
+        if (!canInstall()) {
+          progress = '';
+          checkForUpdates();
+          return;
+        }
+        if (installing) return;
+        installing = true;
+        installUpdate(updateState.ipk, (text, failed) => {
+          progress = text;
+          if (failed) {
+            installing = false;
+            installFailed = true;
+          }
+          changed();
+        });
+      }
+    },
+    '@kofi': page('Support on Ko-fi', SUPPORT_URL),
+    '@github': page('Project on GitHub', PROJECT_URL)
   };
-  page.appendChild(section('Support', [
-    h('div', { class: 'ytaf-about-line ytaf-about-center', text: `The app is and stays free. If you would like to support it, scan a code with your phone${canOpenBrowser ? ' or open it in the TV\'s browser' : ''}.` }),
-    h('div', { class: 'ytaf-about-qrs' },
-      qr(qrKofiUrl, 'Support on Ko-fi', SUPPORT_URL),
-      qr(qrGithubUrl, 'Project, changelog and issues', PROJECT_URL))
-  ]));
-
 }
 
 // ---- What's New -----------------------------------------------------------
 
 /**
- * On the first start after an update, opens the panel on the About tab with
- * the changelog at the installed version, once the app is on a browse page
+ * On the first start after an update, opens a window with the release notes
+ * of the installed version, once the app is on a browse page
  * (not the account picker, a video or a Short).
  */
 function whatsNewAfterUpdate() {

@@ -8,10 +8,8 @@
  * environment, instead of a Chrome 38 one. Both run with a
  * webOS 23 user agent.
  */
-const { createReporter, bootPage, trustedKey, wait: sleep, UA } = require('./harness.cjs');
+const { createReporter, bootPage, wait: sleep, UA, setting } = require('./harness.cjs');
 
-const GREEN = 404;
-const LABEL = 'Reset All Settings';
 const PROFILE_PREFIX = 'ytaf-configuration::';
 const IDENTITY = JSON.stringify({ data: { identityType: 'SIGNED_IN', obfuscatedGaiaId: '1111', accessToken: 'tok' } });
 
@@ -28,12 +26,7 @@ function boot(cfg, storage = {}) {
     // to the harness.
     restoreRemove: false
   });
-  trustedKey(win, GREEN);
-  const tabs = win.document.querySelectorAll('.ytaf-tab-btn');
-  tabs[tabs.length - 1].click();
-  const button = [...win.document.querySelectorAll('#ytaf-page-about button')]
-    .find((b) => b.textContent === LABEL);
-  return { win, errors, button, stored: () => JSON.parse(win.localStorage.getItem('ytaf-configuration')) };
+  return { win, errors, button: setting(win, '@reset'), stored: () => JSON.parse(win.localStorage.getItem('ytaf-configuration')) };
 }
 
 const { t, run } = createReporter();
@@ -47,21 +40,22 @@ const CHANGED = {
 run(async () => {
   {
     const { win, errors, button, stored } = boot(CHANGED);
-    t('the button is on the About tab', !!button);
+    t('the row is in the settings', button.value === 'Reset', button.value);
     button.click();
     await sleep(300);
     t('one press changes no setting', stored().enableAdBlock === false && stored().blockedChannels.length === 1,
       JSON.stringify(stored()).slice(0, 120));
-    t('one press asks for a second', /press again/i.test(button.textContent), button.textContent);
-    button.dispatchEvent(new win.Event('blur'));
-    t('leaving the button takes the first press back', button.textContent === LABEL, button.textContent);
+    t('one press asks for a second', button.value === 'Press OK again', button.value);
+    const leave = () => win.document.querySelector('.row[data-key="showWhatsNew"]').click();
+    leave();
+    t('leaving the row takes the first press back', button.value === 'Reset', button.value);
     button.click();
-    button.dispatchEvent(new win.Event('blur'));
+    leave();
     button.click();
     await sleep(300);
     t('a press after leaving counts as the first', stored().enableAdBlock === false, String(stored().enableAdBlock));
     button.click();
-    t('the label is back after the reset', button.textContent === LABEL, button.textContent);
+    t('the row says so after the reset', button.value === 'Done', button.value);
     await sleep(300);
     const s = stored();
     t('a boolean is back at its default', s.enableAdBlock === true && s.removeGlobalShorts === false,
@@ -70,19 +64,18 @@ run(async () => {
     t('a multi-value setting is back at its default', s.logoStyle !== 'premium' && s.seekStep === '0', `${s.logoStyle} ${s.seekStep}`);
     t('the About tab\'s own switches are back on', s.showWhatsNew === true && s.checkForUpdates === true);
     t('the one-time theme flag stays', s.foxThemeApplied === true, String(s.foxThemeApplied));
-    const box = win.document.querySelector('#ytaf-page-about input[type=checkbox]');
-    t('the panel shows the defaults', box && box.checked === true);
+    t('the settings show the defaults', setting(win, 'showWhatsNew').checked);
     t('no page errors', errors.length === 0, errors.join(' | '));
   }
   {
     const { button, stored } = boot(CHANGED);
     button.click();
     await sleep(6300);
-    t('the first press runs out', button.textContent === LABEL, button.textContent);
+    t('the first press runs out', button.value === 'Reset', button.value);
     button.click();
     await sleep(300);
-    t('a press after that counts as the first', /press again/i.test(button.textContent) && stored().enableAdBlock === false,
-      button.textContent + ' ' + stored().enableAdBlock);
+    t('a press after that counts as the first', button.value === 'Press OK again' && stored().enableAdBlock === false,
+      button.value + ' ' + stored().enableAdBlock);
   }
   {
     const other = PROFILE_PREFIX + 'other-account';

@@ -57,7 +57,18 @@ const makeConfig = (env) => {
             type: 'asset/inline'
           },
           {
+            test: /\.woff$/i,
+            type: 'asset/inline'
+          },
+          {
+            // The settings screen's own sheet, as text: settings-panel.js puts
+            // the theme's colours into it.
+            test: /settings\.css$/i,
+            type: 'asset/source'
+          },
+          {
             test: /\.css$/i,
+            exclude: /settings\.css$/i,
             use: [
               // Every stylesheet handed to src/styles.js, which puts them in
               // the page as one <style>, written once.

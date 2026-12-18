@@ -5,10 +5,8 @@
  *
  *   node bench/clear-player-data-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait: sleep, UA } = require('./harness.cjs');
+const { createReporter, bootPage, wait: sleep, UA, setting } = require('./harness.cjs');
 
-const GREEN = 404;
-const LABEL = 'Clear YouTube\'s Player Data';
 const PENDING = 'ytaf-clear-player-data';
 const CLEARED = [
   'yt-player-bandwidth',
@@ -60,13 +58,10 @@ run(async () => {
   // ---- The button: two presses mark the data, nothing is removed yet ----
   {
     const { win, errors } = boot(storageWith({}));
-    trustedKey(win, GREEN);
-    const tabs = win.document.querySelectorAll('.ytaf-tab-btn');
-    tabs[tabs.length - 1].click();
-    const button = [...win.document.querySelectorAll('#ytaf-page-about button')].find((b) => b.textContent === LABEL);
-    t('the button is on the About tab', !!button);
+    const button = setting(win, '@clear');
+    t('the row is in the settings', button.value === 'Clear', button.value);
     button.click();
-    t('one press asks for a second', /press again/i.test(button.textContent), button.textContent);
+    t('one press asks for a second', button.value === 'Press OK again', button.value);
     t('...and marks nothing', win.localStorage.getItem(PENDING) === null);
     t('...and does not reload', reloads(errors) === 0, String(reloads(errors)));
     button.click();

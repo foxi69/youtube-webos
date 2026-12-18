@@ -11,12 +11,11 @@
  * props.size in rem, props.getSize and the redraw `A`), as the TV client has
  * it in 2026-12.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, until, wait: sleep } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, until, wait: sleep, setting } = require('./harness.cjs');
 
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const { t, run } = createReporter();
-const GREEN = 404;
 
 function boot(cfg, cssVars, remZoom = true) {
   return bootPage({
@@ -58,25 +57,10 @@ function page(win, doc, { throwOnRedraw = false, noRedraw = false } = {}) {
   return { row: row.__instance, vertical: vertical.__instance };
 }
 
-/** The panel's Thumbnail Size row (its later pages are built after it opens). */
-async function panelRows(win, doc) {
-  trustedKey(win, GREEN);
-  await sleep(300);
-  const labels = [...doc.querySelectorAll('.ytaf-ui-container .shortcut-control-row')].map((r) => r.textContent);
-  trustedKey(win, GREEN);
-  return labels.filter((l) => /Thumbnail Size/.test(l));
-}
-
-/** Turns the panel's Thumbnail Text Size one step on. */
-async function nextTextSize(win, doc) {
-  trustedKey(win, GREEN);
-  await sleep(300);
-  const row = [...doc.querySelectorAll('.ytaf-ui-container .shortcut-control-row')].find((r) => /Thumbnail Text Size/.test(r.textContent));
-  const arrows = row ? row.querySelectorAll('.arrow-btn') : [];
-  if (arrows.length) arrows[arrows.length - 1].click();
-  trustedKey(win, GREEN);
+/** Turns Text under them to its other choice. */
+async function nextTextSize(win) {
+  setting(win, 'thumbnailTextSize').click();
   await sleep(120);
-  return arrows.length > 0;
 }
 
 run(async () => {
@@ -95,8 +79,7 @@ run(async () => {
       doc.documentElement.style.getPropertyValue('--ytaf-thumb-scale') === '0.6');
     row.props = { size: 90, layout: 'horizontal', items: [1, 2], getSize: () => 1 };
     t(n('...props YouTube sets later keep the scale'), Math.abs(row.props.size - 90 / 0.6) < 1e-9, String(row.props.size));
-    const rows = await panelRows(win, doc);
-    t(n('...its row in the panel (UI Tweaks)'), rows.length === 1, JSON.stringify(rows));
+    t(n('...its row in the settings'), setting(win, 'thumbnailSize').exists);
     t(n('...no page errors'), errors.length === 0, errors.join(' | '));
   }
 
@@ -261,9 +244,8 @@ run(async () => {
     on.vertical.props = { size: 40, layout: 'vertical', items: [shelf], getSize: () => 0 };
     t(n('...a row YouTube gives no height keeps none'), on.size(shelf) === 0, String(on.size(shelf)));
     on.vertical.props = { size: 40, layout: 'vertical', items: [shelf], getSize() { return this === on.vertical.props ? 11 : 12; } };
-    const turned = await nextTextSize(on.win, on.doc);
-    t(n('text back with the thumbnails, in the panel: the rows have YouTube\'s height'), turned && on.size(shelf) === 11 && !full(),
-      JSON.stringify({ turned, size: on.size(shelf) }));
+    await nextTextSize(on.win);
+    t(n('text back with the thumbnails, in the settings: the rows have YouTube\'s height'), on.size(shelf) === 11 && !full(), String(on.size(shelf)));
     t(n('...no page errors'), on.errors.length === 0, on.errors.join(' | '));
 
     const whole = textPage({ thumbnailSize: '100', thumbnailTextSize: 'full' });
@@ -322,7 +304,8 @@ run(async () => {
     };
     full.doc = late.doc;
     await until(() => nextFrame, 20000);
-    const off = await nextTextSize(late.win, late.doc) && !full();
+    await nextTextSize(late.win);
+    const off = !full();
     const held = refused;
     if (nextFrame) nextFrame();
     await until(() => drawn, 2000);
@@ -343,8 +326,7 @@ run(async () => {
     const { row } = page(win, doc);
     await sleep(120);
     t(n('no CSS variables (webOS 3): the setting is not applied'), row.props.size === 80 && row.redraws === 0);
-    const rows = await panelRows(win, doc);
-    t(n('...nor offered in the panel'), rows.length === 0, JSON.stringify(rows));
+    t(n('...nor offered in the settings'), !setting(win, 'thumbnailSize').exists && !setting(win, 'thumbnailTextSize').exists);
   }
 
   {
@@ -353,8 +335,7 @@ run(async () => {
     await sleep(120);
     t(n('zoom leaves rem sizes alone (webOS 4 and 5): the setting is not applied'), row.props.size === 80 && row.redraws === 0 &&
       !doc.documentElement.classList.contains('ytaf-tile-size'), String(row.props.size));
-    const rows = await panelRows(win, doc);
-    t(n('...nor offered in the panel'), rows.length === 0, JSON.stringify(rows));
+    t(n('...nor offered in the settings'), !setting(win, 'thumbnailSize').exists && !setting(win, 'thumbnailTextSize').exists);
     t(n('...and the measuring box is gone'), !doc.querySelector('html > div'));
   }
 });

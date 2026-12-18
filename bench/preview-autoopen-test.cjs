@@ -15,7 +15,7 @@
  *
  * Usage: node bench/preview-autoopen-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, UA } = require('./harness.cjs');
+const { createReporter, bootPage, UA, setting } = require('./harness.cjs');
 
 // Every setting that once kept the JSON.parse hook installed, off.
 const ALL_OFF = {
@@ -277,23 +277,14 @@ const playlistPage = (ids) => ({ responseContext: { _pad: pad },
     rightColumn: { playlistVideoListRenderer: { playlistId: 'WL', contents: ids.map((id) => tile(id, 39000, true, 0)) } }
   } } } } } } });
 
-// Opens the panel (the green button) and returns the checkbox of each row named.
-function panelSwitches(win, labels) {
-  trustedKey(win, 404);
-  for (const tab of win.document.querySelectorAll('.ytaf-tab-btn')) tab.click();
-  const all = [...win.document.querySelectorAll('label')];
-  return labels.map((label) => all.filter((l) => l.textContent.indexOf(label) !== -1)
-    .map((l) => l.querySelector('input[type=checkbox]'))[0]);
-}
-
 // Previews Open the Video and Previews on Playlist Rows switched on.
 async function switches() {
   for (const on of [false, true]) {
     // The other switches that want the walk are off: only the rows' effect is left.
     const { win, errors } = boot(Object.assign({}, ALL_OFF, { previewsOpenVideo: true, playlistPreviews: true, forceQuality: 'off' }));
-    const [box] = panelSwitches(win, ["Keep the Focused Row's Size"]);
-    t('focused row: the switch is there, off', !!box && !box.checked);
-    if (box && on) box.click();
+    const row = setting(win, 'keepFocusedRowSize');
+    t('focused row: the switch is there, off', !row.checked);
+    if (on) row.set(true);
     const raw = browse([tile('aaaaaaaaaa1', 39000, true, 0), tile('aaaaaaaaaa2', 39000, true, 0), tile('aaaaaaaaaa3', 39000, true, 0)]);
     const list = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer;
     for (const row of list(raw).contents) row.shelfRenderer.tvhtml5Style = { effects: { enlarge: true } };
@@ -358,22 +349,22 @@ async function switches() {
     // Switched in the panel: the next response follows.
     const { win, errors } = boot(Object.assign({}, ALL_OFF, { forceQuality: 'off' }));
     const P = (obj) => win.JSON.parse(win.JSON.stringify(obj));
-    const [open, rows] = panelSwitches(win, ['Previews Open the Video', 'Previews on Playlist Rows']);
-    t('panel: both switches are there, off', !!open && !!rows && !open.checked && !rows.checked);
-    if (open && rows) {
+    const open = setting(win, 'previewsOpenVideo'), rows = setting(win, 'playlistPreviews');
+    t('settings: both switches are there, off', !open.checked && !rows.checked);
+    {
       open.click();
       rows.click();
       const home = timers(P(browse([tile('aaaaaaaaaa1', 39000, true, 0)])));
-      t('panel, switched on: the next preview keeps its timer', home.length === 1 && home[0][0] === 39000 && home[0][1] === true,
+      t('settings, switched on: the next preview keeps its timer', home.length === 1 && home[0][0] === 39000 && home[0][1] === true,
         JSON.stringify(home));
-      t('panel, switched on: the next playlist page keeps its rows\' previews', commands(P(playlistPage(['wwwwwwwwww1']))).length === 1);
+      t('settings, switched on: the next playlist page keeps its rows\' previews', commands(P(playlistPage(['wwwwwwwwww1']))).length === 1);
       open.click();
       rows.click();
       const off = timers(P(browse([tile('aaaaaaaaaa1', 39000, true, 0)])));
-      t('panel, switched off again: the timer is stopped', off.length === 1 && off[0][0] === -1 && off[0][1] === false, JSON.stringify(off));
-      t('panel, switched off again: the rows lose the preview', commands(P(playlistPage(['wwwwwwwwww1']))).length === 0);
+      t('settings, switched off again: the timer is stopped', off.length === 1 && off[0][0] === -1 && off[0][1] === false, JSON.stringify(off));
+      t('settings, switched off again: the rows lose the preview', commands(P(playlistPage(['wwwwwwwwww1']))).length === 0);
     }
-    t('panel: no page errors', errors.length === 0, errors.join(' | '));
+    t('settings: no page errors', errors.length === 0, errors.join(' | '));
   }
 }
 

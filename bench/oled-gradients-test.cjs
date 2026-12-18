@@ -3,7 +3,7 @@
  *
  * Usage: node bench/oled-gradients-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, until, wait, UA } = require('./harness.cjs');
+const { createReporter, bootPage, wait, UA, setting } = require('./harness.cjs');
 
 function boot(config) {
   return bootPage({
@@ -66,18 +66,10 @@ run(async () => {
   const grey = 'rgb(33, 33, 33)';
   t('browse thumbnail stays grey with OLED-Care off', colorOf(thumbnail) === grey, colorOf(thumbnail));
 
-  trustedKey(win, 404);
-  await until(() => document.querySelector('.ytaf-ui-container'));
-  const interfaceTab = [...document.querySelectorAll('.ytaf-tab-btn')].find((tab) => tab.textContent === 'Interface');
-  interfaceTab?.click();
-  const oledLabel = [...document.querySelectorAll('#ytaf-page-interface label')]
-    .find((label) => label.textContent.trim() === 'OLED-Care Mode (True Black UI)');
-  const oledCheckbox = oledLabel?.querySelector('input');
-  t('the OLED-Care checkbox can enable the theme', !!oledCheckbox);
-  oledCheckbox?.click();
+  const oled = setting(win, 'enableOledCareMode').set(true);
   t('only the thumbnail with an image URL becomes black when enabled',
     colorOf(thumbnail) === 'rgb(0, 0, 0)' && colorOf(placeholder) === grey, colorOf(thumbnail));
-  oledCheckbox?.click();
+  oled.set(false);
   t('browse thumbnail returns to grey when OLED-Care is turned off', colorOf(thumbnail) === grey, colorOf(thumbnail));
   t('...with no page error', errors.length === 0, errors[0]);
 });

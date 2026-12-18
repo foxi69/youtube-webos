@@ -7,7 +7,7 @@
  *
  * The page and the API are sponsorblock-fixtures.cjs's.
  */
-const { createReporter, flavorFromArgs, trustedKey, wait, until } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, trustedKey, wait, until, setting } = require('./harness.cjs');
 const { VIDEO_ID, BAR_MULTI, seg, fakeVideo, bootSponsorBlock } = require('./sponsorblock-fixtures.cjs');
 
 const { modern } = flavorFromArgs();
@@ -368,15 +368,8 @@ run(async () => {
     const env = await boot({}, [seg('sponsor', 30, 60), seg('sponsor', 70, 80)], { clock, copy, storage, idb, beforeEvaluate });
     await env.playTo(30.2);
     t(n('two owners: precondition: the first segment was skipped with no account loaded'), env.state.time === 60, String(env.state.time));
-    trustedKey(env.win, 404, env.win.document.body, 'keydown');
-    trustedKey(env.win, 404, env.win.document.body, 'keyup');
-    await until(() => env.win.document.querySelector('.ytaf-ui-container label'), 2000);
-    const label = Array.prototype.slice.call(env.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Separate Settings for Each Account');
-    if (label) label.querySelector('input').click();
-    t(n('two owners: precondition: Separate Settings switched on before the read'), !!label && label.querySelector('input').checked === true);
-    trustedKey(env.win, 404, env.win.document.body, 'keydown');
-    trustedKey(env.win, 404, env.win.document.body, 'keyup');
+    const separate = setting(env.win, 'perAccountSettings').click();
+    t(n('two owners: precondition: Separate settings switched on before the read'), separate.checked);
     await wait(100);
     await env.playTo(70.2);
     t(n('two owners: precondition: the second segment was skipped in the account'), env.state.time === 80, String(env.state.time));
@@ -618,13 +611,8 @@ run(async () => {
     const storage = { 'yt.leanback.default::last-identity-used': JSON.stringify({ data: { accountId: 'abc' } }) };
     const env = await boot({}, [seg('sponsor', 30, 60)], { clock, copy, storage, idb: { gate } });
     const rec = (key) => JSON.parse(env.win.localStorage.getItem(key) || '{}');
-    trustedKey(env.win, 404, env.win.document.body, 'keydown');
-    trustedKey(env.win, 404, env.win.document.body, 'keyup');
-    await until(() => env.win.document.querySelector('.ytaf-ui-container label'), 2000);
-    const label = Array.prototype.slice.call(env.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Separate Settings for Each Account');
-    const box = label && label.querySelector('input');
-    t(n('switch during the read: precondition: separate settings off before the read'), !!box && box.checked === false);
+    const box = setting(env.win, 'perAccountSettings');
+    t(n('switch during the read: precondition: separate settings off before the read'), !box.checked);
     box.click();
     t(n('switch during the read: precondition: on now'), box.checked === true);
     await env.playTo(30.2);
@@ -1066,16 +1054,9 @@ run(async () => {
     t(n('whitelist emptied while the jump waits: it waits first'), env.state.seeks.length === 0, env.state.seeks.join());
     t(n('whitelist emptied while the jump waits: precondition: the channel retry is set, and held'),
       !!env.sb() && held.some((h) => h.id === env.sb().channelRetryTimer), String(env.sb() && env.sb().channelRetryTimer));
-    // The panel, on its SponsorBlock tab, where the list is.
-    trustedKey(env.win, 404);
-    await wait(100);
-    env.win.document.querySelectorAll('.ytaf-tab-btn')[3].click();
-    await wait(100);
-    const entry = Array.prototype.slice.call(env.win.document.querySelectorAll('.ytaf-list-btn'))
-      .find((b) => b.textContent === '\u2715 Other Channel');
-    if (entry) entry.click();
+    const left = setting(env.win, 'sbWhitelistChannels').pick('Other Channel');
     const jumped = await until(() => env.state.seeks[0] === 90, 1500);
-    t(n('whitelist emptied while the jump waits: the jump comes, with the retry still held'), !!entry && jumped,
+    t(n('whitelist emptied while the jump waits: the jump comes, with the retry still held'), left === 'None' && jumped,
       env.state.seeks.join());
   }
 
@@ -1206,11 +1187,12 @@ run(async () => {
     const actionTypes = env.asked.map((u) => new URL(u).searchParams.get('actionTypes'));
     t(n('chapters: the request asks for the chapter action type'),
       JSON.stringify(actionTypes) === JSON.stringify(['["skip","mute","full","chapter"]']), JSON.stringify(actionTypes));
-    // The segment list lists the sponsor segment (it does list), but not the chapters.
-    const listed = Array.prototype.map.call(env.doc.querySelectorAll('.sb-segments-popup .sb-segment-row .sb-segment-time'),
-      (r) => r.textContent);
-    t(n('chapters: the segment list has only the sponsor segment'),
-      JSON.stringify(listed) === '["05:00 to 05:30"]', JSON.stringify(listed));
+    // The list of the parts has the sponsor segment (it does list), but not the chapters.
+    const listed = env.rows().map((part) => part.time);
+    t(n('chapters: the list of the parts has only the sponsor segment'), listed.join() === '5:00 to 5:30', JSON.stringify(listed));
+    // The settings take the number keys while they are open, and cannot be closed in their first 500 ms.
+    await wait(600);
+    env.win.ytaf_showOptionsPanel(false);
     await env.playTo(30.2);
     t(n('chapters: a chapter is not skipped'), env.state.time === 30.2, String(env.state.time));
     t(n('chapters: and has no mark on the bar'), env.marks().length === 1, String(env.marks().length));

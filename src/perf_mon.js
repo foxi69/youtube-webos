@@ -349,7 +349,7 @@ export {};
   var MODULE_FILES = [
     'adblock.js',
     'sponsorblock.js',
-    'Sponsorblock-UI.js',
+    'sponsorblock-parts.js',
     'return-dislike.js',
     'thumbnail-quality.js',
     'video-quality.js',
@@ -452,12 +452,8 @@ export {};
     setupConfigListeners: ['sponsorblock.js', 'Re-arms on a category mode change', 'free'],
     requestAF: ['sponsorblock.js', 'Coalesces overlay work into one frame', 'free'],
 
-    // ---- Sponsorblock-UI.js ---------------------------------------------
-    createPopup: ['Sponsorblock-UI.js', 'Builds the segment list popup', 'medium'],
-    updateSegments: ['Sponsorblock-UI.js', 'Rebuilds popup rows from segments', 'medium'],
-    togglePopup: ['Sponsorblock-UI.js', 'Shows or hides the segment popup', 'light'],
-    getSegmentColor: ['Sponsorblock-UI.js', 'Maps a category to its configured colour', 'free'],
-    formatTime: ['Sponsorblock-UI.js', 'Seconds to mm:ss', 'free'],
+    // ---- sponsorblock-parts.js ------------------------------------------
+    setMarkedParts: ['sponsorblock-parts.js', 'Keeps the marked parts for the settings', 'light'],
 
     // ---- return-dislike.js ----------------------------------------------
     fetchVideoData: ['return-dislike.js', 'Network: Return YouTube Dislike votes lookup', 'medium'],
@@ -508,12 +504,11 @@ export {};
     // ---- ui.js -----------------------------------------------------------
     eventHandler: ['ui.js', 'Global keydown router for shortcuts', 'hot'],
     handleShortcutAction: ['ui.js', 'Dispatches the mapped shortcut action', 'light'],
-    createOptionsPanel: ['ui.js', 'Builds the settings panel (lazy, one-off)', 'heavy'],
+    createSettingsPanel: ['settings-panel.js', 'Builds the settings screen (lazy, one-off)', 'medium'],
     showOptionsPanel: ['ui.js', 'Shows or hides settings and moves focus', 'medium'],
     initGlobalStyles: ['ui.js', 'One-time global stylesheet injection', 'free'],
     applyOledMode: ['ui.js', 'Toggles the OLED classes on <html>', 'light'],
     applyTheme: ['ui.js', 'Applies the UI theme classes', 'light'],
-    updateLogoState: ['ui.js', 'Swaps the logo variant for the theme', 'light'],
     applyLogoStyle: ['logo-style.js', 'Applies the YouTube Logo setting', 'light'],
     syncOledShelfOpacity: ['ui.js', 'Updates the shelf opacity property', 'free'],
     skipChapter: ['ui.js', 'Chapter navigation shortcut', 'medium'],
@@ -527,11 +522,6 @@ export {};
     resolveCached: ['ui.js', 'Cached multi-selector element lookup', 'medium'],
     updateShortcutCache: ['ui.js', 'Re-reads one shortcut binding', 'free'],
     triggerInternal: ['ui.js', 'Fires an internal YouTube UI action', 'light'],
-    createConfigCheckbox: ['ui.js', 'Settings row: boolean', 'light'],
-    createCycleControl: ['ui.js', 'Settings row: cycling enum', 'light'],
-    createSegmentControl: ['ui.js', 'Settings row: SponsorBlock category', 'light'],
-    createShortcutControl: ['ui.js', 'Settings row: key binding', 'light'],
-    createOpacityControl: ['ui.js', 'Settings row: opacity', 'light'],
 
     // ---- utils.js / config.js -------------------------------------------
     updatePageState: ['utils.js', 'Detects page type, fires ytaf-page-update', 'light'],

@@ -10,7 +10,7 @@
  *
  * Used by sponsorblock-skip-test, -bar-test, -lifecycle-test and -extras-test.
  */
-const { readBundle, bootPage, wait } = require('./harness.cjs');
+const { readBundle, bootPage, wait, setting } = require('./harness.cjs');
 const { fakeIndexedDB } = require('./fake-indexeddb.cjs');
 
 const VIDEO_ID = 'abcdefghijk';
@@ -187,56 +187,31 @@ async function bootSponsorBlock(cfg, segments, opts = {}) {
     return Object.assign({ el }, fv);
   };
 
-  // The settings panel, on its SponsorBlock tab. The panel ignores a toggle
-  // in its first 500 ms, so closePanel waits that out, from each opening.
-  let openedAt = 0;
+  // The settings, on screen.
   const openPanel = async () => {
     win.ytaf_showOptionsPanel(true);
-    openedAt = Date.now();
-    await wait(30);
-    doc.querySelectorAll('.ytaf-tab-btn')[3].click();
     await wait(30);
   };
-  const closePanel = async () => {
-    await wait(Math.max(0, openedAt + 600 - Date.now()));
-    win.ytaf_showOptionsPanel(false);
+  /** One step of a setting with choices, or one back; resolves to its new value. */
+  const cycle = async (key, back = false) => {
+    const value = setting(win, key).step(back ? -1 : 1);
     await wait(30);
+    return value;
   };
-  const row = (text) => {
-    const all = doc.querySelectorAll('.ytaf-ui-container .shortcut-control-row');
-    for (let i = 0; i < all.length; i++) {
-      if ((all[i].querySelector('.shortcut-label') || {}).textContent === text) return all[i];
-    }
-    throw new Error('no control "' + text + '" in the panel');
+  /** A switch turned over; resolves to its new state. */
+  const toggle = async (key) => {
+    const on = setting(win, key).click().checked;
+    await wait(50);
+    return on;
   };
-  /** One step of a cycle control: the row clicked (next), or its '<' (back). */
-  const cycle = async (text, back = false) => {
-    const r = row(text);
-    (back ? r.querySelector('.arrow-btn') : r).click();
-    await wait(30);
-    return r.querySelector('.current-value').textContent;
-  };
-  /** A switch of the panel flipped; resolves to its new state. */
-  const toggle = async (text) => {
-    const labels = doc.querySelectorAll('.ytaf-ui-container label');
-    for (let i = 0; i < labels.length; i++) {
-      const span = labels[i].querySelector('.label-text');
-      if (span && span.textContent === text) {
-        const input = labels[i].querySelector('input');
-        input.checked = !input.checked;
-        input.dispatchEvent(new win.Event('change', { bubbles: true }));
-        await wait(50);
-        return input.checked;
-      }
-    }
-    throw new Error('no switch "' + text + '" in the panel');
-  };
+  /** The parts of the video, as the settings list them: [{ name, time, color }]. */
+  const rows = () => setting(win, '@segments').list().map((part) => ({ name: part.name, time: part.note, color: part.colour }));
 
   return {
     win, doc, errors, net, asked: net.asked, reported: net.reported, player,
     ...(v || {}), video: v ? doc.querySelector('video') : null,
     toasts, overlay, marks, labelsCss, playerState, newVideo,
-    openPanel, closePanel, row, cycle, toggle,
+    openPanel, cycle, toggle, rows,
     sb: () => win.sponsorblock
   };
 }

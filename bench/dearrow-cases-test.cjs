@@ -12,13 +12,12 @@
  * Usage: node bench/dearrow-cases-test.cjs <bundle> [legacy|modern]
  */
 const crypto = require('crypto');
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const bundle = readBundle();
-const GREEN = 404;
 const BADGE = '◉';
 const pad = 'z'.repeat(600);
 const prefixOf = (id) => crypto.createHash('sha256').update(id).digest('hex').slice(0, 4);
@@ -119,18 +118,7 @@ function boot(cfg, { copySize = 1000 } = {}) {
   };
   page.evaluate();
   const parse = (obj) => win.JSON.parse(win.JSON.stringify(obj));
-  const pump = () => { const q = rafQ; rafQ = []; for (const cb of q) cb(Date.now()); };
-  const toggle = (label, on) => {
-    if (!win.document.querySelector('#ytaf-page-ui-tweaks')) {
-      trustedKey(win, GREEN);
-      for (let i = 0; i < 20; i++) pump();
-    }
-    const input = Array.from(win.document.querySelectorAll('.ytaf-ui-container label'))
-      .find((l) => l.querySelector('.label-text')?.textContent === label)?.querySelector('input');
-    if (!input) throw new Error(label + ' switch missing');
-    input.checked = on;
-    input.dispatchEvent(new win.Event('change'));
-  };
+  const toggle = (key, on) => setting(win, key).set(on);
   return { win, errors, fetched, images, parse, toggle, known, casual, uploaded, oembedFails };
 }
 
@@ -179,14 +167,14 @@ run(async () => {
     t('a crowdsourced title: the badge in the response and its logo on the tile',
       lineItems(itemsOf(r)[0]).length === 2 && mark.classList.contains('ytaf-dearrow-badge'), JSON.stringify(lineItems(itemsOf(r)[0])));
     const asked = fetched.length;
-    toggle('Show the DeArrow Logo on Crowdsourced Titles/Thumbnails', false);
+    toggle('dearrowShowBadge', false);
     await wait(400);
     t('logo off: the badge YouTube drew is hidden', el.querySelector('.badge').style.display === 'none');
     t('logo off: the stored response loses its badge', lineItems(itemsOf(r)[0]).length === 1, JSON.stringify(lineItems(itemsOf(r)[0])));
     t('logo off: nothing is decided again (no request, title and thumbnail stay)',
       fetched.length === asked && shownTitle(el) === 'Calm badgevideo1' && shownThumb(el).includes('COPY'),
       `${fetched.length - asked} requests, ${shownTitle(el)}`);
-    toggle('Show the DeArrow Logo on Crowdsourced Titles/Thumbnails', true);
+    toggle('dearrowShowBadge', true);
     await wait(400);
     t('logo on again: the badge shows again', el.querySelector('.badge').style.display === '' &&
       lineItems(itemsOf(r)[0]).length === 2);
@@ -300,14 +288,14 @@ run(async () => {
     t('original titles, DeArrow off: no badge', lineItems(itemsOf(r)[0]).length === 1, JSON.stringify(lineItems(itemsOf(r)[0])));
 
     // DeArrow switched on later: the video seen without it is asked now.
-    toggle('DeArrow', true);
+    toggle('enableDeArrow', true);
     await waitFor(() => /^calm /i.test(shownTitle(el)) && shownThumb(el).includes('COPY'), 3000);
     t('original titles, DeArrow switched on later: DeArrow asked now, its title and thumbnail shown',
       /^calm /i.test(shownTitle(el)) && shownThumb(el).includes('COPY') && dearrowAsked().length > 0,
       shownTitle(el) + ' | ' + dearrowAsked().join(' '));
 
     // And off again, the original titles still on: they alone stay.
-    toggle('DeArrow', false);
+    toggle('enableDeArrow', false);
     await waitFor(() => shownTitle(el) === 'how i built a boat 🚤' && !shownThumb(el).includes('COPY'), 3000);
     t('original titles, DeArrow off again: the title as uploaded, YouTube\'s thumbnail, no badge',
       shownTitle(el) === 'how i built a boat 🚤' && shownThumb(el).includes('i.ytimg.com/vi/origonly001/hqdefault.jpg') &&
@@ -387,9 +375,9 @@ run(async () => {
     const asked = () => fetched.filter((u) => u.indexOf('/oembed?') !== -1).length;
     t('untranslated, failed request: precondition: asked once, the title as shown',
       asked() === 1 && shownTitle(el) === 'Hogyan építettem csónakot', `${asked()} ${shownTitle(el)}`);
-    toggle('Show Original Titles (Not Translated)', false);
+    toggle('dearrowUntranslatedTitles', false);
     await wait(300);
-    toggle('Show Original Titles (Not Translated)', true);
+    toggle('dearrowUntranslatedTitles', true);
     await waitFor(() => shownTitle(el) === 'How I built a boat', 3000);
     t('untranslated, failed request: looked up again, it is asked again and shown as uploaded',
       asked() === 2 && shownTitle(el) === 'How I built a boat', `${asked()} ${shownTitle(el)}`);
@@ -436,7 +424,7 @@ run(async () => {
     parse(browse([tile('flakyvideo3', 'Hogyan építettem csónakot')]));
     await waitFor(() => shownThumb(el).includes('COPY'), 2000);
     const asked = () => fetched.filter((u) => u.indexOf('/oembed?') !== -1).length;
-    toggle('Show Original Titles (Not Translated)', false);
+    toggle('dearrowUntranslatedTitles', false);
     await wait(500);
     win.Date.now = () => t0 + 61000;
     parse(browse([tile('flakyvideo3', 'Hogyan építettem csónakot')]));

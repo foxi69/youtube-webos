@@ -103,7 +103,7 @@ const t = (name, ok, extra) => {
 
   // The bundle's stylesheet, applied by the engine.
   const css = await page.evaluate(() => {
-    const sheet = [...document.querySelectorAll('style')].find((s) => s.textContent.indexOf('.ytaf-ui-container') !== -1);
+    const sheet = [...document.querySelectorAll('style')].find((s) => s.textContent.indexOf('.ytaf-notification-container') !== -1);
     return { found: !!sheet, rules: sheet && sheet.sheet ? sheet.sheet.cssRules.length : 0 };
   });
   t(n('the stylesheet is parsed by the engine'), css.found && css.rules > 50, JSON.stringify(css));
@@ -535,7 +535,7 @@ const t = (name, ok, extra) => {
   t(n('the playlist equalizer bars end on one row'),
     eqBottoms.every((b) => b[0] > 0 && b[0] === b[1] && b[1] === b[2]), JSON.stringify(eqBottoms));
 
-  // The settings panel: opened with the green key, a trusted key press with
+  // The settings: opened with the green key, a trusted key press with
   // the remote's code (404), sent as the browser's own input.
   const cdp = await context.newCDPSession(page);
   const remoteKey = async (code, key) => {
@@ -555,42 +555,33 @@ const t = (name, ok, extra) => {
       display: cs.display, visibility: cs.visibility, focusInside: !!active && el.contains(active),
       focusTag: active && active.tagName };
   });
-  t(n('the green key opens the panel'), !!panel);
+  t(n('the green key opens the settings'), !!panel);
   if (panel) {
-    t(n('the panel is laid out on screen'), panel.w > 300 && panel.h > 300 && panel.left >= 0 && panel.top >= 0 &&
+    t(n('the settings are laid out on screen'), panel.w > 300 && panel.h > 300 && panel.left >= 0 && panel.top >= 0 &&
       panel.left + panel.w <= 1920 && panel.top + panel.h <= 1080 && panel.display !== 'none' && panel.visibility !== 'hidden',
       JSON.stringify(panel));
-    t(n('the panel has the focus'), panel.focusInside, panel.focusTag);
-    // A real arrow key press moves the focus within the panel.
-    const before = await page.evaluate(() => document.activeElement && document.activeElement.outerHTML.slice(0, 120));
-    await page.keyboard.press('ArrowDown');
-    await page.waitForTimeout(150);
-    const after = await page.evaluate(() => {
+    t(n('the settings have the focus'), panel.focusInside, panel.focusTag);
+    // Real arrow key presses: down the topics, then down the rows of a long one. The list moves by
+    // itself (a transform), as YouTube resets the scroll position of what it did not scroll.
+    const seen = () => page.evaluate(() => {
       const el = document.querySelector('.ytaf-ui-container');
-      const a = document.activeElement;
-      return { inside: !!a && el.contains(a), html: a && a.outerHTML.slice(0, 120) };
+      const list = el.querySelector('[data-ref="list"]').getBoundingClientRect();
+      const lit = el.querySelector('.focus');
+      const r = lit.getBoundingClientRect();
+      return { text: lit.textContent.slice(0, 40), topic: el.querySelector('.cat.on').textContent, inside: el.contains(document.activeElement),
+        overflow: el.querySelector('[data-ref="rail"]').offsetHeight > el.querySelector('[data-ref="list"]').offsetHeight,
+        moved: el.querySelector('[data-ref="rail"]').style.transform, inView: r.top >= list.top - 1 && r.bottom <= list.bottom + 1 };
     });
-    t(n('the down arrow moves the focus within the panel'), after.inside && after.html !== before, `${before} -> ${after.html}`);
-    // Down through the open page scrolls it with the focus, though YouTube's
-    // scroll reset was registered before the bundle (a fresh install's first
-    // start): the page stayed at its top and the focus went below its edge.
-    // Down from the page's last control goes to the tabs, so it stops at
-    // the first press that scrolled the page (or after 15).
-    const readDeep = () => page.evaluate(() => {
-      const p = [...document.querySelectorAll('.ytaf-settings-page')].find((el) => el.offsetParent !== null);
-      const pb = p.getBoundingClientRect();
-      const ab = document.activeElement.getBoundingClientRect();
-      return { scrollTop: p.scrollTop, overflow: p.scrollHeight - p.clientHeight,
-        focusInView: ab.top >= pb.top - 1 && ab.bottom <= pb.bottom + 1 };
-    });
-    let deep = await readDeep();
-    for (let i = 0; i < 15 && deep.scrollTop === 0; i++) {
-      await page.keyboard.press('ArrowDown');
-      await page.waitForTimeout(100);
-      deep = await readDeep();
-    }
-    t(n('Down scrolls a long page past the scroll reset of YouTube'),
-      deep.overflow > 0 && deep.scrollTop > 0 && deep.focusInView, JSON.stringify(deep));
+    const before = await seen();
+    await page.keyboard.press('ArrowDown');
+    const after = await seen();
+    t(n('the down arrow goes to the next topic'), after.inside && after.topic !== before.topic, `${before.topic} -> ${after.topic}`);
+    await page.keyboard.press('ArrowRight');
+    for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowDown');
+    await page.waitForTimeout(500); // the list glides
+    const deep = await seen();
+    t(n('Down takes a long list along, the chosen row in full view'),
+      deep.overflow && !/translateY\(-?0px\)/.test(deep.moved) && deep.inView && deep.inside, JSON.stringify(deep));
   }
 
   // The engine's own fetch through the bundle's hook.
@@ -678,17 +669,19 @@ const t = (name, ok, extra) => {
   t(n('channel banner has both black gradient layers with OLED-Care on'),
     hasBannerLayers(banner.on, 'rgb(0, 0, 0)'), JSON.stringify(banner.on));
 
-  // Scroll Long Titles (scroll-titles.js), switched on in the panel: 2 s after
+  // Scroll Long Titles (scroll-titles.js), switched on in the settings: 2 s after
   // a tile is focused, the first line of its cut title, laid out by the
   // engine, moves up inside its box, while the box and the channel line
   // below stay where they are.
   const switched = await page.evaluate(() => {
-    const label = [...document.querySelectorAll('label')].find((l) => /Scroll Long Titles/.test(l.textContent));
-    const box = label && label.querySelector('input[type=checkbox]');
-    if (box && !box.checked) box.click();
-    return !!box && box.checked;
+    const el = document.querySelector('.ytaf-ui-container');
+    const row = () => el.querySelector('.row[data-key="scrollLongTitles"]');
+    for (let i = 0; i < el.querySelectorAll('.cat').length && !row(); i++) el.querySelectorAll('.cat')[i].click();
+    const on = () => !!row() && row().querySelector('.tip').textContent === 'On';
+    if (row() && !on()) { row().click(); if (!on()) row().click(); }
+    return on();
   });
-  // The panel, still open from above, closed: it holds the focus.
+  // The settings, still open from above, closed: they hold the focus.
   const panelOpen = await page.evaluate(() => {
     const el = document.querySelector('.ytaf-ui-container');
     return !!el && el.contains(document.activeElement);

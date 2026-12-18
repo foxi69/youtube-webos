@@ -15,10 +15,9 @@
  * Usage: node bench/dearrow-test.cjs [bundle] [legacy|modern]
  */
 const crypto = require('crypto');
-const { createReporter, bootPage, flavorFromArgs, wait, trustedKey } = require('./harness.cjs');
+const { createReporter, bootPage, flavorFromArgs, wait, setting, settingRows } = require('./harness.cjs');
 
 const { modern } = flavorFromArgs();
-const GREEN = 404;
 const pad = 'z'.repeat(600);
 const prefixOf = (id) => crypto.createHash('sha256').update(id).digest('hex').slice(0, 4);
 // Every one of these videos has had its lookup started (its prefix asked for):
@@ -347,7 +346,7 @@ run(async () => {
 
   // ---- Off in the panel: YouTube's own back everywhere ----
   {
-    const { win, parse, pump } = boot({});
+    const { win, parse } = boot({});
     const item = tile('custom00001', 'Clickbait title');
     const el = render(win, item);
     const r = parse(browse([item]));
@@ -363,17 +362,8 @@ run(async () => {
       const make = win.URL.createObjectURL;
       win.URL.createObjectURL = (b) => { blobsMade++; return make(b); };
     }
-    // The switch in the panel.
-    trustedKey(win, GREEN);
-    for (let i = 0; i < 20; i++) pump();
-    const sw = Array.from(win.document.querySelectorAll('#ytaf-page-ui-tweaks label'))
-      .find((l) => l.querySelector('.label-text')?.textContent === 'DeArrow');
-    t('the DeArrow switch is on the UI Tweaks page', !!sw);
-    if (sw) {
-      const input = sw.querySelector('input');
-      input.checked = false;
-      input.dispatchEvent(new win.Event('change'));
-    }
+    // The switch in the settings.
+    const sw = setting(win, 'enableDeArrow').set(false);
     await wait(50);
     t('turned off: the stored response has YouTube\'s title back', tileTitle(itemsOf(r)[0]) === 'Clickbait title', tileTitle(itemsOf(r)[0]));
     t('turned off: the tile on screen too', shownTitle(el) === 'Clickbait title', shownTitle(el));
@@ -386,36 +376,19 @@ run(async () => {
     // again without a new response, and a new thumbnail copy is made (the
     // freed blob is not used again).
     const blobsBefore = blobsMade;
-    if (sw) {
-      const input = sw.querySelector('input');
-      input.checked = true;
-      input.dispatchEvent(new win.Event('change'));
-    }
+    sw.set(true);
     await waitFor(() => shownTitle(el) === 'the iPhone review', 2000);
     t('turned back on: the tile on screen has DeArrow\'s title again', shownTitle(el) === 'the iPhone review', shownTitle(el));
     await waitFor(() => tileThumb(itemsOf(r)[0]).indexOf('COPY') !== -1, 2000);
     t('turned back on: a new thumbnail copy in the stored response', tileThumb(itemsOf(r)[0]).indexOf('COPY') !== -1 &&
       (!modern || blobsMade > blobsBefore), tileThumb(itemsOf(r)[0]) + ' blobs made ' + (blobsMade - blobsBefore));
-    if (sw) {
-      const input = sw.querySelector('input');
-      input.checked = false;
-      input.dispatchEvent(new win.Event('change'));
-    }
+    sw.set(false);
     await wait(50);
 
-    const labels = Array.from(win.document.querySelectorAll('#ytaf-page-ui-tweaks .section-title')).map((x) => x.textContent);
-    t('a DeArrow section on UI Tweaks', labels.indexOf('DeArrow') !== -1, labels.join('|'));
-    const rows = Array.from(win.document.querySelectorAll('#ytaf-page-ui-tweaks .label-text, #ytaf-page-ui-tweaks .shortcut-label'))
-      .map((x) => x.textContent.trim());
-    const formatting = rows.some((l) => l.indexOf('Title Formatting') !== -1);
-    t('title formatting offered', formatting, rows.join('|'));
-    t('...and Remove Emojis and Fancy Text', rows.some((l) => l.indexOf('Remove Emojis and Fancy Text') !== -1), rows.join('|'));
-    t('the thumbnail fallback row', rows.some((l) => l.indexOf('Without a Crowdsourced Thumbnail') !== -1), rows.join('|'));
-    const fallbackRow = Array.from(win.document.querySelectorAll('#ytaf-page-ui-tweaks .shortcut-control-row'))
-      .find((x) => x.textContent.indexOf('Without a Crowdsourced Thumbnail') !== -1);
-    t('the DeArrow rows are greyed out while it is off', fallbackRow && fallbackRow.tabIndex === -1);
-    const heading = win.document.querySelector('.ytaf-ui-container h1 span').textContent;
-    t('the panel heading shows the version', /^YouTube Foxtended \d+\.\d+\.\d+$/.test(heading), heading);
+    const rows = settingRows(win).filter((r) => r.topic === 'DeArrow');
+    t('a topic of its own, with the title style, the emojis and the thumbnail fallback',
+      ['dearrowTitleFormatting', 'dearrowCleanEmojis', 'dearrowThumbnailFallback'].every((k) => rows.some((r) => r.key === k)), rows.map((r) => r.key).join());
+    t('its other rows wait for it while it is off', rows.every((r) => r.dead === (r.key !== 'enableDeArrow')), JSON.stringify(rows.map((r) => r.dead)));
   }
 
   // ---- The random frame, by id for a video with no submission ----
@@ -463,7 +436,7 @@ run(async () => {
   // entries per video, and the tile drawn here is of a later response.
   // A response that ships hq720 proves it: that is what comes back then, not hqdefault.
   for (const shipped of ['hqdefault', 'hq720']) {
-    const { win, parse, pump } = boot({ thumbnailQuality: 'eager' }, { head: { delay: 150, length: 1000 } });
+    const { win, parse } = boot({ thumbnailQuality: 'eager' }, { head: { delay: 150, length: 1000 } });
     const shippedTile = () => {
       const item = tile('custom00001', 'Clickbait title');
       item.tileRenderer.header.tileHeaderRenderer.thumbnail.thumbnails[0].url = `https://i.ytimg.com/vi/custom00001/${shipped}.jpg`;
@@ -477,15 +450,7 @@ run(async () => {
     const el = render(win, itemsOf(last)[0]);
     await wait(700); // the check has answered (no maxresdefault), and the sweep has run
     t(`the tile on screen has DeArrow's thumbnail (${shipped} shipped)`, shownThumb(el).indexOf('COPY') !== -1, shownThumb(el));
-    trustedKey(win, GREEN);
-    for (let i = 0; i < 20; i++) pump();
-    const sw = Array.from(win.document.querySelectorAll('#ytaf-page-ui-tweaks label'))
-      .find((l) => l.querySelector('.label-text')?.textContent === 'DeArrow');
-    if (sw) {
-      const input = sw.querySelector('input');
-      input.checked = false;
-      input.dispatchEvent(new win.Event('change'));
-    }
+    setting(win, 'enableDeArrow').set(false);
     await wait(50);
     t(`turned off (${shipped} shipped): the tile gets back the thumbnail the video has, not the missing size`,
       shownThumb(el) === `url("https://i.ytimg.com/vi/custom00001/${shipped}.jpg")`, shownThumb(el));
@@ -495,7 +460,7 @@ run(async () => {
   // Without Max Thumbnail Quality, so nothing rewrites the address: the tile
   // gets back what YouTube sent last, when it sent another one since.
   {
-    const { win, parse, pump } = boot({});
+    const { win, parse } = boot({});
     const at = (v) => {
       const item = tile('custom00001', 'Clickbait title');
       item.tileRenderer.header.tileHeaderRenderer.thumbnail.thumbnails[0].url = `https://i.ytimg.com/vi/custom00001/hqdefault.jpg?v=${v}`;
@@ -509,18 +474,10 @@ run(async () => {
     await wait(500);
     t('newest response: the tile has DeArrow\'s thumbnail before it is turned off',
       replaced && shownThumb(el).indexOf('COPY') !== -1, shownThumb(el));
-    trustedKey(win, GREEN);
-    for (let i = 0; i < 20; i++) pump();
-    const sw = Array.from(win.document.querySelectorAll('#ytaf-page-ui-tweaks label'))
-      .find((l) => l.querySelector('.label-text')?.textContent === 'DeArrow');
-    if (sw) {
-      const input = sw.querySelector('input');
-      input.checked = false;
-      input.dispatchEvent(new win.Event('change'));
-    }
+    setting(win, 'enableDeArrow').set(false);
     await wait(50);
     t('turned off: the tile gets back the thumbnail of the newest response',
-      !!sw && shownThumb(el) === 'url("https://i.ytimg.com/vi/custom00001/hqdefault.jpg?v=later")', shownThumb(el));
+      shownThumb(el) === 'url("https://i.ytimg.com/vi/custom00001/hqdefault.jpg?v=later")', shownThumb(el));
   }
 
   // ---- Off: no request ----
@@ -563,20 +520,17 @@ run(async () => {
   // ---- A settings change: the tiles on screen decided again at once, the others when shown ----
   {
     const extra = { otherclick1: { titles: [{ title: 'Calm other', original: false, votes: 1, locked: false }], thumbnails: [] } };
-    const { win, fetched, parse, pump } = boot({}, { extra });
+    const { win, fetched, parse } = boot({}, { extra });
     const shown = tile('custom00001', 'Clickbait title');
     const el = render(win, shown, { onScreen: true });
     parse(browse([shown]));
     // Not on screen: only in a stored response.
     const away = parse(browse([tile('otherclick1', 'Loud other')]));
     await waitFor(() => shownTitle(el) === 'the iPhone review' && tileTitle(itemsOf(away)[0]) === 'Calm other', 2000);
-    trustedKey(win, GREEN);
-    for (let i = 0; i < 20; i++) pump();
-    const input = Array.from(win.document.querySelectorAll('#ytaf-page-ui-tweaks label'))
-      .find((l) => l.querySelector('.label-text')?.textContent === 'Crowdsourced Titles')?.querySelector('input');
-    const flip = (on) => { input.checked = on; input.dispatchEvent(new win.Event('change')); };
-    t('the Crowdsourced Titles switch', !!input);
-    if (input) {
+    const titles = setting(win, 'dearrowCrowdTitles');
+    const flip = (on) => titles.set(on);
+    t('the Better titles switch, on', titles.checked);
+    if (titles.checked) {
       flip(false);
       await waitFor(() => shownTitle(el) === 'Clickbait title', 2000);
       t('the tile on screen is decided again at once', shownTitle(el) === 'Clickbait title', shownTitle(el));
@@ -750,28 +704,16 @@ run(async () => {
         thumbnails: [{ timestamp: 12.5, original: false, votes: 1 }] }; });
       return extra;
     };
-    /** Flips a switch on the UI Tweaks page. */
-    const flip = (win, pump, label, on) => {
-      if (!win.document.querySelector('#ytaf-page-ui-tweaks')) {
-        trustedKey(win, GREEN);
-        for (let i = 0; i < 20; i++) pump();
-      }
-      const input = Array.from(win.document.querySelectorAll('#ytaf-page-ui-tweaks label'))
-        .find((l) => l.querySelector('.label-text')?.textContent === label)?.querySelector('input');
-      if (!input) throw new Error(label + ' switch missing');
-      input.checked = on;
-      input.dispatchEvent(new win.Event('change'));
-    };
     const downloads = (images, ids) => images.filter((u) => ids.some((id) => u.includes('videoID=' + id))).length;
 
     for (const change of ['DeArrow switched off', 'Crowdsourced Titles switched off']) {
       const ids = crowdIds(change[0] === 'D' ? 'off' : 'set');
-      const { win, parse, pump, images, pendingImages, fetched } = boot({}, { extra: crowdExtra(ids), holdImages: true });
+      const { win, parse, images, pendingImages, fetched } = boot({}, { extra: crowdExtra(ids), holdImages: true });
       const answer = parse(browse(ids.map((id) => tile(id, 'Original ' + id))));
       await waitFor(() => allAsked(fetched, ids) && downloads(images, ids) === 4, 1500);
       t(`${change}: all nine past their title, four thumbnails download, five wait for a slot`,
         await allQueued(answer, images, () => downloads(images, ids)), images.join(' '));
-      flip(win, pump, change.split(' switched')[0], false);
+      setting(win, change[0] === 'D' ? 'enableDeArrow' : 'dearrowCrowdTitles').set(false);
       await wait(50);
       pendingImages.splice(0).forEach((item) => { item.finish(); });
       await wait(300);
@@ -784,13 +726,13 @@ run(async () => {
     // belong to the new generation then, and are downloaded when a slot opens rather than dropped.
     {
       const ids = crowdIds('ask');
-      const { win, parse, pump, images, pendingImages, fetched } = boot({}, { extra: crowdExtra(ids), holdImages: true });
+      const { win, parse, images, pendingImages, fetched } = boot({}, { extra: crowdExtra(ids), holdImages: true });
       const page = () => browse(ids.map((id) => tile(id, 'Original ' + id)));
       const answer = parse(page());
       await waitFor(() => allAsked(fetched, ids) && downloads(images, ids) === 4, 1500);
       t('asked again: all nine past their title, four thumbnails download, five wait for a slot',
         await allQueued(answer, images, () => downloads(images, ids)), images.join(' '));
-      flip(win, pump, 'Crowdsourced Titles', false);
+      setting(win, 'dearrowCrowdTitles').set(false);
       // The settings refresh (a new generation, every video to decide again) runs a tick after the change.
       await wait(50);
       parse(page());
@@ -816,7 +758,7 @@ run(async () => {
         extra[id] = { titles: [{ title: 'Calm ' + id, original: false, votes: 1 }], thumbnails: [],
           randomTime: 0.5, videoDuration: 60 };
       });
-      const { win, parse, pump, images, pendingImages, fetched } = boot({ dearrowThumbnailFallback: 'random' }, { extra, holdImages: true });
+      const { win, parse, images, pendingImages, fetched } = boot({ dearrowThumbnailFallback: 'random' }, { extra, holdImages: true });
       const frames = (list) => list.filter((u) => ids.some((id) => u.includes('/vi/' + id + '/'))).length;
       const answer = parse(browse(ids.map((id) => tile(id, 'Original ' + id))));
       await waitFor(() => allAsked(fetched, ids) && downloads(images, ids) === 4, 1500);
@@ -824,7 +766,7 @@ run(async () => {
         await allQueued(answer, images, () => downloads(images, ids)), `${downloads(images, ids)} drawn`);
       // The start frames shown as stand-ins meanwhile are fetched before.
       const before = images.length;
-      flip(win, pump, 'DeArrow', false);
+      setting(win, 'enableDeArrow').set(false);
       await wait(50);
       pendingImages.splice(0).forEach((item) => { item.finish(); });
       await wait(300);
@@ -1004,23 +946,10 @@ run(async () => {
       title === 'Top 10 Anime Betrayals' && f.errors.length === 0, title + ' | ' + f.errors.join(' | '));
   }
   {
-    // Cycling the row in the panel: only what this TV's formatter has.
+    // The choices of the row: only what this TV's formatter has.
     const p = boot({ dearrowTitleFormatting: 'disable' });
-    trustedKey(p.win, 404);
-    await wait(50);
-    const panel = p.win.document.querySelector('.ytaf-ui-container');
-    for (let i = 0; i < 20; i++) panel.ensurePage(i);
-    const row = Array.from(panel.querySelectorAll('.shortcut-control-row')).filter((x) =>
-      (x.querySelector('.shortcut-label') || {}).textContent.trim() === 'Title Formatting')[0];
-    const seen = [];
-    if (row) {
-      for (let i = 0; i < 7; i++) {
-        row.click();
-        seen.push(row.querySelector('.current-value').textContent);
-      }
-    }
-    const distinct = seen.filter((v, i) => seen.indexOf(v) === i).sort();
-    t(modern ? 'the row steps through all six choices' : 'on webOS 3 the row steps through Disabled and Title Case only',
-      modern ? distinct.length === 6 : distinct.join('|') === 'Disabled|Title Case', seen.join(' > '));
+    const seen = setting(p.win, 'dearrowTitleFormatting').list().map((c) => c.name);
+    t(modern ? 'the row offers all six choices' : 'on webOS 3 the row offers As written and Title Case only',
+      modern ? seen.length === 6 : seen.join('|') === 'As written|Title Case', seen.join(' | '));
   }
 });

@@ -11,9 +11,8 @@
  * environment, instead of a Chrome 38 one. Both run with a
  * webOS 23 user agent.
  */
-const { createReporter, bootPage, trustedKey, wait, UA } = require('./harness.cjs');
+const { createReporter, bootPage, wait, UA, setting } = require('./harness.cjs');
 
-const GREEN = 404;
 const CLS = 'app-quality-root';
 const STRIPPED = 'ytaf-quality-stripped';
 
@@ -36,29 +35,16 @@ function boot(cfg) {
   // playlist page's background visible (NicholasBly discussion 220;
   // chromium-smoke checks the computed layer).
   const marked = () => win.document.documentElement.classList.contains(STRIPPED);
-  const openPanel = () => {
-    trustedKey(win, GREEN);
-    const tab = [...win.document.querySelectorAll('.ytaf-tab-btn')].find((b) => b.textContent.trim() === 'UI Tweaks');
-    if (tab) tab.click();
-  };
-  // The panel's Remove Black Text Boxes checkbox, set as the remote would.
-  const setBox = (on) => {
-    const label = [...win.document.querySelectorAll('.ytaf-ui-container label')]
-      .find((l) => l.textContent.trim() === 'Remove Black Text Boxes');
-    const box = label && label.querySelector('input[type=checkbox]');
-    if (!box) return false;
-    box.checked = on;
-    box.dispatchEvent(new win.Event('change', { bubbles: true }));
-    return true;
-  };
-  return { win, errors, has, marked, openPanel, setBox };
+  // The Remove black text boxes switch.
+  const setBox = (on) => setting(win, 'removeLowMemoryStyle').set(on);
+  return { win, errors, has, marked, setBox };
 }
 
 const { t, run } = createReporter();
 
 run(async () => {
   {
-    const { win, errors, has, marked, openPanel, setBox } = boot({});
+    const { win, errors, has, marked, setBox } = boot({});
     await wait(20);
     t('on by default: the class is off <body> at start', !has());
     t('...and <html> is marked for the playlist background rule', marked());
@@ -73,9 +59,7 @@ run(async () => {
     await wait(20);
     t('a classList.add of it is taken off too', !has());
 
-    openPanel();
-    await wait(20);
-    t('the setting is in the panel, checked', setBox(true));
+    t('the setting is on', setting(win, 'removeLowMemoryStyle').checked);
     setBox(false);
     await wait(20);
     t('turned off: YouTube gets its class back', has());

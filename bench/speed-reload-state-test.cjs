@@ -8,7 +8,7 @@
  *
  * Usage: node bench/speed-reload-state-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, readBundle, bootPage, failingXHR, dispatchTrusted, trustedKey, until, wait: sleep } = require('./harness.cjs');
+const { createReporter, readBundle, bootPage, failingXHR, dispatchTrusted, trustedKey, until, wait: sleep, setting } = require('./harness.cjs');
 
 // With `modern`, bootPage runs the bundle in a
 // Chrome 87 environment with a webOS 23 user agent, instead of a Chrome 38
@@ -314,17 +314,8 @@ run(async () => {
       speed.setSpeed(1, { immediate: true });
       await sleep(900);
       log.ranges.length = 0;
-      trustedKey(win, 404);
-      await until(() => win.document.querySelector('.ytaf-ui-container .shortcut-control-row'), 2000);
-      const row = Array.from(win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row'))
-        .find((r) => r.querySelector('.shortcut-label') && r.querySelector('.shortcut-label').textContent.trim() === 'Force Max Quality');
-      for (let i = 0; i < 10; i++) {
-        if (!row || row.querySelector('.current-value').textContent === 'Up to 1080p') break;
-        row.focus();
-        trustedKey(win, 37, row);
-      }
-      t('Force’s own record: precondition: Up to 1080p chosen at 1x', !!row && row.querySelector('.current-value').textContent === 'Up to 1080p',
-        row ? row.querySelector('.current-value').textContent : 'no row');
+      const force = setting(win, 'forceQuality');
+      t('Force’s own record: precondition: Up to 1080p chosen at 1x', force.stepTo('Up to 1080p', -1) === 'Up to 1080p', force.value);
       const raised = await until(() => log.ranges.includes('hd1080'), 3000);
       t('Force’s own record: Up to 1080p applies to the video playing', raised, log.ranges.join());
     }
@@ -360,21 +351,8 @@ run(async () => {
     }
     win.close();
   }
-  // Force Max Quality's panel row, moved to `to` (Left is towards a higher limit).
-  const moveForceRow = async (win, to, key) => {
-    trustedKey(win, 404);
-    await until(() => win.document.querySelector('.ytaf-ui-container .shortcut-control-row'), 2000);
-    const row = Array.from(win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row'))
-      .find((r) => r.querySelector('.shortcut-label') && r.querySelector('.shortcut-label').textContent.trim() === 'Force Max Quality');
-    if (!row) return 'no row';
-    const shown = () => row.querySelector('.current-value').textContent;
-    for (let i = 0; i < 10; i++) {
-      if (shown() === to) break;
-      row.focus();
-      trustedKey(win, key, row);
-    }
-    return shown();
-  };
+  // Best quality, moved one step at a time to `to` (back is towards a higher limit).
+  const moveForce = (win, to, by) => setting(win, 'forceQuality').stepTo(to, by);
   {
     // At 1.5x the row stepped from Max to Up to 720p, and a new video plays at
     // 2160p before the row has settled (600 ms): that play caps at Max's 1080p,
@@ -384,7 +362,7 @@ run(async () => {
     if (speed) {
       speed.setSpeed(1.5, { immediate: true });
       await sleep(900);
-      t('unsettled row: precondition: Up to 720p reached', await moveForceRow(win, 'Up to 720p', 39) === 'Up to 720p');
+      t('unsettled row: precondition: Up to 720p reached', moveForce(win, 'Up to 720p', 1) === 'Up to 720p');
       log.ranges.length = 0;
       p.videoId = 'unsettled01';
       setQuality('hd2160');
@@ -413,7 +391,7 @@ run(async () => {
       writeQuality(win, 480, 720);
       setQuality('large');
       log.ranges.length = 0;
-      t('pick at 1x, limit moved: precondition: Up to 1080p chosen', await moveForceRow(win, 'Up to 1080p', 37) === 'Up to 1080p');
+      t('pick at 1x, limit moved: precondition: Up to 1080p chosen', moveForce(win, 'Up to 1080p', -1) === 'Up to 1080p');
       // Past the 600 ms after which a change is applied.
       await sleep(900);
       emit(3); emit(1); pump(); pump();
@@ -438,7 +416,7 @@ run(async () => {
       // the pick test above, the keys come a moment after the range.
       await sleep(20);
       log.ranges.length = 0;
-      t('no pick, limit moved: precondition: Up to 1080p chosen', await moveForceRow(win, 'Up to 1080p', 37) === 'Up to 1080p');
+      t('no pick, limit moved: precondition: Up to 1080p chosen', moveForce(win, 'Up to 1080p', -1) === 'Up to 1080p');
       await sleep(900);
       emit(3); emit(1); pump(); pump();
       // Polled: on a slow run (coverage) the change is applied later than 1 s.
@@ -474,7 +452,7 @@ run(async () => {
       t('speed’s record, limit moved: precondition: the record is past Force’s 5 s', recordAt > forcedBy + 5000,
         String(recordAt - forcedBy));
       log.ranges.length = 0;
-      t('speed’s record, limit moved: precondition: Up to 720p chosen', await moveForceRow(win, 'Up to 720p', 39) === 'Up to 720p');
+      t('speed’s record, limit moved: precondition: Up to 720p chosen', moveForce(win, 'Up to 720p', 1) === 'Up to 720p');
       t('speed’s record, limit moved: the new limit applies', await until(() => log.ranges.includes('hd720'), 3000), log.ranges.join());
     }
     win.close();
@@ -555,17 +533,8 @@ run(async () => {
         !!ownBefore && JSON.parse(ownBefore).level === 'hd1080', String(ownBefore));
       p.setPlaybackQualityRange = undefined;
       log.ranges.length = 0;
-      trustedKey(win, 404);
-      await until(() => win.document.querySelector('.ytaf-ui-container .shortcut-control-row'), 2000);
-      const row = Array.from(win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row'))
-        .find((r) => r.querySelector('.shortcut-label') && r.querySelector('.shortcut-label').textContent.trim() === 'Force Max Quality');
-      for (let i = 0; i < 10; i++) {
-        if (!row || row.querySelector('.current-value').textContent === 'Up to 480p') break;
-        row.focus();
-        trustedKey(win, 39, row);
-      }
-      t('no range setter: precondition: Up to 480p chosen at 1.5x', !!row && row.querySelector('.current-value').textContent === 'Up to 480p',
-        row ? row.querySelector('.current-value').textContent : 'no row');
+      const force = setting(win, 'forceQuality');
+      t('no range setter: precondition: Up to 480p chosen at 1.5x', force.stepTo('Up to 480p') === 'Up to 480p', force.value);
       // Past the 600 ms settle timer.
       await sleep(900);
       t('no range setter: no page error, no range', errors.length === errorsBefore && log.ranges.length === 0,
@@ -626,23 +595,15 @@ run(async () => {
       // comes (getVideoData throws): the whole limit is applied at the next play.
       const getVideoData = p.getVideoData;
       if (variant === 'nodata') p.getVideoData = () => { throw new Error('between two videos'); };
-      // Subtitles on: the reload turns them off (the mock), they come back.
+      // The viewer turns the subtitles on: the reload turns them off (the mock), they come back.
+      pressKey(win);
       p.track = EN;
       const before = log.reloads;
       log.ranges.length = 0;
       log.loads.length = 0;
-      trustedKey(win, 404);
-      await until(() => win.document.querySelector('.ytaf-ui-container .shortcut-control-row'), 2000);
-      const row = Array.from(win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row'))
-        .find((x) => x.querySelector('.shortcut-label') && x.querySelector('.shortcut-label').textContent.trim() === 'Force Max Quality');
+      const force = setting(win, 'forceQuality');
       const want = at === 1 ? 'Up to 1080p' : 'Up to 720p';
-      for (let i = 0; i < 10; i++) {
-        if (!row || row.querySelector('.current-value').textContent === want) break;
-        row.focus();
-        trustedKey(win, 37, row);
-      }
-      t(name + ': precondition: ' + want + ' chosen', !!row && row.querySelector('.current-value').textContent === want,
-        row ? row.querySelector('.current-value').textContent : 'no row');
+      t(name + ': precondition: ' + want + ' chosen', force.stepTo(want, -1) === want, force.value);
       if (variant.startsWith('paused')) {
         await sleep(1500);
         t(name + ': not loaded while paused (a load would start it)', log.reloads === before, String(log.reloads - before));
@@ -739,8 +700,8 @@ run(async () => {
       t('Max to Up to 480p at 1.5x: precondition: capped at 1080p', log.ranges.length > 0 && log.ranges.every((r) => r === 'hd1080'),
         log.ranges.join());
       log.ranges.length = 0;
-      trustedKey(win, 404);
-      await until(() => win.document.querySelector('.ytaf-ui-container .shortcut-control-row'), 2000);
+      const force = setting(win, 'forceQuality');
+      force.open();
       // The page's 600 ms timers (the limit's settle timer) are held from here
       // and run by hand: no timing decides what was applied when.
       const held = [];
@@ -756,15 +717,7 @@ run(async () => {
         const h = held.find((x) => x.id === id);
         if (h) h.cleared = true; else realClear.call(win, id);
       };
-      const row = Array.from(win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row'))
-        .find((r) => r.querySelector('.shortcut-label') && r.querySelector('.shortcut-label').textContent.trim() === 'Force Max Quality');
-      for (let i = 0; i < 10; i++) {
-        if (!row || row.querySelector('.current-value').textContent === 'Up to 480p') break;
-        row.focus();
-        trustedKey(win, 39, row);
-      }
-      t('Max to Up to 480p at 1.5x: precondition: Up to 480p chosen', !!row && row.querySelector('.current-value').textContent === 'Up to 480p',
-        row ? row.querySelector('.current-value').textContent : 'no row');
+      t('Max to Up to 480p at 1.5x: precondition: Up to 480p chosen', force.stepTo('Up to 480p') === 'Up to 480p', force.value);
       const live = held.filter((h) => !h.cleared);
       // Two listeners wait on the row: this one and video-quality.js.
       t('Max to Up to 480p at 1.5x: precondition: each step set the settle timers again, one left for each listener',
@@ -792,8 +745,8 @@ run(async () => {
       speed.setSpeed(1.5, { immediate: true });
       await sleep(900);
       log.ranges.length = 0;
-      trustedKey(win, 404);
-      await until(() => win.document.querySelector('.ytaf-ui-container .shortcut-control-row'), 2000);
+      const force = setting(win, 'forceQuality');
+      force.open();
       const held = [];
       const realSet = win.setTimeout;
       const realClear = win.clearTimeout;
@@ -807,13 +760,7 @@ run(async () => {
         const h = held.find((x) => x.id === id);
         if (h) h.cleared = true; else realClear.call(win, id);
       };
-      const row = Array.from(win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row'))
-        .find((r) => r.querySelector('.shortcut-label') && r.querySelector('.shortcut-label').textContent.trim() === 'Force Max Quality');
-      for (let i = 0; i < 10; i++) {
-        if (!row || row.querySelector('.current-value').textContent === 'Up to 480p') break;
-        row.focus();
-        trustedKey(win, 39, row);
-      }
+      force.stepTo('Up to 480p');
       const setRange = p.setPlaybackQualityRange;
       let threw = 0;
       if (how === 'no range call') { delete p.setPlaybackQualityRange; threw++; }
@@ -936,16 +883,7 @@ run(async () => {
     emit(-1); emit(3); emit(1); pump(); pump();
     t('the next video is not held back by the previous video quality override',
       log.ranges.includes('hd2160'), log.ranges.join());
-    trustedKey(win, 404);
-    for (let i = 0; i < 20; i++) pump();
-    // A choice row: Left from Max goes to Off, Right from Off back to Max.
-    const row = Array.from(win.document.querySelectorAll('.shortcut-control-row'))
-      .find((r) => r.querySelector('.shortcut-label')?.textContent.trim() === 'Force Max Quality');
-    if (!row) throw new Error('Force Max Quality control missing');
-    const flip = (on) => {
-      row.focus();
-      trustedKey(win, on ? 39 : 37, row);
-    };
+    const flip = (on) => setting(win, 'forceQuality').pick(on ? 'Max' : 'Off');
     // Capture a fresh retained choice on this video, then explicitly override it.
     writeQuality(win, 480, 2160);
     speed.setSpeed(1.5, { immediate: true });

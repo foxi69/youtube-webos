@@ -16,7 +16,7 @@
  * Usage: node bench/review-fixes-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
 const {
-  createReporter, bootPage, failingXHR, trustedKey, dispatchTrusted, wait: sleep, until
+  createReporter, bootPage, failingXHR, dispatchTrusted, wait: sleep, until, setting
 } = require('./harness.cjs');
 
 const VIDEO = 'abcdefghijk';
@@ -208,28 +208,19 @@ run(async () => {
     await sleep(900);
     // Which ones, not how many: the skip segment is 10 to 20 of 100 s, the mute one 30 to 40.
     const bars = Array.prototype.map.call(win.document.querySelectorAll('#previewbar .previewbar'), (b) => `${b.style.left} ${b.style.width}`);
-    const rows = Array.prototype.map.call(win.document.querySelectorAll('.sb-segment-row .sb-segment-time'), (r) => r.textContent);
+    const listed = () => setting(win, '@segments').list().map((part) => part.note);
+    const rows = listed();
     const wantBars = muting ? ['10% 10%', '30% 10%'] : ['10% 10%'];
-    const wantRows = muting ? ['00:10 to 00:20', '00:30 to 00:40'] : ['00:10 to 00:20'];
+    const wantRows = muting ? ['0:10 to 0:20', '0:30 to 0:40'] : ['0:10 to 0:20'];
     t(`SponsorBlock, muting ${muting ? 'on: the skip and the mute segment' : 'off: the skip segment alone'} on the seek bar and in the list`,
       bars.join('|') === wantBars.join('|') && rows.join('|') === wantRows.join('|'), `bars=${bars.join('|')} rows=${rows.join('|')}`);
-    // Switched during the video, in the panel: the bar and the list follow at once.
-    trustedKey(win, 404); // green: the panel
-    // The SponsorBlock page is built a frame after the panel opens.
-    await until(() => Array.from(win.document.querySelectorAll('label .label-text')).some((l) => l.textContent === 'Allow segments that mute audio'), 2000);
-    const label = Array.from(win.document.querySelectorAll('label'))
-      .find((l) => (l.querySelector('.label-text') || {}).textContent === 'Allow segments that mute audio');
-    const input = label && label.querySelector('input');
-    t('SponsorBlock: the muting switch is in the panel', !!input);
-    if (input) {
-      input.checked = !muting;
-      input.dispatchEvent(new win.Event('change'));
-    }
+    // Switched during the video: the bar and the list follow at once.
+    setting(win, 'enableMutedSegments').set(!muting);
     await sleep(300);
     const barsAfter = Array.prototype.map.call(win.document.querySelectorAll('#previewbar .previewbar'), (b) => `${b.style.left} ${b.style.width}`);
-    const rowsAfter = Array.prototype.map.call(win.document.querySelectorAll('.sb-segment-row .sb-segment-time'), (r) => r.textContent);
+    const rowsAfter = listed();
     const flipBars = muting ? ['10% 10%'] : ['10% 10%', '30% 10%'];
-    const flipRows = muting ? ['00:10 to 00:20'] : ['00:10 to 00:20', '00:30 to 00:40'];
+    const flipRows = muting ? ['0:10 to 0:20'] : ['0:10 to 0:20', '0:30 to 0:40'];
     t(`SponsorBlock, muting switched ${muting ? 'off' : 'on'} during the video: the seek bar and the list follow`,
       barsAfter.join('|') === flipBars.join('|') && rowsAfter.join('|') === flipRows.join('|'), `bars=${barsAfter.join('|')} rows=${rowsAfter.join('|')}`);
     win.close();

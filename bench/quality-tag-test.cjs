@@ -7,9 +7,8 @@
  *
  * Usage: node bench/quality-tag-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, bootPage, wait, setting } = require('./harness.cjs');
 
-const GREEN = 404;
 
 const { t, run } = createReporter();
 
@@ -29,13 +28,8 @@ const { win, doc, errors } = bootPage({
   }
 });
 
-/** One step of the Show Video Quality row on the panel; its value after it. */
-function step() {
-  const row = [...doc.querySelectorAll('.ytaf-ui-container .shortcut-control-row')]
-    .find((r) => (r.querySelector('.shortcut-label') || {}).textContent === 'Show Video Quality');
-  row.click();
-  return row.querySelector('.current-value').textContent;
-}
+/** One step of the Show the quality setting; its value after it. */
+const step = () => setting(win, 'showVideoQuality').step();
 const rule = () => (doc.getElementById('ytaf-quality-tag') || {}).textContent || '';
 const video = doc.querySelector('video');
 let size = [0, 0];
@@ -68,16 +62,14 @@ run(async () => {
   await wait(50);
   t('back on the watch page', /content:"1080p"/.test(rule()), rule());
 
-  trustedKey(win, GREEN);
-  await wait(100);
   let value = step();
   t('Both: the tag stays', value === 'Both' && /content:"1080p"/.test(rule()), `${value} ${rule()}`);
   value = step();
   t('Off: cleared', value === 'Off' && rule() === '', `${value} ${rule()}`);
   value = step();
-  t('At Start: no tag', value === 'At Start' && rule() === '', `${value} ${rule()}`);
+  t('At Start: no tag', value === 'At start' && rule() === '', `${value} ${rule()}`);
   value = step();
-  t('Under Title: shown again', value === 'Under Title' && /content:"1080p"/.test(rule()), `${value} ${rule()}`);
+  t('Under Title: shown again', value === 'Under the title' && /content:"1080p"/.test(rule()), `${value} ${rule()}`);
 
   t('no page errors', errors.length === 0, errors.join(' | '));
 });

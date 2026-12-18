@@ -13,14 +13,13 @@
  *
  * Usage: node bench/thumbnail-quality-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, readBundle, bootPage, trustedKey, wait, setting } = require('./harness.cjs');
 
 // The bundle of the command line; bootPage gives it the environment the
 // command line names (legacy: Chrome 38 with a webOS 3 user agent; modern:
 // Chrome 87 with a webOS 23 one).
 const bundle = readBundle();
 
-const GREEN = 404;
 const pad = 'z'.repeat(600);
 // The idle gate (PROBE_IDLE_DELAY, 1.2 s after the last response) with room.
 const SETTLE_MS = 1700;
@@ -105,30 +104,8 @@ function boot(cfg, { head = () => big, image = () => ({ width: 1280 }), stored, 
   const NS = win.JSON.stringify;
   const parse = (obj) => win.JSON.parse(NS(obj));
   const pump = () => { const q = rafQ; rafQ = []; for (const cb of q) cb(Date.now()); };
-  /** Opens the panel once (the Interface page has Max Thumbnail Quality). */
-  const panel = () => {
-    if (win.document.querySelector('.ytaf-ui-container')) return;
-    trustedKey(win, GREEN);
-    for (let i = 0; i < 20; i++) pump();
-  };
-  /**
-   * Steps the Max Thumbnail Quality row to `mode` ('off', 'safe', 'eager', 'sd')
-   * by the shorter way round, with its arrows, so no other mode is passed on the way.
-   */
-  const quality = (mode) => {
-    panel();
-    const order = ['off', 'safe', 'eager', 'sd'];
-    const names = { off: 'Off', safe: 'Original', eager: 'Fast', sd: 'Smooth (SD)' };
-    const row = Array.from(win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row'))
-      .find((r) => /Max Thumbnail Quality/.test(r.textContent));
-    if (!row) throw new Error('Max Thumbnail Quality row missing');
-    const now = order.find((k) => names[k] === row.querySelector('.current-value').textContent);
-    const forward = (order.indexOf(mode) - order.indexOf(now) + order.length) % order.length;
-    const [prev, next] = row.querySelectorAll('.arrow-btn');
-    const steps = forward <= 2 ? forward : order.length - forward;
-    for (let i = 0; i < steps; i++) (forward <= 2 ? next : prev).click();
-    if (row.querySelector('.current-value').textContent !== names[mode]) throw new Error('Max Thumbnail Quality not at ' + mode);
-  };
+  /** Picks Sharper thumbnails ('off', 'safe', 'eager', 'sd'), with no other choice passed on the way. */
+  const quality = (mode) => setting(win, 'thumbnailQuality').pick({ off: 'Off', safe: 'Original', eager: 'Fast', sd: 'Smooth' }[mode]);
   return { win, errors, heads, images, probes, parse, pump, quality };
 }
 

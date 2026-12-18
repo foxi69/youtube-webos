@@ -6,7 +6,7 @@
  *
  * Usage: node bench/settings-backup-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait, until, UA } = require('./harness.cjs');
+const { createReporter, bootPage, wait, until, UA, setting } = require('./harness.cjs');
 
 const KEY = 'ytaf-configuration';
 
@@ -49,18 +49,6 @@ function refuseKeys(w, refuse) {
 
 const PROFILE_KEY = KEY + '::' + hashString('accountId=abc');
 const IDENTITY = { 'yt.leanback.default::last-identity-used': JSON.stringify({ data: { accountId: 'abc' } }) };
-
-// The value a choice row of the panel shows.
-async function panelValue(win, label) {
-  if (!win.document.querySelector('.ytaf-ui-container')) {
-    trustedKey(win, 404, win.document.body, 'keydown');
-    trustedKey(win, 404, win.document.body, 'keyup');
-    await wait(300);
-  }
-  const row = Array.prototype.slice.call(win.document.querySelectorAll('.shortcut-control-row'))
-    .find((r) => r.querySelector('.shortcut-label').textContent.trim() === label);
-  return row ? row.querySelector('.current-value').textContent : 'no row';
-}
 
 const stored = (win, key = KEY) => JSON.parse(win.localStorage.getItem(key) || 'null');
 
@@ -152,17 +140,13 @@ run(async () => {
     JSON.stringify(copy));
 
   // ---- A change is copied ----
-  trustedKey(first.win, 404, first.win.document.body, 'keydown');
-  trustedKey(first.win, 404, first.win.document.body, 'keyup');
-  await wait(300);
-  const box = Array.prototype.slice.call(first.win.document.querySelectorAll('label'))
-    .find((l) => l.textContent.trim() === 'Skip AI-Upscaled Qualities');
-  t('precondition: Skip AI-Upscaled Qualities is on in the panel', !!box && box.querySelector('input').checked === true);
-  if (box) box.querySelector('input').click();
+  const box = setting(first.win, 'removeUpscaledFormats');
+  t('precondition: Skip AI-Upscaled Qualities is on in the panel', box.checked === true);
+  box.click();
   // Polled, not sampled once: the local write is debounced, the copy follows it.
   await until(() => data.has(KEY) && JSON.parse(data.get(KEY)).removeUpscaledFormats === false, 3000);
   const changed = data.has(KEY) ? JSON.parse(data.get(KEY)) : null;
-  t('a change in the panel is copied', !!box && !!changed && changed.removeUpscaledFormats === false,
+  t('a change in the panel is copied', !!changed && changed.removeUpscaledFormats === false,
     JSON.stringify(changed && changed.removeUpscaledFormats));
 
   // ---- localStorage emptied: the next start gets them back ----
@@ -171,13 +155,8 @@ run(async () => {
   const back = stored(second.win);
   t('an app started with no settings writes the copy back',
     restored && !!back && back.blockedChannels[0] === 'Some Channel' && back.removeUpscaledFormats === false, JSON.stringify(back));
-  trustedKey(second.win, 404, second.win.document.body, 'keydown');
-  trustedKey(second.win, 404, second.win.document.body, 'keyup');
-  await wait(300);
-  const lengthRow = Array.prototype.slice.call(second.win.document.querySelectorAll('.shortcut-control-row'))
-    .find((r) => r.querySelector('.shortcut-label').textContent.trim() === 'Hide Videos Shorter Than');
-  t('...and the restored values are in use at once', !!lengthRow && lengthRow.querySelector('.current-value').textContent === '5 min',
-    lengthRow ? lengthRow.querySelector('.current-value').textContent : 'no row');
+  const length = setting(second.win, 'minVideoLength').value;
+  t('...and the restored values are in use at once', length === '5 min', length);
   t('...and nothing threw', second.errors.length === 0, second.errors[0]);
 
   // ---- Per-account profiles go back too ----
@@ -241,22 +220,17 @@ run(async () => {
     const gate = new Promise((r) => { release = r; });
     const page = boot({ data: backup, log: [], idb: { gate } });
     await wait(300);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await wait(300);
-    const label = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Skip AI-Upscaled Qualities');
-    const input = label && label.querySelector('input');
+    const input = setting(page.win, 'removeUpscaledFormats');
     t('precondition: the switch is on, from the defaults, while the copy is not read yet',
-      !!input && input.checked === true && !!stored(page.win) && stored(page.win).minVideoLength === '0',
+      input.checked === true && !!stored(page.win) && stored(page.win).minVideoLength === '0',
       JSON.stringify(stored(page.win)));
-    if (input) input.click();
+    input.click();
     await wait(300);
     release();
     await wait(400);
     const after = stored(page.win);
     t('a change made before the copy was read stays, in localStorage and in use',
-      !!after && after.removeUpscaledFormats === false && !!input && input.checked === false, JSON.stringify(after));
+      !!after && after.removeUpscaledFormats === false && input.checked === false, JSON.stringify(after));
     t('...and the other settings still come back from the copy', !!after && after.minVideoLength === '5', JSON.stringify(after));
     t('...and the copy gets the change too', JSON.parse(backup.get(KEY)).removeUpscaledFormats === false &&
       JSON.parse(backup.get(KEY)).minVideoLength === '5', backup.get(KEY));
@@ -272,21 +246,16 @@ run(async () => {
     const gate = new Promise((r) => { release = r; });
     const page = boot({ data: backup, log: [], storage: IDENTITY, idb: { gate } });
     await wait(300);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await wait(300);
-    const label = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Skip AI-Upscaled Qualities');
-    const input = label && label.querySelector('input');
-    t('precondition (accounts): the switch is on while the copy is not read yet', !!input && input.checked === true);
-    if (input) input.click();
+    const input = setting(page.win, 'removeUpscaledFormats');
+    t('precondition (accounts): the switch is on while the copy is not read yet', input.checked === true);
+    input.click();
     await wait(300);
     release();
     await wait(700);
     const profile = stored(page.win, PROFILE_KEY);
     t('accounts: the change stays in use once the account has loaded its restored profile',
-      !!input && input.checked === false && await panelValue(page.win, 'Hide Videos Shorter Than') === '20 min',
-      `${input && input.checked} / ${await panelValue(page.win, 'Hide Videos Shorter Than')}`);
+      input.checked === false && setting(page.win, 'minVideoLength').value === '20 min',
+      `${input.checked} / ${setting(page.win, 'minVideoLength').value}`);
     t('...and is in the account\'s record, with its other settings', !!profile && profile.removeUpscaledFormats === false &&
       profile.minVideoLength === '20', JSON.stringify(profile));
     t('...and in its copy', JSON.parse(backup.get(PROFILE_KEY)).removeUpscaledFormats === false, backup.get(PROFILE_KEY));
@@ -314,22 +283,17 @@ run(async () => {
       }
     });
     await wait(300);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await wait(300);
-    const label = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Skip AI-Upscaled Qualities');
-    const input = label && label.querySelector('input');
-    t('precondition (refused write): the switch is on while the copy is not read yet', !!input && input.checked === true);
-    if (input) input.click();
+    const input = setting(page.win, 'removeUpscaledFormats');
+    t('precondition (refused write): the switch is on while the copy is not read yet', input.checked === true);
+    input.click();
     await wait(300);
     release();
     await wait(700);
     // setItem is what the restore writes the changed record with.
     t('...precondition: the changed record was refused', refused > 0, String(refused));
     t('refused write: the change stays in use over the old local record, which gives the account its other settings',
-      !!input && input.checked === false && await panelValue(page.win, 'Hide Videos Shorter Than') === '10 min',
-      `${input && input.checked} / ${await panelValue(page.win, 'Hide Videos Shorter Than')}`);
+      input.checked === false && setting(page.win, 'minVideoLength').value === '10 min',
+      `${input.checked} / ${setting(page.win, 'minVideoLength').value}`);
   }
 
   // ---- Separate Settings for Each Account switched on while the copy is still being read ----
@@ -343,14 +307,9 @@ run(async () => {
     const log = [];
     const page = boot({ data: backup, log, storage: IDENTITY, idb: { gate } });
     await wait(300);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await until(() => page.win.document.querySelector('.ytaf-ui-container label'));
-    const label = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Separate Settings for Each Account');
-    const input = label && label.querySelector('input');
-    t('precondition (per-account during the read): the switch is off, from the defaults', !!input && input.checked === false);
-    if (input) input.click();
+    const input = setting(page.win, 'perAccountSettings');
+    t('precondition (per-account during the read): the switch is off, from the defaults', input.checked === false);
+    input.click();
     // The account's record, written from the defaults before the copy is read.
     const wroteEarly = await until(() => !!stored(page.win, PROFILE_KEY));
     t('...precondition: the account\'s record was written before the read',
@@ -358,7 +317,7 @@ run(async () => {
     release();
     let restored = false;
     for (let i = 0; i < 60 && !restored; i++) {
-      restored = await panelValue(page.win, 'Hide Videos Shorter Than') === '20 min';
+      restored = setting(page.win, 'minVideoLength').value === '20 min';
       if (!restored) await wait(50);
     }
     t('per-account during the read: the account gets its settings from the copy, not the defaults written meanwhile',
@@ -390,28 +349,18 @@ run(async () => {
       setup: (w) => refuseKeys(w, (key) => key === PROFILE_KEY && ++refusing.refused > 0)
     });
     await wait(300);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await until(() => page.win.document.querySelector('.ytaf-ui-container label'));
-    const input = (text) => {
-      const label = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-        .find((l) => l.textContent.trim() === text);
-      return label && label.querySelector('input');
-    };
-    const perAccount = input('Separate Settings for Each Account');
-    t('precondition (two owners): per-account off before the read', !!perAccount && perAccount.checked === false);
+    const input = (key) => setting(page.win, key);
+    const perAccount = input('perAccountSettings');
+    t('precondition (two owners): per-account off before the read', perAccount.checked === false);
     // The first owner: no account loaded.
-    input('Skip AI-Upscaled Qualities').click();
+    input('removeUpscaledFormats').click();
     await wait(50);
     perAccount.click();
     await wait(100);
     // The second owner: the account, its Hide Videos Shorter Than one step on.
-    const row = Array.prototype.slice.call(page.win.document.querySelectorAll('.shortcut-control-row'))
-      .find((r) => r.querySelector('.shortcut-label').textContent.trim() === 'Hide Videos Shorter Than');
-    const before = row.querySelector('.current-value').textContent;
-    row.focus();
-    trustedKey(page.win, 39, row);
-    const after = row.querySelector('.current-value').textContent;
+    const row = setting(page.win, 'minVideoLength');
+    const before = row.value;
+    const after = row.step();
     t('precondition (two owners): the account\'s change made', after !== before, before + ' -> ' + after);
     // Two owners in the journal: the change with no account loaded, and the account's.
     const journal = await until(() => {
@@ -433,11 +382,11 @@ run(async () => {
       await until(() => (stored(page.win) || {}).sbSkipCount === 7, 5000), JSON.stringify(stored(page.win)));
     t('...precondition: the recovery\'s write of the account\'s record was refused', refusing.refused > refusedBefore,
       refusedBefore + ' -> ' + refusing.refused);
-    const upscaled = input('Skip AI-Upscaled Qualities');
-    t('two owners: the change made with no account loaded is kept', !!upscaled && upscaled.checked === false,
+    const upscaled = input('removeUpscaledFormats');
+    t('two owners: the change made with no account loaded is kept', upscaled.checked === false,
       String(upscaled && upscaled.checked));
-    t('...and the account\'s own change too', await panelValue(page.win, 'Hide Videos Shorter Than') === after,
-      await panelValue(page.win, 'Hide Videos Shorter Than'));
+    t('...and the account\'s own change too', setting(page.win, 'minVideoLength').value === after,
+      setting(page.win, 'minVideoLength').value);
   }
 
   // ---- A switch of account while the copy is still being read ----
@@ -455,18 +404,11 @@ run(async () => {
     const gate = new Promise((r) => { release = r; });
     const page = boot({ data: backup, log: [], storage: IDENTITY, idb: { gate } });
     await wait(300);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await until(() => page.win.document.querySelector('.ytaf-ui-container label'));
-    const input = (text) => {
-      const label = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-        .find((l) => l.textContent.trim() === text);
-      return label && label.querySelector('input');
-    };
-    input('Separate Settings for Each Account').click();
+    const input = (key) => setting(page.win, key);
+    input('perAccountSettings').click();
     await wait(50);
-    const upscaled = input('Skip AI-Upscaled Qualities');
-    t('precondition (switch during the read): Skip AI-Upscaled Qualities is on', !!upscaled && upscaled.checked === true);
+    const upscaled = input('removeUpscaledFormats');
+    t('precondition (switch during the read): Skip AI-Upscaled Qualities is on', upscaled.checked === true);
     upscaled.click();
     await until(() => !!stored(page.win, PROFILE_KEY) && stored(page.win, PROFILE_KEY).removeUpscaledFormats === false);
     page.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId: 'xyz' } }));
@@ -476,7 +418,7 @@ run(async () => {
     release();
     let switched = false;
     for (let i = 0; i < 60 && !switched; i++) {
-      switched = await panelValue(page.win, 'Hide Videos Shorter Than') === '5 min';
+      switched = setting(page.win, 'minVideoLength').value === '5 min';
       if (!switched) await wait(50);
     }
     t('switch during the read: once read, the account now in use is loaded', switched);
@@ -501,35 +443,28 @@ run(async () => {
     const gate = new Promise((r) => { release = r; });
     const page = boot({ data: backup, log: [], storage: IDENTITY, idb: { gate } });
     await wait(300);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await until(() => page.win.document.querySelector('.ytaf-ui-container label'));
-    const input = (text) => {
-      const label = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-        .find((l) => l.textContent.trim() === text);
-      return label && label.querySelector('input');
-    };
-    const perAccount = input('Separate Settings for Each Account');
-    t('precondition (on, change, off): separate settings off, the copy not read yet', !!perAccount && perAccount.checked === false &&
+    const input = (key) => setting(page.win, key);
+    const perAccount = input('perAccountSettings');
+    t('precondition (on, change, off): separate settings off, the copy not read yet', perAccount.checked === false &&
       !!stored(page.win) && stored(page.win).minVideoLength === '0', JSON.stringify(stored(page.win)));
     perAccount.click();
-    const upscaled = input('Skip AI-Upscaled Qualities');
-    t('...precondition: on, in the account, Skip AI-Upscaled Qualities on', !!upscaled && upscaled.checked === true);
+    const upscaled = input('removeUpscaledFormats');
+    t('...precondition: on, in the account, Skip AI-Upscaled Qualities on', upscaled.checked === true);
     upscaled.click();
     t('...precondition: the account’s record has the change before the read',
       await until(() => { const r = stored(page.win, PROFILE_KEY); return !!r && r.removeUpscaledFormats === false; }, 2000),
       JSON.stringify(stored(page.win, PROFILE_KEY)));
-    input('Separate Settings for Each Account').click();
-    t('...precondition: off again before the read', input('Separate Settings for Each Account').checked === false);
+    input('perAccountSettings').click();
+    t('...precondition: off again before the read', input('perAccountSettings').checked === false);
     release();
     const restored = await until(() => !!stored(page.win) && stored(page.win).minVideoLength === '5', 3000);
     t('...precondition: the copy was read', restored, JSON.stringify(stored(page.win)));
     const own = stored(page.win, PROFILE_KEY);
     t('on, change, off: the account’s record keeps the change, with its other settings from the copy',
       !!own && own.removeUpscaledFormats === false && own.minVideoLength === '20', JSON.stringify(own));
-    input('Separate Settings for Each Account').click();
-    const back = await until(() => { const i = input('Skip AI-Upscaled Qualities'); return !!i && i.checked === false; }, 2000);
-    t('...and on again, the account has it', back, String(input('Skip AI-Upscaled Qualities') && input('Skip AI-Upscaled Qualities').checked));
+    input('perAccountSettings').click();
+    const back = await until(() => { const i = input('removeUpscaledFormats'); return i.checked === false; }, 2000);
+    t('...and on again, the account has it', back, input('removeUpscaledFormats').value);
   }
 
   // ---- An account's write still waiting when the copy is read ----
@@ -565,24 +500,18 @@ run(async () => {
       }
     });
     await wait(300);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await until(() => page.win.document.querySelector('.ytaf-ui-container label'));
-    const perAccount = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Separate Settings for Each Account').querySelector('input');
+    const perAccount = setting(page.win, 'perAccountSettings');
     perAccount.click();
     t('pending account write: precondition: separate settings on before the read', perAccount.checked === true);
     await until(() => { const r = stored(page.win, PROFILE_KEY); return !!r; }, 2000);
     // The write of the switch is done, so the next timer is the change's own.
     await wait(250);
-    const row = Array.prototype.slice.call(page.win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row'))
-      .find((r) => r.querySelector('.shortcut-label') && r.querySelector('.shortcut-label').textContent.trim() === 'Force Max Quality');
+    const row = setting(page.win, 'forceQuality');
     hold.on = true;
-    row.focus();
-    trustedKey(page.win, 39, row);
+    row.step();
     hold.on = false;
-    t('pending account write: precondition: Max chosen in the account', row.querySelector('.current-value').textContent === 'Max',
-      row.querySelector('.current-value').textContent);
+    t('pending account write: precondition: Max chosen in the account', row.value === 'Max',
+      row.value);
     t('pending account write: precondition: its write is held, not made',
       hold.timers.length === 1 && !hold.timers[0].cleared && stored(page.win, PROFILE_KEY).forceQuality !== 'max',
       `${hold.timers.length} ${JSON.stringify(stored(page.win, PROFILE_KEY))}`);
@@ -617,18 +546,12 @@ run(async () => {
       setup: (w) => refuseKeys(w, (key) => refuseShared.on && key === KEY && ++refuseShared.refused > 0)
     });
     await wait(300);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await until(() => page.win.document.querySelector('.ytaf-ui-container label'));
-    Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Separate Settings for Each Account').querySelector('input').click();
+    setting(page.win, 'perAccountSettings').click();
     await until(() => !!stored(page.win, PROFILE_KEY), 2000);
-    const row = Array.prototype.slice.call(page.win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row'))
-      .find((r) => r.querySelector('.shortcut-label') && r.querySelector('.shortcut-label').textContent.trim() === 'Force Max Quality');
-    row.focus();
-    trustedKey(page.win, 39, row);
-    t('kept journal: precondition: Max chosen before the read', row.querySelector('.current-value').textContent === 'Max',
-      row.querySelector('.current-value').textContent);
+    const row = setting(page.win, 'forceQuality');
+    row.step();
+    t('kept journal: precondition: Max chosen before the read', row.value === 'Max',
+      row.value);
     await until(() => (stored(page.win, PROFILE_KEY) || {}).forceQuality === 'max', 2000);
     release();
     const journal = () => JSON.parse(page.win.localStorage.getItem('ytaf-settings-changed') || 'null');
@@ -638,10 +561,9 @@ run(async () => {
       Object.keys(journal().own).some((owner) => journal().own[owner].values.forceQuality === 'max'),
       `${kept} ${refuseShared.refused} ${JSON.stringify(journal())}`);
     await wait(250);
-    row.focus();
-    trustedKey(page.win, 39, row);
-    t('kept journal: precondition: the next step chosen after the read', row.querySelector('.current-value').textContent === 'Up to 2160p (4K)',
-      row.querySelector('.current-value').textContent);
+    row.step();
+    t('kept journal: precondition: the next step chosen after the read', row.value === 'Up to 2160p',
+      row.value);
     const written = await until(() => (stored(page.win, PROFILE_KEY) || {}).forceQuality === 'up2160', 2000);
     t('kept journal: precondition: the account’s record has the later value', written, JSON.stringify(stored(page.win, PROFILE_KEY)));
     await wait(50);
@@ -669,14 +591,8 @@ run(async () => {
     const gate = new Promise((r) => { release = r; });
     const page = boot({ data: backup, log: [], idb: { gate } });
     await wait(300);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await until(() => page.win.document.querySelector('.ytaf-tab-btn'), 2000);
-    const tabs = page.win.document.querySelectorAll('.ytaf-tab-btn');
-    tabs[tabs.length - 1].click();
-    const button = Array.prototype.slice.call(page.win.document.querySelectorAll('#ytaf-page-about button'))
-      .find((b) => b.textContent === 'Reset All Settings');
-    t('reset during the read: precondition: Force Max Quality shows Off, the copy not read yet', !!button &&
+    const button = setting(page.win, '@reset');
+    t('reset during the read: precondition: Force Max Quality shows Off, the copy not read yet', button.value === 'Reset' &&
       !!stored(page.win) && stored(page.win).forceQuality === 'off', JSON.stringify(stored(page.win)));
     button.click();
     button.click();
@@ -700,16 +616,9 @@ run(async () => {
     ]);
     const page = boot({ data: backup, log: [], storage: IDENTITY });
     await until(() => !!stored(page.win, PROFILE_KEY), 3000);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await until(() => page.win.document.querySelector('.ytaf-ui-container label'));
-    const input = (text) => {
-      const label = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-        .find((l) => l.textContent.trim() === text);
-      return label && label.querySelector('input');
-    };
-    const upscaled = input('Skip AI-Upscaled Qualities');
-    t('precondition (stale copy): restored, Skip AI-Upscaled Qualities is on', !!upscaled && upscaled.checked === true);
+    const input = (key) => setting(page.win, key);
+    const upscaled = input('removeUpscaledFormats');
+    t('precondition (stale copy): restored, Skip AI-Upscaled Qualities is on', upscaled.checked === true);
     upscaled.click();
     await until(() => stored(page.win, PROFILE_KEY).removeUpscaledFormats === false);
     const identity = (id) => {
@@ -719,13 +628,13 @@ run(async () => {
     };
     identity('xyz');
     // The other account's own value (on) shows: the switch away happened.
-    const away = await until(() => { const i = input('Skip AI-Upscaled Qualities'); return !!i && i.checked === true; }, 2000);
+    const away = await until(() => { const i = input('removeUpscaledFormats'); return i.checked === true; }, 2000);
     t('precondition (stale copy): switched away, the other account\'s setting (on) shows', away);
     page.win.localStorage.removeItem(PROFILE_KEY);
     t('...precondition: the account\'s record is gone from localStorage', page.win.localStorage.getItem(PROFILE_KEY) === null);
     identity('abc');
-    await until(() => { const i = input('Skip AI-Upscaled Qualities'); return !!i && i.checked === false; }, 2000);
-    const now = input('Skip AI-Upscaled Qualities');
+    await until(() => { const i = input('removeUpscaledFormats'); return i.checked === false; }, 2000);
+    const now = input('removeUpscaledFormats');
     t('stale copy: back in the account, its change since the restore, not the copy\'s value', !!now && now.checked === false,
       String(now && now.checked));
   }
@@ -739,7 +648,7 @@ run(async () => {
     const page = boot({ data: backup, log: [], storage: IDENTITY });
     await wait(700);
     t('the active account is given its restored profile, not the shared values',
-      await panelValue(page.win, 'Hide Videos Shorter Than') === '20 min', await panelValue(page.win, 'Hide Videos Shorter Than'));
+      setting(page.win, 'minVideoLength').value === '20 min', setting(page.win, 'minVideoLength').value);
     t('...its record stays in localStorage and in the copy', !!stored(page.win, PROFILE_KEY) &&
       stored(page.win, PROFILE_KEY).minVideoLength === '20' && JSON.parse(backup.get(PROFILE_KEY)).minVideoLength === '20',
       backup.get(PROFILE_KEY));
@@ -760,7 +669,7 @@ run(async () => {
     t('quota: precondition: the account’s record was refused, none is in localStorage',
       quota.refused > 0 && page.win.localStorage.getItem(PROFILE_KEY) === null, String(quota.refused));
     t('quota: the restored profile still applies, from memory',
-      await panelValue(page.win, 'Hide Videos Shorter Than') === '20 min', await panelValue(page.win, 'Hide Videos Shorter Than'));
+      setting(page.win, 'minVideoLength').value === '20 min', setting(page.win, 'minVideoLength').value);
     t('quota: ...and its copy is not written over', JSON.parse(backup.get(PROFILE_KEY)).minVideoLength === '20', backup.get(PROFILE_KEY));
   }
 
@@ -788,7 +697,7 @@ run(async () => {
     page.win.dispatchEvent(new page.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: false } }));
     await wait(600);
     t('quota, another account later: it gets its restored settings, not the shared ones',
-      await panelValue(page.win, 'Hide Videos Shorter Than') === '10 min', await panelValue(page.win, 'Hide Videos Shorter Than'));
+      setting(page.win, 'minVideoLength').value === '10 min', setting(page.win, 'minVideoLength').value);
     t('quota, another account later: its copy keeps its own values', JSON.parse(backup.get(OTHER_KEY)).minVideoLength === '10',
       backup.get(OTHER_KEY));
   }
@@ -815,24 +724,19 @@ run(async () => {
       page.win.dispatchEvent(new page.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: false } }));
       await wait(300);
     };
-    const box = () => {
-      const label = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-        .find((l) => l.textContent.trim() === 'Skip AI-Upscaled Qualities');
-      return label && label.querySelector('input');
-    };
-    await panelValue(page.win, 'Hide Videos Shorter Than');
-    t('precondition (shared refused): the account starts with the switch on', !!box() && box().checked === true);
+    const box = () => setting(page.win, 'removeUpscaledFormats');
+    t('precondition (shared refused): the account starts with the switch on', box().checked === true);
     refuseShared.on = true;
-    if (box()) box().click();
+    box().click();
     await wait(400);
     t('...precondition: the shared record was refused', refuseShared.refused > 0, String(refuseShared.refused));
     t('shared refused: the account\'s change is still written to its record',
       !!stored(page.win, PROFILE_KEY) && stored(page.win, PROFILE_KEY).removeUpscaledFormats === false,
       JSON.stringify(stored(page.win, PROFILE_KEY)));
     await switchTo('def');
-    t('...precondition: the other account has its own setting (on)', !!box() && box().checked === true);
+    t('...precondition: the other account has its own setting (on)', box().checked === true);
     await switchTo('abc');
-    t('...and switched away and back, the account has its change', !!box() && box().checked === false);
+    t('...and switched away and back, the account has its change', box().checked === false);
   }
 
   // ---- An account record still in localStorage is newer than its copy ----
@@ -846,7 +750,7 @@ run(async () => {
     const page = boot({ data: backup, log: [], storage: local });
     await wait(700);
     t('a record still in localStorage is kept, not replaced by its copy',
-      stored(page.win, PROFILE_KEY).minVideoLength === '3' && await panelValue(page.win, 'Hide Videos Shorter Than') === '3 min',
+      stored(page.win, PROFILE_KEY).minVideoLength === '3' && setting(page.win, 'minVideoLength').value === '3 min',
       JSON.stringify(stored(page.win, PROFILE_KEY)));
     t('...and the shared record still comes back from the copy', !!stored(page.win) && stored(page.win).perAccountSettings === true);
   }
@@ -918,7 +822,7 @@ run(async () => {
     t('...precondition: the restored shared record was refused', refuseShared.refused > 0 && JSON.parse(second.win.localStorage.getItem(KEY)).minVideoLength === '0',
       `${refuseShared.refused} ${second.win.localStorage.getItem(KEY)}`);
     t('...precondition: the copy was read, its settings in use from memory',
-      await panelValue(second.win, 'Hide Videos Shorter Than') === '5 min', await panelValue(second.win, 'Hide Videos Shorter Than'));
+      setting(second.win, 'minVideoLength').value === '5 min', setting(second.win, 'minVideoLength').value);
     const left2 = snapshot(second.win);
     t('refused restore: the mark stays', left2['ytaf-settings-recovering'] === '1', JSON.stringify(Object.keys(left2)));
     const third = boot({ data: backup, log: [], storage: left2 });
@@ -930,11 +834,9 @@ run(async () => {
       `${JSON.stringify(stored(third.win))} ${third.win.localStorage.getItem('ytaf-settings-recovering')}`);
     // In the refusing run, a write that does store the shared record ends the recovery.
     refuseShared.on = false;
-    const label = Array.prototype.slice.call(second.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Skip AI-Upscaled Qualities');
-    const input = label && label.querySelector('input');
+    const input = setting(second.win, 'removeUpscaledFormats');
     t('...precondition: the switch is there to change', !!input);
-    if (input) input.click();
+    input.click();
     const cleared = await until(() => second.win.localStorage.getItem('ytaf-settings-recovering') === null);
     t('refused restore: a later write that stores the shared record removes the mark',
       cleared && JSON.parse(second.win.localStorage.getItem(KEY)).minVideoLength === '5', second.win.localStorage.getItem(KEY));
@@ -959,15 +861,10 @@ run(async () => {
     const log = [];
     const page = boot({ data: backup, log, storage: left, idb: { gate } });
     await wait(300);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await until(() => page.win.document.querySelector('.ytaf-ui-container label'));
-    const label = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Skip AI-Upscaled Qualities');
-    const input = label && label.querySelector('input');
+    const input = setting(page.win, 'removeUpscaledFormats');
     t('precondition (recovering): the switch is on, from the defaults, while the copy is not read yet',
-      !!input && input.checked === true, String(input && input.checked));
-    if (input) input.click();
+      input.checked === true, String(input.checked));
+    input.click();
     // Written to localStorage: a copy of that write would be made in the same
     // turn (the database is open by now), so it is checked at once.
     const written = await until(() => stored(page.win).removeUpscaledFormats === false);
@@ -991,14 +888,9 @@ run(async () => {
     const failing = { gate, failAfter: 0 };
     const first = boot({ data: backup, log: [], idb: failing });
     await wait(300);
-    trustedKey(first.win, 404, first.win.document.body, 'keydown');
-    trustedKey(first.win, 404, first.win.document.body, 'keyup');
-    await until(() => first.win.document.querySelector('.ytaf-ui-container label'));
-    const label = Array.prototype.slice.call(first.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Skip AI-Upscaled Qualities');
-    const input = label && label.querySelector('input');
-    t('precondition (change, failed read): the switch is on, from the defaults', !!input && input.checked === true);
-    if (input) input.click();
+    const input = setting(first.win, 'removeUpscaledFormats');
+    t('precondition (change, failed read): the switch is on, from the defaults', input.checked === true);
+    input.click();
     const written = await until(() => stored(first.win).removeUpscaledFormats === false);
     release();
     // The snapshot after the read's failure was handled, not merely after a sleep.
@@ -1017,12 +909,8 @@ run(async () => {
     const restored = await until(() => stored(page.win).minVideoLength === '5');
     t('change, failed read: the next start restores the copy, with the change the failed run stored kept',
       restored && stored(page.win).removeUpscaledFormats === false, JSON.stringify(stored(page.win)));
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await until(() => page.win.document.querySelector('.ytaf-ui-container label'));
-    const inUse = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Skip AI-Upscaled Qualities');
-    t('...it is the one in use', !!inUse && inUse.querySelector('input').checked === false);
+    const inUse = setting(page.win, 'removeUpscaledFormats');
+    t('...it is the one in use', inUse.checked === false);
     const copied = await until(() => JSON.parse(backup.get(KEY)).removeUpscaledFormats === false);
     t('...the copy gets it, with its other settings', copied && JSON.parse(backup.get(KEY)).minVideoLength === '5', backup.get(KEY));
     t('...and once read, nothing of it is left to replay',
@@ -1039,18 +927,11 @@ run(async () => {
     const log = [];
     const page = boot({ data: backup, log, storage: IDENTITY, idb: { gate } });
     await wait(300);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await until(() => page.win.document.querySelector('.ytaf-ui-container label'));
-    const input = (text) => {
-      const label = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-        .find((l) => l.textContent.trim() === text);
-      return label && label.querySelector('input');
-    };
-    const separate = input('Separate Settings for Each Account');
-    const upscaled = input('Skip AI-Upscaled Qualities');
+    const input = (key) => setting(page.win, key);
+    const separate = input('perAccountSettings');
+    const upscaled = input('removeUpscaledFormats');
     t('precondition (no account record): separate settings off, Skip AI-Upscaled Qualities on',
-      !!separate && separate.checked === false && !!upscaled && upscaled.checked === true);
+      separate.checked === false && upscaled.checked === true);
     separate.click();
     upscaled.click();
     // Read before the debounced write (200 ms; the fixture's read takes a few
@@ -1218,11 +1099,9 @@ run(async () => {
     const gate = new Promise((r) => { release = r; });
     const page = boot({ data: backup, log: [], idb: { gate } });
     await wait(300);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    const button = await until(() => page.win.document.querySelector('.ytaf-sb-stats .ytaf-list-btn'));
-    t('precondition (reset during the read): the Reset button is there', !!button);
-    if (button) page.win.document.querySelector('.ytaf-sb-stats .ytaf-list-btn').click();
+    const button = setting(page.win, '@saved');
+    t('precondition (reset during the read): the row that resets is there', button.exists);
+    button.click();
     release();
     const read = await until(() => !!stored(page.win) && stored(page.win).minVideoLength === '5', 3000);
     t('precondition (reset during the read): the copy was read', read, JSON.stringify(stored(page.win)));
@@ -1239,11 +1118,9 @@ run(async () => {
     const failing = { gate, failAfter: 0 };
     const first = boot({ data: backup, log: [], idb: failing });
     await wait(1000);
-    trustedKey(first.win, 404, first.win.document.body, 'keydown');
-    trustedKey(first.win, 404, first.win.document.body, 'keyup');
-    const button = await until(() => first.win.document.querySelector('.ytaf-sb-stats .ytaf-list-btn'));
-    t('precondition (reset, failed read): the Reset button is there', !!button);
-    if (button) first.win.document.querySelector('.ytaf-sb-stats .ytaf-list-btn').click();
+    const button = setting(first.win, '@saved');
+    t('precondition (reset, failed read): the row that resets is there', button.exists);
+    button.click();
     await wait(600);
     release();
     t('precondition (reset, failed read): the read failed before the snapshot', await until(() => (failing.cursorFailed || 0) > 0, 3000));
@@ -1317,12 +1194,9 @@ run(async () => {
     const read = await until(() => first.win.localStorage.getItem('ytaf-settings-changed') !== null, 3000);
     t('reset, shared record refused: precondition: the copy was read, its shared record refused, the mark kept',
       read && refused.n > 0 && first.win.localStorage.getItem('ytaf-settings-recovering') === '1', String(refused.n));
-    trustedKey(first.win, 404, first.win.document.body, 'keydown');
-    trustedKey(first.win, 404, first.win.document.body, 'keyup');
-    await until(() => first.win.document.querySelector('.ytaf-sb-stats .ytaf-list-btn'));
-    const button = first.win.document.querySelector('.ytaf-sb-stats .ytaf-list-btn');
-    t('reset, shared record refused: precondition: the Reset button is there', !!button);
-    if (button) button.click();
+    const button = setting(first.win, '@saved');
+    t('reset, shared record refused: precondition: the row that resets is there', button.exists);
+    button.click();
     await wait(400);
     const left = {};
     for (let i = 0; i < first.win.localStorage.length; i++) {
@@ -1357,14 +1231,7 @@ run(async () => {
       setup: (w) => refuseKeys(w, (key) => key === 'ytaf-settings-changed' && full.on && ++full.refused > 0)
     });
     await wait(1000);
-    trustedKey(first.win, 404, first.win.document.body, 'keydown');
-    trustedKey(first.win, 404, first.win.document.body, 'keyup');
-    const lengthRow = () => Array.prototype.slice.call(first.win.document.querySelectorAll('.shortcut-control-row'))
-      .find((r) => r.querySelector('.shortcut-label').textContent.trim() === 'Hide Videos Shorter Than');
-    await until(lengthRow);
-    const row = lengthRow();
-    row.focus();
-    trustedKey(first.win, 39, row);
+    setting(first.win, 'minVideoLength').step();
     const changed = await until(() => (stored(first.win) || {}).minVideoLength === '1', 2000);
     t('refused journal: precondition: 1 min chosen before the read, its journal refused',
       changed && full.refused > 0 && first.win.localStorage.getItem('ytaf-settings-changed') === null,
@@ -1427,12 +1294,7 @@ run(async () => {
     const failingS = { gate, failAfter: 0 };
     const first = boot({ data: backup, log: [], storage: IDENTITY, idb: failingS });
     await wait(300);
-    trustedKey(first.win, 404, first.win.document.body, 'keydown');
-    trustedKey(first.win, 404, first.win.document.body, 'keyup');
-    await until(() => first.win.document.querySelector('.ytaf-ui-container label'));
-    const label = Array.prototype.slice.call(first.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Separate Settings for Each Account');
-    if (label) label.querySelector('input').click();
+    setting(first.win, 'perAccountSettings').click();
     const seeded = await until(() => !!stored(first.win, PROFILE_KEY));
     release();
     t('precondition (seeded, failed read): the read failed before the snapshot', await until(() => (failingS.cursorFailed || 0) > 0, 3000));
@@ -1448,7 +1310,7 @@ run(async () => {
     const page = boot({ data: backup, log: [], storage: left });
     let restored = false;
     for (let i = 0; i < 60 && !restored; i++) {
-      restored = await panelValue(page.win, 'Hide Videos Shorter Than') === '20 min';
+      restored = setting(page.win, 'minVideoLength').value === '20 min';
       if (!restored) await wait(50);
     }
     t('the next start still takes the copy over the record written from the defaults',
@@ -1469,16 +1331,12 @@ run(async () => {
     await wait(50);
     t('open failing once: precondition: the copy at the start tried and did not get through', tried && !data.has(KEY),
       `${idb.opened} ${JSON.stringify(Array.from(data.keys()))}`);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await wait(300);
-    const box = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Skip AI-Upscaled Qualities');
-    if (box) box.querySelector('input').click();
+    const box = setting(page.win, 'removeUpscaledFormats');
+    box.click();
     await wait(400);
     const copy = data.has(KEY) ? JSON.parse(data.get(KEY)) : null;
     t('open failing once: a later change opens it again and is copied',
-      !!box && idb.opened >= 2 && !!copy && copy.removeUpscaledFormats === false && copy.minVideoLength === '5', `${idb.opened} ${JSON.stringify(copy)}`);
+      idb.opened >= 2 && !!copy && copy.removeUpscaledFormats === false && copy.minVideoLength === '5', `${idb.opened} ${JSON.stringify(copy)}`);
   }
 
   // ---- A blocked open that gets through later ----
@@ -1490,12 +1348,8 @@ run(async () => {
     const page = boot({ config: { minVideoLength: '5', foxThemeApplied: true }, data, log: [], idb });
     const late = await until(() => idb.opened >= 1 && idb.closed === 1, 3000);
     t('blocked open: the connection that got through late is closed', late, `${idb.opened} ${idb.closed}`);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await until(() => page.win.document.querySelector('.ytaf-ui-container label'));
-    const box = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Skip AI-Upscaled Qualities');
-    if (box) box.querySelector('input').click();
+    const box = setting(page.win, 'removeUpscaledFormats');
+    box.click();
     const copied = await until(() => data.has(KEY) && JSON.parse(data.get(KEY)).removeUpscaledFormats === false, 3000);
     t('...and a later write opens again and is copied', copied && idb.opened >= 2, `${idb.opened} ${data.get(KEY)}`);
   }
@@ -1509,11 +1363,7 @@ run(async () => {
     const idb = { blockFirst: true, blockGate: new Promise((r) => { letThrough = r; }) };
     const page = boot({ config: { minVideoLength: '5', foxThemeApplied: true, removeUpscaledFormats: true }, data, log: [], idb });
     await until(() => idb.opened >= 1, 4000);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await until(() => page.win.document.querySelector('.ytaf-ui-container label'));
-    const box = () => Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Skip AI-Upscaled Qualities').querySelector('input');
+    const box = () => setting(page.win, 'removeUpscaledFormats');
     t('blocked open, still pending: Skip AI-Upscaled Qualities starts on', box().checked === true);
     box().click();
     const persisted = await until(() => (stored(page.win) || {}).removeUpscaledFormats === false, 3000);
@@ -1557,8 +1407,8 @@ run(async () => {
         };
       }
     });
-    t('no answer: precondition: the account at the start has its settings', await panelValue(page.win, 'Hide Videos Shorter Than') === '20 min',
-      await panelValue(page.win, 'Hide Videos Shorter Than'));
+    t('no answer: precondition: the account at the start has its settings', setting(page.win, 'minVideoLength').value === '20 min',
+      setting(page.win, 'minVideoLength').value);
     await until(() => !!timeout, 3000);
     t('no answer: precondition: the read has its timeout set', !!timeout);
     page.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId: 'xyz' } }));
@@ -1568,16 +1418,16 @@ run(async () => {
     holdLooks = false;
     t('no answer: precondition: leaving the selector set its two later looks',
       looks.map((l) => l.ms).join(',') === '1500,5000', looks.map((l) => l.ms).join(','));
-    t('no answer: before the timeout, the switch waits for the read', await panelValue(page.win, 'Hide Videos Shorter Than') === '20 min',
-      await panelValue(page.win, 'Hide Videos Shorter Than'));
+    t('no answer: before the timeout, the switch waits for the read', setting(page.win, 'minVideoLength').value === '20 min',
+      setting(page.win, 'minVideoLength').value);
     for (const look of looks) look.fn();
     t('...and so do the two later looks, run while the read is pending',
-      await panelValue(page.win, 'Hide Videos Shorter Than') === '20 min', await panelValue(page.win, 'Hide Videos Shorter Than'));
+      setting(page.win, 'minVideoLength').value === '20 min', setting(page.win, 'minVideoLength').value);
     // No selector event and no look left: only the timeout can load the account now.
     if (timeout) timeout();
     let switched = false;
     for (let i = 0; i < 40 && !switched; i++) {
-      switched = await panelValue(page.win, 'Hide Videos Shorter Than') === '5 min';
+      switched = setting(page.win, 'minVideoLength').value === '5 min';
       if (!switched) await wait(50);
     }
     t('no answer: the read gives up, and a switch of account loads that account', switched);
@@ -1620,22 +1470,15 @@ run(async () => {
     t('closed (' + how + '): precondition: the stored settings were copied over one connection',
       conns.length === 1 && data.has(KEY) && JSON.parse(data.get(KEY)).minVideoLength === '5', String(conns.length));
     conns[0][how]();
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await until(() => page.win.document.querySelector('.ytaf-ui-container label'));
-    const input = (text) => {
-      const label = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-        .find((l) => l.textContent.trim() === text);
-      return label && label.querySelector('input');
-    };
-    input('Remove Mixes').click();
+    const input = (key) => setting(page.win, key);
+    input('removeMixes').click();
     if (how === 'lose') {
       // The first write after finds the connection gone, and forgets it.
       await until(() => stored(page.win).removeMixes === true, 2000);
       await wait(100);
       t('closed (lose): precondition: the write on the lost connection did not land', conns.length === 1 &&
         JSON.parse(data.get(KEY)).removeMixes !== true, data.get(KEY));
-      input('Hide Repeated Videos').click();
+      input('hideDuplicateVideos').click();
     }
     const copied = await until(() => JSON.parse(data.get(KEY)).removeMixes === true, 3000);
     t('closed (' + how + '): the next write opens the database again and is copied', copied && conns.length === 2,
@@ -1665,12 +1508,8 @@ run(async () => {
     await until(() => deadlines.length === 1, 4000);
     t('open with no answer: precondition: the start’s copy waits for it with a deadline', deadlines.length === 1,
       String(deadlines.length));
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await until(() => page.win.document.querySelector('.ytaf-ui-container label'));
-    const label = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Remove Mixes');
-    label.querySelector('input').click();
+    const mixes = setting(page.win, 'removeMixes');
+    mixes.click();
     await until(() => deadlines.length === 2, 2000);
     t('open with no answer: a write meanwhile has its own deadline', deadlines.length === 2, String(deadlines.length));
     for (const fire of deadlines) fire();
@@ -1679,7 +1518,7 @@ run(async () => {
     await wait(100);
     t('open with no answer: the writes it gave up on are not made once the open answers', conns.length === 1 && !data.has(KEY),
       String(data.get(KEY)));
-    label.querySelector('input').click();
+    mixes.click();
     const later = await until(() => data.has(KEY) && JSON.parse(data.get(KEY)).removeMixes === false, 3000);
     t('...and a write after it is copied, the whole record', later && JSON.parse(data.get(KEY)).minVideoLength === '5',
       String(data.get(KEY)));
@@ -1736,16 +1575,12 @@ run(async () => {
       }
     });
     await until(() => deadlines.length === 1, 4000);
-    trustedKey(page.win, 404, page.win.document.body, 'keydown');
-    trustedKey(page.win, 404, page.win.document.body, 'keyup');
-    await until(() => page.win.document.querySelector('.ytaf-ui-container label'));
-    const label = Array.prototype.slice.call(page.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Remove Mixes');
+    const mixes = setting(page.win, 'removeMixes');
     const first = most.n;
     t('open never answers: precondition: the start’s write waits on the open', first > 0, String(first));
     for (let i = 0; i < 4; i++) {
       const before = deadlines.length;
-      label.querySelector('input').click();
+      mixes.click();
       await until(() => deadlines.length > before, 2000);
     }
     t('open never answers: precondition: four writes wait on it, each with its deadline', deadlines.length === 5,
@@ -1757,7 +1592,7 @@ run(async () => {
     const opened = idbOpts.opened;
     noAnswer[0]();
     await wait(20);
-    label.querySelector('input').click();
+    mixes.click();
     const again = await until(() => idbOpts.opened > opened, 2000);
     t('open never answers: past its deadline, the next write opens again', again, `${opened} -> ${idbOpts.opened}`);
   }

@@ -8,10 +8,8 @@
  *
  * Usage: node bench/preview-handover-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait, UA } = require('./harness.cjs');
+const { createReporter, bootPage, wait, UA, setting } = require('./harness.cjs');
 
-const GREEN = 404;
-const LABEL = 'Open Playing Previews Without Reloading';
 
 // Everything that needs the JSON.parse hook off, so a case can show the
 // switch keeps the hook by itself. With the left menu's entries learnt
@@ -77,14 +75,7 @@ function flags(node, out = []) {
   return out;
 }
 
-// Opens the panel on UI Tweaks and returns the switch's checkbox.
-function panelSwitch(win, label = LABEL) {
-  trustedKey(win, GREEN);
-  for (const tab of win.document.querySelectorAll('.ytaf-tab-btn')) tab.click();
-  return [...win.document.querySelectorAll('label')]
-    .filter((l) => l.textContent.indexOf(label) !== -1)
-    .map((l) => l.querySelector('input[type=checkbox]'))[0];
-}
+const panelSwitch = (win, key = 'continuePreviews') => setting(win, key);
 
 run(async () => {
   {
@@ -132,7 +123,7 @@ run(async () => {
     const before = flags(win.JSON.parse(JSON.stringify(browse(true))));
     t('everything off: the flag stays', before.every((f) => f === true), JSON.stringify(before));
     const box = panelSwitch(win);
-    t('the switch is in the panel, off', !!box && box.checked === false);
+    t('the switch is in the panel, off', box.checked === false);
     if (box) {
       box.click();
       const on = flags(win.JSON.parse(JSON.stringify(browse(true))));
@@ -171,7 +162,7 @@ run(async () => {
   {
     const { win, errors } = boot(ALL_OFF, LEARNT, { featureSwitches: {} });
     const box = panelSwitch(win);
-    t('animation: precondition, the switch is in the panel, off', !!box && box.checked === false &&
+    t('animation: precondition, the switch is in the panel, off', box.checked === false &&
       !('supportsPlayerResizeAnimation' in win.tectonicConfig.featureSwitches));
     if (box) {
       box.click();
@@ -196,8 +187,8 @@ run(async () => {
     const { win } = boot(Object.assign({}, ALL_OFF, { shrinkVideoBesideMenus: true, continuePreviews: true }), LEARNT, { featureSwitches: {} });
     const sw = () => win.tectonicConfig.featureSwitches;
     const both = sw().isSqueezebackCapable === true && sw().supportsPlayerResizeAnimation === true;
-    const box = panelSwitch(win, 'Shrink the Video Beside Menus');
-    t('shrink: its switch is in the panel, on', !!box && box.checked === true);
+    const box = panelSwitch(win, 'shrinkVideoBesideMenus');
+    t('shrink: its switch is in the panel, on', box.checked === true);
     if (box) box.click();
     t('shrink, off again: gone, and the preview switch stays', both && !('isSqueezebackCapable' in sw()) &&
       sw().supportsPlayerResizeAnimation === true, JSON.stringify(sw()));
@@ -210,7 +201,7 @@ run(async () => {
     // YouTube giving the same config back must not lose what it had.
     const { win, errors } = boot(ALL_OFF, LEARNT, { featureSwitches: { supportsPlayerResizeAnimation: false } });
     const box = panelSwitch(win);
-    t('animation, same config: precondition, off with YouTube\'s false', !!box && box.checked === false &&
+    t('animation, same config: precondition, off with YouTube\'s false', box.checked === false &&
       win.tectonicConfig.featureSwitches.supportsPlayerResizeAnimation === false);
     if (box) {
       box.click();

@@ -9,7 +9,7 @@
  * environment, instead of a Chrome 38 one. Both run with a
  * webOS 23 user agent.
  */
-const { createReporter, bootPage, trustedKey, wait, UA } = require('./harness.cjs');
+const { createReporter, bootPage, wait, UA, setting, settingRows } = require('./harness.cjs');
 
 const PREMIUM_URL = 'https://www.gstatic.com/youtube/img/branding/livingroom/premium/wordmark_truncated/fullcolor_white_57_2x_v2.png';
 const DEFAULT_URL = 'https://www.gstatic.com/youtube/img/branding/livingroom/youtube/wordmark/fullcolor_white_57_2x_v2.png';
@@ -338,45 +338,31 @@ reporter.run(async () => {
     win.close();
   }
   {
-    // The panel lists the learnt entries; ticking one hides it from the next guide on.
-    const { win, NS, pump } = boot({ enableAdBlock: false }, '', { 'ytaf-sidebar-entries': LEARNT });
+    // The settings list the learnt entries; OK on one hides it from the next guide on.
+    const { win, NS } = boot({ enableAdBlock: false }, '', { 'ytaf-sidebar-entries': LEARNT });
     await wait(300);
-    trustedKey(win, 404);
-    for (let i = 0; i < 20; i++) pump();
-    const section = Array.from(win.document.querySelectorAll('#ytaf-page-ui-tweaks .ytaf-settings-section'))
-      .find((s) => s.querySelector('.section-title')?.textContent === 'Hide Left Menu Entries');
-    t('[sidebar] a Hide Left Menu Entries section on UI Tweaks', !!section);
-    const rows = section ? Array.from(section.querySelectorAll('label')) : [];
-    t('[sidebar] one switch per learnt entry, all off',
-      JSON.stringify(rows.map((l) => l.textContent)) === JSON.stringify(['Search', 'Subscriptions', 'Music', 'Gaming']) &&
-      rows.every((l) => !l.querySelector('input').checked), JSON.stringify(rows.map((l) => l.textContent)));
-    const music = rows.find((l) => l.textContent === 'Music');
-    if (music) {
-      const input = music.querySelector('input');
-      input.checked = true;
-      input.dispatchEvent(new win.Event('change'));
-    }
+    const menu = setting(win, 'hiddenSidebarEntries');
+    const before = menu.list().map((e) => e.name + ' ' + e.note);
+    t('[sidebar] the Left menu row lists the learnt entries, all shown',
+      JSON.stringify(before) === JSON.stringify(['Search Shown', 'Subscriptions Shown', 'Music Shown', 'Gaming Shown']), JSON.stringify(before));
+    menu.pick('Music');
     await wait(300);
     const saved = JSON.parse(win.localStorage.getItem('ytaf-configuration'));
-    t('[sidebar] ticking a switch saves the entry as hidden',
+    t('[sidebar] OK on an entry saves it as hidden',
       JSON.stringify(saved.hiddenSidebarEntries) === JSON.stringify(['FEtopics_music']), JSON.stringify(saved.hiddenSidebarEntries));
     const out = win.JSON.parse(NS(sideGuide()));
     t('[sidebar] and the next guide comes without it',
       JSON.stringify(sideTitles(out)[2]) === JSON.stringify(['Gaming']), JSON.stringify(sideTitles(out)));
-    t('[sidebar] the switch stays ticked', !!music && music.querySelector('input').checked);
+    t('[sidebar] the entry is shown as hidden', menu.value === '1 hidden' && menu.list()[2].note === 'Hidden', menu.value);
     win.close();
   }
   {
     // A Hungarian TV's menu (as stored on a webOS 25 TV): the switches are in English all the same.
     const HU = JSON.stringify([{ id: 'search', title: 'Keresés' }, { id: 'FEsubscriptions', title: 'Feliratkozások' },
       { id: 'FElibrary', title: 'Könyvtár' }, { id: 'FEtopics_podcasts', title: 'Podcastok' }]);
-    const { win, pump } = boot({ enableAdBlock: false }, '', { 'ytaf-sidebar-entries': HU });
+    const { win } = boot({ enableAdBlock: false }, '', { 'ytaf-sidebar-entries': HU });
     await wait(300);
-    trustedKey(win, 404);
-    for (let i = 0; i < 20; i++) pump();
-    const section = Array.from(win.document.querySelectorAll('#ytaf-page-ui-tweaks .ytaf-settings-section'))
-      .find((s) => s.querySelector('.section-title')?.textContent === 'Hide Left Menu Entries');
-    const names = section ? Array.from(section.querySelectorAll('label')).map((l) => l.textContent) : [];
+    const names = setting(win, 'hiddenSidebarEntries').list().map((e) => e.name);
     t('[sidebar] the switches are named in English whatever language the menu came in',
       JSON.stringify(names) === JSON.stringify(['Search', 'Subscriptions', 'Library', 'Podcasts']), JSON.stringify(names));
     win.close();
@@ -395,22 +381,13 @@ reporter.run(async () => {
   }
   {
     // A stored value that is not a list counts as nothing hidden; the switches still work.
-    const { win, NS, pump } = boot({ enableAdBlock: false, hiddenSidebarEntries: 'oops' }, '',
+    const { win, NS } = boot({ enableAdBlock: false, hiddenSidebarEntries: 'oops' }, '',
       { 'ytaf-sidebar-entries': LEARNT });
     await wait(300);
-    trustedKey(win, 404);
-    for (let i = 0; i < 20; i++) pump();
-    const section = Array.from(win.document.querySelectorAll('#ytaf-page-ui-tweaks .ytaf-settings-section'))
-      .find((s) => s.querySelector('.section-title')?.textContent === 'Hide Left Menu Entries');
-    const music = section && Array.from(section.querySelectorAll('label')).find((l) => l.textContent === 'Music');
-    t('[sidebar] with a broken stored value the section is still built', !!music);
-    if (music) {
-      const input = music.querySelector('input');
-      input.checked = true;
-      input.dispatchEvent(new win.Event('change'));
-    }
+    const picked = setting(win, 'hiddenSidebarEntries').pick('Music');
+    t('[sidebar] with a broken stored value the entries are still listed', picked === '1 hidden', picked);
     const out = win.JSON.parse(NS(sideGuide()));
-    t('[sidebar] and ticking a switch still hides the entry',
+    t('[sidebar] and OK on one still hides the entry',
       JSON.stringify(sideTitles(out)[2]) === JSON.stringify(['Gaming']), JSON.stringify(sideTitles(out)));
     win.close();
   }
@@ -433,83 +410,53 @@ reporter.run(async () => {
     b.win.close();
   }
   {
-    const { win, pump } = boot({}, '');
+    const { win } = boot({}, '');
     await wait(300);
-    trustedKey(win, 404);
-    for (let i = 0; i < 20; i++) pump();
-    const section = Array.from(win.document.querySelectorAll('#ytaf-page-ui-tweaks .ytaf-settings-section'))
-      .find((s) => s.querySelector('.section-title')?.textContent === 'Hide Left Menu Entries');
-    t('[sidebar] before the menu has loaded, the section says so',
-      !!section && /None yet/.test(section.textContent) && !section.querySelector('label'));
+    const menu = setting(win, 'hiddenSidebarEntries');
+    menu.open();
+    const said = win.document.querySelector('.grp.say');
+    t('[sidebar] before the menu has loaded, the row says so', !!said && /None yet/.test(said.textContent));
     win.JSON.parse(win.JSON.stringify(sideGuide()));
-    const rows = section ? section.querySelectorAll('label').length : 0;
+    const rows = menu.list().length;
     t('[sidebar] and lists the entries once it has', rows === 4, String(rows));
     win.close();
   }
 
-  // ---------- 3. Page 1 sizing ----------
+  // ---------- 3. The settings ----------
   {
-    const { win, pump } = boot({});
+    const { win } = boot({});
     await wait(300);
-    trustedKey(win, 404);
-    for (let i = 0; i < 20; i++) pump();
-    const filters = win.document.querySelector('#ytaf-page-filters');
-    const ui = win.document.querySelector('#ytaf-page-interface');
-    t('[panel] Remove Live Videos row present',
-      !!filters && /Remove Live Videos/.test(filters.textContent), filters && filters.textContent.slice(0, 80));
-    t('[panel] AI Videos row present',
-      !!filters && /AI Videos/.test(filters.textContent) && !/Mark AI Videos/.test(filters.textContent));
-    t('[panel] YouTube Logo is now a selector, not a checkbox',
-      !!ui && /YouTube Logo/.test(ui.textContent) &&
-      !/Hide YouTube Logo/.test(ui.textContent));
-    const css = Array.from(win.document.querySelectorAll('style')).map((s) => s.textContent).join('\n');
-    t('[panel] sectioned-page density rules shipped', /\.ytaf-page-sectioned label/.test(css));
-    t('[panel] settings page can scroll rather than clip', /overflow-y:\s*auto/.test(css));
+    const rows = settingRows(win);
+    t('[settings] rows for the live videos, the AI videos and the YouTube logo',
+      ['removeLiveVideos', 'aiVideos', 'logoStyle'].every((key) => rows.some((r) => r.key === key)), rows.length + ' rows');
   }
 
   {
-    // AI Videos: one Show / Mark / Remove row, usable with Ad Blocking off
-    // (Mark works without it).
+    // AI videos: Shown, Marked or Hidden, usable with Ads shown (Marked works
+    // without it).
     const h = boot({ enableAdBlock: false, aiVideos: 'remove' });
     await wait(300);
-    trustedKey(h.win, 404);
-    for (let i = 0; i < 20; i++) h.pump();
-    const row = h.win.document.querySelector('#ytaf-ai-videos');
-    const value = () => row.querySelector('.current-value').textContent;
-    t('[panel] AI Videos is one row showing the stored choice, Remove saying it needs Ad Blocking',
-      !!row && value() === 'Remove (needs Ad Blocking)', row && value());
-    t('[panel] AI Videos stays usable when Ad Blocking is off', row.tabIndex === 0 && row.style.opacity !== '0.5');
-    t('[panel] no separate Remove / Mark AI checkboxes', !h.win.document.querySelector('#ytaf-remove-ai, #ytaf-mark-ai'));
-    const adBlock = [...h.win.document.querySelectorAll('.ytaf-ui-container label')]
-      .find((l) => l.textContent.trim() === 'Ad Blocking').querySelector('input');
-    adBlock.checked = true;
-    adBlock.dispatchEvent(new h.win.Event('change', { bubbles: true }));
-    await wait(50);
-    t('[panel] Ad Blocking switched on: the row says Remove', value() === 'Remove', value());
+    const row = setting(h.win, 'aiVideos');
+    t('[settings] AI videos shows the stored choice, and says what Hidden needs',
+      row.value === 'Hidden' && /Hidden needs Ads set to Hidden/.test(row.text), row.value + ' ' + row.text);
+    t('[settings] AI videos stays usable with the ads shown', !row.dead);
     h.win.close();
   }
   {
     const h = boot({ enableAdBlock: true, aiVideos: 'show' });
     await wait(300);
-    trustedKey(h.win, 404);
-    for (let i = 0; i < 20; i++) h.pump();
-    const row = h.win.document.querySelector('#ytaf-ai-videos');
-    const value = () => row.querySelector('.current-value').textContent;
-    t('[panel] AI Videos starts at Show', value() === 'Show', value());
-    row.click();
-    t('[panel] OK cycles to Mark', value() === 'Mark', value());
-    row.click();
+    const row = setting(h.win, 'aiVideos');
+    t('[settings] AI videos starts at Shown', row.value === 'Shown', row.value);
+    t('[settings] then Marked', row.step() === 'Marked', row.value);
+    row.step();
     await wait(300);
-    t('[panel] ...then Remove', value() === 'Remove', value());
+    t('[settings] ...then Hidden', row.value === 'Hidden', row.value);
     const saved = JSON.parse(h.win.localStorage.getItem('ytaf-configuration'));
-    t('[panel] the choice persists as one setting', saved.aiVideos === 'remove' && !('markAiVideos' in saved) && !('removeAiVideos' in saved), JSON.stringify([saved.aiVideos, saved.markAiVideos, saved.removeAiVideos]));
+    t('[settings] the choice persists as one setting', saved.aiVideos === 'remove' && !('markAiVideos' in saved) && !('removeAiVideos' in saved), JSON.stringify([saved.aiVideos, saved.markAiVideos, saved.removeAiVideos]));
     h.win.close();
     const h2 = boot(saved);
     await wait(300);
-    trustedKey(h2.win, 404);
-    for (let i = 0; i < 20; i++) h2.pump();
-    const row2 = h2.win.document.querySelector('#ytaf-ai-videos');
-    t('[panel] persisted Remove is shown after a restart', row2.querySelector('.current-value').textContent === 'Remove');
+    t('[settings] the stored choice is shown after a restart', setting(h2.win, 'aiVideos').value === 'Hidden');
     h2.win.close();
   }
 
