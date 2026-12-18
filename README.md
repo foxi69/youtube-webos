@@ -651,7 +651,7 @@ Releases are drafted automatically and published only after a test on the TV:
    shows it, and moves the version flags of `screenshots/fork-trail.svg` on to the last three releases
    ([`tools/release-bump.cjs`](tools/release-bump.cjs)). None of them moves back for a release older than what
    `main` has. Without a CHANGELOG section for the version it stops before it writes any of this: add the section on `main` and
-   run the workflow again. Tick **Set as a pre-release** first to let testers download it while the Homebrew repository and
+   press **Re-run all jobs** on that same run (one started by hand leaves the version files as they were). Tick **Set as a pre-release** first to let testers download it while the Homebrew repository and
    `main` stay on the latest full release.
 
 **Version rule:** the draft takes the version in `package.json` while that is not published yet, so raising it by

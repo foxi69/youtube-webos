@@ -127,7 +127,7 @@ jobs:
           subprocess.run(['git', 'fetch', '--depth=1', 'origin', 'main'], check=True)
           changelog = subprocess.run(['git', 'show', 'FETCH_HEAD:CHANGELOG.md'], check=True, capture_output=True).stdout.decode('utf-8')
           if f"## [{version}] - " not in changelog:
-              print(f"::error::CHANGELOG.md on main has no section for {version}. Add it, then run this workflow again.")
+              print(f"::error::CHANGELOG.md on main has no section for {version}. Add it, then press Re-run all jobs on this run.")
               sys.exit(1)
 
           # By the app id: releases before it was changed have other packages.
