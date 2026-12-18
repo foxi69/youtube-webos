@@ -357,6 +357,14 @@ check('request: a GET whose answer is cut off twice, then whole, succeeds',
 opener, st = urlopen_failing(1, 404)
 fw.urllib.request.urlopen = opener
 check('request: a GET 404 is skipped at once', fw.get('/x') is None and st['n'] == 1, st)
+for name in ('open_report', 'state_issue'):
+    opener, st = urlopen_failing(1, 422)
+    fw.urllib.request.urlopen = opener
+    try:
+        found = getattr(fw, name)()
+        check(f'{name}: a refused issue list stops the run, not "no issue"', False, found)
+    except RuntimeError:
+        check(f'{name}: a refused issue list stops the run, not "no issue"', st['n'] == 1, st)
 fw.urllib.request.urlopen = real_urlopen
 
 # --- cut(): a report over GitHub's body limit is cut, and says so ---
@@ -447,13 +455,13 @@ if posts:
           (len(summary), summary[:80]))
 
 # --- main(): commits left out are listed in a report, and alone open none ---
-def run_main(commits, files_of, cut=None):
+def run_main(commits, files_of, cut=None, open_issues=(), comments=None):
     spec.loader.exec_module(fw)
     fw.time.sleep = lambda s: None
     if cut:
         fw.cut = cut
     routes = {
-        '/repos/me/youtube-webos/issues': lambda p: [],
+        '/repos/me/youtube-webos/issues': lambda p: list(open_issues) if p.get('state') == 'open' else [],
         '/repos/me/youtube-webos/labels/fork-watch': {'name': 'fork-watch'},
         '/repos/me/youtube-webos/commits': [],
         '/repos/up/youtube-webos': {'full_name': 'up/youtube-webos', 'forks_count': 1, 'pushed_at': None},
@@ -479,6 +487,8 @@ def run_main(commits, files_of, cut=None):
     fw.main()
     posts = [c[2] for c in api.calls if c[0] == 'POST' and c[1] == '/repos/me/youtube-webos/issues']
     reports = [b for b in posts if b['title'] != fw.STATE_TITLE]
+    if comments is not None:
+        comments += [(c[1], c[2]['body']) for c in api.calls if c[0] == 'POST' and c[1].endswith('/comments')]
     state = {'body': [b for b in posts if b['title'] == fw.STATE_TITLE][-1]['body']}
     return reports, fw.known_commits(state), fw.retry_forks(state)
 
@@ -503,6 +513,24 @@ reports, known, retry = run_main([docs_c, code_c], {docs_c['sha']: ['README.md']
 check('main: a commit left out that the cut issue no longer lists stays pending, its fork kept for a retry',
       len(reports) == 1 and docs_c['sha'][:12] not in known and code_c['sha'][:12] in known and
       retry == {'dev/youtube-webos'}, (known, retry))
+
+# --- main(): while a report is open, the next one is a comment on it ---
+comments = []
+reports, known, retry = run_main([code_c], {code_c['sha']: ['src/ui.js']}, comments=comments, open_issues=[
+    {'number': 9, 'title': fw.STATE_TITLE},
+    {'number': 8, 'title': 'Fork watch 2026-11-10: a pull request', 'pull_request': {}},
+    {'number': 6, 'title': 'Fork watch 2026-11-10: 1 commit(s)'},
+    {'number': 5, 'title': 'Fork watch 2026-11-09: 1 commit(s)'}])
+check('main: an open report gets the findings as a comment, the newest one, and no issue is opened',
+      reports == [] and [p for p, _ in comments] == ['/repos/me/youtube-webos/issues/6/comments'], (reports, comments))
+check('main: ...the comment has the title and the commit, which is marked as reported',
+      comments and comments[0][1].startswith('# Fork watch 2026-11-11: 1 commit(s)') and
+      'A real fix' in comments[0][1] and code_c['sha'][:12] in known, (comments, known))
+comments = []
+reports, known, retry = run_main([code_c], {code_c['sha']: ['src/ui.js']}, comments=comments,
+                                 open_issues=[{'number': 9, 'title': fw.STATE_TITLE}])
+check('main: with no report open (the state issue is none), a new issue is opened',
+      len(reports) == 1 and comments == [], (reports, comments))
 
 shutil.rmtree(SUMMARY_DIR, ignore_errors=True)
 
