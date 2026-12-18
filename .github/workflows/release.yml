@@ -61,7 +61,8 @@ jobs:
         run: |
           # Read once, and the job stops if that fails: an error taken for "not
           # published" would put this build over a published release.
-          releases="$(gh api "repos/${{ github.repository }}/releases?per_page=100")"
+          releases="$(gh api --paginate --slurp "repos/${{ github.repository }}/releases?per_page=100")"
+          releases="$(jq add <<< "$releases")"
           has() { jq -e --arg tag "v$1" --argjson draft "$2" 'any(.[]; .tag_name == $tag and .draft == $draft)' <<< "$releases" > /dev/null; }
           version="$(node -p "require('./package.json').version")"
           prerelease=false
@@ -144,7 +145,12 @@ jobs:
             echo "Pre-release $TAG refreshed: ${{ github.server_url }}/${{ github.repository }}/releases/tag/$TAG" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           elif [ "${{ steps.version.outputs.exists }}" = "true" ]; then
-            # Without --draft: one published meanwhile would be taken back to a draft.
+            # Published while this was building: its package stays as people got it.
+            draft="$(gh release view "$TAG" --json isDraft --jq .isDraft)"
+            if [ "$draft" != "true" ]; then
+              echo "$TAG was published meanwhile: left alone" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
             gh release edit "$TAG" --target "$GITHUB_SHA" --title "YouTube Foxtended $VERSION" --notes-file notes.md
             gh release upload "$TAG" out/*.ipk --clobber
           else

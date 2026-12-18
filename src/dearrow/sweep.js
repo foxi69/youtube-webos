@@ -14,6 +14,7 @@ import { currentOriginalThumb } from './tiles.js';
 
 // The URL inside a CSS background-image value.
 const BACKGROUND_URL_RE = /url\("?([^")]+)"?\)/;
+const VIDEO_CONTENT_RE = /^[\w-]{11}$/;
 const BADGE_CLASS = 'ytaf-dearrow-badge';
 // The last line of a tile drawn before its answer came (dearrow.css).
 const LINE_ATTR = 'data-ytaf-dearrow-badge';
@@ -53,7 +54,10 @@ function setText(el, text) {
 }
 
 /** The video a rendered tile shows, from its thumbnail, or undefined. */
-function tileVideo(thumbEl) {
+function tileVideo(tile, thumbEl) {
+  // A playlist or a mix shows the thumbnail of one of its videos, under a name of its own.
+  const contentId = tile.__instance?.props?.data?.contentId;
+  if (contentId && !VIDEO_CONTENT_RE.test(contentId)) return undefined;
   const background = thumbEl && thumbEl.style.backgroundImage;
   if (!background) return undefined;
   const shown = BACKGROUND_URL_RE.exec(background);
@@ -142,7 +146,7 @@ export function sweepTiles(restoreAll) {
   const tileVideos = [];
   for (let i = 0; i < tiles.length; i++) {
     const thumbEl = tiles[i].querySelector(SELECTORS.THUMBNAIL);
-    const video = tileVideo(thumbEl);
+    const video = tileVideo(tiles[i], thumbEl);
     thumbEls.push(thumbEl);
     tileVideos.push(video);
     if (!video || restoreAll) continue;

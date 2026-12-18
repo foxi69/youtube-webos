@@ -326,6 +326,15 @@ run(async () => {
     t('search result (lockup) on screen: DeArrow\'s title', lockupTitle(el) === 'the iPhone review', lockupTitle(el));
     t('...and its thumbnail', lockupThumb(el).indexOf('COPY') !== -1, lockupThumb(el));
     t('...its channel line untouched', el.querySelector('yt-metadata-row').textContent === 'Channel');
+    // A mix shows the thumbnail of its first video (webOS 26, 2026-12-18): its own name stays.
+    const mix = renderLockup(win, lockup('custom00001', 'Mix'), { onScreen: true });
+    mix.__instance = { props: { data: { contentType: 'LOCKUP_CONTENT_TYPE_PLAYLIST', contentId: 'RDcustom00001' } } };
+    const again = renderLockup(win, lockup('custom00001', 'Clickbait'), { onScreen: true });
+    again.__instance = { props: { data: { contentType: 'LOCKUP_CONTENT_TYPE_VIDEO', contentId: 'custom00001' } } };
+    parse(browse([lockup('custom00001', 'Clickbait')]));
+    await waitFor(() => lockupTitle(again) === 'the iPhone review', 2500);
+    t('a mix with that video\'s thumbnail keeps its title and thumbnail', lockupTitle(again) === 'the iPhone review' &&
+      lockupTitle(mix) === 'Mix' && lockupThumb(mix).indexOf('COPY') === -1, `${lockupTitle(again)} / ${lockupTitle(mix)}`);
     // YouTube's frame (4:3, the picture between bars) in the lockup's 16:9 box: cropped, not squashed.
     const frame = renderLockup(win, lockup('framed00001', 'x'));
     frame.querySelector('thumbnail image').style.backgroundImage = 'url("https://i.ytimg.com/vi/framed00001/hq1.jpg")';

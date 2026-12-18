@@ -43,6 +43,7 @@ The settings are a new screen too: every setting of the old one is there, under 
 + Playback speed: a video opened from its playing preview for the second time keeps your speed too, instead of 1x. Turning the speed off on Home no longer loads the video you left there again.
 + SponsorBlock: going back to the last skipped part works when a shorter part lies inside a longer one (it was skipped again at once), and a long live stream shows no "Infinity:NaN:NaN" beside its time.
 + The most replayed graph is asked for again a minute after a failed try, not only with the next video.
++ DeArrow: a mix or a playlist that shows the thumbnail of one of its videos keeps its own title and picture.
 + Dislike count on webOS 4: the description panel notices again that it is on the screen.
 + Recommended videos hidden, and the only video of your queue opened: no empty part is left under the player.
 
