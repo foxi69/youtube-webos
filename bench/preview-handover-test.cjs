@@ -8,10 +8,8 @@
  *
  * Usage: node bench/preview-handover-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait, UA } = require('./harness.cjs');
+const { createReporter, bootPage, wait, UA, setting } = require('./harness.cjs');
 
-const GREEN = 404;
-const LABEL = 'Open Playing Previews Without Reloading';
 
 // Everything that needs the JSON.parse hook off, so a case can show the
 // switch keeps the hook by itself. With the left menu's entries learnt
@@ -25,12 +23,12 @@ const ALL_OFF = {
   subtitlesAtStart: 'youtube', forceOriginalAudio: false, extendLongPressMenu: false,
   enableDeArrow: false, hiddenSidebarEntries: []
 };
-const LEARNT = { 'ytaf-sidebar-entries': JSON.stringify([{ id: 'FEtopics_music', title: 'Music' }]) };
+const LEARNT = { 'foxtended-sidebar-entries': JSON.stringify([{ id: 'FEtopics_music', title: 'Music' }]) };
 
 // `tectonic`: YouTube's player config as the page had it before the bundle ran.
 function boot(cfg, storage = {}, tectonic) {
   const { win, errors } = bootPage({
-    // The webOS 23 user agent on both builds.
+    // The webOS 23 user agent in both runs.
     userAgent: UA.webos23,
     config: cfg,
     storage,
@@ -38,7 +36,7 @@ function boot(cfg, storage = {}, tectonic) {
     // The legacy environment has no Element#remove here.
     restoreRemove: false,
     raf: 'none',
-    // Before the environment of the build is applied: on the legacy build
+    // Before the environment is applied: in a legacy run
     // this fetch is taken away with jsdom's, and the bundle's polyfill runs.
     setup: (w) => { w.fetch = () => Promise.reject(new Error('offline')); },
     beforeEval: (w) => { if (tectonic) w.tectonicConfig = tectonic; }
@@ -77,14 +75,7 @@ function flags(node, out = []) {
   return out;
 }
 
-// Opens the panel on UI Tweaks and returns the switch's checkbox.
-function panelSwitch(win, label = LABEL) {
-  trustedKey(win, GREEN);
-  for (const tab of win.document.querySelectorAll('.ytaf-tab-btn')) tab.click();
-  return [...win.document.querySelectorAll('label')]
-    .filter((l) => l.textContent.indexOf(label) !== -1)
-    .map((l) => l.querySelector('input[type=checkbox]'))[0];
-}
+const panelSwitch = (win, key = 'continuePreviews') => setting(win, key);
 
 run(async () => {
   {
@@ -132,14 +123,14 @@ run(async () => {
     const before = flags(win.JSON.parse(JSON.stringify(browse(true))));
     t('everything off: the flag stays', before.every((f) => f === true), JSON.stringify(before));
     const box = panelSwitch(win);
-    t('the switch is in the panel, off', !!box && box.checked === false);
+    t('the switch is in the panel, off', box.checked === false);
     if (box) {
       box.click();
       const on = flags(win.JSON.parse(JSON.stringify(browse(true))));
       t('switched on in the panel: cleared from the next response', on.every((f) => f === false), JSON.stringify(on));
       // The write to storage is debounced.
       await wait(400);
-      t('and stored', JSON.parse(win.localStorage.getItem('ytaf-configuration')).continuePreviews === true);
+      t('and stored', JSON.parse(win.localStorage.getItem('foxtended-configuration')).continuePreviews === true);
       box.click();
       const off = flags(win.JSON.parse(JSON.stringify(browse(true))));
       t('switched off again: the flag stays', off.every((f) => f === true), JSON.stringify(off));
@@ -171,7 +162,7 @@ run(async () => {
   {
     const { win, errors } = boot(ALL_OFF, LEARNT, { featureSwitches: {} });
     const box = panelSwitch(win);
-    t('animation: precondition, the switch is in the panel, off', !!box && box.checked === false &&
+    t('animation: precondition, the switch is in the panel, off', box.checked === false &&
       !('supportsPlayerResizeAnimation' in win.tectonicConfig.featureSwitches));
     if (box) {
       box.click();
@@ -196,8 +187,8 @@ run(async () => {
     const { win } = boot(Object.assign({}, ALL_OFF, { shrinkVideoBesideMenus: true, continuePreviews: true }), LEARNT, { featureSwitches: {} });
     const sw = () => win.tectonicConfig.featureSwitches;
     const both = sw().isSqueezebackCapable === true && sw().supportsPlayerResizeAnimation === true;
-    const box = panelSwitch(win, 'Shrink the Video Beside Menus');
-    t('shrink: its switch is in the panel, on', !!box && box.checked === true);
+    const box = panelSwitch(win, 'shrinkVideoBesideMenus');
+    t('shrink: its switch is in the panel, on', box.checked === true);
     if (box) box.click();
     t('shrink, off again: gone, and the preview switch stays', both && !('isSqueezebackCapable' in sw()) &&
       sw().supportsPlayerResizeAnimation === true, JSON.stringify(sw()));
@@ -210,7 +201,7 @@ run(async () => {
     // YouTube giving the same config back must not lose what it had.
     const { win, errors } = boot(ALL_OFF, LEARNT, { featureSwitches: { supportsPlayerResizeAnimation: false } });
     const box = panelSwitch(win);
-    t('animation, same config: precondition, off with YouTube\'s false', !!box && box.checked === false &&
+    t('animation, same config: precondition, off with YouTube\'s false', box.checked === false &&
       win.tectonicConfig.featureSwitches.supportsPlayerResizeAnimation === false);
     if (box) {
       box.click();

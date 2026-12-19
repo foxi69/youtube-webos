@@ -5,8 +5,8 @@
  *
  *   node bench/module-behaviour-test.cjs <bundle> [legacy|modern]
  *
- * `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
- * with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+ * `modern`: the bundle, in a Chrome 87 environment
+ * with a webOS 23 user agent, instead of a Chrome 38 one.
  */
 const { createReporter, bootPage, wait } = require('./harness.cjs');
 
@@ -27,7 +27,7 @@ function boot(cfg, html, url) {
     raf: 'manual',
     frameTime: 0,
     // Before the environment is applied: the Chrome 38 one takes this fetch
-    // away again, so only the modern bundle sees it.
+    // away again, so only a modern run sees it.
     setup(win) {
       win.fetch = () => Promise.reject(new Error('offline'));
       win.Element.prototype.getBoundingClientRect = function () {
@@ -173,7 +173,7 @@ run(async () => {
       const e = { isTrusted: true, keyCode: code,
                   key: code === 40 ? 'ArrowDown' : code === 38 ? 'ArrowUp' : 'Enter',
                   preventDefault() {}, stopPropagation() {} };
-      if (synthetic) e.__ytafSynthetic = true;
+      if (synthetic) e.__foxtendedSynthetic = true;
       ryd.handleNavigation(e);
       return e;
     };
@@ -193,7 +193,7 @@ run(async () => {
 
     const de = new win.KeyboardEvent('keydown', { bubbles: true, cancelable: true });
     Object.defineProperty(de, 'keyCode', { get: () => 40, configurable: true });
-    de.__ytafSynthetic = true;
+    de.__foxtendedSynthetic = true;
     d.activeElement.dispatchEvent(de);
     await tick();
     t('mod-synthesised ArrowDown ignored through real dispatch',

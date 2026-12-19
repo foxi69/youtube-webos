@@ -5,7 +5,7 @@
  *
  * Usage: node bench/caption-style-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait, until, UA } = require('./harness.cjs');
+const { createReporter, bootPage, wait, UA, setting } = require('./harness.cjs');
 
 const KEY = 'yt-player-caption-display-settings';
 const DAY = 24 * 60 * 60 * 1000;
@@ -30,7 +30,7 @@ function boot(config, storage, setup) {
 }
 
 const record = (win) => JSON.parse(win.localStorage.getItem(KEY) || 'null');
-const settings = (win) => JSON.parse(win.localStorage.getItem('ytaf-configuration') || '{}');
+const settings = (win) => JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}');
 
 const { t, run } = createReporter();
 
@@ -90,10 +90,10 @@ run(async () => {
   {
     const { win } = boot({ captionStyleBackup: { [KEY]: STYLE }, subtitlePosition: 'high' });
     await wait(50);
-    t('Subtitle Position Highest puts its class on <html>', win.document.documentElement.classList.contains('ytaf-subs-high') &&
-      !!win.document.getElementById('ytaf-subtitle-position'));
-    const css = win.document.getElementById('ytaf-subtitle-position').textContent;
-    t('...and its rule lifts each caption window', /html\.ytaf-subs-high \.ytp-caption-window-container \.caption-window \{ transform: translateY\(-16vh\)/.test(css), css);
+    t('Subtitle Position Highest puts its class on <html>', win.document.documentElement.classList.contains('foxtended-subs-high') &&
+      !!win.document.getElementById('foxtended-subtitle-position'));
+    const css = win.document.getElementById('foxtended-subtitle-position').textContent;
+    t('...and its rule lifts each caption window', /html\.foxtended-subs-high \.ytp-caption-window-container \.caption-window \{ transform: translateY\(-16vh\)/.test(css), css);
     // On the TV the caption area is static and 0 px high: a transform on it makes
     // it the windows' containing block, and they went above the top of the screen.
     t('...and leaves the caption area itself alone', !/\.ytp-caption-window-container \{/.test(css), css);
@@ -102,27 +102,16 @@ run(async () => {
     const { win } = boot({ subtitlePosition: 'default' });
     await wait(50);
     t('Subtitle Position Default: no class, no stylesheet',
-      !win.document.documentElement.className.includes('ytaf-subs') && !win.document.getElementById('ytaf-subtitle-position'));
+      !win.document.documentElement.className.includes('foxtended-subs') && !win.document.getElementById('foxtended-subtitle-position'));
   }
   // ---- Subtitle Position changed in the panel ----
   {
     const { win, errors } = boot({ subtitlePosition: 'high' });
-    const classes = () => [...win.document.documentElement.classList].filter((c) => c.startsWith('ytaf-subs')).join(' ');
-    trustedKey(win, 404);
-    await until(() => win.document.querySelector('.ytaf-ui-container'));
-    const panel = win.document.querySelector('.ytaf-ui-container');
-    for (let i = 0; i < 20; i++) panel.ensurePage(i);
-    const row = [...panel.querySelectorAll('.shortcut-control-row')]
-      .find((r) => (r.querySelector('.shortcut-label') || {}).textContent.trim() === 'Subtitle Position');
-    t('the panel has the Subtitle Position row, on Highest', !!row && row.querySelector('.current-value').textContent === 'Highest' &&
-      classes() === 'ytaf-subs-high', row ? row.querySelector('.current-value').textContent + ' ' + classes() : 'no row');
-    if (!row) return;
-    row.click();
-    t('set back to Default: the lift is gone', row.querySelector('.current-value').textContent === 'Default' && classes() === '',
-      row.querySelector('.current-value').textContent + ' [' + classes() + ']');
-    row.click();
-    t('...and on to Higher: its lift alone', row.querySelector('.current-value').textContent === 'Higher' && classes() === 'ytaf-subs-raised',
-      row.querySelector('.current-value').textContent + ' [' + classes() + ']');
+    const classes = () => [...win.document.documentElement.classList].filter((c) => c.startsWith('foxtended-subs')).join(' ');
+    const row = setting(win, 'subtitlePosition');
+    t('the settings have the Position row, on Highest', row.value === 'Highest' && classes() === 'foxtended-subs-high', row.value + ' ' + classes());
+    t('set back to Normal: the lift is gone', row.step() === 'Normal' && classes() === '', row.value + ' [' + classes() + ']');
+    t('...and on to Higher: its lift alone', row.step() === 'Higher' && classes() === 'foxtended-subs-raised', row.value + ' [' + classes() + ']');
     t('...with no page error', errors.length === 0, errors[0]);
   }
   // ---- A style changed just before the app goes to the background ----

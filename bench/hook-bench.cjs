@@ -26,7 +26,7 @@ const dom = new JSDOM(
 const win = dom.window;
 setUserAgent(win, legacy ? UA.webos3 : UA.webos23);
 win.launchParams = JSON.stringify({});
-win.__ytaf_debug__ = false;
+win.__foxtended_debug__ = false;
 if (!win.requestAnimationFrame) win.requestAnimationFrame = (cb) => win.setTimeout(() => cb(Date.now()), 16);
 if (!win.cancelAnimationFrame) win.cancelAnimationFrame = (id) => win.clearTimeout(id);
 win.XMLHttpRequest = class { open(){} send(){} setRequestHeader(){} getResponseHeader(){return null;} addEventListener(){} };
@@ -39,13 +39,13 @@ win.eval(fs.readFileSync(bundlePath, 'utf8'));
 
 // Turn on every filter so the hook does its maximum work (the worst case a
 // user can actually configure).
-const cfg = JSON.parse(win.localStorage.getItem('ytaf-configuration') || '{}');
+const cfg = JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}');
 Object.assign(cfg, {
   enableAdBlock: true, enableTrackingBlock: true, removeGlobalShorts: true,
   removeTopLiveGames: true, removeMostRelevant: true,
   hideEndcards: true, enableLegacyEmojiFix: legacy
 });
-win.localStorage.setItem('ytaf-configuration', JSON.stringify(cfg));
+win.localStorage.setItem('foxtended-configuration', JSON.stringify(cfg));
 
 setTimeout(() => {
   const hookedParse = win.JSON.parse;

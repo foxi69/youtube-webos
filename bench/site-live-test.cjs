@@ -12,8 +12,11 @@ const pkg = require('../package.json');
 const rel = parse(md, 3);
 assert.strictEqual(rel.length, 3);
 assert.notStrictEqual(rel[0].version, 'Unreleased');
-// The newest released section is the version package.json carries.
-assert.strictEqual(rel[0].version, pkg.version);
+// The newest released section is the version package.json carries, or that version is still to come:
+// newer, with its notes under Unreleased.
+const toCome = /^## \[Unreleased\]\s+(?!## \[)\S/m.test(md) &&
+  pkg.version.localeCompare(rel[0].version, 'en', { numeric: true }) > 0;
+if (!toCome) assert.strictEqual(rel[0].version, pkg.version);
 for (const r of rel) {
   assert.match(r.date, /^\d{4}\/\d{2}\/\d{2}$/, r.version);
   assert.ok(r.html.includes('<li>'), r.version);

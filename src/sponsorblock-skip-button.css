@@ -2,7 +2,7 @@
    bottom right, above the player's controls, as YouTube's own ad Skip button.
    right and bottom are set from the player's place (place() in the module);
    these are the full-screen player's until then. */
-.ytaf-sb-skip-button {
+.foxtended-sb-skip-button {
   position: fixed;
   right: 4vh;
   bottom: 22vh;
@@ -21,16 +21,16 @@
   cursor: pointer;
 }
 
-.ytaf-sb-skip-button:hover {
+.foxtended-sb-skip-button:hover {
   background: rgba(0, 0, 0, 0.9);
   border-color: #fff;
 }
 
-.ytaf-sb-skip-label::after {
+.foxtended-sb-skip-label::after {
   content: ' \25B6\25B6';
 }
 
-.ytaf-sb-skip-key {
+.foxtended-sb-skip-key {
   margin-left: 1.3vh;
   padding: 0.2vh 0.9vh;
   border-radius: 0.5vh;
@@ -40,7 +40,7 @@
   color: #fff;
 }
 
-.ytaf-sb-skip-key-blue { background: #1565c0; }
-.ytaf-sb-skip-key-red { background: #c62828; }
-.ytaf-sb-skip-key-green { background: #2e7d32; }
-.ytaf-sb-skip-key-yellow { background: #f9a825; color: #000; }
+.foxtended-sb-skip-key-blue { background: #1565c0; }
+.foxtended-sb-skip-key-red { background: #c62828; }
+.foxtended-sb-skip-key-green { background: #2e7d32; }
+.foxtended-sb-skip-key-yellow { background: #f9a825; color: #000; }

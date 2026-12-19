@@ -1,7 +1,6 @@
 /**
- * [ytaf] DeArrow's title formatter without \p{...} regular expressions, for the
- * legacy build (webOS 3 to 6: Chrome 38 to 79), where src/vendor/dearrow's
- * cannot run before Chrome 64 and is left out for its size.
+ * [foxtended] DeArrow's title formatter without \p{...} regular expressions, for
+ * webOS 3 to 5, which cannot run src/vendor/dearrow's.
  *
  * From Bolli YouTube (github.com/aktiwers/bolli-youtube, GPL-3.0-only),
  * src/youtube/api/title-format.ts at 27445b1 (0.1.382), itself ported from
@@ -605,5 +604,5 @@ function isSelector(s: string, i: number): number {
     return 0;
 }
 
-// [ytaf] The steps on their own: Remove Emojis and Fancy Text is a setting of its own here.
+// [foxtended] The steps on their own: Remove Emojis and Fancy Text is a setting of its own here.
 export { toTitleCase, cleanEmojis, cleanFancyText };

@@ -112,6 +112,18 @@ function applyChrome38Downgrade(win) {
     win.EventTarget = Illegal;
     del.push('new EventTarget()');
   }
+  // The RegExp u flag is Chrome 50, \p{...} in it Chrome 64: a pattern built at
+  // runtime throws there, which is how formatter.js tells what the TV can run.
+  const NativeRegExp = win.RegExp;
+  const checkFlags = (args) => {
+    if (/u/.test(String(args[1] || ''))) throw new win.SyntaxError("Invalid flags supplied to RegExp constructor '" + args[1] + "'");
+  };
+  win.RegExp = new Proxy(NativeRegExp, {
+    construct(target, args) { checkFlags(args); return Reflect.construct(target, args); },
+    apply(target, self, args) { checkFlags(args); return Reflect.apply(target, self, args); }
+  });
+  del.push('RegExp u flag');
+
   // The event constructors the app uses are left as they are: Chrome 38 has
   // them all (MDN browser-compat-data: Event and CustomEvent from Chrome 15;
   // MouseEvent, KeyboardEvent, FocusEvent, UIEvent and WheelEvent from 26).
@@ -132,13 +144,12 @@ module.exports = { applyChrome38Downgrade };
 
 /**
  * Chrome 87 / webOS 22 environment: removes the JS built-ins and DOM APIs
- * Chromium 87 does not ship, for the modern bundle (the oldest TV it serves
- * is webOS 22). That build has no polyfills, so a bundle that uses one of
- * these throws on the TV; without this it passed on Node 22.
+ * Chromium 87 does not ship: a bundle that uses one polyfills.js does not
+ * bring throws on the TV; without this it passed on Node 22.
  *
  * "First Chrome version" from MDN browser-compat-data. Syntax (class static
- * blocks 94, the RegExp v flag 112, ...) cannot be removed here; babel's
- * `chrome 87` target lowers it.
+ * blocks 94, the RegExp v flag 112, ...) cannot be removed here; the
+ * build lowers it to ES5.
  */
 function applyChrome87Downgrade(win) {
   const del = [];

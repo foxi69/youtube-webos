@@ -40,11 +40,11 @@
     </td>
     <td width="33%" valign="top">
       <h3>⏭️ SponsorBlock</h3>
-      Every skip category, with its own colour on the seek bar. Auto, manual or seek-bar-only per category, and new segments are picked up while you watch.
+      Every kind of part, with its own colour on the seek bar. Skip it, be asked first or only see it, and new parts are picked up while you watch.
     </td>
     <td width="33%" valign="top">
       <h3>🎮 Your remote, your rules</h3>
-      All four colour buttons and 0-9 can run any action: playback speed, Sleep Timer, Audio-Only, Jump to Live, chapters, subtitles and more. Magic Remote wheel seeks.
+      All four colour buttons and 0-9 can run any action: speed, sleep timer, sound only, jump to live, chapters, subtitles and more. Magic Remote wheel seeks.
     </td>
   </tr>
   <tr>
@@ -54,7 +54,7 @@
     </td>
     <td valign="top">
       <h3>🖤 OLED care</h3>
-      A black overlay on 🟥 Red while the audio plays, a true-black UI, Audio-Only Mode and adjustable UI brightness.
+      A black overlay on 🟥 Red while the audio plays, a true-black look, a sound-only mode and adjustable menu brightness.
     </td>
     <td valign="top">
       <h3>🧹 A cleaner feed</h3>
@@ -68,7 +68,7 @@
     </td>
     <td valign="top">
       <h3>📋 A video queue</h3>
-      "Add to queue" in the long-press menu of any video (More Options in the Long-Press Menu): the queued videos play one after another, and a Queue row under the player shows them.
+      "Add to queue" in the long-press menu of any video (with <i>More in the long-press menu</i> on): the queued videos play one after another, and a Queue row under the player shows them.
     </td>
     <td valign="top">
       <h3>🔔 Updates on the TV</h3>
@@ -78,28 +78,24 @@
 </table>
 
 <p align="center">
-  <img src="screenshots/themes.png" alt="Panel themes: Fox, Blue, Red, and Fox with OLED-Care Mode" width="100%">
-  <br><sub>Three panel themes (<b>Fox</b>, <b>Blue</b>, <b>Red</b>), and any of them in true black with OLED-Care Mode.</sub>
+  <img src="docs/assets/themes.jpg" alt="The settings in Fox, Blue and Red, and in true black with OLED care" width="100%">
+  <br><sub>The settings in <b>Fox</b>, <b>Blue</b> and <b>Red</b>, and in true black with <b>OLED care</b>.</sub>
 </p>
 
 <p align="center">
-  <img src="screenshots/seekbar.png" alt="The seek bar of a video with its chapters, and SponsorBlock segments marked in their own colours" width="100%">
-  <br><sub>SponsorBlock segments on the seek bar, each category in its own colour, between the video's chapters.</sub>
+  <img src="screenshots/seekbar.png" alt="The seek bar of a video with its chapters, and SponsorBlock parts marked in their own colours" width="100%">
+  <br><sub>SponsorBlock parts on the seek bar, each kind in its own colour, between the video's chapters.</sub>
 </p>
 
 ## 📦 Installation
 
 > [!IMPORTANT]
-> Uninstall the official YouTube app first.
+> The official YouTube app can stay, but a cast from the phone then opens there. To cast to this app, uninstall it
+> before you sign in here: uninstalling it can clear this app's sign-in and settings too.
 
-**1. Pick the package for your TV** from the [**Releases**](https://github.com/foxi69/youtube-webos/releases/latest) page:
+**1. The package** is `io.github.foxi69.foxtended_<version>_all.ipk` on the [**Releases**](https://github.com/foxi69/youtube-webos/releases/latest) page: one for every TV from webOS 3 (2016) on.
 
-| File | TVs |
-|---|---|
-| `youtube.leanback.v4_<version>_all_webOS22+.ipk` | **webOS 22 and newer** (2022+ TVs, webOS 26 included). Lighter and faster; use this when your TV supports it. |
-| `youtube.leanback.v4_<version>_all.ipk` | **webOS 3-6** (2016-2021 TVs). Also runs on newer TVs. |
-
-webOS 1 and 2 (2014-2015 TVs) are not supported by this build.
+webOS 1 and 2 (2014-2015 TVs) are not supported.
 
 **2. Install it** in one of three ways:
 
@@ -108,43 +104,38 @@ webOS 1 and 2 (2014-2015 TVs) are not supported by this build.
 > [webosbrew's rooting guide](https://www.webosbrew.org/rooting/), on any other TV use LG's
 > [Developer Mode app](https://www.webosbrew.org/devmode/) (no root needed; LG's developer session has to be extended now and then, see the guide).
 
-- 🍺 **[webOS Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel)** (recommended): add the repo link for your TV. It then offers each new release: press **Update** on this app's entry.
+- 🍺 **[webOS Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel)** (recommended): add the repo link. It then offers each new release: press **Update** on this app's entry.
 
-  | TVs | Repo link |
-  |---|---|
-  | webOS 22 and newer | `https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo-webos22.json` |
-  | webOS 3-6 (or any TV) | `https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo.json` |
+  `https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo.json`
 
-  Add only one of them: both builds install as the same app, and Homebrew Channel offers the update from the link
-  you added. Any other entry with the same app id replaces this build when you press its Update button. That
-  includes "YouTube AdFree" in the default repository, an older build (0.5.3), and other forks' repo links.
+  The older `repo-webos22.json` link gives the same package.
 - 💻 **[Device Manager app](https://github.com/webosbrew/dev-manager-desktop)**: install the downloaded `.ipk`.
 - ⌨️ **[webOS TV CLI tools](https://webostv.developer.lge.com/develop/tools/cli-installation)**:
-  `ares-install youtube...ipk` (see [Development TV setup](#development-tv-setup)).
+  `ares-install io.github.foxi69.foxtended...ipk` (see [Development TV setup](#development-tv-setup)).
 
-**Updating:** with the repo link added, press **Update** on this app's entry in the Homebrew Channel. The app's own **Update** button needs a TV that lets the app reach the Homebrew Channel, which webOS 25 and newer do not. On a pre-release, the Homebrew Channel's **Update** would take you back to the older full release. Without the Homebrew Channel, install the new `.ipk` the same way as the first one.
+**Updating:** with the repo link added, press **Update** on this app's entry in the Homebrew Channel. The app's own **Update** button needs a TV that lets the app reach the Homebrew Channel, which webOS 25 and newer do not. Version 0.12 or older is another app: uninstall it first, then install this one, as uninstalling it clears the sign-in and settings of both. From 0.9.1 on it offers 1.0.0 as an update too, but its **Update** button puts this app beside it, not over it. There is no **Update** back to it either: uninstall this app, then install the older one. On a pre-release of 1.0.0 or newer, the Homebrew Channel's **Update** would take you back to the older full release. Without the Homebrew Channel, install the new `.ipk` the same way as the first one.
 
 ## 🩺 Troubleshooting
 
 | Problem | What to do |
 |---|---|
-| It asks who is watching at every start | Turn on **Bypass Nag Screens** and **Auto Login** on the Interface tab. |
-| An update took you back to an older version | Another Homebrew Channel entry with the same app id was updated (see the note under [Installation](#-installation)). Keep only this repo's link and install the latest release again. |
+| It asks who is watching at every start | Turn on **Skip the questions** and **Sign in by itself** under App. |
+| "Update available" comes back every day after the update | The app from 0.12 or older is still installed, and it is the one you open. Uninstall it, then sign in to the new one, YouTube Foxtended, and set it up again. |
 | The app's own **Update** button does nothing | webOS 25 and newer do not let the app reach the Homebrew Channel. Update from the Homebrew Channel instead. |
 | Installing fails on webOS 26 with "permission denied" | Update the [Device Manager app](https://github.com/webosbrew/dev-manager-desktop) to 1.99.20 or newer, or install with the [webOS TV CLI tools](https://webostv.developer.lge.com/develop/tools/cli-installation). |
 | The app is gone, or will not start (TV in Developer Mode) | LG's developer session ran out. Extend it in the Developer Mode app, see [webosbrew's guide](https://www.webosbrew.org/devmode/), then install the app again if it is gone. |
-| A filter has no effect, or is greyed out | All filters except AI Videos' *Mark* need **Ad Blocking** on. |
+| A filter has no effect, or is greyed out | All of them, except *Marked* for AI videos, need **Ads** set to *Hidden*. |
 | A video stays at 1× | On webOS 4-6 and 22 only videos with AAC audio change speed. webOS 3 has no speed control. |
-| Casting from a phone does not work | Turn off **Block webOS Cast Service** on the Interface tab and try again. If the app starts freezing after that, turn it back on. |
+| Casting from a phone does not work | Turn off **Block LG's own casting** under App and try again (webOS 25 and newer have it). If the app starts freezing after that, turn it back on. |
 | A cast plays without this app's features (webOS 26) | On webOS 26 the TV's built-in Chromecast plays the cast itself and closes this app. To cast into this app, link the phone with a TV code: in the app open YouTube's settings → **Link with TV code**, then on the phone YouTube → Settings → **Watch on TV** → **Enter TV code**, and cast to that TV. |
 | Playback stops at 1:00 with a QR code (mostly webOS 6, LG C1) | A change on YouTube's servers; no fix is known yet. Follow [#104](https://github.com/foxi69/youtube-webos/issues/104). |
 | Typing on a USB or Bluetooth keyboard does nothing (seen on webOS 25 and 26, possible on older ones) | webOS does not pass a keyboard's letters to an app that runs in the mode this one needs (`netcast`); digits and arrows do arrive. The official YouTube app was reported to do the same. Use the on-screen keyboard; see [#115](https://github.com/foxi69/youtube-webos/issues/115). |
 | Voice search does not work (webOS 26) | Voice search does not work on webOS 26. This is a known issue; no fix is known yet. |
 
 **Reporting a bug:** open a [bug report](https://github.com/foxi69/youtube-webos/issues/new?template=bug_report.yml).
-It asks for the app version, the package (webOS 22+ or legacy), the webOS version (TV Settings → General → About
+It asks for the app version, the webOS version (TV Settings → General → About
 This TV) and the steps that make it happen. A photo or phone video of the screen helps the most. Before you send it,
-check that the official YouTube app is uninstalled, and that it still happens after closing the app fully and
+check that it still happens after closing the app fully and
 starting it again.
 
 ## 🧰 Features
@@ -155,59 +146,58 @@ in the [settings](#%EF%B8%8F-settings).
 **Ads and feeds**
 - Ad blocking with a schema-based filter engine: cleaner Home, Search and Shorts, and no QR-code, shop or
   "Includes paid promotion" overlays during playback.
-- Filters for Shorts, live, upcoming, members-only and AI videos, Mixes, the "Most Relevant" shelf, Top Live Games,
-  recommendations under the player, watched videos, videos shorter than a set length or older than a set age,
-  repeated videos, blocked channels and title keywords.
-- Search filters: upload date, duration, type (videos, channels, playlists, movies) and 4K, HDR, live or subtitles.
-- [DeArrow](https://dearrow.ajay.app/) community titles and thumbnails in place of clickbait, with title formatting;
+- Shorts, live, upcoming, members-only and AI videos, Mixes, the "Most relevant" row, top live games, the rows under the player, watched videos,
+  videos shorter than a set length or older than a set age, repeated videos, blocked channels and words in the title: hidden if you like.
+- Search results by upload date, length, kind (videos, channels, playlists, movies) and 4K, HDR, live or subtitles.
+- [DeArrow](https://dearrow.ajay.app/) titles and pictures written by viewers in place of clickbait, with a title style;
   original, untranslated titles; [Return YouTube Dislike](https://returnyoutubedislike.com/) in the description.
 
 **[SponsorBlock](https://sponsor.ajay.app/)**
-- Every category, Highlight and muted segments included, each in its own colour on the seek bar.
-- Auto Skip, Manual Skip (with a Skip button), Show in Seek Bar or Disable per category; Blue takes an auto skip back.
-- New segments picked up while you watch, community chapters on videos without chapters, a minimum segment length,
+- Every kind of part, the highlight and parts that only mute included, each in its own colour on the seek bar.
+- Skip, Ask first (with a Skip button), Show in seek bar or Off for each; Blue takes a skip back.
+- New parts picked up while you watch, viewers' chapters on videos without chapters, a shortest length to skip,
   channels never skipped on, and the time skipping has saved you.
 
 **Playback**
-- Force Max Quality, or the best quality up to a limit, without YouTube's AI-upscaled qualities; Force Video Codec.
-- Playback speed from 0.25× to 2× with the pitch kept, on webOS 4 and newer, older TVs included; Remember Playback
-  Speed and one-press speed keys.
-- Video Zoom: Fit, or Fill to crop the black bars around a 4:3 video.
-- A video queue from the long-press menu, Repeat Video, a chapter list, Jump to Live, Sleep Timer and Audio-Only Mode.
-- Remaining time and end time, the video's quality under its title, and YouTube's "most replayed" graph above the
-  seek bar.
+- The best quality, or the best up to a limit, without YouTube's AI-upscaled ones; the video codec of your choice.
+- Speed from 0.25× to 2× with the pitch kept, on webOS 4 and newer, older TVs included; the last speed remembered, and one-press speed keys.
+- Zoom: Fit, or Fill to crop the black bars around a 4:3 video.
+- A video queue from the long-press menu, repeat, a chapter list, jump to live, a sleep timer and a sound-only mode.
+- Time left and end time, the video's quality under its title, and YouTube's "most replayed" graph above the seek bar.
+- The video beside the comments and menus, not behind them.
 
 **Subtitles and audio**
 - Auto-translated subtitles in about 30 languages, and a choice of subtitles at the start of a video.
-- Subtitle Look (text colour, outline, background, opacity), position and delay.
-- The original audio in place of dubbed tracks.
+- Colour, outline, background, strength, position and delay of the subtitles.
+- The original sound in place of dubbed tracks.
 
 **Remote control**
 - Any of about 30 actions on the four colour buttons and 0-9.
 - Magic Remote wheel seeking, a Left/Right seek step, and a 🦊 button for remotes without colour buttons.
 - More entries in a video's long-press menu: Add to queue, Block channel, Not interested, Don't recommend channel.
-- Typing in search with a USB or Bluetooth keyboard, on TVs that pass its letters to the app (webOS 25 and 26 do not).
+- Typing in search with a USB or Bluetooth keyboard, on TVs older than webOS 25 (newer ones do not pass its letters to the app).
 
 **Look**
-- Fox, Blue and Red panel themes; OLED-Care Mode (true-black UI) and an OLED black overlay on Red; UI Brightness.
-- New Liquid Glass UI, a clock with the date and the time watched, and Stats for nerds as a see-through, rounded panel.
-- Thumbnail Size for more tiles in a row, Keep the Focused Row's Size, Scroll Long Titles, Hide Left Menu Entries,
-  Start Page and the YouTube logo style.
-- Tile previews: Fix Black Tile Previews for TVs that play them over a black tile, previews on playlist rows, with or
-  without sound, and opened full screen without reloading.
+- The settings in Fox, Blue or Red; OLED care (true black everywhere) and a black screen on Red; menu brightness.
+- YouTube's Liquid Glass look, for the settings too, a clock with the date and the time watched, and Stats for nerds as a see-through,
+  rounded panel.
+- Smaller thumbnails for more in a row, the chosen row kept at its size, long titles that scroll, a shorter left menu,
+  a start page and the YouTube logo style.
+- Previews: the black ones fixed on TVs that play them over a black tile, previews in playlists, with or
+  without sound, and opened full screen without loading again.
 
 **Accounts and the app**
-- No nag screens or "Are you still watching?", Auto Login, and separate settings for each account on the TV.
-- An update check with What's New after an update, Reset All Settings, and Clear YouTube's Player Data for a TV stuck
+- No "Are you still watching?" or other questions, sign-in by itself, and separate settings for each account on the TV.
+- An update check with What's new after an update, a reset of all settings, and one of YouTube's player data for a TV stuck
   at low resolutions.
 - Settings kept twice on the TV, so they survive YouTube emptying its storage.
-- webOS 3 to 26 (2016 and newer LG TVs), with a lighter package for webOS 22 and newer.
+- webOS 3 to 26 (2016 and newer LG TVs), one package for all of them.
 
 <p align="center">
   <img src="screenshots/fork-trail.svg" alt="Fox paw prints walking through the last three releases" width="100%">
 </p>
 
-What changed in each release, with credits for every change ported from another fork: [CHANGELOG.md](CHANGELOG.md)
+What changed in each release, with credits for every change ported from a fork: [CHANGELOG.md](CHANGELOG.md)
 and the [Releases](https://github.com/foxi69/youtube-webos/releases) page.
 
 ## 🎮 Remote control
@@ -218,301 +208,353 @@ and the [Releases](https://github.com/foxi69/youtube-webos/releases) page.
 
 | Button | Default | Notes |
 |---|---|---|
-| 🟩 Green | Open/close the settings | If no button is set to *Open/Close Settings*, Green is forced back to it. |
-| 🟥 Red | OLED black overlay | Blacks out the screen while audio plays. Notifications stay visible and the clock is hidden. |
+| 🟩 Green | Open/close the settings | If no button is set to *Open settings*, Green is forced back to it. The button set to *Open settings* also closes them. |
+| 🟥 Red | Black screen | Blacks out the screen while the sound plays. Notifications stay visible and the clock is hidden. In the settings it sets the chosen row back to its default, unless Red is set to *Open settings*. |
 | 🟨 Yellow | *None* (YouTube's own search) | Can be set to any action, see below. While it is *None*, YouTube's search binding keeps working. |
-| 🟦 Blue | SponsorBlock manual skip / jump to highlight | |
-| 5 | Skip to next chapter | |
+| 🟦 Blue | Skip or go to highlight | Just after SponsorBlock has skipped something, it takes the skip back. |
+| 5 | Next chapter | |
 | 0-4, 6-9 | *None* | Can be set to any action. |
-| Back | Closes the settings panel | Otherwise YouTube's normal Back. Holding it to close the panel does not also go back a page. |
-| Left / Right | YouTube's own | With *Left/Right Seek Step* set, they seek by that step while the player controls are hidden. |
-| Hold OK on a video | YouTube's menu | With *More Options in the Long-Press Menu* on, it also offers "Add to queue", "Block channel", "Not interested" and "Don't recommend channel". |
-| Magic Remote wheel | Scrolls | With *Scroll Wheel Seeks* on, each notch on the focused progress bar seeks 10 s. |
+| Back | In the settings: a step back, then closes them | Otherwise YouTube's normal Back. Holding it to close the settings does not also go back a page. |
+| Left / Right | YouTube's own | With *Left and Right jump* set, they seek by that step while the player controls are hidden. |
+| Hold OK on a video | YouTube's menu | With *More in the long-press menu* on, it also offers "Add to queue", "Block channel", "Not interested" and "Don't recommend channel". |
+| Magic Remote wheel | Scrolls | With *Wheel seeks* on, each notch on the focused progress bar seeks 10 s. |
 | Magic Remote pointer | Shows a 🦊 button | Moving the pointer shows a fox button in the top-right corner that opens and closes the settings, for remotes without colour buttons. |
 
-Every coloured button and number key can be set to any of these actions on the **Shortcuts** tab:
+Every colour button and number key can do any of these; pick it under **Remote** in the settings:
 
-- **Playback:** Play/Pause, Fast Forward (Burst), Rewind (Burst), Skip to Next / Previous Chapter,
-  **Show Chapters** (a list of the video's chapters with their start times, the one playing marked: Up/Down
-  or the wheel to move, OK or a click to jump to one, Back to close; on a video with none, SponsorBlock's community chapters with
-  *Use Community Chapters* on), **Jump to Live** (back to the live edge of a live stream), Playback Speed +, Playback Speed -, Playback Speed
-  Reset (1x), **Toggle Speed (1x / Last)** (from 1× to the last other speed, 1.5× before any, and back),
-  **Playback Speed 1.25x / 1.5x / 1.75x / 2x** (straight to that speed; pressed again at it, back to 1×),
-  **Repeat Video** (the video starts again at its end instead of going on to the next one; ends with
+- **Playback:** Play or pause, Fast forward, Rewind, Next chapter, Previous chapter,
+  **Show chapters** (a list of the video's chapters with their start times, the one playing marked: Up/Down
+  or the wheel to move, OK or a click to jump to one, Back to close; on a video with none, the ones SponsorBlock's viewers made, with
+  *Viewers' chapters* on), **Jump to live** (back to the live edge of a live stream), Speed up, Speed down, Speed back to 1x,
+  **Speed 1x or last** (from 1× to the last other speed, 1.5× before any, and back),
+  **Speed 1.25x / 1.5x / 1.75x / 2x** (straight to that speed; pressed again at it, back to 1×),
+  **Repeat the video** (the video starts again at its end instead of going on to the next one; ends with
   that video; not on live streams or videos of 1.2 s or less)
-- **SponsorBlock:** Manual Skip / Jump to Highlight (just after an auto skip, it takes the skip back), Skip to Last
-  SponsorBlock Segment, **Never Skip on This Channel** (the channel playing goes on the list, or off it)
-- **Panels:** Toggle Subtitles, Toggle Comments, Toggle Description, Save / Watch Later, **Like Video** (the
+- **SponsorBlock:** Skip or go to highlight (just after a skip, it takes the skip back), Back to the last skipped part,
+  **Never skip on this channel** (the channel playing goes on the list, or off it)
+- **YouTube's menus:** Subtitles, Comments, Description, Save or Watch later, **Like** (the
   thumbs-up under the player; pressed again, the like is taken back)
-- **Screen:** Toggle OLED Black Overlay, **Video Zoom (Fit / Fill)** (switches the Video Zoom setting), **Toggle Audio-Only Mode** (hides the picture and keeps the sound; ends
-  when you leave the video), **Sleep Timer** (each press steps 15/30/60/90/120 min, then off; pauses the video
+- **Screen:** Black screen, **Zoom** (Fit or Fill), **Sound only** (hides the picture and keeps the sound; ends
+  when you leave the video), **Sleep timer** (each press steps 15/30/60/90/120 min, then off; pauses the video
   when it runs out)
-- **App:** Open/Close Settings, Refresh Page, Play Next in Queue, Clear Queue, **Open Long-Press Menu** (the
+- **App:** Open settings, Reload the page, Next in queue, Clear the queue, **Long-press menu** (the
   menu a held OK opens on the focused video, for phone remotes that cannot hold a key)
 
 Holding a key that runs a seek keeps seeking; holding any other bound key runs it once and is not passed on
 to YouTube. A USB or Bluetooth keyboard can type in the search page if the TV passes its
-letters to the app; webOS 25 and 26 do not (see *Type in Search with a Keyboard*).
+letters to the app; webOS 25 and 26 do not (see *Type with a keyboard*).
 
 ## ⚙️ Settings
 
-Open the panel with 🟩 **Green**, or with the 🦊 button the Magic Remote pointer shows. It has seven tabs; pick a
-theme with **UI Theme** on the Interface tab, or click the fox in the panel header. Defaults are in the right-hand
-column. A setting marked *webOS 25* appears on webOS 25 and newer.
+Open and close them with 🟩 **Green** (or the button you set to *Open settings*), or open them with the 🦊 button the Magic Remote pointer shows. The topics are on the left, each setting says what it
+does, and a drawing shows what you are about to choose.
+
+- **Arrows and OK:** Right goes into a topic, OK changes a setting or opens its choices, Left or Back goes back. Looking at a choice changes
+  nothing until you press OK.
+- **Magic Remote:** what you point at is the chosen one, as with the arrows (a topic's page opens with a click). Click anything, the wheel rolls the list, and the X in the corner closes the settings.
+- 🟥 **Red** sets the chosen row back to its default; a list of channels or words asks for a second press first. The value of a row you have
+  changed is in bold. If Red is set to *Open settings*, it closes them instead: click **Default** at the bottom with the Magic Remote.
+- A greyed-out row says what to turn on first.
 
 <p align="center">
-  <img src="screenshots/settings-tour.svg" alt="The settings panel going through its seven tabs: Filters, Player, Interface, SponsorBlock, Shortcuts, UI Tweaks and About" width="100%">
+  <img src="docs/assets/settings-overview.jpg" alt="The settings of YouTube Foxtended: topics on the left, the most used settings on the right" width="100%">
 </p>
 
 <details>
-<summary><b>🚫 Filters</b>: ad blocking and what the feeds show</summary>
+<summary><b>🚫 Home feed</b>: ads, and what the feeds show</summary>
 <br>
-<p align="center"><img src="screenshots/tab-1-filters.png" alt="Filters tab" width="480"></p>
+<p align="center"><img src="docs/assets/settings-home-feed.jpg" alt="The Home feed topic of the settings" width="640"></p>
 
-| Setting | Default |
-|---|---|
-| Ad Blocking | On |
-| Reduce Telemetry & Tracking | Off |
-| Remove Shorts (Global) | Off |
-| Remove Live Videos (Global) | Off |
-| Remove Top Live Games | Off |
-| Remove "Most Relevant" Shelf | Off |
-| Remove Upcoming Videos | Off |
-| Remove Members-Only Videos | Off |
-| Remove Mixes (YouTube's generated Mix playlists; YouTube Music albums and charts stay) | Off |
-| AI Videos (labelled "AI" by YouTube): Show, Mark (an "AI" badge on their tiles; works without Ad Blocking), Remove (from the second time a video is listed; not on playlist pages) | Show |
-| Hide Recommended Videos Under the Player (the row of a playlist you play stays) | Off |
-| Hide Watched Videos (90%+; not in History, Library, playlists) | Off |
-| Hide Videos Shorter Than (1, 2, 3, 5, 10, 20 min) | Off |
-| Hide Videos Older Than (1 week, 1, 3, 6 months, 1, 2 years) | Off |
-| Hide Repeated Videos (a video only the first time it shows on a page) | Off |
-| Blocked Channels | Empty |
-| Hide Videos Whose Title Contains | Empty |
+| Setting | What it does | Default |
+|---|---|---|
+| **Ads** | Takes the ads out of Home, Search and Shorts, and stops them in videos. | Hidden |
+| **Shorts** | Takes out the Shorts rows and every Short, on all pages. One that opens all the same is closed. | Shown |
+| **Live videos** | Takes out streams that are live now, on all pages. | Shown |
+| **Upcoming videos** | Takes out premieres and streams that have not started. | Shown |
+| **Members-only videos** | Takes out videos you can only watch as a paying member of the channel. | Shown |
+| **Mixes** | Takes out the playlists YouTube makes itself. Albums and charts stay. | Shown |
+| **Top live games** | Takes out the row of games people stream now. | Shown |
+| **"Most relevant" row** | Takes out the row YouTube puts above your newest subscriptions. | Shown |
+| **Videos under the player** | Takes out the rows of recommended videos under a playing video. | Shown |
+| **Watched videos** | Takes out videos you have seen 90% of. They stay in History, Library and playlists. | Shown |
+| **Repeated videos** | Shows a video only the first time it turns up on a page. | Shown |
+| **AI videos** | Videos YouTube itself labels as AI. Marked puts a badge on them. Hidden needs Ads set to Hidden. *Shown, Marked, Hidden* | Shown |
+| **Shorter than** | Takes out videos shorter than this. *1, 2, 3, 5, 10 or 20 minutes* | Off |
+| **Older than** | Takes out videos uploaded longer ago than this. *1 week, 1, 3 or 6 months, 1 or 2 years* | Off |
+| **Blocked channels** | Videos of these channels are taken out everywhere. | None |
+| **Words in the title** | Takes out videos with one of these words in the title. | None |
 
-All filters except Ad Blocking and AI Videos' Mark need Ad Blocking on. The two lists are edited with a text box: type, then OK; select
-an entry to remove it. On webOS 26 letters cannot be typed there: the TV's keyboard does not open in the app, and a USB or Bluetooth
-one's letters do not reach it ([#115](https://github.com/foxi69/youtube-webos/issues/115)). Channels can still be blocked without typing:
-with *Block the Channel of This Video* in the settings while one plays, or with "Block channel" in the long-press menu (*More Options in
-the Long-Press Menu*).
+Everything but *Marked* for AI videos needs **Ads** set to *Hidden*. **AI videos** set to *Hidden* takes a video out from the second time it is
+listed, and not on playlist pages. **Watched videos** stay in History, Library and playlists.
 
-**Hide Videos Older Than** reads the "2 years ago" on the tile. On webOS 6 and newer it works in any language
-YouTube is set to; on webOS 3-5 in English, Hungarian, German, Spanish, French, Italian, Portuguese, Dutch, Polish,
-Russian, Ukrainian, Turkish, Chinese, Japanese and Korean. A video as old as the setting goes too ("1 year ago" at a
-year), and one without a readable date stays. It and Hide Repeated Videos leave the history, the library, playlists
-and search alone.
+**Blocked channels** and **Words in the title** have a text box: type, then OK; OK on a name in the list takes it out. On webOS 26 letters
+cannot be typed there: the TV's keyboard does not open in the app, and a USB or Bluetooth one's letters do not reach it
+([#115](https://github.com/foxi69/youtube-webos/issues/115)). Channels can still be blocked without typing: with *Block this video's channel* in
+the list while one plays, or with "Block channel" in the long-press menu (*More in the long-press menu*).
+
+**Older than** reads the "2 years ago" on the tile. On webOS 6 and newer it works in any language YouTube is set to; on webOS 3-5 in English,
+Hungarian, German, Spanish, French, Italian, Portuguese, Dutch, Polish, Russian, Ukrainian, Turkish, Chinese, Japanese and Korean. A video as
+old as the setting goes too ("1 year ago" at a year), and one without a readable date stays. It and **Repeated videos** leave the history, the
+library, playlists and search alone.
 </details>
 
 <details>
-<summary><b>▶️ Player</b>: quality, codec, subtitles, audio, seeking</summary>
+<summary><b>🧭 Browsing</b>: start page, thumbnails, previews, search</summary>
 <br>
-<p align="center"><img src="screenshots/tab-2-player.png" alt="Player tab" width="480"></p>
+<p align="center"><img src="docs/assets/settings-browsing.jpg" alt="The Browsing topic of the settings" width="640"></p>
 
-| Setting | Default |
-|---|---|
-| Force Max Quality (Off, Max, Up to 2160p, 1440p, 1080p, 720p, 480p) | Off |
-| Skip AI-Upscaled Qualities | On |
-| Show Video Quality (Off, At Start, Under Title, Both) | Off |
-| Force Video Codec (Auto, AV1, VP9, AVC, HEVC, Avoid AV1) | Auto |
-| Playback Speed Control (webOS 4 and newer; on webOS 4-6 and 22 with AAC audio only) | On |
-| Remember Playback Speed | Off |
-| Auto-Translate Subtitles (pick a language) | Off |
-| Subtitles When a Video Starts (YouTube's Choice, Off, Translated: only the Auto-Translate Subtitles language) | YouTube's Choice |
-| Video Zoom (Fit, Fill: crops the picture to fill the screen, for a 4:3 video or another shape than the screen; bars inside a 16:9 video stay, bars inside a 4:3 one may be cropped; not on Shorts; tested on webOS 26, an older TV may keep the bars) | Fit |
-| Subtitle Position (Default, Higher, Highest) | Default |
-| Subtitle Delay (0.25 to 2 s earlier or later) | Off |
-| Subtitle Text Colour (White, Light Grey, Grey, Dark Grey, Yellow, Orange, Red, Light Red) | YouTube's Default |
-| Subtitle Outline (soft, sharp, bold) | YouTube's Default |
-| Subtitle Background (None, Black 50%, 75%, 100%) | YouTube's Default |
-| Subtitle Opacity (100% to 5%) | 100% |
-| Prefer Original Audio over Dubbed | Off |
-| Audio-Only Mode Streams Audio Only | Off |
-| Show Remaining Time / End Time (Remaining, End Time, Both) | Off |
-| Show Most Replayed Graph Above the Seek Bar | Off |
-| Hide Endcards | Off |
-| Hide the Ask, Super Thanks and Shopping Buttons (in the player; from the next video on) | Off |
-| Open Comments at the End of a Video (with autoplay off) | Off |
-| Shrink the Video Beside Menus (it plays on beside the comments, Save, description and settings menus, not behind them) | Off |
-| Magic Remote: Scroll Wheel Seeks on Progress Bar | Off |
-| Left/Right Seek Step (5, 10, 15, 30, 60 s) | YouTube's default |
-| Return YouTube Dislike | Off |
+| Setting | What it does | Default |
+|---|---|---|
+| **Start page** | The page the app opens on. Applies from the next start. *Home, Subscriptions, Library, History* | Home |
+| **Left menu** | Pick what the left menu shows. Home always stays. Applies from the next start. | All shown |
+| **More in the long-press menu** | Adds Add to queue, Not interested, Don't recommend channel and Block channel. | Off |
+| **Fit the page beside the menu** | Shrinks the page when the left menu is open, instead of pushing it off the screen. webOS 5 and newer | Off |
+| **Sharper thumbnails** | Original is the safest, Fast is the sharpest, Smooth is the lightest for the TV. *Off, Original, Fast, Smooth* | Off |
+| **Thumbnail size** | Smaller ones, so more fit in a row. *100% to 60%* webOS 6 and newer | 100% |
+| **Text under them** | Full size keeps the titles as big as at 100%. Needs a smaller Thumbnail size. *With the thumbnail, Full size* webOS 6 and newer | With the thumbnail |
+| **Keep the chosen row's size** | YouTube draws the chosen row bigger on Home. This keeps it like the others. Applies from the next start. | Off |
+| **Scroll long titles** | A title that is cut off scrolls after 2 seconds on it. | Off |
+| **Original titles** | Shows titles as the uploader wrote them, not translated into your language. | Off |
+| **Video previews** | What plays when you stop on a video in the feed. *As in YouTube, Off, Without sound, With sound* | As in YouTube |
+| **Carry the preview on** | OK on a playing preview goes on with it full screen, without loading again. | Off |
+| **Preview opens the video** | A preview left playing opens its video after about 40 seconds. Applies from the next start. | Off |
+| **Previews in playlists** | Also in Watch later. Some webOS 25 TVs play only their sound. Applies from the next start. | Off |
+| **Fix black previews** | For a preview that has sound but shows a black tile. | On |
+| **Uploaded** | Search shows only videos this new. *Any time, Last hour, Today, This week, This month, This year* | Any time |
+| **Length** | Search shows only videos this long. *Any, Under 4 min, 4 to 20 min, Over 20 min* | Any |
+| **Kind** | Search shows only this kind. *Any, Videos, Channels, Playlists, Movies* | Any |
+| **Only with** | Search shows only videos that have this. *Any, 4K, HDR, Live, Subtitles* | Any |
+| **Type with a keyboard** | The letters of a USB or Bluetooth keyboard go into Search. webOS 3 to 24 | On |
 
-**Auto-Translate Subtitles** offers about 30 languages: Hungarian, English, German, Spanish, French, Italian,
-Portuguese, Dutch, Polish, Czech, Slovak, Romanian, Croatian, Serbian, Slovenian, Bulgarian, Greek, Turkish,
-Ukrainian, Russian, Swedish, Danish, Finnish, Norwegian, Arabic, Hindi, Indonesian, Vietnamese, Thai, Japanese,
-Korean and Chinese. The chosen language is pinned to the top of the subtitle menu; if the video has no subtitle in
-it, a "*Language* (auto-translated)" track is added, translated by YouTube's own servers.
+**Start page** is not used on a launch into a video. **Left menu** lists the menu's fixed entries, not the subscribed channels or Home, once
+YouTube has loaded the menu.
 
-**Playback Speed Control** unlocks YouTube's Speed menu: 0.25× to 2× with the pitch kept.
-- Every launch starts at 1×. With **Remember Playback Speed** on, it starts at the speed last set; a live stream
-  still plays at 1×.
+**Original titles** asks YouTube's own oEmbed (youtube.com) once per video shown, nothing else. With DeArrow on, its title still comes first,
+and the original is written as *Title style* says.
+
+**Video previews:** *Off* and the two sound choices set YouTube's own setting. A preview that opens its video by itself is loaded again at the
+full quality when *Best quality* is on, unless *Carry the preview on* is on too. With *Preview opens the video* off, a channel page's header
+buttons play no preview, as YouTube opens its video 8 s into one. With *Settings per account* on, a guest loses a change that waits for the
+next start.
+
+**Text under them** at *Full size* leaves more room between the rows, so fewer of them fit on the screen.
+</details>
+
+<details>
+<summary><b>🖥️ Picture and sound</b>: quality, codec, zoom, original sound</summary>
+<br>
+<p align="center"><img src="docs/assets/settings-picture-and-sound.jpg" alt="The Picture and sound topic of the settings" width="640"></p>
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Best quality** | Plays the best quality there is, up to this size. One you pick in the player still wins. *Off, Max, Up to 2160p, Up to 1440p, Up to 1080p, Up to 720p, Up to 480p* | Off |
+| **Skip AI-upscaled** | Leaves out YouTube's Super resolution levels, made from a smaller video. | On |
+| **Show the quality** | Tells you which quality is playing. *Off, At start, Under the title, Both* | Off |
+| **Video codec** | Only change this if videos stutter on your TV. Applies from the next video. *Auto, AV1, VP9, AVC, HEVC, Avoid AV1* | Auto |
+| **Zoom** | Fill crops the picture to the whole screen, for old 4:3 videos. *Fit, Fill* | Fit |
+| **Original language** | Plays the original sound when the video is also dubbed. Applies from the next video. | Off |
+| **Sound only saves data** | In sound-only mode the picture is not downloaded either. Works at normal speed. | Off |
+
+**Best quality** plays the best quality the video has. With *Up to*, it plays the best up to that size:
+- The bigger qualities are left out, so YouTube's own adaptive stream stays under the limit too. A landscape video counts by its 16:9 height, a
+  vertical one by its short side.
+- A change applies at once, to the playing video too. Raised above the limit the video loaded under, the video is loaded again where it is; a
+  paused one when it plays on.
+- It is no hard limit: a video with nothing that small (Up to 480p on a video of 720p and 1080p) keeps all its qualities, rather than play no
+  picture.
+
+**Skip AI-upscaled** leaves out YouTube's "Super resolution" qualities, upscaled from a smaller video by AI. With an *Up to* limit too, the limit
+wins: when only upscaled qualities fit under it, those stay.
+
+**Zoom** does not touch Shorts. Bars inside a 16:9 video stay, bars inside a 4:3 one may be cropped. Tested on webOS 26; an older TV may keep the
+bars.
+</details>
+
+<details>
+<summary><b>💬 Subtitles</b>: language, position, look</summary>
+<br>
+<p align="center"><img src="docs/assets/settings-subtitles.jpg" alt="The Subtitles topic of the settings" width="640"></p>
+
+| Setting | What it does | Default |
+|---|---|---|
+| **When a video starts** | Translated turns on only subtitles in the language below. Applies from the next video. *As in YouTube, Off, Translated* | As in YouTube |
+| **Translate to** | Adds subtitles in this language when the video has none. YouTube translates them. Applies from the next video. *32 languages, see below* | Off |
+| **None if it is spoken** | With Translated: a video already in that language starts without subtitles. Applies from the next video. | Off |
+| **Delay** | For subtitles out of step with the sound. Applies from the next subtitles. *0.25 to 2 s earlier or later* | Off |
+| **Position** | Lifts the subtitles, for a soundbar that covers the bottom of the picture. *Normal, Higher, Highest* | Normal |
+| **Colour** | The colour of the letters. *As in YouTube, White, Light grey, Grey, Dark grey, Yellow, Orange, Red, Light red* | As in YouTube |
+| **Outline** | The dark edge around the letters. *As in YouTube, Soft, Sharp, Bold* | As in YouTube |
+| **Background** | The box behind the letters. *As in YouTube, None, Black 50%, Black 75%, Black 100%* | As in YouTube |
+| **Strength** | Lower is fainter. Kind to an OLED screen. *100% to 5%* | 100% |
+
+**Translate to** offers Hungarian, English, German, Spanish, French, Italian, Portuguese, Dutch, Polish, Czech, Slovak, Romanian, Croatian,
+Serbian, Slovenian, Bulgarian, Greek, Turkish, Ukrainian, Russian, Swedish, Danish, Finnish, Norwegian, Arabic, Hindi, Indonesian, Vietnamese,
+Thai, Japanese, Korean and Chinese. The chosen language is pinned to the top of the subtitle menu; if the video has no subtitle in it, a
+"*Language* (auto-translated)" track is added, translated by YouTube's own servers.
+
+The subtitle style picked in YouTube's own settings is kept: YouTube gives it an expiry date, and lost it whenever its storage was emptied. A
+choice under *How they look* other than *As in YouTube* overrides that style; set it back to use YouTube's own again.
+</details>
+
+<details>
+<summary><b>▶️ Player</b>: speed, seeking, what is on the screen</summary>
+<br>
+<p align="center"><img src="docs/assets/settings-player.jpg" alt="The Player topic of the settings" width="640"></p>
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Speed menu** | Adds speeds from 0.25x to 2x to the player. Needs webOS 4 or newer. | On |
+| **Remember the speed** | Starts the next video at the speed you last picked. | Off |
+| **Left and Right jump** | How far one press jumps while the controls are hidden. *As in YouTube, 5 s, 10 s, 15 s, 30 s, 60 s* | As in YouTube |
+| **Wheel seeks** | The Magic Remote's wheel moves the video when the seek bar is chosen. | Off |
+| **Time left** | Shows how much is left, or when the video will end. *Off, Time left, Ends at, Both* | Off |
+| **Most replayed graph** | Draws the parts people watch again above the seek bar. | Off |
+| **Dislike count** | Brings the number back. The id of every video you open goes to Return YouTube Dislike. | Off |
+| **End cards** | The video tiles that cover the picture in the last seconds. | Shown |
+| **Ask, Thanks, Shopping** | Three buttons in the player's row. Applies from the next video. | Shown |
+| **Shrink beside menus** | The video gets smaller and plays on next to the comments and menus, not behind them. | Off |
+| **Comments at the end** | Opens the comments when the video is over. Only with autoplay off. | Off |
+| **Remove black text boxes** | Takes away the boxes YouTube puts behind titles and times to save memory. | On |
+
+**Speed menu** unlocks YouTube's Speed menu: 0.25× to 2× with the pitch kept.
+- Every launch starts at 1×. With **Remember the speed** on, it starts at the speed last set; a live stream still plays at 1×.
 - Off 1×, a video with surround audio plays in stereo.
-- webOS 4-6 and 22 have no WebCodecs, so the audio is decoded the older way, which works with **AAC audio only**:
-  off 1× the video plays its AAC track, and a video without one stays at 1×.
+- webOS 4-6 and 22 have no WebCodecs, so the audio is decoded the older way, which works with **AAC audio only**: off 1× the video plays its AAC
+  track, and a video without one stays at 1×.
 - Not on webOS 3.
 
-**Force Max Quality** plays the best quality the video has. With *Up to*, it plays the best up to that size:
-- The bigger qualities are left out, so YouTube's own adaptive stream stays under the limit too. A landscape video
-  counts by its 16:9 height, a vertical one by its short side.
-- A change applies at once, to the playing video too. Raised above the limit the video loaded under, the video is
-  loaded again where it is; a paused one when it plays on.
-- It is no hard limit: a video with nothing that small (Up to 480p on a video of 720p and 1080p) keeps all its
-  qualities, rather than play no picture.
-
-**Skip AI-Upscaled Qualities** leaves out YouTube's "Super resolution" qualities, upscaled from a smaller video by
-AI. With an *Up to* limit too, the limit wins: when only upscaled qualities fit under it, those stay.
-
-The subtitle style picked in YouTube's own settings is kept: YouTube gives it an expiry date, and lost it whenever
-its storage was emptied. A **Subtitle Look** choice other than *YouTube's Default* overrides that style; set it back
-to *YouTube's Default* to use YouTube's own settings again.
-
-Return YouTube Dislike sends the id of every video you open to returnyoutubedislikeapi.com.
-</details>
-
-<details>
-<summary><b>🖥️ Interface</b>: theme, login, thumbnails, original titles, clock</summary>
-<br>
-<p align="center"><img src="screenshots/tab-3-interface.png" alt="Interface tab" width="480"></p>
-
-| Setting | Default |
-|---|---|
-| UI Theme (Fox, Blue, Red) | Fox |
-| Bypass Nag Screens (also "Are you still watching?") | On |
-| Auto Login (off: always ask who is watching; needs Bypass Nag Screens) | On |
-| Separate Settings for Each Account | Off |
-| Max Thumbnail Quality (Off, Original, Fast, Smooth (SD)) | Off |
-| Show Original Titles (Not Translated): video titles as their uploader wrote them, where YouTube shows them translated | Off |
-| YouTube Logo (Default, Premium, Hidden) | Default |
-| Clock in UI (Off, Time, Date and Time, Day, Date and Time, Full Day, Date and Time) | Off |
-| Keep the Clock On During Playback | Off |
-| Show Watch Time With the Clock | Off |
-| Clock Background (Glass: see-through dark grey, Faint: the old, almost clear box) | Glass |
-| OLED-Care Mode (True Black UI) | Off |
-| Disable Notifications | Off |
-| Type in Search with a Keyboard (a USB or Bluetooth one; not on webOS 25 and 26, maybe not on older ones) | On |
-| Search: Upload Date (Any Time, Last Hour, Today, This Week, This Month, This Year) | Any Time |
-| Search: Duration (Any, Under 4 min, 4-20 min, Over 20 min) | Any |
-| Search: Type (Any, Videos, Channels, Playlists, Movies) | Any |
-| Search: Only (Any, 4K, HDR, Live, Subtitles) | Any |
-| Settings Button for the Pointer | On |
-| Disable Animations | Off |
-| Keep App Open When Paused | Off |
-| Block webOS Cast Service (*webOS 25*) | On |
-
-**Separate Settings for Each Account**: each YouTube account on the TV keeps its own settings, and the ones that
-belong to the TV (the codec, say) stay shared. Guest mode starts from the defaults every time, and a guest's changes
-to them are not kept. On the account selector the panel does not open: choose an account first.
+**Dislike count** sends the id of every video you open to returnyoutubedislikeapi.com.
 </details>
 
 <details>
 <summary><b>⏭️ SponsorBlock</b>: what to skip, and how</summary>
 <br>
-<p align="center"><img src="screenshots/tab-4-sponsorblock.png" alt="SponsorBlock tab" width="480"></p>
+<p align="center"><img src="docs/assets/settings-sponsorblock.jpg" alt="The SponsorBlock topic of the settings" width="640"></p>
 
-| Setting | Default |
-|---|---|
-| SponsorBlock | On |
-| Sponsor, Intermission/Intro, Endcards/Credits, Interaction Reminder, Self Promotion, Non-Music Section | Auto Skip |
-| Preview/Recap, Filler/Tangents, Hook/Greetings | Show in Seek Bar |
-| Highlight (Auto Skip to Start, Ask, Show in Seek Bar, Disable) | Show in Seek Bar |
-| Allow segments that mute audio | Off |
-| Periodically Check for New Segments | On |
-| Skip Segments Once | Off |
-| Show an icon when a video is entirely an advertisement | Off |
-| Show time with skips removed | Off |
-| Ignore Segments Shorter Than (1, 2, 3, 5, 10 s) | Off |
-| Use Community Chapters When a Video Has None | On |
-| Count My Skips on SponsorBlock | Off |
-| Never Skip on These Channels | Empty |
+| Setting | What it does | Default |
+|---|---|---|
+| **SponsorBlock** | Skips the parts other viewers have marked, such as paid promotion. | On |
+| **Sponsor** | Paid promotion inside the video. *Skip, Ask first, Show in seek bar, Off* | Skip |
+| **Intro** | An opening or a pause with nothing in it. *Skip, Ask first, Show in seek bar, Off* | Skip |
+| **Credits** | End cards and credits. *Skip, Ask first, Show in seek bar, Off* | Skip |
+| **"Like and subscribe"** | Reminders to like, subscribe or follow. *Skip, Ask first, Show in seek bar, Off* | Skip |
+| **Self-promotion** | Unpaid promotion: merchandise, donations, the channel's other videos. *Skip, Ask first, Show in seek bar, Off* | Skip |
+| **Talk in a music video** | Parts of a music video that are not music. *Skip, Ask first, Show in seek bar, Off* | Skip |
+| **Filler** | Jokes and detours that the video does not need. *Skip, Ask first, Show in seek bar, Off* | Show in seek bar |
+| **Hook or greeting** | The teaser at the start, and hellos and goodbyes. *Skip, Ask first, Show in seek bar, Off* | Show in seek bar |
+| **Preview or recap** | What is coming up, or what happened last time. *Skip, Ask first, Show in seek bar, Off* | Show in seek bar |
+| **Highlight** | The one moment most people came for. *Go straight to it, Ask when it loads, Show in seek bar, Off* | Show in seek bar |
+| **Parts in this video** | The parts marked in the video that is open: name, time and colour. |  |
+| **Leave parts under** | Parts shorter than this are played, not skipped. *1, 2, 3, 5 or 10 s* | Off |
+| **Skip only once** | If you go back to a skipped part, it plays. | Off |
+| **Parts that only mute** | Some parts turn the sound off and let the picture play. | Off |
+| **Look for new parts** | Asks again while the video plays, for parts marked just now. | On |
+| **Mark all-ad videos** | Shows an icon when the whole video is an advertisement. | Off |
+| **Length without skips** | Shows how long the video is with the skipped parts left out. | Off |
+| **Viewers' chapters** | Next and Previous chapter use these when the video has none of its own. | On |
+| **Never skip on** | Nothing is skipped on the videos of these channels. | None |
+| **Count my skips** | Tells SponsorBlock which parts were skipped, for the people who marked them. | Off |
+| **Time saved** | What skipping has saved you. OK starts the count again. |  |
 
-Each category can be set to Auto Skip, Manual Skip, Show in Seek Bar or Disable, and has its own colour. Blue
-within 8 s of an auto skip takes it back. The bottom of the tab shows the time skipping has saved. **Count My Skips
-on SponsorBlock** tells sponsor.ajay.app which segments were skipped (their ids only), as SponsorBlock's own
-extension does.
+Each kind of part has its own colour on the seek bar: it is under the choices of its row. 🟦 Blue within 8 s of a skip takes it back.
+
+**Count my skips** tells sponsor.ajay.app which parts were skipped (their ids only), as SponsorBlock's own extension does.
 </details>
 
 <details>
-<summary><b>🎮 Shortcuts</b>: what each button does</summary>
+<summary><b>🏹 DeArrow</b>: better titles and pictures</summary>
 <br>
-<p align="center"><img src="screenshots/tab-5-shortcuts.png" alt="Shortcuts tab" width="480"></p>
+<p align="center"><img src="docs/assets/settings-dearrow.jpg" alt="The DeArrow topic of the settings" width="640"></p>
 
-| Key | Default |
-|---|---|
-| 🟥 Red | Toggle OLED Black Overlay |
-| 🟩 Green | Open/Close Settings |
-| 🟨 Yellow | None (YouTube's search) |
-| 🟦 Blue | Manual Skip / Jump to Highlight |
-| 5 | Skip to Next Chapter |
-| 0-4, 6-9 | None |
+| Setting | What it does | Default |
+|---|---|---|
+| **DeArrow** | Swaps clickbait titles and pictures for ones written by viewers. | Off |
+| **Mark what it changed** | Puts the DeArrow logo on those titles and pictures. | On |
+| **Better titles** | Uses the title viewers voted for. | On |
+| **Keep the fine ones** | A title that voters found funny, clever or clear stays as it is. | Off |
+| **Title style** | Evens out capitals. webOS 3 to 5 have Title Case alone. *As written, Title Case, Sentence case, lower case, First letter, Every Word* | Title Case on an English TV, else As written |
+| **Remove emojis** | Takes emojis and fancy letters out of titles. | On |
+| **Better pictures** | Uses the frame viewers voted for. | On |
+| **If there is none** | For a random frame, the id of every video shown goes to DeArrow's server. *Random frame, Start frame, Middle frame, End frame, YouTube's own, Blank* | Random frame |
 
-The actions each key can take are listed under [Remote control](#-remote-control).
+DeArrow asks sponsor.ajay.app by hash prefix, like SponsorBlock; a picture it shows (and the random frame's time) is asked for by the video's id.
 </details>
 
 <details>
-<summary><b>🎨 UI Tweaks</b>: previews, menu, start page, DeArrow</summary>
+<summary><b>🎮 Remote</b>: what each key does</summary>
 <br>
-<p align="center"><img src="screenshots/tab-6-ui-tweaks.png" alt="UI Tweaks tab" width="480"></p>
+<p align="center"><img src="docs/assets/settings-remote.jpg" alt="The Remote topic of the settings" width="640"></p>
 
-| Setting | Default |
-|---|---|
-| Video shelf opacity (needs OLED-Care Mode) | 100% |
-| UI Brightness (dims menus and thumbnails, never the video) | 100% |
-| Video Previews (Default, Off, Without sound, With sound; Off and the sound ones set YouTube's own setting) | Default |
-| Open Playing Previews Without Reloading (OK on a playing preview carries it on, full screen) | Off |
-| Previews Open the Video (a preview left playing opens its video after about 40 s; with Force Max Quality on, usually loaded again at that quality; carried on with Open Playing Previews Without Reloading on; off, a channel page's header buttons play no preview, as YouTube opens its video 8 s into one; applies to what loads after the change: restart the app for a page already shown, though a guest with Separate Settings for Each Account on loses the change at a restart) | Off |
-| Previews on Playlist Rows (Watch Later and other playlists; webOS 25 plays them behind the page, heard, not seen; applies to rows loaded after the change: restart the app for a playlist already opened, though a guest with Separate Settings for Each Account on loses the change at a restart) | Off |
-| Fix Black Tile Previews (for a preview that plays its sound over a black tile; no change where the picture shows anyway; always on with OLED-Care Mode) | On |
-| Fit Page Beside Open Menu | Off |
-| Remove Black Text Boxes | On |
-| New Liquid Glass UI | Off |
-| Start Page (Home, Subscriptions, Library, History) | Home |
-| More Options in the Long-Press Menu | Off |
-| Thumbnail Size (100% to 60%: smaller tiles on Home, the other browse pages and Search, so more fit in a row; webOS 6 and newer) | 100% |
-| Thumbnail Text Size (With Thumbnails, Full Size: the text stays as big as at 100%, with more room between the rows; no effect at 100%) | With Thumbnails |
-| Keep the Focused Row's Size (Home's focused row is not drawn bigger; applies to rows loaded after the change: restart the app for a Home page already shown) | Off |
-| Scroll Long Titles (a cut title scrolls up in its box once the tile has been focused for 2 seconds) | Off |
-| Hide Left Menu Entries (a switch per entry: Search, Subscriptions, Music, Gaming...) | None hidden |
-| DeArrow | Off |
-| Show the DeArrow Logo on Crowdsourced Titles/Thumbnails | On |
-| Crowdsourced Titles | On |
-| Casual Mode: Keep Titles Voted Fine | Off |
-| Title Formatting (Disabled, Title Case; on the webOS 22+ package also Sentence case, lower case, First letter uppercase, Capitalize Words) | Title Case on an English TV, else Disabled |
-| Remove Emojis and Fancy Text | On |
-| Crowdsourced Thumbnails | On |
-| Without a Crowdsourced Thumbnail (Random Frame, Start/Middle/End Frame, Original, Blank) | Random Frame |
+| Key | What it does | Default |
+|---|---|---|
+| **Red** | Any action | Black screen |
+| **Green** | Any action. Some key has to open the settings | Open settings |
+| **Yellow** | Any action. With *None*, YouTube's own search key works | None |
+| **Blue** | Any action | Skip or go to highlight |
+| **5** | Any action | Next chapter |
+| **0-4, 6-9** | Any action | None |
 
-**Fit Page Beside Open Menu**: while the left menu is open, YouTube slides the page right and its right side leaves
-the screen; with this option the page shrinks to fit beside the menu instead. It needs webOS 5 or newer; on webOS 3
-and 4 the switch is not shown. **Show Original Titles** (Interface)
-asks YouTube's own oEmbed (youtube.com) once per video shown, nothing else; with DeArrow on, its crowdsourced title
-still comes first and the original is formatted as Title Formatting says. DeArrow asks sponsor.ajay.app by hash
-prefix, like SponsorBlock; a thumbnail it shows (and the random frame's time) is asked for by the video's id. The
-Start Page is not used on a launch into a video. **Hide Left Menu Entries** lists the menu's fixed entries, not the
-subscribed channels or Home, once YouTube has loaded the menu; a ticked one is gone from the next start of the app.
+The actions are listed under [Remote control](#-remote-control).
 </details>
 
 <details>
-<summary><b>ℹ️ About</b>: version, updates, reset, support</summary>
+<summary><b>🎨 Appearance</b>: colours, OLED care, clock</summary>
 <br>
-<p align="center"><img src="screenshots/tab-7-about.png" alt="About tab" width="480"></p>
+<p align="center"><img src="docs/assets/settings-appearance.jpg" alt="The Appearance topic of the settings" width="640"></p>
 
-| Setting | Default |
-|---|---|
-| Check for Updates | On |
-| Show What's New After an Update | On |
+| Setting | What it does | Default |
+|---|---|---|
+| **Colours** | The colours of this settings screen. *Fox, Blue, Red* | Fox |
+| **Liquid Glass** | YouTube's buttons and this screen look like glass. With OLED care this screen stays black. | Off |
+| **OLED care** | True black everywhere, to spare an OLED screen. | Off |
+| **Black under the player's rows** | How strong the black behind the rows under a video is. Needs OLED care. *100% to 0%* | 100% |
+| **Menu brightness** | Dims YouTube's menus and pictures, never the playing video. *100% to 40%* | 100% |
+| **Animations** | Off makes the menus feel quicker on an old TV. | On |
+| **YouTube logo** | The logo at the top of every page. *As in YouTube, Premium, Hidden* | As in YouTube |
+| **Clock** | Shows the time in the corner. *Off, Time, Date and time, Short day, date, time, Full day, date, time* | Off |
+| **Also during a video** | Keeps the clock on the screen while a video plays. Needs the clock. | Off |
+| **Time watched** | Beside the clock: how long videos have played since the app started. Needs the clock. | Off |
+| **Clock background** | The box behind the clock. *Glass, Faint* | Glass |
+</details>
 
-The tab shows the version and has a **Check for Updates Now** button.
+<details>
+<summary><b>🦊 App</b>: accounts, updates, reset</summary>
+<br>
+<p align="center"><img src="docs/assets/settings-app.jpg" alt="The App topic of the settings" width="640"></p>
 
-**Reset All Settings** needs a second press within a few seconds. It puts every setting back to its default, apart
-from Separate Settings for Each Account itself and SponsorBlock's time saved. With Separate Settings for Each Account
-on, it resets this account's settings and the ones the whole TV shares; the other accounts keep theirs.
+| Setting | What it does | Default |
+|---|---|---|
+| **Skip the questions** | Goes past the screens YouTube stops you with at the start. Applies from the next start. | On |
+| **Sign in by itself** | Goes straight to your account, without asking who is watching. Applies from the next start. | On |
+| **Settings per account** | Each account keeps its own choices. | Off |
+| **Less tracking** | Stops part of what YouTube reports about how you use the app. | Off |
+| **Notifications** | The short messages this app shows in the corner. | On |
+| **Fox button** | A button in the corner that the Magic Remote's pointer can click to open this screen. | On |
+| **Stay open when paused** | YouTube closes itself 20 minutes after you pause. This stops that. | Off |
+| **Block LG's own casting** | LG's casting service gets in the way of casting to the app. webOS 25 and newer | On |
+| **App version** | The version you have. OK looks for a newer one, and installs it where the TV lets the app do that. |  |
+| **Look by itself** | Once at every start. | On |
+| **Show what is new** | A list of the changes, once after an update. | On |
+| **All settings** | Sets every setting back to its default. Settings per account and the time saved stay as they are. |  |
+| **YouTube's player data** | For a TV that gets only low quality or keeps loading. Your settings and accounts stay, and the app restarts. |  |
+| **Support on Ko-fi** | The app is free and stays free. If you would like to support it, scan the code with your phone. |  |
+| **Project on GitHub** | The list of changes, and the place to report a problem. |  |
 
-**Clear YouTube's Player Data** (also two presses) is for a TV that gets only low resolutions or buffers until the app
-is reinstalled. It clears what YouTube keeps about its player and the TV (bandwidth estimate, quality cap, video
-server, visitor id) and restarts the app; this app's settings and the signed-in accounts stay. YouTube's server
-cookies stay too, so it may not help as much as a reinstall.
+**Sign in by itself** needs *Skip the questions*; off, the app always asks who is watching.
 
-**Support** has the Ko-fi and project pages as QR codes. The settings are kept twice on the TV: when YouTube empties
-its storage, the app takes them back from the second copy at its next start.
+**Settings per account:** each YouTube account on the TV keeps its own settings, and the ones that belong to the TV (the codec, say) stay shared.
+Guest mode starts from the defaults every time, and a guest's changes to them are not kept. On the account selector the settings do not open:
+choose an account first.
+
+**All settings** needs a second OK within a few seconds. It puts every setting back to its default, apart from *Settings per account* itself and
+SponsorBlock's time saved. With *Settings per account* on, it resets this account's settings and the ones the whole TV shares; the other
+accounts keep theirs.
+
+**YouTube's player data** (a second OK too) is for a TV that gets only low resolutions or buffers until the app is reinstalled. It clears what
+YouTube keeps about its player and the TV (bandwidth estimate, quality cap, video server, visitor id) and restarts the app; this app's settings
+and the signed-in accounts stay. YouTube's server cookies stay too, so it may not help as much as a reinstall.
+
+The settings are kept twice on the TV: when YouTube empties its storage, the app takes them back from the second copy at its next start.
 </details>
 
 ## 🚀 Autostart
@@ -520,7 +562,7 @@ its storage, the app takes them back from the second copy at its next start.
 To start the app automatically, run this via SSH or Telnet:
 
 ```sh
-luna-send-pub -n 1 'luna://com.webos.service.eim/addDevice' '{"appId":"youtube.leanback.v4","pigImage":"","mvpdIcon":""}'
+luna-send-pub -n 1 'luna://com.webos.service.eim/addDevice' '{"appId":"io.github.foxi69.foxtended","pigImage":"","mvpdIcon":""}'
 ```
 
 "YouTube" then appears as an input next to HDMI and Live TV. If it was the last selected input, it starts when the
@@ -531,7 +573,7 @@ the app waits and opens YouTube by itself once the network is up.
 To turn autostart off:
 
 ```sh
-luna-send-pub -n 1 'luna://com.webos.service.eim/deleteDevice' '{"appId":"youtube.leanback.v4"}'
+luna-send-pub -n 1 'luna://com.webos.service.eim/deleteDevice' '{"appId":"io.github.foxi69.foxtended"}'
 ```
 
 ## 🔨 Building
@@ -541,12 +583,10 @@ git clone https://github.com/foxi69/youtube-webos.git
 cd youtube-webos
 npm install                                  # again only when package.json changes
 
-npm run build && npm run package             # legacy build (webOS 3 and newer)
-npm run build:modern && npm run package      # webOS 22+ build (lighter)
+npm run build && npm run package
 ```
 
-Both commands create `dist/youtube.leanback.v4_<version>_all.ipk`. Rename the webOS 22+ one to
-`..._all_webOS22+.ipk` if you keep both. On Windows, `build-local.cmd` and `build-local modern.cmd` do all of it.
+This creates `dist/io.github.foxi69.foxtended_<version>_all.ipk`. On Windows, `build-local.cmd` does all of it.
 
 `npm test` runs the checks in `bench/`.
 
@@ -598,27 +638,30 @@ npm run launch -- -p '{"contentTarget":"v=F8PGWLvn1mQ"}'   # start straight into
 
 Releases are drafted automatically and published only after a test on the TV:
 
-1. Every push to `main` runs [Draft release](.github/workflows/release.yml). It builds both `.ipk` files and puts
-   them in a **draft** release `v<version>`, with [`.github/release-notes.md`](.github/release-notes.md) and the
+1. Every push to `main` runs [Draft release](.github/workflows/release.yml). It builds the `.ipk` and puts
+   it in a **draft** release `v<version>`, with [`.github/release-notes.md`](.github/release-notes.md) and the
    CHANGELOG as release notes. Drafts are visible only to the repository's owner and collaborators.
-2. Download the `.ipk` from the draft on the [Releases](https://github.com/foxi69/youtube-webos/releases) page and
+2. Give the notes their number on `main`, by a pull request: `## [Unreleased]` in CHANGELOG.md becomes
+   `## [<version>] - <yyyy/mm/dd>`. The website and the app's update window show numbered versions only.
+3. Download the `.ipk` from the draft on the [Releases](https://github.com/foxi69/youtube-webos/releases) page and
    install it on the TV.
-3. If it works, open the draft and press **Publish release**. A full release creates the tag and runs
-   [Update Homebrew Repository](.github/workflows/build_repo.yml), which points `repo.json` (legacy) and
-   `repo-webos22.json` (webOS 22+) at the new release, so Homebrew Channel offers the update. It also writes the
+4. If it works, open the draft and press **Publish release**. A full release creates the tag and runs
+   [Update Homebrew Repository](.github/workflows/build_repo.yml), which points `repo.json`, `repo-webos22.json`
+   (the same, for whoever added that link) and `homebrew/manifest.json` (for webosbrew's repository) at the new release, so Homebrew Channel offers the update. It also writes the
    release's version into `package.json`, `package-lock.json` and `assets/appinfo.json` on `main`, so a local build
    shows it, and moves the version flags of `screenshots/fork-trail.svg` on to the last three releases
    ([`tools/release-bump.cjs`](tools/release-bump.cjs)). None of them moves back for a release older than what
-   `main` has. Tick **Set as a pre-release** first to let testers download it while the Homebrew repository and
+   `main` has. Without a CHANGELOG section for the version it stops before it writes any of this: add the section on `main` and
+   press **Re-run all jobs** on that same run (one started by hand leaves the version files as they were). Tick **Set as a pre-release** first to let testers download it while the Homebrew repository and
    `main` stay on the latest full release.
 
 **Version rule:** the draft takes the version in `package.json` while that is not published yet, so raising it by
 hand wins. Otherwise later pushes refresh the highest published release if it is a pre-release, or else the open
 draft; with neither, a new draft starts one patch above the highest published release (0.8.8 -> 0.8.9). A draft's
 build writes its version into `package.json` and `appinfo.json` on the runner only; `main` takes it when the release
-is published as a full release (step 3). Drafts of other versions are deleted.
+is published as a full release (step 4). Drafts of other versions are deleted.
 
-### New work on other forks
+### New work in related forks
 
 The [Fork watch](.github/workflows/fork-watch.yml) workflow runs every day. It checks the fork tree of
 FriedChickenButt, webosbrew and NicholasBly (forks of forks included, as deep as they go), and the pull requests and
@@ -629,19 +672,6 @@ no code (only documentation, pictures or the Homebrew listing), private forks an
 repositories. Commits left out for changing no code are still listed, folded, at the end of the next issue, if
 one opens within 30 days of the commit; on their own they open none.
 </details>
-
-## 🌳 History
-
-```
-FriedChickenButt/youtube-webos       the original project (inactive since 2024)
-  └─ webosbrew/youtube-webos           the community-maintained continuation
-       └─ NicholasBly/youtube-webos      a rewrite with many features
-            └─ foxi69/youtube-webos        YouTube Foxtended
-```
-
-YouTube Foxtended started as a fork of NicholasBly's rewrite and has grown into an app of its own. Good work on the
-other forks of the project still finds its way in: the daily [fork watch](#new-work-on-other-forks) reports it, and
-what is ported is credited in [CHANGELOG.md](CHANGELOG.md).
 
 ## ☕ Support
 

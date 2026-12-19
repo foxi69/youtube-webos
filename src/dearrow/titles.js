@@ -1,13 +1,9 @@
 // DeArrow's titles: the crowdsourced one when it is trusted, else YouTube's
 // own, either formatted as Title Formatting says by the extension's own
-// formatter (formatter.js; the legacy build has Title Case alone,
-// formatter-legacy.js).
+// formatter (formatter.js; webOS 3 to 5 have Title Case alone).
 import { configRead } from '../config.js';
-import { formatTitleInternal, TitleFormatting, formattingSupported } from './formatter.js';
+import { formatTitleInternal, TitleFormatting } from './formatter.js';
 import { deArrowOn } from './state.js';
-
-/** Whether titles can be formatted here. */
-export const titleFormattingSupported = formattingSupported;
 
 const FORMATTING = {
   disable: TitleFormatting.Disable,
@@ -18,7 +14,7 @@ const FORMATTING = {
   capitalize_words: TitleFormatting.CapitalizeWords
 };
 
-/** The Title Formatting choices this build's formatter has (all of them, or Disabled and Title Case). */
+/** The Title Formatting choices this TV's formatter has (all of them, or Disabled and Title Case). */
 export function titleFormatChoices(all) {
   const out = {};
   for (const key of Object.keys(all)) {
@@ -41,13 +37,12 @@ export function isTrusted(entry) {
  * resolves with the text.
  */
 function formatTitle(title, isCustom) {
-  const supported = titleFormattingSupported;
-  const formatting = supported ? FORMATTING[configRead('dearrowTitleFormatting')] : undefined;
+  const formatting = FORMATTING[configRead('dearrowTitleFormatting')];
   return formatTitleInternal(
     title,
     isCustom,
     formatting === undefined ? TitleFormatting.Disable : formatting,
-    supported && !!configRead('dearrowCleanEmojis')
+    !!configRead('dearrowCleanEmojis')
   );
 }
 

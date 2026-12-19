@@ -3,7 +3,7 @@
  *
  * Each mutant in the list is one small change to a source file (a guard
  * dropped, a condition turned round, a limit moved). For each, the file is
- * changed, the modern bundle built, and the tests CI runs on it, with the
+ * changed, the bundle built, and the tests CI runs on it, with the
  * tests that read the sources directly, run side by side until one fails. A
  * mutant no test notices is a gap in the tests. The file is put back after
  * each mutant, also when the run is stopped.
@@ -43,15 +43,14 @@ const listFile = path.resolve(args[0] || path.join(__dirname, 'mutants.json'));
 let mutants = JSON.parse(fs.readFileSync(listFile, 'utf8'));
 if (only) { const ids = only.split(','); mutants = mutants.filter((m) => ids.includes(m.id)); }
 
-const BUNDLE = 'dist-mut/webOSUserScripts/userScript.js';
-const LEGACY = 'dist/webOSUserScripts/userScript.js';
+const BUNDLE = 'dist/webOSUserScripts/userScript.js';
 
-// Every test bench/ci.sh runs: on the modern bundle (the loop and each
-// `run <test> "$M"`), with no bundle (`run <test>`, `node bench/<test>.cjs`),
-// and the ones it runs on the legacy bundle only, on a legacy build of the
-// mutant. That legacy build is dist/ itself, built from each mutant, so the
-// tests that read dist/ with no bundle given (launch-test: dist/index.js)
-// see the mutant too; dist/ is built again from the sources at the end. The
+// Every test bench/ci.sh runs, as it runs them: as a newer TV (the loop and
+// each `run <test> "$M"`), as webOS 3 (`run <test> "$B"`), and with no bundle
+// (`run <test>`, `node bench/<test>.cjs`). The bundle is dist/ itself, built
+// from each mutant, so the tests that read dist/ with no bundle given
+// (launch-test: dist/index.js) see the mutant too; dist/ is built again from
+// the sources at the end. The
 // perf build's test is left out, and so is mutation-sweep-test: it tests this
 // runner, no source a mutant changes, and its check that each mutant's `from`
 // is in place fails for every mutant, which would count all of them killed.
@@ -63,26 +62,27 @@ const loop = /for t in (.*?); do\s*run "\$t" "\$M" modern/s.exec(ci);
 if (!loop) throw new Error('bench/ci.sh: the modern test loop was not found');
 for (const t of words(loop[1])) add(t, [BUNDLE, 'modern']);
 for (const m of ci.matchAll(/^\s*run ([\w-]+) "\$M"(.*)$/gm)) add(m[1], [BUNDLE, ...words(m[2])]);
-const modernNames = new Set(tests.map((t) => t.name));
 for (const m of ci.matchAll(/^\s*run ([\w-]+)\s*$/gm)) add(m[1], []);
 for (const m of ci.matchAll(/^\s*node bench\/([\w-]+)\.cjs\s*$/gm)) add(m[1], []);
 for (const m of ci.matchAll(/^\s*run ([\w-]+) "\$B"(.*)$/gm)) {
-  if (!modernNames.has(m[1]) && m[1] !== 'perfmon-test') add(m[1], [LEGACY, ...words(m[2])]);
+  if (m[1] !== 'perfmon-test') add(m[1], [BUNDLE, ...words(m[2])]);
 }
 
-// 'dist': the legacy build (dist/: the launcher and the legacy bundle); 'modern': dist-mut/.
-function build(kind) {
-  const argv = { dist: [], modern: ['--env', 'modern', '--output-path', 'dist-mut'] }[kind];
-  const r = spawnSync('npx webpack --mode=production --stats errors-only ' + argv.join(' '),
+// dist/: the launcher and the bundle.
+function build() {
+  const r = spawnSync('npx webpack --mode=production --stats errors-only',
     { cwd: ROOT, shell: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   // Stopped (a signal) or not run at all: no answer about the mutant.
-  if (r.error || r.signal) throw new Error(`the ${kind} build did not finish: ${r.error ? r.error.message : r.signal}`);
+  if (r.error || r.signal) throw new Error(`the build did not finish: ${r.error ? r.error.message : r.signal}`);
   if (r.status === 0) return null;
   // A failed build is always a message, also one that printed nothing.
   return ((r.stdout + r.stderr).trim().split('\n').slice(-3).join(' | ') || `exit ${r.status}`);
 }
 
 const FAIL_LINE = /^FAIL|^\s*\w*Error\b/;
+
+// A test's name, with the TV it was run as.
+const label = (t) => [t.name, ...t.argv.slice(1)].join(' ');
 
 // Runs the tests `jobs` at a time, but those in `skip` (mutation-sweep-run.cjs):
 // the first failure, or null, once the others it stopped have exited; a test
@@ -91,7 +91,7 @@ const FAIL_LINE = /^FAIL|^\s*\w*Error\b/;
 // progress, for a signal to cancel.
 let active = null;
 function runTests(skip = []) {
-  active = runAll(tests.filter((t) => !skip.includes(t.name)), jobs,
+  active = runAll(tests.filter((t) => !skip.includes(t)), jobs,
     (t) => spawn(process.execPath, [path.join('bench', t.name + '.cjs'), ...t.argv], { cwd: ROOT }), FAIL_LINE, deadlineMs);
   return active;
 }
@@ -144,10 +144,10 @@ if (changed.status !== 0 || changed.stdout.trim()) {
 }
 
 (async () => {
-  const startBuild = build('dist') || build('modern');
+  const startBuild = build();
   if (startBuild) throw new Error('the unchanged sources do not build: ' + startBuild);
   const base = await runTests();
-  if (base) throw new Error(`the unchanged sources fail ${base.test}: ${base.line}`);
+  if (base) throw new Error(`the unchanged sources fail ${label(base.t)}: ${base.line}`);
   console.log(`baseline: ${tests.length} tests pass; ${mutants.length} mutants, ${jobs} at a time`);
 
   const survived = [];
@@ -166,7 +166,7 @@ if (changed.status !== 0 || changed.stdout.trim()) {
     const t0 = Date.now();
     try {
       distFromMutant = true;
-      const err = build('modern') || build('dist');
+      const err = build();
       const secs = () => ((Date.now() - t0) / 1000).toFixed(0) + 's';
       if (err) { notRun.push(m.id); console.log(`BUILD ${m.id} (${secs()}): does not build: ${err}`); continue; }
       // Killed only by a failure that holds when its test runs again alone;
@@ -179,10 +179,10 @@ if (changed.status !== 0 || changed.stdout.trim()) {
         const failed = await runTests(flaky);
         if (!failed) break;
         const line = confirm(failed.t);
-        if (line) killed = { test: failed.test, line };
-        else flaky.push(failed.test);
+        if (line) killed = { test: label(failed.t), line };
+        else flaky.push(failed.t);
       }
-      const note = flaky.length ? ` [failed only under load: ${flaky.join(', ')}]` : '';
+      const note = flaky.length ? ` [failed only under load: ${flaky.map(label).join(', ')}]` : '';
       if (killed) { killedCount++; console.log(`killed ${m.id} (${secs()}) by ${killed.test}: ${killed.line}${note}`); }
       else { survived.push(m); console.log(`SURVIVED ${m.id} (${secs()}): ${m.why}${note}`); }
     } finally {
@@ -190,7 +190,7 @@ if (changed.status !== 0 || changed.stdout.trim()) {
     }
   }
   // dist/ holds the last mutant's build: built from the sources again.
-  const clean = build('dist');
+  const clean = build();
   // Not built again: the run is broken (exit 2); the catch below tries once more.
   if (clean) throw new Error('dist/ could not be built again from the sources: ' + clean);
   distFromMutant = false;
@@ -206,7 +206,7 @@ if (changed.status !== 0 || changed.stdout.trim()) {
   // sources, or the viewer is told it is not.
   if (distFromMutant) {
     let clean;
-    try { clean = build('dist'); } catch (err) { clean = err.message; }
+    try { clean = build(); } catch (err) { clean = err.message; }
     if (clean) console.error('dist/ may hold a build of a mutant and could not be built again: ' + clean);
   }
   process.exit(2);

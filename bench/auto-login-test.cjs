@@ -21,10 +21,10 @@
  *
  * The page's timers run ten times faster; the minute's refresh is run by hand.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, until, wait, setting } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -39,9 +39,6 @@ const PROMO_TIMES = 'yt.leanback.default::promo-coupon-shown-times';
 const PROMO_OTHER = 'yt.leanback.profile-2::promo-coupon-shown-times';
 const INLINE = 'yt.leanback.default::inline-playback-enabled';
 const IDENTITY = 'yt.leanback.default::last-identity-used';
-const LABEL_BYPASS = 'Bypass Nag Screens';
-const LABEL_SELECT = 'Auto Login (off: always ask who is watching)';
-const LABEL_PREVIEWS = 'Video Previews';
 // A real time for N of the page's (sped up) milliseconds.
 const pageMs = (ms) => wait(ms / SPEED + 20);
 
@@ -60,6 +57,7 @@ async function boot(cfg, opts = {}) {
   if (opts.recurring !== null) storage[RECURRING] = JSON.stringify(opts.recurring || recurring());
   if (opts.identity) storage[IDENTITY] = JSON.stringify({ data: opts.identity });
   for (const [k, v] of Object.entries(opts.storage || {})) storage[k] = JSON.stringify(v);
+  Object.assign(storage, opts.raw);
   const { win, errors, evaluate } = bootPage({
     code,
     bodyClass: opts.page || 'WEB_PAGE_TYPE_BROWSE',
@@ -71,7 +69,7 @@ async function boot(cfg, opts = {}) {
       enableDeArrow: false, thumbnailQuality: 'off', checkForUpdates: false, showWhatsNew: false
     }, cfg),
     storage,
-    // Set before the environment, which takes it away again on the legacy build.
+    // Set before the environment, which takes it away again in a legacy run.
     setup(win) { win.fetch = () => new Promise(() => {}); },
     evaluate: false
   });
@@ -107,7 +105,7 @@ async function boot(cfg, opts = {}) {
   // The keys the bundle sends itself (sendKey marks them).
   const keys = [];
   win.document.addEventListener('keydown', (e) => {
-    if (e.__ytafSynthetic && (e.keyCode === 13 || e.keyCode === 40)) keys.push({ code: e.keyCode, at: Date.now() });
+    if (e.__foxtendedSynthetic && (e.keyCode === 13 || e.keyCode === 40)) keys.push({ code: e.keyCode, at: Date.now() });
   }, true);
   const read = (k) => { const v = store.getItem(k); return v === null ? null : JSON.parse(v); };
   const lastFired = (k) => read(RECURRING).data.data[k].lastFired;
@@ -119,37 +117,16 @@ async function boot(cfg, opts = {}) {
   };
   const alwaysAsk = () => intervals.filter((e) => e.ms === 60000 && e.live);
   const body = win.document.body;
-  const bypassing = () => body.classList.contains('ytaf-bypassing-login');
+  const bypassing = () => body.classList.contains('foxtended-bypassing-login');
   const openSelector = () => { body.className = 'WEB_PAGE_TYPE_ACCOUNT_SELECTOR'; };
   const pressGreen = () => {
     trustedKey(win, GREEN, body);
   };
-  const checkbox = (text) => {
-    for (const label of win.document.querySelectorAll('.ytaf-ui-container label')) {
-      const span = label.querySelector('.label-text');
-      if (span && span.textContent === text) return label.querySelector('input');
-    }
-    return null;
-  };
-  const toggle = (text) => {
-    const input = checkbox(text);
-    if (!input) throw new Error('no switch "' + text + '" in the panel');
-    input.checked = !input.checked;
-    input.dispatchEvent(new win.Event('change', { bubbles: true }));
-  };
-  // Panel pages past the first are built when their tab is opened.
-  const openTab = async (i) => { win.document.querySelectorAll('.ytaf-tab-btn')[i].click(); await wait(20); };
-  /** One step of a cycle control: the row clicked (next), or its '<' (back). */
-  const cycle = (text, back = false) => {
-    for (const row of win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row')) {
-      if ((row.querySelector('.shortcut-label') || {}).textContent !== text) continue;
-      (back ? row.querySelector('.arrow-btn') : row).click();
-      return row.querySelector('.current-value').textContent;
-    }
-    throw new Error('no control "' + text + '" in the panel');
-  };
+  const toggle = (key) => setting(win, key).click();
+  /** One step of a setting with choices, or one back. */
+  const cycle = (key, back = false) => setting(win, key).step(back ? -1 : 1);
   return { win, store, errors, warnings, held, keys, read, lastFired, firedNear, alwaysAsk, intervals, bypassing, openSelector,
-    pressGreen, toggle, cycle, checkbox, openTab };
+    pressGreen, toggle, cycle };
 }
 
 run(async () => {
@@ -218,6 +195,23 @@ run(async () => {
       env.keys.map((k) => k.code).join() === '40' && !env.bypassing(), JSON.stringify(env.keys));
     env.win.close();
   }
+  // Who is a guest: the last identity says, and without one the record of the autoplay switch.
+  const AUTONAV = 'yt.leanback.default::AUTONAV_FOR_LIVING_ROOM';
+  for (const [name, raw, want] of [
+    ['signed in, whatever autoplay says', { [IDENTITY]: '{"data":{"identityType":"IDENTITY_TYPE_SIGNED_IN"}}', [AUTONAV]: '{"data":{"guest":true}}' }, '13'],
+    ['no identity, autoplay saved for a guest', { [AUTONAV]: '{"data":{"guest":true}}' }, '40,13'],
+    ['no identity, autoplay saved for an account', { [AUTONAV]: '{"data":{"guest":false}}' }, '13'],
+    ['a broken identity record', { [IDENTITY]: '{not json' }, '13']
+  ]) {
+    const env = await boot({ enableAutoLogin: true, autoSelectAccount: true }, { raw });
+    env.openSelector();
+    await pageMs(1000);
+    // The Enter is timed from the Down: on a busy computer it comes later.
+    await until(() => env.keys.length >= want.split(',').length);
+    const codes = env.keys.map((k) => k.code).join();
+    t(n(name + ': ' + (want === '13' ? 'Enter' : 'Down, then Enter')), codes === want && env.errors.length === 0, codes + ' ' + env.errors.join(' | '));
+    env.win.close();
+  }
 
   // ---- The selector already on screen when the bundle starts ----
   {
@@ -242,6 +236,7 @@ run(async () => {
       { identity: { identityType: 'UNAUTHENTICATED_IDENTITY_TYPE_GUEST' } });
     env.openSelector();
     await pageMs(1000);
+    await until(() => env.keys.length >= 2);
     const codes = env.keys.map((k) => k.code).join();
     const gap = env.keys.length === 2 ? env.keys[1].at - env.keys[0].at : -1;
     t(n('a guest: Down, then Enter a moment later'), codes === '40,13' && gap >= 200 / SPEED - 5, `${codes} gap=${gap}`);
@@ -256,7 +251,7 @@ run(async () => {
     env.openSelector();
     await wait(5);
     t(n('turned off meanwhile: the selector was hidden'), env.bypassing());
-    env.toggle(LABEL_SELECT);
+    env.toggle('autoSelectAccount');
     await pageMs(1000);
     t(n('...nothing is pressed'), env.keys.length === 0, JSON.stringify(env.keys));
     t(n('...and the selector is shown again'), !env.bypassing());
@@ -319,18 +314,18 @@ run(async () => {
     const env = await boot({ enableAutoLogin: true, autoSelectAccount: true });
     env.pressGreen();
     await wait(20);
-    env.toggle(LABEL_SELECT);
+    env.toggle('autoSelectAccount');
     t(n('Auto Login switched off: always ask, dated back, refreshed'), env.firedNear(Date.now() - 7 * DAY) && env.alwaysAsk().length === 1,
       JSON.stringify(env.read(RECURRING).data.data));
-    env.toggle(LABEL_SELECT);
+    env.toggle('autoSelectAccount');
     t(n('...and on again: dated ahead, the refresh stopped'), env.firedNear(Date.now() + 7 * DAY) && env.alwaysAsk().length === 0,
       JSON.stringify(env.read(RECURRING).data.data));
 
-    env.toggle(LABEL_BYPASS);
+    env.toggle('enableAutoLogin');
     t(n('Bypass Nag Screens switched off: the screens dated now'), env.firedNear(Date.now()), JSON.stringify(env.read(RECURRING).data.data));
     t(n('...and the upsell records reset'), env.read(PROMO_TS).data === 0 && env.read(PROMO_TIMES).data === 0,
       JSON.stringify([env.read(PROMO_TS), env.read(PROMO_TIMES)]));
-    env.toggle(LABEL_BYPASS);
+    env.toggle('enableAutoLogin');
     t(n('...and on again: dated ahead, the upsell suppressed'),
       env.firedNear(Date.now() + 7 * DAY) && env.read(PROMO_TIMES).data === 99, JSON.stringify(env.read(PROMO_TIMES)));
     t(n('switched in the panel: no page errors'), env.errors.length === 0, env.errors.join(' | '));
@@ -341,7 +336,7 @@ run(async () => {
     const env = await boot({ enableAutoLogin: true, autoSelectAccount: false });
     env.pressGreen();
     await wait(20);
-    env.toggle(LABEL_BYPASS);
+    env.toggle('enableAutoLogin');
     t(n('Bypass Nag Screens off during always ask: the screens stay dated back'), env.firedNear(Date.now() - 7 * DAY),
       JSON.stringify(env.read(RECURRING).data.data));
     env.win.close();
@@ -351,7 +346,7 @@ run(async () => {
     const env = await boot({ enableAutoLogin: false, autoSelectAccount: true });
     env.pressGreen();
     await wait(20);
-    env.toggle(LABEL_BYPASS);
+    env.toggle('enableAutoLogin');
     t(n('Bypass Nag Screens switched on: dated ahead'), env.firedNear(Date.now() + 7 * DAY), JSON.stringify(env.read(RECURRING).data.data));
     env.pressGreen();   // the panel closed
     await wait(20);
@@ -377,13 +372,12 @@ run(async () => {
     const env = await boot({ enableAutoLogin: false, videoPreviews: 'sound' }, { holdMs: 2500 });
     env.pressGreen();
     await wait(20);
-    await env.openTab(5);   // UI Tweaks
-    const back = env.cycle(LABEL_PREVIEWS);
+    const back = env.cycle('videoPreviews');
     const startup = env.held.length;
     env.held.forEach((fn) => { fn(); });
     await wait(20);
     t(n('previews With sound, set to Default before the start-up write: not forced on'),
-      back === 'Default' && startup === 1 && env.read(INLINE) === null, `${back} ${startup} held ${env.store.getItem(INLINE)}`);
+      back === 'As in YouTube' && startup === 1 && env.read(INLINE) === null, `${back} ${startup} held ${env.store.getItem(INLINE)}`);
     env.win.close();
   }
   {
@@ -391,7 +385,7 @@ run(async () => {
     // the next Default puts the record back.
     const own = { data: false, expiration: 9e12, creation: 7 };
     const env = await boot({ enableAutoLogin: false, videoPreviews: 'default' },
-      { holdMs: 2500, storage: { [INLINE]: { data: true }, 'ytaf-inline-playback-saved': { value: JSON.stringify(own) } } });
+      { holdMs: 2500, storage: { [INLINE]: { data: true }, 'foxtended-inline-playback-saved': { value: JSON.stringify(own) } } });
     const proto = env.win.Storage.prototype;
     const realSet = proto.setItem;
     proto.setItem = function setItem(k, v) {
@@ -399,11 +393,11 @@ run(async () => {
       return realSet.call(this, k, v);
     };
     env.held.forEach((fn) => { fn(); });
-    const kept = env.read('ytaf-inline-playback-saved') !== null;
+    const kept = env.read('foxtended-inline-playback-saved') !== null;
     proto.setItem = realSet;
     env.held.forEach((fn) => { fn(); });
     t(n('previews Default, the write refused: the backup is kept, and given back next time'),
-      kept && JSON.stringify(env.read(INLINE)) === JSON.stringify(own) && env.read('ytaf-inline-playback-saved') === null,
+      kept && JSON.stringify(env.read(INLINE)) === JSON.stringify(own) && env.read('foxtended-inline-playback-saved') === null,
       `${kept} ${env.store.getItem(INLINE)}`);
     env.win.close();
   }
@@ -412,10 +406,10 @@ run(async () => {
     // setting, say): YouTube's own record is given back at start-up.
     const own = { data: false, expiration: 9e12, creation: 7 };
     const env = await boot({ enableAutoLogin: false, videoPreviews: 'default' },
-      { storage: { [INLINE]: { data: true }, 'ytaf-inline-playback-saved': { value: JSON.stringify(own) } } });
+      { storage: { [INLINE]: { data: true }, 'foxtended-inline-playback-saved': { value: JSON.stringify(own) } } });
     await pageMs(3000);
     t(n('previews Default at a cold start over a forced record: YouTube\'s own given back'),
-      JSON.stringify(env.read(INLINE)) === JSON.stringify(own) && env.read('ytaf-inline-playback-saved') === null,
+      JSON.stringify(env.read(INLINE)) === JSON.stringify(own) && env.read('foxtended-inline-playback-saved') === null,
       env.store.getItem(INLINE));
     env.win.close();
   }
@@ -425,16 +419,15 @@ run(async () => {
     t(n('previews default: the record is not written'), env.read(INLINE) === null, env.store.getItem(INLINE));
     env.pressGreen();
     await wait(20);
-    await env.openTab(5);   // UI Tweaks
-    const off = env.cycle(LABEL_PREVIEWS);
+    const off = env.cycle('videoPreviews');
     t(n('previews set to Off in the panel: written at once'), off === 'Off' &&
       JSON.stringify(env.read(INLINE)) === '{"data":false}', `${off} ${env.store.getItem(INLINE)}`);
-    const muted = env.cycle(LABEL_PREVIEWS);
+    const muted = env.cycle('videoPreviews');
     t(n('...Without sound: written on'), muted === 'Without sound' &&
       JSON.stringify(env.read(INLINE)) === '{"data":true}', `${muted} ${env.store.getItem(INLINE)}`);
-    const back = env.cycle(LABEL_PREVIEWS, true);
-    const def = env.cycle(LABEL_PREVIEWS, true);
-    t(n('...back to Default: YouTube\'s own record given back (there was none)'), back === 'Off' && def === 'Default' &&
+    const back = env.cycle('videoPreviews', true);
+    const def = env.cycle('videoPreviews', true);
+    t(n('...back to Default: YouTube\'s own record given back (there was none)'), back === 'Off' && def === 'As in YouTube' &&
       env.read(INLINE) === null, `${back} ${def} ${env.store.getItem(INLINE)}`);
     t(n('previews: no page errors'), env.errors.length === 0, env.errors.join(' | '));
     env.win.close();
@@ -449,17 +442,16 @@ run(async () => {
       env.store.getItem(INLINE));
     env.pressGreen();
     await wait(20);
-    await env.openTab(5);   // UI Tweaks
-    env.cycle(LABEL_PREVIEWS, true);   // Without sound
-    const off = env.cycle(LABEL_PREVIEWS, true);
+    env.cycle('videoPreviews', true);   // Without sound
+    const off = env.cycle('videoPreviews', true);
     t(n('...then Off'), off === 'Off' && JSON.stringify(env.read(INLINE)) === '{"data":false}',
       `${off} ${env.store.getItem(INLINE)}`);
-    const def = env.cycle(LABEL_PREVIEWS, true);
-    t(n('...Default: YouTube\'s own record as it was before the first force'), def === 'Default' &&
+    const def = env.cycle('videoPreviews', true);
+    t(n('...Default: YouTube\'s own record as it was before the first force'), def === 'As in YouTube' &&
       JSON.stringify(env.read(INLINE)) === JSON.stringify(own), `${def} ${env.store.getItem(INLINE)}`);
-    const on = env.cycle(LABEL_PREVIEWS, true);
-    const again = env.cycle(LABEL_PREVIEWS);
-    t(n('...and so again after another force'), on === 'With sound' && again === 'Default' &&
+    const on = env.cycle('videoPreviews', true);
+    const again = env.cycle('videoPreviews');
+    t(n('...and so again after another force'), on === 'With sound' && again === 'As in YouTube' &&
       JSON.stringify(env.read(INLINE)) === JSON.stringify(own), `${on} ${again} ${env.store.getItem(INLINE)}`);
     t(n('previews given back: no page errors'), env.errors.length === 0, env.errors.join(' | '));
     env.win.close();

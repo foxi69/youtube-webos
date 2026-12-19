@@ -171,19 +171,19 @@ function bindPlayerRate(player, controller, now = () => Date.now()) {
   if (
     !player ||
     typeof player.setPlaybackRate !== 'function' ||
-    player.__ytafSpeedBound
+    player.__foxtendedSpeedBound
   )
     return false;
   const original = player.setPlaybackRate;
-  player.__ytafOriginalSetPlaybackRate = original.__ytafUnwrapped || original;
-  if (!original.__ytafUnwrapped)
+  player.__foxtendedOriginalSetPlaybackRate = original.__foxtendedUnwrapped || original;
+  if (!original.__foxtendedUnwrapped)
     player.setPlaybackRate = wrapRate(original, controller, now);
-  player.__ytafSpeedBound = true;
+  player.__foxtendedSpeedBound = true;
   return true;
 }
 
 function wrapRate(original, controller, now) {
-  if (original.__ytafUnwrapped) return original;
+  if (original.__foxtendedUnwrapped) return original;
   const wrapped = function (rate) {
     const r = Number(rate);
     // YouTube's own rate change on a live stream stalls it the same way: a
@@ -203,7 +203,7 @@ function wrapRate(original, controller, now) {
     }
     return result;
   };
-  wrapped.__ytafUnwrapped = original;
+  wrapped.__foxtendedUnwrapped = original;
   return wrapped;
 }
 
@@ -242,7 +242,7 @@ const OWN_RECORD_MS = 1000;
 // { level, from, last } (setRange). A record from an earlier run is that run's
 // own cap when it names that level and was written after the call, within
 // this long of the last one (no key presses are known from then).
-const OWN_RANGE_KEY = 'ytaf-speed-own-range';
+const OWN_RANGE_KEY = 'foxtended-speed-own-range';
 const OWN_RECORD_BEFORE_MS = 10000;
 // The viewer's last key presses remembered for that (installSpeedFeature).
 const KEY_TIMES = 16;
@@ -336,7 +336,7 @@ function createSpeedController({
 
   // A playback set up at 1x that goes on in the watch page: a preview YouTube
   // carries on there, or a MediaSource made before the page turned. Loaded
-  // again at the speed once it plays, at most once per video.
+  // again at the speed once it plays, at most once per video and visit.
   let resumedVideoId = null;
   function resumeOnPlaybackPage() {
     if (getSpeed() === 1 || activeSink || pending) return false;
@@ -441,6 +441,7 @@ function createSpeedController({
   /** The video was left (another page than the watch page or Shorts). */
   function leaveVideo() {
     qualityPickVideoId = null;
+    if (!onPlaybackPage()) resumedVideoId = null;
     // Also called with the watch page still there (a page update of the
     // account selector over it): the video plays on, and so does its speed.
     if (deferredSpeed === null || onPlaybackPage()) return;
@@ -503,6 +504,8 @@ function createSpeedController({
     // Stop any previous Web Audio engine immediately so it doesn't keep playing
     // while the new MediaSource is being set up.
     releaseAudioSink();
+    // On Home the player still has the video that was left: loading it would play it there.
+    if (!onPlaybackPage()) return;
     const player = getPlayer();
     if (!player) return;
     // From where it plays now: the video went on through the key wait
@@ -556,7 +559,7 @@ function createSpeedController({
     restorePosition(player, at, videoId, keptCaptions);
     // If YouTube's own menu is bound (enableNativeSpeedMenu), keep what it shows in
     // line with the real speed once the reloaded video has started.
-    const setRate = player.__ytafOriginalSetPlaybackRate;
+    const setRate = player.__foxtendedOriginalSetPlaybackRate;
     if (setRate && typeof player.getPlaybackRate === 'function') {
       if (rateTimer !== null) win.clearTimeout(rateTimer);
       rateTimer = win.setTimeout(() => {
@@ -737,7 +740,7 @@ function createSpeedController({
       return;
     }
     if (!enabled()) {
-      notify('Playback speed is disabled in YTAF settings');
+      notify('Playback speed is disabled in Foxtended settings');
       return;
     }
     if (!isSupported()) {
@@ -1040,7 +1043,7 @@ export function installSpeedFeature(win, { notify, configRead: cfgRead, getPlaye
     win.document.addEventListener('playing', resume, true);
     win.document.addEventListener('ratechange', onRateChange, true);
   }
-  win.addEventListener('ytaf-page-update', onPageUpdate);
+  win.addEventListener('foxtended-page-update', onPageUpdate);
 
   // The speed keys go through the button mapping
   // (speed_up / speed_down / speed_reset), so Yellow keeps YouTube's search.
@@ -1061,7 +1064,7 @@ export function installSpeedFeature(win, { notify, configRead: cfgRead, getPlaye
         win.document.removeEventListener('playing', resume, true);
         win.document.removeEventListener('ratechange', onRateChange, true);
       }
-      win.removeEventListener('ytaf-page-update', onPageUpdate);
+      win.removeEventListener('foxtended-page-update', onPageUpdate);
       if (resumeTimer !== null) win.clearTimeout(resumeTimer);
       resumeTimer = null;
     }
@@ -1082,13 +1085,13 @@ export function initPlaybackSpeed() {
       document.getElementById(SELECTORS.PLAYER_ID) ||
       document.querySelector('.html5-video-player')
   });
-  window.ytafSpeed = speedInstance ? speedInstance.controller : null;
+  window.foxtendedSpeed = speedInstance ? speedInstance.controller : null;
   if (speedInstance) {
     if (configRead('rememberPlaybackSpeed')) speedInstance.controller.restoreSpeed(Number(configRead('savedPlaybackSpeed')));
     // Separate Settings for Each Account: the account picked in Who's watching
     // brings its own Remember Playback Speed, not the one the app started with.
     const remembered = () => (configRead('rememberPlaybackSpeed') ? Number(configRead('savedPlaybackSpeed')) : 1);
-    window.addEventListener('ytaf-profile-change', () => speedInstance.controller.rememberedSpeed(remembered()));
+    window.addEventListener('foxtended-profile-change', () => speedInstance.controller.rememberedSpeed(remembered()));
     // The settings back from their copy after the start (localStorage was
     // emptied, config-backup.js): the speed they remember, as an account's
     // comes. Only the restore's own change: one in the panel is no new video.

@@ -85,11 +85,11 @@ const PROMOTION_DEBOUNCE = 150;
 // A correction whose tile is not on screen yet is retried rather than dropped.
 const PROMOTION_RETRY_DELAY = 900;
 const PROMOTION_MAX_ATTEMPTS = 5;
-const CACHE_KEY = 'ytaf-thumb-quality';
+const CACHE_KEY = 'foxtended-thumb-quality';
 // Which ladder the stored answers were measured against and the revision of
 // what a stored answer may be, e.g. "5r2". Kept beside the cache rather than
 // inside it so the cache format, and its one-split parse, stay as they were.
-const CACHE_CAP_KEY = 'ytaf-thumb-quality-cap';
+const CACHE_CAP_KEY = 'foxtended-thumb-quality-cap';
 // 2: a timeout or a network error is no longer saved as a miss. Caches of an
 // older revision may hold such misses, and are dropped once.
 const CACHE_REVISION = 2;

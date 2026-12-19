@@ -1,13 +1,11 @@
-// DeArrow's title formatter (src/vendor/dearrow, GPL-3.0), as the feature
-// uses it. The legacy build has formatter-legacy.js in its place
-// (webpack.config.js): the formatter is 48 KiB there, and of the TVs that
-// build runs on only webOS 5 and 6 could run it.
-export { formatTitleInternal } from '../vendor/dearrow/titleFormatter.js';
-export { TitleFormatting } from '../vendor/dearrow/shim.js';
-import { unicodeRegExpSupported } from '../vendor/dearrow/shim.js';
+// DeArrow's title formatter (src/vendor/dearrow, GPL-3.0). It needs
+// \p{Extended_Pictographic} in regular expressions: webOS 3 to 5 have Title Case
+// alone, from formatter-titlecase.js.
+import { formatTitleInternal as formatAll } from '../vendor/dearrow/titleFormatter.js';
+import { TitleFormatting as AllFormats, unicodeRegExpSupported } from '../vendor/dearrow/shim.js';
+import { formatTitleInternal as formatTitleCase, TitleFormatting as TitleCaseOnly } from './formatter-titlecase.js';
 
-/**
- * Whether titles can be formatted: the formatter needs \p{...} in regular
- * expressions, which Chrome 64 brought (webOS 5).
- */
-export const formattingSupported = unicodeRegExpSupported;
+export const formatTitleInternal = unicodeRegExpSupported ? formatAll : formatTitleCase;
+
+/** The formats this TV can run. */
+export const TitleFormatting = unicodeRegExpSupported ? AllFormats : TitleCaseOnly;

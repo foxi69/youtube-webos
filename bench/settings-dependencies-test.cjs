@@ -1,19 +1,33 @@
 /**
- * Settings that only act while another is on are greyed out in the panel and
- * follow it when it changes: Auto Login under Bypass Nag Screens
- * (auto-login.js reads both), Video shelf opacity under OLED-Care Mode (its
- * rule is gated by html.oled-theme-active), and Ad Blocking's rows, which say
- * "(needs Ad Blocking)" while it is off. Also the order of the Player page's
- * subtitle rows and their descriptions.
+ * Settings that only act while another is on are greyed out in the settings,
+ * say what to do first, keep their own value and cannot be changed meanwhile;
+ * they follow the other one at once (needOf in src/settings-data.js). Also:
+ * every setting the app keeps has a row, or is one of those known to have none.
  *
  *   node bench/settings-dependencies-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting, settingRows } = require('./harness.cjs');
 
 const { modern } = flavorFromArgs();
 const code = readBundle();
-const GREEN = 404;
 const { t, run } = createReporter();
+
+// [the setting the others wait for, what they say, some of them]
+const NEEDS = [
+  ['enableAdBlock', 'Set Ads to Hidden first.', ['removeGlobalShorts', 'blockedKeywords', 'hideRecommendedVideos', 'enableTrackingBlock']],
+  ['enableSponsorBlock', 'Turn on SponsorBlock first.', ['sbMode_sponsor', 'sbMode_highlight', 'sbWhitelistChannels', 'sbReportSkips']],
+  ['enableDeArrow', 'Turn on DeArrow first.', ['dearrowShowBadge', 'dearrowCrowdTitles', 'dearrowCleanEmojis']],
+  ['dearrowCrowdThumbnails', 'Turn on Better pictures first.', ['dearrowThumbnailFallback']],
+  ['enablePlaybackSpeed', 'Turn on the speed menu first.', ['rememberPlaybackSpeed']],
+  ['enableAutoLogin', 'Turn on Skip the questions first.', ['autoSelectAccount']],
+  ['enableOledCareMode', 'Turn on OLED care first.', ['videoShelfOpacity']]
+];
+// Never waiting for Ads or SponsorBlock, though they stand beside rows that do.
+const FREE = ['enableAdBlock', 'aiVideos', 'enableSponsorBlock', '@saved', '@segments', 'enableDeArrow'];
+// Kept by the app itself, with no row: marks and counters, the speed last picked, the emoji fix of old
+// TVs, the seek bar colours (under their part's row), and what this TV cannot do.
+const NO_ROW = ['foxThemeApplied', 'captionStyleBackup', 'enableLegacyEmojiFix', 'savedPlaybackSpeed', 'toggleSpeed', 'sbTimeSaved', 'sbSkipCount'];
+const NOT_HERE = ['blockWebosCast', 'keyboardSearch', 'fitPageBesideGuide', 'thumbnailSize', 'thumbnailTextSize'];
 
 run(async () => {
   const f = modern ? 'modern' : 'legacy';
@@ -22,87 +36,55 @@ run(async () => {
     code,
     bodyClass: 'WEB_PAGE_TYPE_BROWSE',
     config: {
-      enableAdBlock: true, enableSponsorBlock: false, enableReturnYouTubeDislike: false,
-      enableDeArrow: false, thumbnailQuality: 'off', enableAutoLogin: false, autoSelectAccount: true,
-      enableOledCareMode: false, checkForUpdates: false, showWhatsNew: false, enableLegacyEmojiFix: false
+      enableAdBlock: true, enableSponsorBlock: true, enableReturnYouTubeDislike: false,
+      enableDeArrow: true, dearrowCrowdThumbnails: true, enablePlaybackSpeed: true, thumbnailQuality: 'off', enableAutoLogin: true,
+      enableOledCareMode: true, checkForUpdates: false, showWhatsNew: false, enableLegacyEmojiFix: false
     },
     fetch: 'pending'
   });
   await wait(20);
-  trustedKey(win, GREEN);
-  // The UI Tweaks page is built in a frame after the panel opens: waited for
-  // (a busy machine runs that frame late).
-  for (let i = 0; i < 60 && !win.document.getElementById('ytaf-page-ui-tweaks'); i++) await wait(50);
-  await wait(50);
+  win.foxtended_showOptionsPanel(true);
 
-  const box = (start) => {
-    const label = [...win.document.querySelectorAll('.ytaf-ui-container label')]
-      .find((l) => l.textContent.trim().startsWith(start));
-    return label && label.querySelector('input[type=checkbox]');
-  };
-  const set = (start, on) => {
-    const b = box(start);
-    b.checked = on;
-    b.dispatchEvent(new win.Event('change', { bubbles: true }));
-  };
-  const shelfRow = () => {
-    const label = [...win.document.querySelectorAll('.ytaf-ui-container .shortcut-label')]
-      .find((l) => l.textContent.trim() === 'Video shelf opacity');
-    return label && label.closest('.shortcut-control-row');
-  };
+  for (const [first, says, keys] of NEEDS) {
+    const parent = setting(win, first);
+    const values = keys.map((key) => setting(win, key).value);
+    t(n(`${first} on: ${keys.join(', ')} can be changed`), parent.checked && keys.every((key) => !setting(win, key).dead));
+    parent.set(false);
+    const off = keys.map((key) => setting(win, key)).filter((s) => !(s.dead && s.text.indexOf(says) === 0));
+    t(n(`${first} off: greyed out, and "${says}"`), off.length === 0, off.map((s) => s.text).join(' | '));
+    // Looked at after each: the next setting looked up would leave a list that opened.
+    const opened = keys.filter((key) => { setting(win, key).click(); return !!win.document.querySelector('.opt'); });
+    t(n('...OK on them does nothing, their own values stay'),
+      JSON.stringify(keys.map((key) => setting(win, key).value)) === JSON.stringify(values) && opened.length === 0, opened.join());
+    parent.set(true);
+    t(n('...and back on: they can be changed again'), keys.every((key) => !setting(win, key).dead));
+  }
+  setting(win, 'enableAdBlock').set(false);
+  setting(win, 'enableSponsorBlock').set(false);
+  setting(win, 'enableDeArrow').set(false);
+  t(n('the first rows, AI videos, the time saved and the parts wait for nothing'), FREE.every((key) => !setting(win, key).dead));
 
-  t(n('the panel has Auto Login and Bypass Nag Screens'), !!box('Auto Login') && !!box('Bypass Nag Screens'));
-  t(n('Bypass Nag Screens off: Auto Login greyed out'), box('Auto Login').disabled === true);
-  set('Bypass Nag Screens', true);
-  await wait(20);
-  t(n('Bypass Nag Screens on: Auto Login usable'), box('Auto Login').disabled === false);
-  set('Bypass Nag Screens', false);
-  await wait(20);
-  t(n('off again: greyed out again'), box('Auto Login').disabled === true);
+  // The clock's rows, and the one that OLED care keeps on.
+  const clock = ['clockDuringPlayback', 'showWatchTime', 'clockBackground'];
+  setting(win, 'clockMode').pick('Off');
+  t(n('the clock off: its rows wait for it'), clock.every((key) => /Turn on the clock first/.test(setting(win, key).text)));
+  setting(win, 'clockMode').pick('Time');
+  t(n('the clock on: they can be changed'), clock.every((key) => !setting(win, key).dead));
+  const previews = setting(win, 'fixBlackPreviews');
+  t(n('OLED care on: Fix black previews is on, and says why it stays so'), previews.checked && previews.dead && /Always on with OLED care/.test(previews.text), previews.text);
 
-  const row = shelfRow();
-  t(n('the panel has the Video shelf opacity row'), !!row);
-  t(n('OLED-Care Mode off: the shelf row is greyed out and out of the focus order'),
-    row.style.opacity === '0.5' && row.tabIndex === -1, row.style.opacity + ' ' + row.tabIndex);
-  set('OLED-Care Mode', true);
-  await wait(20);
-  t(n('OLED-Care Mode on: the shelf row is usable'), row.style.opacity === '1' && row.tabIndex === 0, row.style.opacity + ' ' + row.tabIndex);
-  set('OLED-Care Mode', false);
-  await wait(20);
-  t(n('off again: greyed out again'), row.style.opacity === '0.5' && row.tabIndex === -1);
+  // Every setting the app keeps.
+  setting(win, 'removeMixes').click();
+  await wait(300);
+  const rows = settingRows(win).map((r) => r.key);
+  const kept = Object.keys(JSON.parse(win.localStorage.getItem('foxtended-configuration')));
+  const missing = kept.filter((key) => rows.indexOf(key) === -1 && NO_ROW.indexOf(key) === -1 && NOT_HERE.indexOf(key) === -1 && !/Color$/.test(key) || key === 'subtitleTextColor' && rows.indexOf(key) === -1);
+  t(n('every setting has a row, or is known to have none'), kept.length > 100 && missing.length === 0, kept.length + ' kept, without a row: ' + missing.join(', '));
+  const twice = rows.filter((key, i) => rows.indexOf(key) !== i);
+  t(n('only the rows of Overview are there twice'), twice.slice().sort().join() === rows.slice(0, 6).sort().join(), twice.join());
+  for (const key of ['enableAdBlock', 'enableSponsorBlock', 'enableDeArrow']) setting(win, key).set(true);
+  const mute = settingRows(win).filter((r) => !r.name || r.name === r.key || !setting(win, r.key).text.trim());
+  t(n('each row has a name and an explanation'), mute.length === 0, mute.map((r) => r.key).join());
 
-  // Ad Blocking's dependents: with it off, greyed out and labelled so, their own value kept.
-  const labelOf = (start) => {
-    const l = [...win.document.querySelectorAll('.ytaf-ui-container label')].find((el) => el.textContent.trim().startsWith(start));
-    return l && l.textContent.trim();
-  };
-  const feedTitle = () => {
-    const el = [...win.document.querySelectorAll('.ytaf-ui-container .section-title')].find((e) => e.textContent.startsWith('Feed Filters'));
-    return el && el.textContent;
-  };
-  for (let i = 0; i < 60 && !feedTitle(); i++) await wait(50);
-  set('Reduce Telemetry', true);
-  t(n('Ad Blocking on: the dependents have their own labels'),
-    labelOf('Reduce Telemetry') === 'Reduce Telemetry & Tracking' && labelOf('Remove Shorts') === 'Remove Shorts (Global)' &&
-    feedTitle() === 'Feed Filters', `${labelOf('Reduce Telemetry')} | ${feedTitle()}`);
-  set('Ad Blocking', false);
-  await wait(20);
-  t(n('Ad Blocking off: each dependent row and the Feed Filters title say they need it'),
-    labelOf('Reduce Telemetry') === 'Reduce Telemetry & Tracking (needs Ad Blocking)' &&
-    labelOf('Hide Recommended') === 'Hide Recommended Videos Under the Player (needs Ad Blocking)' &&
-    feedTitle() === 'Feed Filters (needs Ad Blocking)', `${labelOf('Reduce Telemetry')} | ${labelOf('Hide Recommended')} | ${feedTitle()}`);
-  t(n('Ad Blocking off: a ticked dependent stays ticked (greyed out)'),
-    box('Reduce Telemetry').checked === true && box('Reduce Telemetry').disabled === true);
-  set('Ad Blocking', true);
-  await wait(20);
-  t(n('Ad Blocking on again: the labels are back, the box still ticked'),
-    labelOf('Reduce Telemetry') === 'Reduce Telemetry & Tracking' && feedTitle() === 'Feed Filters' &&
-    box('Reduce Telemetry').checked === true && box('Reduce Telemetry').disabled === false, `${labelOf('Reduce Telemetry')} | ${feedTitle()}`);
-  // Subtitle Position's description right under its own row (it was under Subtitle Delay's).
-  const playerRows = [...win.document.querySelectorAll('.ytaf-ui-container *')]
-    .map((e) => e.children.length === 0 ? e.textContent.trim() : '').filter((s) => /^(?:Subtitle Position|Subtitle Delay|Lifts the subtitles|For subtitles out of step)/.test(s))
-    .map((s) => s.split(/[ ,.]/).slice(0, 2).join(' '));
-  t(n('Player page: each subtitle row has its own description under it'),
-    JSON.stringify(playerRows) === JSON.stringify(['Subtitle Position', 'Lifts the', 'Subtitle Delay', 'For subtitles']), JSON.stringify(playerRows));
   t(n('no page errors'), errors.length === 0, errors.join(' | '));
 });

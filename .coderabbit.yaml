@@ -71,8 +71,8 @@ reviews:
     - path: "src/**"
       instructions: >-
         This code is injected into YouTube's TV web app (youtube.com/tv)
-        on LG webOS TVs, from webOS 3 (Chrome 38, through the Babel-built
-        legacy package) to webOS 25.
+        on LG webOS TVs, from webOS 3 (Chrome 38) to webOS 26, as one
+        Babel-built ES5 package.
 
         COMPATIBILITY:
         Flag browser APIs unavailable in Chrome 38 or other supported

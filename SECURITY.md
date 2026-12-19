@@ -13,7 +13,7 @@ Please report security problems privately, not in a public issue: open the
 
 Helpful to include:
 
-- the app version and the package (webOS 22+ or legacy),
+- the app version,
 - the webOS version of the TV,
 - what an attacker could do, and the steps that show it.
 

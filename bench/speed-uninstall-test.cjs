@@ -91,7 +91,7 @@ function makePlayer() {
     rate: 1,
     rateSets: 0,
     getPlaybackRate() { return this.rate; },
-    __ytafOriginalSetPlaybackRate(rate) { this.rateSets++; this.rate = rate; },
+    __foxtendedOriginalSetPlaybackRate(rate) { this.rateSets++; this.rate = rate; },
     loadVideoById() {
       state = 3;
       this.track = EN;

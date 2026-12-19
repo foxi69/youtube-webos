@@ -1,5 +1,5 @@
 // A Set rather than an own-property check: Object.hasOwn needs Chrome 93,
-// and both builds target older engines (legacy Chrome 38, modern Chrome 87).
+// and the oldest TVs have Chrome 38.
 const LOCKUP_VIDEO_TYPES = new Set([
   'LOCKUP_CONTENT_TYPE_VIDEO',
   'LOCKUP_CONTENT_TYPE_MUSIC',

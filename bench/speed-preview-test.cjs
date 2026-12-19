@@ -20,7 +20,7 @@ const AFTER_PAGE_MS = 1000 + 300;
 const { t, run } = createReporter();
 
 // The bundle on the watch page, of the build the command line names (the
-// modern bundle in a Chrome 87 environment with a webOS 23 user agent, the
+// bundle in a Chrome 87 environment with a webOS 23 user agent, the
 // legacy one in a Chrome 38 one). Page script errors go to `errors`.
 function boot() {
   const { win, errors } = bootPage({
@@ -95,7 +95,7 @@ const setPage = async (win, cls) => { win.document.body.className = cls; await w
 run(async () => {
   const { win, errors } = boot();
   await wait(100);
-  const speed = win.ytafSpeed;
+  const speed = win.foxtendedSpeed;
   t('precondition: the speed control is installed and supported', !!speed && speed.isSupported());
 
   // ---- getSpeed by page ----
@@ -170,6 +170,29 @@ run(async () => {
   await wait(AFTER_PAGE_MS);
   t('carried on into Shorts: loaded again at the speed', player.loads[player.loads.length - 1] === 'ssssssssss1@12',
     player.loads.join());
+
+  // ---- The same video carried on again, after a visit to Home ----
+  speed.releaseAudioSink();
+  const visits = player.loads.length;
+  await setPage(win, 'WEB_PAGE_TYPE_BROWSE');
+  await setPage(win, 'WEB_PAGE_TYPE_SHORTS');
+  await wait(AFTER_PAGE_MS);
+  t('the same video opened again from its preview: at the speed again', player.loads.length === visits + 1, player.loads.join());
+
+  // ---- Turned off on Home: the player there still has the video that was left ----
+  speed.releaseAudioSink();
+  await setPage(win, 'WEB_PAGE_TYPE_BROWSE');
+  speed.stop();
+  await wait(1000);
+  t('turned off on Home: the video left is not loaded there', player.loads.length === visits + 1, player.loads.join());
+  await setPage(win, 'WEB_PAGE_TYPE_WATCH');
+  t('...and the speed is 1x after it', speed.getSpeed() === 1, String(speed.getSpeed()));
+  await wait(AFTER_PAGE_MS);
+  await setPage(win, 'WEB_PAGE_TYPE_BROWSE');
+  const loadsOnHome = player.loads.length;
+  speed.setSpeed(1.5);
+  await wait(1000);
+  t('turned on on Home: no reload there', player.loads.length === loadsOnHome, player.loads.slice(loadsOnHome).join());
 
   // ---- The player between two videos: getVideoData throws ----
   speed.releaseAudioSink();

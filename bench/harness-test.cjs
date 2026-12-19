@@ -21,8 +21,8 @@ function child(body) {
 }
 
 run(async () => {
-  // The environment: the legacy one takes fetch and Reflect away, the modern
-  // one Array#at; `environment: false` leaves jsdom's own.
+  // The environment: the Chrome 38 one takes fetch and Reflect away, the
+  // Chrome 87 one Array#at; `environment: false` leaves jsdom's own.
   const legacy = page({});
   t('legacy: the Chrome 38 environment has no Reflect', typeof legacy.win.Reflect === 'undefined',
     typeof legacy.win.Reflect);
@@ -34,12 +34,12 @@ run(async () => {
   t('modern: the Chrome 87 environment has no Array#at', typeof modern.win.Array.prototype.at === 'undefined');
   t('modern: Reflect stays', typeof modern.win.Reflect === 'object');
   const plain = page({ environment: false });
-  t('environment: false keeps Reflect on the legacy build', typeof plain.win.Reflect === 'object');
+  t('environment: false keeps Reflect in a legacy run', typeof plain.win.Reflect === 'object');
   t('environment: false removes nothing', plain.removed.length === 0, plain.removed.length);
   t('environment: false still sets the build\'s user agent', /Chrome\/38\./.test(plain.win.navigator.userAgent),
     plain.win.navigator.userAgent);
   const plainModern = page({ environment: false, modern: true });
-  t('environment: false keeps Array#at on the modern build',
+  t('environment: false keeps Array#at in a modern run',
     typeof plainModern.win.Array.prototype.at === 'function');
 
   // Animation frames.

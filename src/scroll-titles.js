@@ -28,8 +28,8 @@ const TILE = 'ytlr-tile-renderer, yt-lockup-view-model';
 // The title, as in dearrow/constants.js: the clamp is on its parent on the
 // older tiles and on the title itself on the lockups.
 const TITLE = 'ytlr-tile-metadata-renderer yt-formatted-string, yt-lockup-metadata-view-model > yt-core-attributed-string';
-const CLASS = 'ytaf-title-scroll';
-const ATTR = 'data-ytaf-title';
+const CLASS = 'foxtended-title-scroll';
+const ATTR = 'data-foxtended-title';
 const COPY = CLASS + '-copy'; // the moving ::after copy; without it the live text moves
 const DELAY_MS = 2000; // focused this long before it starts, and the pause at each end
 const SECS_PER_PX = 2 / 48; // 2 seconds a line, at YouTube's 48px line

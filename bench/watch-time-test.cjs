@@ -6,7 +6,7 @@
  *
  * Usage: node bench/watch-time-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait: sleep } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, wait: sleep, setting } = require('./harness.cjs');
 
 const GREEN = 404;
 const MIN = 60000;
@@ -39,20 +39,12 @@ const { win, doc, errors } = bootPage({
 const { t, run } = createReporter();
 
 const key = (code) => trustedKey(win, code);
-// The panel row of a setting, found by its label.
-function row(label) {
-  return [...doc.querySelectorAll('.ytaf-ui-container label')].find((l) => l.textContent.trim() === label);
-}
-function toggle(label) {
-  const input = row(label).querySelector('input');
-  input.checked = !input.checked;
-  input.dispatchEvent(new win.Event('change', { bubbles: true }));
-}
+const toggle = () => setting(win, 'showWatchTime').click();
 const clockText = () => (doc.querySelector('.webOs-watch') || {}).textContent || '';
 // Switching the setting off and on again redraws the clock now, not at the minute.
 function refresh() {
-  toggle('Show Watch Time With the Clock');
-  toggle('Show Watch Time With the Clock');
+  toggle();
+  toggle();
   return clockText();
 }
 const fire = (el, type) => el.dispatchEvent(new win.Event(type));
@@ -67,7 +59,7 @@ run(async () => {
   let ready = 4;
   Object.defineProperty(video, 'readyState', { get: () => ready, configurable: true });
 
-  t('panel has the row', !!row('Show Watch Time With the Clock'));
+  t('the settings have the row', setting(win, 'showWatchTime').exists);
   t('clock starts at 0m', / · 0m watched$/.test(clockText()), JSON.stringify(clockText()));
 
   fire(video, 'playing');
@@ -147,10 +139,10 @@ run(async () => {
   offset += MIN;
   t('the player page showing again in the background does not count', / · 1h 15m watched$/.test(refresh()), JSON.stringify(clockText()));
 
-  toggle('Show Watch Time With the Clock');
+  toggle();
   t('switched off: the time alone', !/watched/.test(clockText()) && clockText().length > 0, JSON.stringify(clockText()));
 
-  t('row enabled while the clock is on', !row('Show Watch Time With the Clock').querySelector('input').disabled);
+  t('the row can be used while the clock is on', !setting(win, 'showWatchTime').dead);
 
   t('no page errors', errors.length === 0, errors.join(' | '));
 });

@@ -13,7 +13,7 @@ import { configRead, configAddChangeListener } from './config.js';
 const GAP = 12;
 const MIN_SCALE = 0.5;
 // On <html>, as an attribute: YouTube rewrites body.className on every navigation.
-const OPEN_ATTRIBUTE = 'data-ytaf-guide-open';
+const OPEN_ATTRIBUTE = 'data-foxtended-guide-open';
 
 // The measured fit, in a style element of ours: YouTube rewrites html's style attribute.
 const fitStyle = document.createElement('style');
@@ -53,7 +53,7 @@ function update(guide) {
   const open = on && width > collapsedWidth * 1.5;
   if (open) {
     const { shift, scale } = fitBesideGuide(window.innerWidth, collapsedWidth, rightEdge(guide), GAP);
-    const vars = `html { --ytaf-guide-shift: ${shift}px; --ytaf-guide-scale: ${scale}; }`;
+    const vars = `html { --foxtended-guide-shift: ${shift}px; --foxtended-guide-scale: ${scale}; }`;
     if (fitStyle.textContent !== vars) fitStyle.textContent = vars;
     if (!fitStyle.isConnected) document.head.appendChild(fitStyle);
     root.setAttribute(OPEN_ATTRIBUTE, '');

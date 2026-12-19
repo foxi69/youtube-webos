@@ -8,8 +8,8 @@
  *
  *   node bench/pivot-filters-test.cjs <bundle> [legacy|modern]
  *
- * `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87
- * environment, instead of the legacy one in a Chrome 38 one. Both run with a
+ * `modern`: the bundle, in a Chrome 87
+ * environment, instead of a Chrome 38 one. Both run with a
  * webOS 23 user agent.
  */
 const { createReporter, bootPage, UA } = require('./harness.cjs');
@@ -29,7 +29,7 @@ function boot(cfg, aiIds) {
       enableReturnYouTubeDislike: false, thumbnailQuality: 'off', enableAutoLogin: false
     }, cfg),
     // Videos ai-content-filter.js found labelled "AI" (ai-video-store.js).
-    storage: { 'ytaf-ai-videos': JSON.stringify((aiIds || []).map((id) => ({ id, expiresAt: Date.now() + 864e5 }))) },
+    storage: { 'foxtended-ai-videos': JSON.stringify((aiIds || []).map((id) => ({ id, expiresAt: Date.now() + 864e5 }))) },
     // No frame ever runs.
     raf: 'none',
     setup(win) { NS = win.JSON.stringify; },

@@ -639,7 +639,7 @@ window.addEventListener('yt-player-state-change', (evt) => {
   if (evt && evt.detail && evt.detail.state === STATE_PLAYING) onPlaying();
 });
 
-window.addEventListener('ytaf-page-update', (evt) => {
+window.addEventListener('foxtended-page-update', (evt) => {
   if (!evt || !evt.detail || !evt.detail.isWatch) {
     cancelAutoEnable();
     cancelStart();

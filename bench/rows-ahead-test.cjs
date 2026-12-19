@@ -11,13 +11,12 @@
  *
  *   node bench/rows-ahead-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, settingRows } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
-const GREEN = 404;
 
 const { t, run } = createReporter();
 
@@ -145,15 +144,12 @@ run(async () => {
     t(n('stored off by an earlier version: still raised'), thresholds(homeList(r)) === '4,4', thresholds(homeList(r)));
   }
 
-  // The panel has no Load Rows Ahead row.
+  // The settings have no Load Rows Ahead row.
   {
     const h = boot({});
     await wait(20);
-    trustedKey(h.win, GREEN);
-    await wait(20);
-    const labels = [...h.win.document.querySelectorAll('.ytaf-ui-container label')].map((l) => l.textContent.trim());
-    t(n('the panel is open'), labels.length > 0, labels.length);
-    t(n('no Load Rows Ahead row in the panel'), !labels.includes('Load Rows Ahead'), labels.filter((l) => /rows/i.test(l)).join());
-    t(n('panel: no page errors'), h.errors.length === 0, h.errors.join(' | '));
+    const rows = settingRows(h.win);
+    t(n('no Load Rows Ahead row in the settings'), rows.length > 100 && !rows.some((r) => /rows ahead/i.test(r.name)), rows.length);
+    t(n('settings: no page errors'), h.errors.length === 0, h.errors.join(' | '));
   }
 });

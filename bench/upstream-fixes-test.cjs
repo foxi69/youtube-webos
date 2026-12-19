@@ -8,11 +8,11 @@
  *
  * Usage: node bench/upstream-fixes-test.cjs [dist/webOSUserScripts/userScript.js]
  */
-const { createReporter, bootPage, trustedKey, UA, wait } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, UA, wait, setting } = require('./harness.cjs');
 
-// With `modern` on the command line, bootPage runs the modern bundle (webOS 22
-// and newer) in a Chrome 87 environment, instead of the legacy one in a
-// Chrome 38 environment. Both with a webOS 23 user agent here.
+// With `modern` on the command line, bootPage runs the bundle
+// in a Chrome 87 environment, instead of a Chrome 38
+// environment. Both with a webOS 23 user agent here.
 const RED = 403;
 const GREEN = 404;
 const FIVE = 53; // Skip to Next Chapter, by default.
@@ -54,7 +54,7 @@ function boot(cfg, opts = {}) {
     beforeEval: opts.setup
   });
   const key = (code) => { trustedKey(win, code); };
-  const toasts = () => (win.document.querySelector('.ytaf-notification-container') || {}).textContent || '';
+  const toasts = () => (win.document.querySelector('.foxtended-notification-container') || {}).textContent || '';
   return { win, errors, clock, key, toasts, parse: (o) => win.JSON.parse(NS(o)) };
 }
 
@@ -91,16 +91,16 @@ setTimeout(async () => {
     t('Red turns the blackout on', !!win.document.getElementById('oled-black-overlay'));
     key(GREEN);
     await wait(20);
-    const panel = win.document.querySelector('.ytaf-ui-container');
+    const panel = win.document.querySelector('.foxtended-ui-container');
     t('the panel opens', panel && panel.style.display === 'block');
     t('and the blackout does not stay over it', !win.document.getElementById('oled-black-overlay') &&
-      !win.document.documentElement.classList.contains('ytaf-oled-blackout'));
+      !win.document.documentElement.classList.contains('foxtended-oled-blackout'));
     t('blackout: no page errors', errors.length === 0, errors.join(' | '));
   }
 
   // ---- SponsorBlock: the switch, and hash changes within a video ----
   {
-    const { win, key } = boot({ enableSponsorBlock: true },
+    const { win } = boot({ enableSponsorBlock: true },
       { url: 'https://www.youtube.com/tv#/watch?v=abcdefghijk', bodyClass: 'WEB_PAGE_TYPE_WATCH' });
     await wait(600);
     const first = win.sponsorblock;
@@ -112,15 +112,10 @@ setTimeout(async () => {
     await wait(50);
     t('another video gets its own', win.sponsorblock && win.sponsorblock.videoID === 'otherother1' && first.isDestroyed);
 
-    key(GREEN);
-    await wait(20);
-    win.document.querySelectorAll('.ytaf-tab-btn')[3].click();
-    await wait(20);
-    const box = win.document.querySelector('#ytaf-page-sponsor input[type=checkbox]');
-    box.click();
+    const sb = setting(win, 'enableSponsorBlock').set(false);
     await wait(50);
     t('turning the switch off stops it at once', !win.sponsorblock);
-    box.click();
+    sb.set(true);
     await wait(50);
     t('turning it on starts it for this video', win.sponsorblock && win.sponsorblock.videoID === 'otherother1');
   }
@@ -180,18 +175,11 @@ setTimeout(async () => {
 
   // ---- Force Max Quality off and on again at once ----
   {
-    const { win, key, clock } = boot({ forceQuality: 'off' });
+    const { win, clock } = boot({ forceQuality: 'off' });
     await wait(300);
     // All three clicks at one instant, well inside the 2 s throttle.
     clock.frozenAt = win.Date.now();
-    key(GREEN);
-    await wait(20);
-    win.document.querySelectorAll('.ytaf-tab-btn')[1].click();
-    await wait(20);
-    // A choice row: Right from Off is Max, Left from Max is Off.
-    const row = Array.from(win.document.querySelectorAll('#ytaf-page-player .shortcut-control-row'))
-      .find((r) => r.querySelector('.shortcut-label').textContent.trim() === 'Force Max Quality');
-    const flip = (on) => { row.focus(); trustedKey(win, on ? 39 : 37, row); };
+    const flip = (on) => setting(win, 'forceQuality').pick(on ? 'Max' : 'Off');
     const stored = () => win.localStorage.getItem('yt-player-quality');
     flip(true);
     await wait(20);
@@ -213,9 +201,9 @@ setTimeout(async () => {
     const body = win.document.body;
     const selector = async () => {
       body.className = 'WEB_PAGE_TYPE_ACCOUNT_SELECTOR';
-      win.dispatchEvent(new win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: true } }));
+      win.dispatchEvent(new win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
       await wait(10);
-      const bypassed = body.classList.contains('ytaf-bypassing-login');
+      const bypassed = body.classList.contains('foxtended-bypassing-login');
       body.className = 'WEB_PAGE_TYPE_BROWSE';
       await wait(10);
       return bypassed;
@@ -311,7 +299,7 @@ setTimeout(async () => {
     await wait(50);
     fire(1000);
     await wait(50);
-    const msg = win.document.querySelector('.ytaf-notification-container .message');
+    const msg = win.document.querySelector('.foxtended-notification-container .message');
     t('a notification updated just after its time ran out stays on screen',
       shown && /Paused/.test(toasts()) && !!msg && !msg.classList.contains('message-hidden'),
       JSON.stringify({ shown, now: toasts(), hidden: msg && msg.className }));
@@ -330,7 +318,7 @@ setTimeout(async () => {
     await wait(250); // past the shortcut's own debounce
     key(SEVEN);
     await wait(50);
-    const msgs = win.document.querySelectorAll('.ytaf-notification-container .message');
+    const msgs = win.document.querySelectorAll('.foxtended-notification-container .message');
     t('the same notification twice before its fade-in shows once', msgs.length === 1,
       [...msgs].map((m) => m.textContent).join(' | '));
   }

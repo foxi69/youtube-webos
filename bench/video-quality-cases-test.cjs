@@ -15,17 +15,16 @@
  *
  * Usage: node bench/video-quality-cases-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, failingXHR, dispatchTrusted, trustedKey, wait, until, UA } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, failingXHR, dispatchTrusted, trustedKey, wait, until, UA, setting } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const bundle = readBundle();
 
-const GREEN = 404;
 const KEY = 'yt-player-quality';
 const YEAR = 365 * 24 * 60 * 60 * 1000;
-// webOS 25, which gets the modern build.
+// webOS 25, in a modern run.
 const UA25 = UA.webos23.replace('webOS.TV-2023', 'webOS.TV-2025');
 
 const { t, run } = createReporter();
@@ -123,32 +122,10 @@ function boot(cfg, { player = true, events = true, record, ua, quality = 'hd720'
   evaluate();
   if (typeof player === 'number') setTimeout(mount, player);
 
-  const toasts = () => Array.from(win.document.querySelectorAll('.ytaf-notification-container .message')).map((m) => m.textContent);
+  const toasts = () => Array.from(win.document.querySelectorAll('.foxtended-notification-container .message')).map((m) => m.textContent);
   const emit = (next) => { s.state = next; if (onStateChange) onStateChange(next); };
   const stored = () => { try { const r = JSON.parse(win.localStorage.getItem(KEY)); return r && { ...r, data: JSON.parse(r.data) }; } catch { return null; } };
-  const toggle = (label, on) => {
-    if (!win.document.querySelector('.ytaf-ui-container')) {
-      trustedKey(win, GREEN);
-    }
-    // Force Max Quality is a choice row (Off, Max, Up to ...): Right from Off
-    // is Max, Left from Max is Off, one step with no limit between.
-    const row = Array.from(win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row'))
-      .find((r) => r.querySelector('.shortcut-label')?.textContent.trim() === label);
-    if (row) {
-      const want = on ? 'Max' : 'Off';
-      for (let i = 0; i < 8 && row.querySelector('.current-value').textContent !== want; i++) {
-        row.focus();
-        trustedKey(win, on ? 39 : 37, row);
-      }
-      if (row.querySelector('.current-value').textContent !== want) throw new Error(label + ' did not reach ' + want);
-      return;
-    }
-    const input = Array.from(win.document.querySelectorAll('.ytaf-ui-container label'))
-      .find((l) => l.querySelector('.label-text')?.textContent === label)?.querySelector('input');
-    if (!input) throw new Error(label + ' switch missing');
-    input.checked = on;
-    input.dispatchEvent(new win.Event('change'));
-  };
+  const toggle = (on) => setting(win, 'forceQuality').pick(on ? 'Max' : 'Off');
   return { win, p, s, log, errors, emit, toasts, stored, toggle, applyTimers, video: p.querySelector('video') };
 }
 
@@ -219,9 +196,9 @@ run(async () => {
     // Switched off: ours goes; on again: back.
     const { stored, toggle } = boot({});
     await wait(50);
-    toggle('Force Max Quality', false);
+    toggle(false);
     t('switched off: the 4320p record is dropped', stored() === null, JSON.stringify(stored()));
-    toggle('Force Max Quality', true);
+    toggle(true);
     t('switched on again: written again at once', stored()?.data?.quality === 4320, JSON.stringify(stored()));
   }
   {
@@ -237,23 +214,17 @@ run(async () => {
     t('changed mid-video: precondition: off, nothing set', !log.calls.some((c) => c.startsWith('range')), log.calls.join());
     const live = () => applyTimers.filter((h) => !h.cleared && !h.ran);
     const runLive = () => { for (const h of live()) { h.ran = true; h.fn(); } };
-    toggle('Force Max Quality', true);
+    toggle(true);
     t('changed mid-video: precondition: the change set a 600 ms settle timer', live().length === 1, String(live().length));
     t('changed mid-video: nothing applied before it runs', !log.calls.some((c) => c.startsWith('range')), log.calls.join());
     runLive();
     t('changed mid-video: Max, once it runs the video playing goes to its best', log.calls.some((c) => c === 'range:hd2160'), log.calls.join());
     log.calls.length = 0;
-    const row = Array.from(win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row'))
-      .find((r) => r.querySelector('.shortcut-label')?.textContent.trim() === 'Force Max Quality');
+    const force = setting(win, 'forceQuality');
     const before = applyTimers.length;
     let steps = 0;
-    for (let i = 0; i < 12 && row.querySelector('.current-value').textContent !== 'Up to 1080p'; i++) {
-      row.focus();
-      trustedKey(win, 39, row);
-      steps++;
-    }
-    t('changed mid-video: precondition: Up to 1080p chosen, more than one step', steps > 1 &&
-      row.querySelector('.current-value').textContent === 'Up to 1080p', steps + ' ' + row.querySelector('.current-value').textContent);
+    for (; steps < 12 && force.value !== 'Up to 1080p'; steps++) force.step();
+    t('changed mid-video: precondition: Up to 1080p chosen, more than one step', steps > 1 && force.value === 'Up to 1080p', steps + ' ' + force.value);
     const stepped = applyTimers.slice(before);
     t('changed mid-video: each step starts the timer again, the earlier ones cleared', stepped.length === steps &&
       stepped.slice(0, -1).every((h) => h.cleared) && live().length === 1, stepped.map((h) => h.cleared).join());
@@ -290,15 +261,8 @@ run(async () => {
       await wait(50);
       emit(1);
       log.calls.length = 0;
-      const row = () => Array.from(win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row'))
-        .find((x) => x.querySelector('.shortcut-label')?.textContent.trim() === 'Force Max Quality');
-      if (!row()) trustedKey(win, GREEN);
-      for (let i = 0; i < 8 && row().querySelector('.current-value').textContent !== 'Max'; i++) {
-        row().focus();
-        trustedKey(win, variant === 'whole' ? 39 : 37, row());
-      }
-      t('raise (' + variant + '): precondition: Max chosen', row().querySelector('.current-value').textContent === 'Max',
-        row().querySelector('.current-value').textContent);
+      const chosen = setting(win, 'forceQuality').stepTo('Max', variant === 'whole' ? 1 : -1);
+      t('raise (' + variant + '): precondition: Max chosen', chosen === 'Max', chosen);
       for (const h of applyTimers.filter((x) => !x.cleared && !x.ran)) { h.ran = true; h.fn(); }
       const loads = log.calls.filter((c) => c.startsWith('load:'));
       if (variant === 'cut') {
@@ -327,13 +291,13 @@ run(async () => {
     await wait(50);
     const now = Date.now();
     win.localStorage.setItem(KEY, JSON.stringify({ data: JSON.stringify({ quality: 720, previousQuality: 1080 }), creation: now, expiration: now + YEAR }));
-    toggle('Force Max Quality', false);
+    toggle(false);
     t('switched off: a record the viewer set is left alone', stored()?.data?.quality === 720, JSON.stringify(stored()));
     win.localStorage.setItem(KEY, '{broken');
-    toggle('Force Max Quality', true);
+    toggle(true);
     t('switched on over a broken record: ours replaces it', stored()?.data?.quality === 4320, win.localStorage.getItem(KEY));
     win.localStorage.setItem(KEY, '{broken');
-    toggle('Force Max Quality', false);
+    toggle(false);
     t('switched off over a broken record: left, no error', win.localStorage.getItem(KEY) === '{broken' && errors.length === 0,
       errors[0]);
   }
@@ -348,7 +312,7 @@ run(async () => {
   ]) {
     const { win, log, stored, toggle } = boot({ forceQuality: 'up720' }, { quality: 'hd1080', state: 3 });
     await wait(50);
-    const own = JSON.parse(win.localStorage.getItem('ytaf-force-record') || 'null');
+    const own = JSON.parse(win.localStorage.getItem('foxtended-force-record') || 'null');
     t(`Up to 720p, ${name}: precondition: the range was set and noted`,
       log.calls.includes('range:hd720') && own?.level === 'hd720' && typeof own?.at === 'number',
       `${log.calls.join()} ${JSON.stringify(own)}`);
@@ -358,11 +322,11 @@ run(async () => {
     }));
     // Switched off after the window, so the press that does it is no key inside it.
     win.Date.now = () => own.at + 6000;
-    toggle('Force Max Quality', false);
+    toggle(false);
     t(`Up to 720p, ${name}: ${kept ? 'kept' : 'removed'} when switched off`,
       kept ? stored()?.data?.quality === quality : win.localStorage.getItem(KEY) === null, win.localStorage.getItem(KEY));
-    t(`Up to 720p, ${name}: the note goes too`, win.localStorage.getItem('ytaf-force-record') === null,
-      win.localStorage.getItem('ytaf-force-record'));
+    t(`Up to 720p, ${name}: the note goes too`, win.localStorage.getItem('foxtended-force-record') === null,
+      win.localStorage.getItem('foxtended-force-record'));
   }
   // A 720p record 100 ms after the range: a key press before it (480p, then
   // 720p picked in the menu) makes it the viewer's; one after it, or a key the
@@ -377,7 +341,7 @@ run(async () => {
   ]) {
     const { win, log, stored, toggle } = boot({ forceQuality: 'up720' }, { quality: 'hd1080', state: 3 });
     await wait(50);
-    const own = JSON.parse(win.localStorage.getItem('ytaf-force-record') || 'null');
+    const own = JSON.parse(win.localStorage.getItem('foxtended-force-record') || 'null');
     t(`Same level, ${name}: precondition: the range was set and noted`,
       log.calls.includes('range:hd720') && own?.level === 'hd720', `${log.calls.join()} ${JSON.stringify(own)}`);
     if (!own) continue;
@@ -398,7 +362,7 @@ run(async () => {
     else if (keyAt !== null) { press(); writeRecord(); }
     else writeRecord();
     now = own.at + 6000;
-    toggle('Force Max Quality', false);
+    toggle(false);
     t(`Same level, ${name}: ${kept ? 'kept' : 'removed'} when switched off`,
       kept ? stored()?.data?.quality === 720 : win.localStorage.getItem(KEY) === null, win.localStorage.getItem(KEY));
   }
@@ -451,7 +415,7 @@ run(async () => {
   // fails; the next playing state does not pause and set it again.
   {
     const { log, s, emit } = boot({ forceQuality: 'max' }, { quality: 'hd720', state: 1, qualityThrows: true });
-    await wait(80);
+    await until(() => log.calls.includes('quality-threw') && log.calls.lastIndexOf('play') > log.calls.indexOf('quality-threw'));
     t('playing, range set, then a failure: precondition: paused, the range went through, the next call threw',
       log.calls.includes('pause') && log.calls.includes('range:hd2160') && log.calls.includes('quality-threw'), log.calls.join());
     t('playing, range set, then a failure: playback goes on after the failed call',
@@ -468,16 +432,7 @@ run(async () => {
   // A limit moved while a video plays, at 1x with no speed reload: a level the
   // viewer picked on this video stays; Force's own record does not hold it back.
   {
-    const stepRow = (win, to) => {
-      if (!win.document.querySelector('.ytaf-ui-container')) trustedKey(win, GREEN);
-      const row = Array.from(win.document.querySelectorAll('.ytaf-ui-container .shortcut-control-row'))
-        .find((r) => r.querySelector('.shortcut-label')?.textContent.trim() === 'Force Max Quality');
-      for (let i = 0; i < 8 && row.querySelector('.current-value').textContent !== to; i++) {
-        row.focus();
-        trustedKey(win, 37, row);
-      }
-      return row.querySelector('.current-value').textContent;
-    };
+    const stepRow = (win, to) => setting(win, 'forceQuality').stepTo(to, -1);
     const writeRecord = (win, quality, previousQuality, creation) => win.localStorage.setItem(KEY, JSON.stringify({
       data: JSON.stringify({ quality, previousQuality }), creation, expiration: creation + YEAR
     }));
@@ -524,7 +479,7 @@ run(async () => {
     {
       const { win, log, applyTimers } = boot({ forceQuality: 'up720' }, { quality: 'hd1080', state: 3, holdApply: true });
       await wait(50);
-      const own = JSON.parse(win.localStorage.getItem('ytaf-force-record') || 'null');
+      const own = JSON.parse(win.localStorage.getItem('foxtended-force-record') || 'null');
       t('Force’s record at 1x: precondition: noted', own?.level === 'hd720', JSON.stringify(own));
       writeRecord(win, 720, 1080, own.at);
       log.calls.length = 0;
@@ -566,12 +521,12 @@ run(async () => {
         return setItem.call(this, k, v);
       };
       await wait(5);
-      toggle('Force Max Quality', false);
+      toggle(false);
       t('off and on: precondition: the pick’s record is still there', JSON.parse(win.localStorage.getItem(KEY)).creation > 0 &&
         JSON.parse(JSON.parse(win.localStorage.getItem(KEY)).data).quality === 480, win.localStorage.getItem(KEY));
       await wait(5);
       log.calls.length = 0;
-      toggle('Force Max Quality', true);
+      toggle(true);
       t('off and on: it applies again, the pick released', live(applyTimers).length === 1, String(live(applyTimers).length));
       runLive(applyTimers);
       t('off and on: the video goes to Max', log.calls.includes('range:hd2160'), log.calls.join());
@@ -582,14 +537,14 @@ run(async () => {
   for (const [quality, kept] of [[2160, false], [4320, true], [1080, true]]) {
     const { win, log, stored, toggle } = boot({}, { quality: 'hd720', state: 3 });
     await wait(50);
-    const own = JSON.parse(win.localStorage.getItem('ytaf-force-record') || 'null');
+    const own = JSON.parse(win.localStorage.getItem('foxtended-force-record') || 'null');
     t(`Max, a ${quality}p record: precondition: the range was set and noted`,
       log.calls.includes('range:hd2160') && own?.level === 'hd2160', `${log.calls.join()} ${JSON.stringify(own)}`);
     if (!own) continue;
     win.localStorage.setItem(KEY, JSON.stringify({
       data: JSON.stringify({ quality, previousQuality: 720 }), creation: own.at, expiration: own.at + YEAR
     }));
-    toggle('Force Max Quality', false);
+    toggle(false);
     t(`Max, a ${quality}p record: ${kept ? 'kept' : 'removed'} when switched off`,
       kept ? stored()?.data?.quality === quality : win.localStorage.getItem(KEY) === null, win.localStorage.getItem(KEY));
   }
@@ -636,10 +591,10 @@ run(async () => {
     // state event while the row may still move forces nothing.
     const { win, log, s, emit, toggle, errors, applyTimers } = boot({}, { levels: ['auto'], holdApply: true });
     await wait(50);
-    toggle('Force Max Quality', false);
+    toggle(false);
     let refused = 0;
     win.Storage.prototype.setItem = () => { refused++; throw new Error('quota'); };
-    toggle('Force Max Quality', true);
+    toggle(true);
     for (const h of applyTimers.filter((x) => !x.cleared && !x.ran)) { h.ran = true; h.fn(); }
     log.calls.length = 0;
     s.videoId = 'quotavideo1';
@@ -669,7 +624,7 @@ run(async () => {
     t('back on the watch page: attached again', log.listeners === 2, String(log.listeners));
   }
 
-  // ---- webOS 25 (the modern build only): the first video may wait unstarted ----
+  // ---- webOS 25 (a modern run only): the first video may wait unstarted ----
   if (modern) {
     const { win, log, s, emit } = boot({}, { ua: UA25, state: -1, quality: 'hd2160' });
     const controls = win.document.createElement('yt-focus-container');
@@ -712,7 +667,7 @@ run(async () => {
     t('webOS 25, replaced: the first player is told to play, and its next attempt waits',
       attempt && log.calls.includes('play'), `${log.calls.join()} ${held.length} held`);
     // Force Max Quality off: the new player starts no enforcer of its own.
-    toggle('Force Max Quality', false);
+    toggle(false);
     const p2 = win.document.createElement('div');
     p2.id = p.id;
     for (const k of Object.keys(p)) p2[k] = p[k];
@@ -883,12 +838,12 @@ run(async () => {
   {
     const { win, toggle } = boot({});
     await wait(50);
-    toggle('Force Max Quality', false);
-    const before = JSON.parse(win.localStorage.getItem('ytaf-configuration') || '{}');
+    toggle(false);
+    const before = JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}');
     t('hidden: the change is still waiting before the app is hidden', before.forceQuality === 'max', String(before.forceQuality));
     Object.defineProperty(win.document, 'hidden', { configurable: true, get: () => true });
     win.document.dispatchEvent(new win.Event('visibilitychange'));
-    const saved = JSON.parse(win.localStorage.getItem('ytaf-configuration') || '{}');
+    const saved = JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}');
     t('hidden: a change still waiting is written at once', saved.forceQuality === 'off', String(saved.forceQuality));
   }
 

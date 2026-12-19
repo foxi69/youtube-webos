@@ -24,7 +24,7 @@ var MIN_TRIM_SECS = 10;
 var TRIM_INTERVAL_MS = 5000;
 
 var mediaSources = [];
-var trimming = '__ytafTrimming';
+var trimming = '__foxtendedTrimming';
 
 function log() {
   if (!DEBUG) return;
@@ -39,7 +39,7 @@ function currentTimeFor(ms) {
   for (var i = 0; i < videos.length; i++) {
     var v = videos[i];
     if (v.srcObject === ms) return v.currentTime;
-    if (ms.__ytafObjectUrl && v.currentSrc === ms.__ytafObjectUrl) {
+    if (ms.__foxtendedObjectUrl && v.currentSrc === ms.__foxtendedObjectUrl) {
       return v.currentTime;
     }
   }
@@ -173,10 +173,10 @@ export function initBufferLimit(options) {
     return sb;
   };
 
-  // On-device verification: run __ytafBufferStats() in the console while a
+  // On-device verification: run __foxtendedBufferStats() in the console while a
   // video plays. `behind` should hold near RETAIN_BEHIND_SECS instead of
   // climbing with playback position.
-  window.__ytafBufferStats = function () {
+  window.__foxtendedBufferStats = function () {
     var out = [];
     for (var i = 0; i < mediaSources.length; i++) {
       var ms = mediaSources[i];
@@ -204,7 +204,7 @@ export function initBufferLimit(options) {
     URL.createObjectURL = function (obj) {
       var url = origCreate.call(URL, obj);
       if (typeof MediaSource !== 'undefined' && obj instanceof MediaSource) {
-        obj.__ytafObjectUrl = url;
+        obj.__foxtendedObjectUrl = url;
       }
       return url;
     };

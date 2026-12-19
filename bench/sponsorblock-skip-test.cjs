@@ -9,11 +9,11 @@
  * The <video> is a stand-in whose time the test moves: a 'timeupdate' after
  * each move, 'seeking'/'seeked' after each seek the bundle makes.
  */
-const { createReporter, flavorFromArgs, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, wait, setting } = require('./harness.cjs');
 const { VIDEO_ID, PRIMARY, FALLBACK, seg, bootSponsorBlock } = require('./sponsorblock-fixtures.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 
 const { t, run } = createReporter();
@@ -23,6 +23,15 @@ const boot = (cfg, segments, opts = {}) => {
   if (opts.consoleErrors === undefined) opts.consoleErrors = false;
   return bootSponsorBlock(cfg, segments, opts);
 };
+
+/** Plays to each time in turn: '' when nothing jumped on the way, else where it did. */
+async function through(env, times) {
+  for (const at of times) {
+    await env.playTo(at);
+    if (env.state.time !== at) return `${at} -> ${env.state.time}`;
+  }
+  return '';
+}
 
 run(async () => {
   const f = modern ? 'modern' : 'legacy';
@@ -78,10 +87,10 @@ run(async () => {
     t(n('...and the video does not jump as it opens'), env.state.time === 0 && env.state.seeks.length === 0,
       env.state.seeks.join(','));
     await env.playTo(0.2);
-    const offer = env.win.document.querySelector('.ytaf-sb-skip-button');
+    const offer = env.win.document.querySelector('.foxtended-sb-skip-button');
     t(n('...the Skip button offers it, with the blue key'), !!offer &&
-      offer.querySelector('.ytaf-sb-skip-label').textContent === 'Skip Sponsored' &&
-      offer.querySelector('.ytaf-sb-skip-key').textContent === 'Blue', offer ? offer.textContent : 'no button');
+      offer.querySelector('.foxtended-sb-skip-label').textContent === 'Skip Sponsored' &&
+      offer.querySelector('.foxtended-sb-skip-key').textContent === 'Blue', offer ? offer.textContent : 'no button');
     const handled = env.sb().handleBlueButton();
     await wait(40);
     t(n('...which skips it to its end'), handled === true && env.state.seeks.join() === '20', env.state.seeks.join(','));
@@ -130,10 +139,10 @@ run(async () => {
     await env.playTo(10);
     await env.playTo(30.2);
     t(n('manual skip: playback stays in the segment'), env.state.time === 30.2 && env.state.seeks.length === 0);
-    const skipButton = () => env.win.document.querySelector('.ytaf-sb-skip-button');
+    const skipButton = () => env.win.document.querySelector('.foxtended-sb-skip-button');
     t(n('...and the Skip button offers it, with the blue key'), !!skipButton() &&
-      skipButton().querySelector('.ytaf-sb-skip-label').textContent === 'Skip Sponsored' &&
-      skipButton().querySelector('.ytaf-sb-skip-key').textContent === 'Blue', skipButton() ? skipButton().textContent : 'no button');
+      skipButton().querySelector('.foxtended-sb-skip-label').textContent === 'Skip Sponsored' &&
+      skipButton().querySelector('.foxtended-sb-skip-key').textContent === 'Blue', skipButton() ? skipButton().textContent : 'no button');
     const handled = env.sb().handleBlueButton();
     await wait(40);
     t(n('...which skips it to its end'), handled === true && env.state.time === 60, String(env.state.time));
@@ -187,6 +196,88 @@ run(async () => {
     t(n('skip to previous: back to the segment\'s start'), ok === true && env.state.time === 30, String(env.state.time));
     await env.playTo(31);
     t(n('...and that segment then plays'), env.state.time === 31, env.state.seeks.join(','));
+  }
+  {
+    // A self-promo inside the sponsor: to its start would be skipped on at once by the sponsor.
+    const env = await boot({}, [seg('sponsor', 30, 60), seg('selfpromo', 40, 45)]);
+    await env.playTo(10);
+    await env.playTo(30.2);
+    await env.playTo(70);
+    env.sb().skipToPreviousSegment();
+    await wait(40);
+    t(n('skip to previous, one inside another: back to the outer one\'s start'), env.state.time === 30, String(env.state.time));
+    await env.playTo(31);
+    t(n('...which then plays'), env.state.time === 31, env.state.seeks.join(','));
+  }
+  {
+    // One over the start of the next, which holds a third: the last one skipped on its own, whole.
+    const env = await boot({}, [seg('sponsor', 30, 60), seg('selfpromo', 50, 90), seg('interaction', 70, 80)]);
+    await env.playTo(10);
+    await env.playTo(30.2);
+    const landed = env.state.time;
+    await env.playTo(100);
+    env.sb().skipToPreviousSegment();
+    await wait(40);
+    t(n('skip to previous, a chain of three: back to the last one that lies in no other'), landed === 90 && env.state.time === 50, `${landed} ${env.state.time}`);
+    const jump = await through(env, [51, 61, 75, 89]);
+    t(n('...which plays to its end, the first one over it or not'), jump === '', jump);
+  }
+  {
+    // One right after the other: two parts, and the key goes back one at a time.
+    const env = await boot({}, [seg('sponsor', 30, 60), seg('selfpromo', 60, 90)]);
+    await env.playTo(10);
+    await env.playTo(30.2);
+    const landed = env.state.time;
+    await env.playTo(100);
+    env.sb().skipToPreviousSegment();
+    await wait(40);
+    const back = env.state.time;
+    const jump = await through(env, [61, 75, 89]);
+    t(n('skip to previous, two that touch: the second one, to its end'), landed === 90 && back === 60 && jump === '',
+      `${landed} ${back} ${jump}`);
+    await env.playTo(61);
+    env.sb().skipToPreviousSegment();
+    await wait(40);
+    t(n('...and pressed again at its start, the first one'), env.state.time === 30, String(env.state.time));
+  }
+  {
+    // Too short to be skipped, but under the end of one that is: it plays all the same.
+    const env = await boot({ sbMinSegmentLength: '5' }, [seg('sponsor', 30, 60), seg('selfpromo', 58, 62)]);
+    await env.playTo(70);
+    env.sb().skipToPreviousSegment();
+    await wait(40);
+    const back = env.state.time;
+    await env.playTo(59);
+    t(n('skip to previous, a short one under another\'s end: it plays'), back === 58 && env.state.time === 59, `${back} ${env.state.time}`);
+  }
+  {
+    // Two from the same start, and one inside both: the longest is gone back to, and plays to its end.
+    const env = await boot({}, [seg('sponsor', 30, 40), seg('selfpromo', 30, 60), seg('interaction', 35, 38), seg('sponsor', 100, 120)]);
+    await env.playTo(10);
+    await env.playTo(30.2);
+    const landed = env.state.time;
+    await env.playTo(70);
+    env.sb().skipToPreviousSegment();
+    await wait(40);
+    const back = env.state.time;
+    const jump = await through(env, [31, 36, 41, 50, 59]);
+    t(n('skip to previous, two from one start: the longer one plays to its end'), landed === 60 && back === 30 && jump === '',
+      `${landed} ${back} ${jump}`);
+    await env.playTo(90);
+    await env.playTo(100.2);
+    t(n('...and the one after it is skipped as ever'), env.state.time === 120, String(env.state.time));
+  }
+  {
+    // One to ask about inside one skipped by itself: it is offered at its own start, so back to that.
+    const env = await boot({ sbMode_selfpromo: 'manual_skip' }, [seg('sponsor', 30, 60), seg('selfpromo', 40, 45)]);
+    await env.playTo(10);
+    await env.playTo(30.2);
+    const landed = env.state.time;
+    await env.playTo(70);
+    env.sb().skipToPreviousSegment();
+    await wait(40);
+    t(n('skip to previous, a manual one inside: back to its own start'), landed === 40 && env.state.time === 40,
+      `${landed} ${env.state.time}`);
   }
 
   // ---- The highlight ----
@@ -263,23 +354,16 @@ run(async () => {
       /Jumped to Highlight/.test(env.toasts()), `${env.state.seeks.join(',')} ${env.toasts()}`);
   }
   {
-    // Auto Skip to Start switched off in the panel while the video still loads.
+    // Highlight set to another choice while the video still loads.
     const env = await boot({ sbMode_highlight: 'auto_skip' }, [seg('poi_highlight', 120, 120, 'poi')],
       { readyState: 0 });
-    const doc = env.win.document;
-    env.win.ytaf_showOptionsPanel(true);
-    await wait(30);
-    doc.querySelectorAll('.ytaf-tab-btn')[3].click();
-    await wait(30);
-    const row = [...doc.querySelectorAll('.shortcut-control-row')]
-      .find((r) => (r.querySelector('.shortcut-label') || {}).textContent === 'Highlight');
-    row.click();
+    const mode = setting(env.win, 'sbMode_highlight').step();
     await wait(30);
     env.state.ready = 1;
     env.video.dispatchEvent(new env.win.Event('loadedmetadata'));
     await wait(40);
     t(n('highlight mode changed while it waited: no jump once loaded'), env.state.seeks.length === 0 &&
-      !/Jumped to Highlight/.test(env.toasts()), `${row.textContent} | ${env.state.seeks.join(',')} ${env.toasts()}`);
+      !/Jumped to Highlight/.test(env.toasts()), `${mode} | ${env.state.seeks.join(',')} ${env.toasts()}`);
   }
 
   // ---- The fallback server ----

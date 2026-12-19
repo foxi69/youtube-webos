@@ -206,6 +206,9 @@ console.log('\nend to end: the number under the seek bar');
   // Nothing skippable: the bracket would just repeat the duration.
   labels.update([seg('sponsor', 10, 40, 'mute')], 2569);
   eq('rule withdrawn', css(), '');
+  // A long live stream's duration is Infinity.
+  labels.update([seg('sponsor', 10, 40)], Infinity);
+  eq('no time for a live stream', css(), '');
 }
 
 console.log('\nno DOM lookup, so mount order cannot matter');

@@ -15,8 +15,8 @@
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -434,7 +434,7 @@ run(async () => {
     await go(win, '#/watch?v=vidAAAAAAAA');
     await wait(20);
     // webOS 3/4 have no AbortController: the old request runs on, and its
-    // answer is cached. The modern build cancels it, so it is asked again.
+    // answer is cached. A modern run cancels it, so it is asked again.
     if (modern) {
       t(n('back to the first video: its cancelled request is made again'),
         b.asked.vidAAAAAAAA === 2, JSON.stringify(b.asked));
@@ -555,6 +555,11 @@ run(async () => {
     io.report(false);
     t(n('out of view: the highlight is cleared'),
       !p.items[2].classList.contains('bNqvrc') && b.ryd().isPanelFocused === false);
+    // Chromium 53 (webOS 4): the entries have intersectionRatio, not isIntersecting.
+    io.cb([{ target: io.targets[0], intersectionRatio: 0.5 }]);
+    t(n('in view, as webOS 4 says it: highlighted again'), p.items[2].classList.contains('bNqvrc'));
+    io.cb([{ target: io.targets[0], intersectionRatio: 0 }]);
+    t(n('out of view, as webOS 4 says it: cleared'), !p.items[2].classList.contains('bNqvrc'));
   } else {
     // ---- YouTube's own focus mark decides where Down starts ----
     const b = await boot(() => 50);

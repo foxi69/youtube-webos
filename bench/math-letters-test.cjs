@@ -133,7 +133,7 @@ run(async () => {
   // ---- The legacy emoji fix's math font draws them: hands off ----
   {
     const { doc, init } = await load('<p id="p">\u{1D401}</p>');
-    doc.documentElement.classList.add('ytaf-legacy-emoji');
+    doc.documentElement.classList.add('foxtended-legacy-emoji');
     init();
     const p = doc.getElementById('p');
     t('math font on: the page is not rewritten', p.textContent === '\u{1D401}');
@@ -142,7 +142,7 @@ run(async () => {
     doc.body.appendChild(q);
     await tick();
     t('math font on: added text is not rewritten', q.textContent === '\u{1D402}');
-    doc.documentElement.classList.remove('ytaf-legacy-emoji');
+    doc.documentElement.classList.remove('foxtended-legacy-emoji');
     const r = doc.createElement('p');
     r.textContent = '\u{1D403}';
     doc.body.appendChild(r);

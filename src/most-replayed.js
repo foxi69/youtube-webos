@@ -23,6 +23,8 @@ import { getHeatmap, buildHeatmapUri } from './heatmap-data.js';
 const HOST_SELECTORS = ['ytlr-multi-markers-player-bar-renderer', 'ytlr-progress-bar'];
 const TRACK_SELECTORS = ['[idomkey="progress-bar"]', '[idomkey="slider"]', '.ytLrProgressBarSliderBase'];
 const TICK_MS = 250;
+// Most of these are answered from the cache (heatmap-data.js), which keeps a failed lookup for a minute and "no heatmap" for good.
+const ASK_AGAIN_MS = 5000;
 // Height of the graph, as a share of the screen height (38px at 1080p), and
 // the gap between it and the track.
 const HEIGHT_VH = 0.035;
@@ -34,6 +36,7 @@ let timer = null;
 let videoId = '';
 let uri = '';
 let lookupId = '';
+let askAgainAt = 0;
 
 function write(next) {
   if (next === css && (!next || (styleEl && styleEl.isConnected))) return;
@@ -41,7 +44,7 @@ function write(next) {
   if (!styleEl || !styleEl.isConnected) {
     if (!next) return;
     styleEl = document.createElement('style');
-    styleEl.id = 'ytaf-most-replayed';
+    styleEl.id = 'foxtended-most-replayed';
     (document.head || document.documentElement).appendChild(styleEl);
   }
   styleEl.textContent = next;
@@ -153,13 +156,15 @@ function draw() {
 
 function tick() {
   const id = currentVideoId();
-  if (id !== videoId) {
+  const changed = id !== videoId;
+  if (changed || (id && !uri && Date.now() > askAgainAt)) {
     videoId = id;
     uri = '';
     lastSig = '';
     write('');
     if (id) {
       lookupId = id;
+      askAgainAt = Date.now() + ASK_AGAIN_MS;
       getHeatmap(id).then((markers) => {
         if (lookupId !== id || videoId !== id || !timer) return;
         const video = getVideo();
@@ -190,7 +195,7 @@ function sync() {
   }
 }
 
-window.addEventListener('ytaf-page-update', sync);
+window.addEventListener('foxtended-page-update', sync);
 // A backgrounded TV app needs no layout polling; resume immediately on return.
 document.addEventListener('visibilitychange', sync);
 configAddChangeListener('showMostReplayed', sync);

@@ -526,7 +526,7 @@ run(async () => {
     t(`${file}: resume immediately checks the page, with exactly one interval`, intervals.size === 1 && reads > before);
     doc.dispatchEvent(new Event('visibilitychange'));
     t(`${file}: no duplicate visible timer`, intervals.size === 1 && next === 2);
-    watch = false; win.dispatchEvent(new Event('ytaf-page-update'));
+    watch = false; win.dispatchEvent(new Event('foxtended-page-update'));
     t(`${file}: leaving watch clears timer`, intervals.size === 0);
     doc.dispatchEvent(new Event('visibilitychange'));
     t(`${file}: browse page stays idle`, intervals.size === 0 && next === 2);

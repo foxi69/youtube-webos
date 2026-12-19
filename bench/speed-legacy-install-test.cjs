@@ -72,8 +72,8 @@ function boot({ webCodecs = false } = {}) {
 run(async () => {
   const { win } = boot();
   await wait(100);
-  t('the speed control installs without WebCodecs', !!win.ytafSpeed && win.ytafSpeed.isSupported(), String(!!win.ytafSpeed));
-  t('the webOS 4 buffer limit is on as well', typeof win.__ytafBufferStats === 'function');
+  t('the speed control installs without WebCodecs', !!win.foxtendedSpeed && win.foxtendedSpeed.isSupported(), String(!!win.foxtendedSpeed));
+  t('the webOS 4 buffer limit is on as well', typeof win.__foxtendedBufferStats === 'function');
 
   // YouTube builds its player API with a plain object: obj.setPlaybackRate = fn.
   let built;
@@ -85,7 +85,7 @@ run(async () => {
   t('a player API object takes its setPlaybackRate (no Object.hasOwn needed)', built === 'function', built);
 
   // Off 1x, the audio SourceBuffer is the engine's stand-in.
-  win.ytafSpeed.setSpeed(1.5);
+  win.foxtendedSpeed.setSpeed(1.5);
   let sb;
   try {
     const ms = new win.MediaSource();
@@ -104,9 +104,9 @@ run(async () => {
   }
   // The main thread of these TVs can be busy past 0.4 s of queued audio,
   // which then runs out and clicks (#97, webOS 5): the queue is 1 s there.
-  const engine = win.ytafSpeed.activeEngine();
+  const engine = win.foxtendedSpeed.activeEngine();
   t('without WebCodecs the engine queues 1 s of audio ahead', !!engine && engine.leadS === 1, String(engine && engine.leadS));
-  if (win.ytafSpeed.releaseAudioSink) win.ytafSpeed.releaseAudioSink();
+  if (win.foxtendedSpeed.releaseAudioSink) win.foxtendedSpeed.releaseAudioSink();
 
   // ---- A live stream plays at 1x (faster, it stalls at the live edge) ----
   {
@@ -116,11 +116,11 @@ run(async () => {
     el.getVideoData = () => ({ video_id: live ? 'livelivelve' : 'abcdefghijk', isLive: live });
     win.document.body.appendChild(el);
     t('a speed set before stays 1.5x for the controller, 1x on the live stream',
-      win.ytafSpeed.getSpeed() === 1, String(win.ytafSpeed.getSpeed()));
+      win.foxtendedSpeed.getSpeed() === 1, String(win.foxtendedSpeed.getSpeed()));
     const native = new win.MediaSource().addSourceBuffer('audio/mp4; codecs="mp4a.40.2"');
     t('the live stream\'s audio SourceBuffer is the native one, not the engine\'s',
       typeof native.addEventListener !== 'function', Object.keys(native).join());
-    win.ytafSpeed.setSpeed(2);
+    win.foxtendedSpeed.setSpeed(2);
     // YouTube's own player object, given a speed from its menu.
     const rates = win.eval('(function () { var got = []; var api = {}; api.setPlaybackRate = function (r) { got.push(r); };' +
       ' api.setPlaybackRate(1.5); api.setPlaybackRate(1.03); return got; })()');
@@ -131,7 +131,7 @@ run(async () => {
     t('a speed on a live stream is refused with a notice', toasts >= 1, String(toasts));
     live = false;
     t('the next video that is not live gets the speed set before back',
-      win.ytafSpeed.getSpeed() === 1.5, String(win.ytafSpeed.getSpeed()));
+      win.foxtendedSpeed.getSpeed() === 1.5, String(win.foxtendedSpeed.getSpeed()));
   }
   win.close();
 
@@ -139,9 +139,9 @@ run(async () => {
   {
     const { win: w } = boot({ webCodecs: true });
     await wait(100);
-    w.ytafSpeed.setSpeed(1.5);
+    w.foxtendedSpeed.setSpeed(1.5);
     new w.MediaSource().addSourceBuffer('audio/mp4; codecs="mp4a.40.2"');
-    const e = w.ytafSpeed.activeEngine();
+    const e = w.foxtendedSpeed.activeEngine();
     t('with WebCodecs the engine queues 0.4 s ahead, as before', !!e && e.leadS === 0.4, String(e && e.leadS));
     w.close();
   }

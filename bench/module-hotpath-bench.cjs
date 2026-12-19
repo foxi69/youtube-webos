@@ -30,7 +30,7 @@ function boot(cfg, html, url) {
   win.cancelAnimationFrame = () => {};
   win.fetch = () => Promise.reject(new Error('offline'));
 
-  win.localStorage.setItem('ytaf-configuration', win.JSON.stringify(Object.assign({
+  win.localStorage.setItem('foxtended-configuration', win.JSON.stringify(Object.assign({
     enableAdBlock: true, enableLegacyEmojiFix: false, enableSponsorBlock: false,
     enableReturnYouTubeDislike: false, thumbnailQuality: 'off', enableAutoLogin: false
   }, cfg)));

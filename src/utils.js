@@ -69,7 +69,7 @@ function updatePageState() {
     _isAccountSelectorPage = newAccountSelector;
     _isSearchPage = newSearch;
 
-    window.dispatchEvent(new CustomEvent('ytaf-page-update', {
+    window.dispatchEvent(new CustomEvent('foxtended-page-update', {
         detail: {
             isWatch: _isWatchPage,
             isShorts: _isShortsPage,
@@ -164,7 +164,7 @@ export function getVideo() {
   return _cachedVideo;
 }
 if (typeof window !== 'undefined') {
-  window.addEventListener('ytaf-page-update', (e) => {
+  window.addEventListener('foxtended-page-update', (e) => {
     // Drop the cache whenever we leave a video page; the next getVideo() call
     // will re-query on demand.
     if (!e.detail.isWatch && !e.detail.isShorts) _cachedVideo = null;
@@ -271,7 +271,7 @@ try {
 
 // Property stamped onto every KeyboardEvent this module dispatches. Read by
 // perf_mon.js (and anything else that needs "was this a real remote press?").
-export const SYNTHETIC_KEY_FLAG = '__ytafSynthetic';
+export const SYNTHETIC_KEY_FLAG = '__foxtendedSynthetic';
 
 // YouTube TV sends a colour key this module dispatches back a moment later,
 // unflagged, as the colour's other keycode (Yellow 405 -> 170; measured on
@@ -286,6 +286,17 @@ let lastSentAt = 0;
 export function isSyntheticKeyEcho(evt) {
   if (!lastSentColor || evt[SYNTHETIC_KEY_FLAG] || evt.isTrusted === true) return false;
   return Date.now() - lastSentAt < ECHO_WINDOW_MS && COLOR_CODE_MAP.get(evt.keyCode || evt.charCode) === lastSentColor;
+}
+
+/**
+ * Whether `evt` is the OK that YouTube sends to what is under the pointer when
+ * the remote is pressed there, right after the mousedown (webOS 26). The click
+ * still comes and does the work. Chrome 38 has no isTrusted: a press of the
+ * remote goes to what has the focus there.
+ */
+export function isPointerOk(evt) {
+  if (evt.keyCode !== REMOTE_KEYS.ENTER.code) return false;
+  return evt.isTrusted === undefined ? evt.target !== document.activeElement : !evt.isTrusted;
 }
 
 export function sendKey(keyDef, target = document.body) {

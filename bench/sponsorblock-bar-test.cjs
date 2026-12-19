@@ -1,23 +1,23 @@
 /**
  * SponsorBlock on the seek bar, in the bundle: the segment marks drawn beside
  * YouTube's progress bar (colours, positions, the highlight, what is left
- * off), the segment list in the settings panel, the full-video badge and the
+ * off), the list of the parts in the settings, the full-video badge and the
  * time with skips removed, settings changed in the panel mid-video, and the
  * bar or the overlay rebuilt by YouTube (a late bar, a replaced one, a replay).
  * sponsorblock-skip-test covers the skip itself; nothing ran this part of
- * sponsorblock.js, Sponsorblock-UI.js or sponsorblock-labels.js in the bundle.
+ * sponsorblock.js, sponsorblock-parts.js or sponsorblock-labels.js in the bundle.
  *
  *   node bench/sponsorblock-bar-test.cjs <bundle> [legacy|modern]
  *
  * The <video> is a stand-in whose time and duration the test sets, as in
  * sponsorblock-skip-test; the API is faked; settings are changed through the
- * panel's own controls.
+ * settings' own rows.
  */
-const { createReporter, flavorFromArgs, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, wait, setting } = require('./harness.cjs');
 const { BAR_MULTI, BAR_OLD, seg, bootSponsorBlock } = require('./sponsorblock-fixtures.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 
 const { t, run } = createReporter();
@@ -67,22 +67,13 @@ async function boot(cfg, segments, opts = {}) {
     }
   }));
   const { win, doc } = env;
-  const rows = () => Array.prototype.map.call(doc.querySelectorAll('.sb-segments-popup .sb-segment-row'), (r) => ({
-    name: r.querySelector('.sb-segment-category').textContent,
-    time: r.querySelector('.sb-segment-time').textContent,
-    color: r.querySelector('.sb-segment-dot').style.backgroundColor
-  }));
-  const popupShown = () => {
-    const p = doc.querySelector('.sb-segments-popup');
-    return !!p && p.classList.contains('visible');
-  };
-  const pickColor = async (text, hex) => {
-    const input = env.row(text).querySelector('input[type="color"]');
-    input.value = hex;
-    input.dispatchEvent(new win.Event('input', { bubbles: true }));
+  /** A seek bar colour picked in the settings (one of COLOURS in settings-data.js). */
+  const pickColor = async (key, hex) => {
+    setting(win, key).open();
+    doc.querySelector(`.sws button[aria-label="Colour ${hex}"]`).click();
     await wait(30);
   };
-  return Object.assign(env, { rows, popupShown, pickColor, polls: () => polls.size,
+  return Object.assign(env, { pickColor, polls: () => polls.size,
     measureTick: () => { if (measure.fn) measure.fn(); }, measuring: () => !!measure.fn });
 }
 
@@ -180,7 +171,7 @@ run(async () => {
       env.marks().length === 1 && near(parseFloat(env.marks()[0].style.left), 10), o ? o.outerHTML.slice(0, 120) : 'none');
   }
 
-  // ---- The segment list in the panel ----
+  // ---- The list of the parts in the settings ----
   {
     const env = await boot({ sbMode_intro: 'disable', sbMode_highlight: 'ask' }, [
       seg('selfpromo', 3725, 3760),
@@ -190,32 +181,20 @@ run(async () => {
       seg('sponsor', 0, 0, 'full'),
       seg('sponsor', 500, 510, 'mute')
     ], { duration: 4000 });
-    t(n('the list is not shown with the panel closed'), !env.popupShown());
-    await env.openPanel();
-    t(n('the SponsorBlock tab on a watch page shows the list'), env.popupShown());
-    const titles = Array.prototype.filter.call(env.doc.querySelectorAll('.ytaf-ui-container div'),
-      (el) => el.childElementCount === 0 && el.textContent.trim() === 'Never Skip on These Channels');
-    t(n('the SponsorBlock tab names Never Skip on These Channels once'), titles.length === 1, String(titles.length));
+    t(n('the settings say how many parts are marked'), setting(env.win, '@segments').value === '4', setting(env.win, '@segments').value);
     const r = env.rows();
     t(n('one row per segment, in time order, no full-video label, no mute segment while muting is off'),
-      r.map((x) => x.name).join() === 'Sponsor,Intermission/Intro,Highlight,Unpaid/Self Promotion', JSON.stringify(r));
-    t(n('a row gives the segment\'s times'), r[0] && r[0].time === '00:30 to 01:00', r[0] && r[0].time);
-    t(n('...past an hour with the hours'), r[3] && r[3].time === '01:02:05 to 01:02:40', r[3] && r[3].time);
-    t(n('...the highlight a single time'), r[2] && r[2].time === '06:40', r[2] && r[2].time);
+      r.map((x) => x.name).join() === 'Sponsor,Intro,Highlight,Self-promotion', JSON.stringify(r));
+    t(n('a row gives the segment\'s times'), r[0] && r[0].time === '0:30 to 1:00', r[0] && r[0].time);
+    t(n('...past an hour with the hours'), r[3] && r[3].time === '1:02:05 to 1:02:40', r[3] && r[3].time);
+    t(n('...the highlight a single time'), r[2] && r[2].time === '6:40', r[2] && r[2].time);
     t(n('...and a dot in the category\'s colour'), r[0] && r[0].color === rgb('#00d400') &&
       r[3] && r[3].color === rgb('#ffff00'), JSON.stringify(r.map((x) => x.color)));
-    await env.toggle('Allow segments that mute audio');
+    await env.toggle('enableMutedSegments');
     t(n('muting switched on: the mute segment is listed'), env.rows().length === 5 &&
-      env.rows()[3].name === 'Sponsor' && env.rows()[3].time === '08:20 to 08:30', JSON.stringify(env.rows()));
-    await env.pickColor('Sponsor', '#ff0000');
-    t(n('a colour picked in the panel: the list\'s dots follow'), env.rows()[0].color === rgb('#ff0000'), env.rows()[0].color);
-    env.doc.querySelectorAll('.ytaf-tab-btn')[0].click();
-    await wait(30);
-    t(n('another tab: the list goes'), !env.popupShown());
-    env.doc.querySelectorAll('.ytaf-tab-btn')[3].click();
-    await wait(30);
-    await env.closePanel();
-    t(n('the panel closed: the list goes'), !env.popupShown());
+      env.rows()[3].name === 'Sponsor' && env.rows()[3].time === '8:20 to 8:30', JSON.stringify(env.rows()));
+    await env.pickColor('sbMode_sponsor', '#e5383b');
+    t(n('a colour picked in the settings: the list\'s dots follow'), env.rows()[0].color === rgb('#e5383b'), env.rows()[0].color);
     t(n('list: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
 
@@ -234,13 +213,13 @@ run(async () => {
       /\[idomkey="duration"\]::after\{content:"\(8:40\)";\}/.test(css), css);
     t(n('the full-video label has no mark on the bar'), env.marks().length === 3, String(env.marks().length));
     await env.openPanel();
-    await env.toggle('Show an icon when a video is entirely an advertisement');
-    t(n('the badge switched off in the panel: gone at once'), !/::before/.test(env.labelsCss()) &&
+    await env.toggle('sbFullVideoLabel');
+    t(n('the badge switched off in the settings: gone at once'), !/::before/.test(env.labelsCss()) &&
       /\(8:40\)/.test(env.labelsCss()), env.labelsCss());
-    await env.cycle('Preview/Recap', true);   // Show in Seek Bar -> Manual Skip
+    await env.cycle('sbMode_preview', true);   // Show in seek bar -> Ask first
     t(n('...the time follows a category\'s setting'), /\(8:40\)/.test(env.labelsCss()), env.labelsCss());
-    await env.cycle('Preview/Recap', true);   // Manual Skip -> Auto Skip
-    await env.cycle('Preview/Recap', true);   // Auto Skip -> Disable
+    await env.cycle('sbMode_preview', true);   // Ask first -> Skip
+    await env.cycle('sbMode_preview', true);   // Skip -> Off
     t(n('...a category switched off plays, and is not taken off'), /\(9:00\)/.test(env.labelsCss()), env.labelsCss());
   }
   {
@@ -285,7 +264,7 @@ run(async () => {
       env.doc.querySelector('.bar-host').children.length === 1);
     t(n('...the badge is shown'), /content:"Sponsor"/.test(env.labelsCss()), env.labelsCss());
     await env.openPanel();
-    t(n('...and no list (nothing in it)'), !env.popupShown() && env.rows().length === 0);
+    t(n('...and nothing in the list'), env.rows().length === 0 && setting(env.win, '@segments').value === 'None');
   }
 
   // ---- Settings changed mid-video ----
@@ -294,28 +273,28 @@ run(async () => {
     const lefts = () => env.marks().map((m) => Math.round(parseFloat(m.style.left))).join();
     t(n('mid-video: three marks to start with'), lefts() === '5,20,67', lefts());
     await env.openPanel();
-    t(n('Sponsor set to Disable in the panel'), await env.cycle('Sponsor', true) === 'Disable');
+    t(n('Sponsor set to Off in the settings'), await env.cycle('sbMode_sponsor', true) === 'Off');
     t(n('...its mark goes at once'), lefts() === '20,67', lefts());
     await env.playTo(10);
     await env.playTo(30.2);
     t(n('...and it is no longer skipped'), env.state.time === 30.2 && env.state.seeks.length === 0, env.state.seeks.join(','));
-    t(n('Sponsor back to Auto Skip'), await env.cycle('Sponsor') === 'Auto Skip');
+    t(n('Sponsor back to Skip'), await env.cycle('sbMode_sponsor') === 'Skip');
     t(n('...its mark is back'), lefts() === '5,20,67', lefts());
     await env.playTo(20);
     await env.playTo(30.5);
     t(n('...and it is skipped again'), env.state.time === 60, env.state.seeks.join(','));
-    t(n('Sponsor set to Manual Skip'), await env.cycle('Sponsor') === 'Manual Skip');
+    t(n('Sponsor set to Ask first'), await env.cycle('sbMode_sponsor') === 'Ask first');
     env.video.currentTime = 20;
     await wait(40);
     await env.playTo(30.5);
-    t(n('...the segment is offered, not skipped'), env.state.time === 30.5 && !!env.doc.querySelector('.ytaf-sb-skip-button'),
+    t(n('...the segment is offered, not skipped'), env.state.time === 30.5 && !!env.doc.querySelector('.foxtended-sb-skip-button'),
       env.toasts());
     const before = env.overlay();
-    await env.pickColor('Self Promotion', '#abcdef');
+    await env.pickColor('sbMode_selfpromo', '#e5383b');
     const sp = env.marks()[1];
-    t(n('a colour picked in the panel: the mark is redrawn in it'), !!sp && sp.style.backgroundColor === rgb('#abcdef') &&
+    t(n('a colour picked in the settings: the mark is redrawn in it'), !!sp && sp.style.backgroundColor === rgb('#e5383b') &&
       env.overlay() !== before, sp && sp.style.backgroundColor);
-    t(n('Highlight set to Disable'), await env.cycle('Highlight') === 'Disable');
+    t(n('Highlight set to Off'), await env.cycle('sbMode_highlight') === 'Off');
     t(n('...the highlight mark goes'), lefts() === '5,20' && !env.doc.querySelector('.previewbar.highlight'), lefts());
     t(n('settings mid-video: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
@@ -323,14 +302,14 @@ run(async () => {
     const env = await boot({}, [seg('sponsor', 30, 60), seg('sponsor', 200, 260, 'mute')]);
     t(n('a mute segment has no mark while muting is off'), env.marks().length === 1);
     await env.openPanel();
-    await env.toggle('Allow segments that mute audio');
+    await env.toggle('enableMutedSegments');
     const m = env.marks();
     t(n('muting switched on: its mark appears'), m.length === 2 && near(parseFloat(m[1].style.left), 200 / 6) &&
       near(parseFloat(m[1].style.width), 10), m.map((x) => x.style.cssText).join(' | '));
     await env.playTo(100);
     await env.playTo(210);
     t(n('...and it mutes'), env.state.muted === true && env.state.time === 210);
-    await env.cycle('Sponsor', true);   // Auto Skip -> Disable
+    await env.cycle('sbMode_sponsor', true);   // Skip -> Off
     t(n('every segment\'s category switched off: the bar is left clean'), env.overlay() === null &&
       env.doc.querySelector('.bar-host').children.length === 1);
   }

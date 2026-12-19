@@ -6,23 +6,48 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026/12/19
+
+YouTube Foxtended is an app of its own now, with one package for every TV. **It installs beside the old app, not over it:** uninstall the old one first, then sign in to the new one and set it up again. In this order, as uninstalling the old app clears the sign-in and settings of both. The old app offers 1.0.0 as an update too; its Update button also puts the new app beside the old one, and the offer stays until the old app is gone.
+
+The settings are a new screen too: every setting of the old one is there, under a shorter name and with a line on what it does.
+
 ## Added
 
-+ **Hide the Ask, Super Thanks and Shopping Buttons** (Player, off by default): takes the three out of the player's button row, from the next video on; works without Ad Blocking. The Ask button was checked on a webOS 26 TV, the other two on what YouTube sends its TV app.
-+ **Shrink the Video Beside Menus** (Player, off by default): the video gets smaller and plays on beside the comments, Save, description and settings menus, instead of behind them, and is full screen again once the menu closes. It is YouTube's own mode, which its server turns on for some TVs and consoles but for no LG webOS version asked (3 to 26, 2026-12-15). Applies at once. Checked on a webOS 26 TV with the Save menu and the comments; older webOS versions are untested. Asked for in discussion #321.
-+ **Thumbnail Text Size** (UI Tweaks > Browsing, With Thumbnails by default): Full Size keeps the titles, channels and views as big as at 100% while Thumbnail Size makes the pictures smaller. The rows get a little more room for the text, so fewer of them fit on the screen than with the small text. On Search the rows that show their text beside small pictures keep the small text. No effect at 100%; webOS 6 and newer, as Thumbnail Size. Asked for in discussion #321.
++ **A new settings screen**, on Green as before. Ten topics on the left (Home feed, Browsing, Picture and sound, Subtitles, Player, SponsorBlock, DeArrow, Remote, Appearance, App) and an Overview of the most used settings; each setting says what it does, and a drawing shows the choice before you take it. Arrows and OK, or the Magic Remote: point at anything and click, roll the list with the wheel, close it with the X. Fox, Blue and Red stay, all of them also as Liquid Glass (Liquid Glass on) and in true black (OLED care on).
++ **Red sets a setting back** to its default, on its row in the settings. A list of channels or words asks for a second press first. The rows you have changed have their value in bold.
++ **A palette for the seek bar colours**: 24 colours to pick with the arrows, under the choices of each SponsorBlock part. A colour of your own from before stays to be picked.
++ **Parts in this video** (SponsorBlock): the marked parts of the video that is open, with their times, in the settings in place of the separate window.
++ **Ask, Thanks, Shopping** (Player, shown by default): Hidden takes the three out of the player's button row, from the next video on; works with Ads shown too. The Ask button was checked on a webOS 26 TV, the other two on what YouTube sends its TV app.
++ **Shrink beside menus** (Player, off by default): the video gets smaller and plays on beside the comments, Save, description and settings menus, instead of behind them, and is full screen again once the menu closes. It is YouTube's own mode, which its server turns on for some TVs and consoles but for no LG webOS version asked (3 to 26, 2026-12-15). Applies at once. Checked on a webOS 26 TV with the Save menu and the comments; older webOS versions are untested. Asked for in discussion #321.
++ **Text under them** (Browsing, With the thumbnail by default): Full size keeps the titles, channels and views as big as at 100% while Thumbnail size makes the pictures smaller. The rows get a little more room for the text, so fewer of them fit on the screen than with the small text. On Search the rows that show their text beside small pictures keep the small text. No effect at 100%; webOS 6 and newer, as Thumbnail size. Asked for in discussion #321.
 
 ## Changed
 
-+ Ad Blocking also takes out YouTube's promo shelves (`promoShelfRenderer`) and the tiles marked as video ads (`TILE_CONTENT_TYPE_VIDEO_AD`). Neither showed up on the TV this was written with, so both go by their names in YouTube's data.
++ The app id is `io.github.foxi69.foxtended` (before: `youtube.leanback.v4`, which YouTube's own app has too), as webosbrew's repository asks. The TV's app list shows it as YouTube Foxtended. It stores its settings under names of its own, so the old app's settings are not carried over, and neither app changes the other's.
++ One package for webOS 3 and newer in place of the two (webOS 22+ and webOS 3-6). Both repository links, `repo.json` and `repo-webos22.json`, give it.
++ The Homebrew Channel lists the app with an icon of its own, a fox that is a TV. On the TV's home screen the icon stays as it was.
++ DeArrow: every Title style (Title Formatting before) works on webOS 6 too, not only Title Case.
++ The settings have new names, shorter and in plain words, and the switches that take something away say Shown or Hidden: Ad Blocking is **Ads**, Force Max Quality is **Best quality**, Bypass Nag Screens is **Skip the questions**, Auto Skip is **Skip**, Manual Skip is **Ask first**. The README lists them all.
++ Shorts, set to Hidden: a Short that opens in YouTube's Shorts player all the same is closed again, back to the page before it. A Short opened by its address plays as an ordinary video, and stays. The idea is from webosbrew/youtube-webos#515.
++ Type with a keyboard is no longer offered on webOS 25 and newer, where the TV does not pass a keyboard's letters to an app.
++ Ads, set to Hidden, also takes out YouTube's promo shelves (`promoShelfRenderer`) and the tiles marked as video ads (`TILE_CONTENT_TYPE_VIDEO_AD`). Neither showed up on the TV this was written with, so both go by their names in YouTube's data.
 
 ## Fixed
 
-+ Max Thumbnail Quality: the pictures of the search results and the newer Home rows no longer show squashed between black bars for a second or two before the better ones arrive (or for good, where a video has none).
-+ Thumbnail Size, signed out: a channel page's first tile is no longer cut off on its left, and a search with a single row of results gets the smaller tiles too. Both were seen in the layout YouTube gives a signed-out page on a computer.
-+ Hide Repeated Videos: a playlist's row that a filter takes out by its title no longer hides its videos elsewhere on the page.
-+ Thumbnail Size is no longer offered on webOS 4 and 5: their browser engine left the tiles as big as they were and only moved the page about. A size set there has no effect any more.
-+ Ad Blocking and the other filters look inside the whole rows YouTube loads after the page (`appendContinuationItemsAction`, `reloadContinuationItemsCommand`): only single tiles were checked there, so an ad inside such a row stayed. A row left with nothing in it goes, as on the page itself.
++ Sharper thumbnails (Max Thumbnail Quality before): the pictures of the search results and the newer Home rows no longer show squashed between black bars for a second or two before the better ones arrive (or for good, where a video has none).
++ Thumbnail size, signed out: a channel page's first tile is no longer cut off on its left, and a search with a single row of results gets the smaller tiles too. Both were seen in the layout YouTube gives a signed-out page on a computer.
++ Repeated videos, hidden: a playlist's row that a filter takes out by its title no longer hides its videos elsewhere on the page.
++ Thumbnail size is no longer offered on webOS 4 and 5: their browser engine left the tiles as big as they were and only moved the page about. A size set there has no effect any more.
++ Hiding ads and the other filters look inside the whole rows YouTube loads after the page (`appendContinuationItemsAction`, `reloadContinuationItemsCommand`): only single tiles were checked there, so an ad inside such a row stayed. A row left with nothing in it goes, as on the page itself.
++ Playback speed: a video opened from its playing preview for the second time keeps your speed too, instead of 1x. Turning the speed off on Home no longer loads the video you left there again.
++ SponsorBlock: going back to the last skipped part works when a shorter part lies inside a longer one (it was skipped again at once), and a long live stream shows no "Infinity:NaN:NaN" beside its time.
++ Another account chosen: the first Home is filtered too. YouTube draws it before the app's script starts, so it could show an ad; now it is loaded once more. An ad can still show until then, about a second on the TV this was tested on.
++ What's new and the update window, with the Magic Remote's pointer: OK presses the button under the pointer. It pressed the chosen one too, wherever the pointer was.
++ The most replayed graph is asked for again a minute after a failed try, not only with the next video.
++ DeArrow: a mix or a playlist that shows the thumbnail of one of its videos keeps its own title and picture.
++ Dislike count on webOS 4: the description panel notices again that it is on the screen.
++ Recommended videos hidden, and the only video of your queue opened: no empty part is left under the player.
 
 ## Build
 
@@ -2359,7 +2384,8 @@ SponsorBlock Optimizations:
 
 - Created basic web app which launches YouTube TV.
 
-[Unreleased]: https://github.com/foxi69/youtube-webos/compare/v0.12.0...main
+[Unreleased]: https://github.com/foxi69/youtube-webos/compare/v1.0.0...main
+[1.0.0]: https://github.com/foxi69/youtube-webos/compare/v0.12.0...v1.0.0
 [0.12.0]: https://github.com/foxi69/youtube-webos/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/foxi69/youtube-webos/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/foxi69/youtube-webos/compare/v0.10.0...v0.11.0

@@ -8,7 +8,7 @@
  * The comments button is a stand-in with the shape the TV app gives it (a
  * ytlr-button-renderer whose __instance carries its data); clicks are counted.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, setting } = require('./harness.cjs');
 
 const { modern } = flavorFromArgs();
 const code = readBundle();
@@ -68,7 +68,7 @@ async function boot(cfg = {}, opts = {}) {
   doc.querySelector('ytlr-app').appendChild(actions);
   const state = (s, id = VIDEO_ID) =>
     win.dispatchEvent(new win.CustomEvent('yt-player-state-change', { detail: { state: s, videoId: id } }));
-  const toasts = () => (doc.querySelector('.ytaf-notification-container') || {}).textContent || '';
+  const toasts = () => (doc.querySelector('.foxtended-notification-container') || {}).textContent || '';
   const env = { win, doc, errors, clicks, state, toasts };
   envs.push(env);
   return env;
@@ -185,14 +185,9 @@ run(async () => {
     env.state(1);
     env.state(0);
     await wait(200);
-    const row = [...env.doc.querySelectorAll('.ytaf-ui-container label')]
-      .find((l) => l.textContent.trim() === 'Open Comments at the End of a Video');
-    const input = row && row.querySelector('input');
-    t(n('the setting has a row in the panel'), !!input && input.checked);
-    if (input) {
-      input.checked = false;
-      input.dispatchEvent(new env.win.Event('change', { bubbles: true }));
-    }
+    const row = setting(env.win, 'openCommentsAtEnd');
+    t(n('the setting has a row, on'), row.checked);
+    row.set(false);
     await wait(SETTLE_MS);
     t(n('switched off during the delay: not opened'), env.clicks.length === 0, env.clicks.join());
   }

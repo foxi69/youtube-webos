@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# The CI test run: builds the packages and runs every bench test that checks
+# The CI test run: builds the app and runs every bench test that checks
 # behaviour. Each test exits non-zero on a failure, which stops the run.
 #
 #   npm test            release builds (minified)
 #   npm run coverage    the same under c8, with unminified, source-mapped builds,
-#                       and with the page already loaded when the bundle runs (--late);
-#                       the modern build goes to dist-modern/, so both are measured
+#                       and with the page already loaded when the bundle runs (--late)
 #
 # Also tools/fork-watch-test.py (Python; skipped without it, outside CI).
 #
@@ -135,6 +134,8 @@ run speed-remember-test "$B" legacy
 run sponsorblock-extras-test "$B" legacy
 run audio-only-test "$B" legacy
 run queue-shelf-test "$B" legacy
+run shorts-leave-test "$B" legacy
+run early-browse-test "$B" legacy
 run pivot-filters-test "$B"
 run settings-reset-test "$B"
 run clear-player-data-test "$B"
@@ -208,26 +209,16 @@ run preview-autoopen-test "$B"
 run preview-countdown-test "$B"
 run preview-history-test "$B" legacy
 
-# The modern build. In a coverage run it goes to dist-modern/: c8 reads each
-# bundle on disk when it reports, so the legacy one must stay where its tests
-# ran it.
-flush
+# The same bundle again as webOS 22 and newer run it.
 M="$B"
-if [ ${#env[@]} -eq 0 ]; then
-  build --env modern
-else
-  build --env modern --output-path dist-modern
-  M=dist-modern/webOSUserScripts/userScript.js
-fi
 run modern-smoke "$M"
 run webos-version-test "$M" modern
-run appinfo-test
-# The modern build has its own code paths (no polyfills.js, emoji-font.js or
-# buffer-limit; ES2020 output), so the bundle tests run on it too, in a
-# Chrome 87 environment (webOS 22). Left out: dependency-test (the emoji
-# fix), speed-legacy-install-test and emoji-loop-test, legacy-only modules.
+# A newer TV takes other paths (no polyfills, emoji font or buffer limit), so
+# the bundle tests run in a Chrome 87 environment (webOS 22) too. Left out:
+# dependency-test (the emoji fix), speed-legacy-install-test and
+# emoji-loop-test, which are about webOS 3 and 4.
 for t in smoke adblock-test panel-test module-behaviour-test upstream-fixes-test \
-  new-features-test feed-features-test video-formats-test settings-backup-test caption-style-test subtitle-look-test oled-gradients-test speed-remember-test sponsorblock-extras-test audio-only-test queue-shelf-test dislike-timing-test per-account-test \
+  new-features-test feed-features-test video-formats-test settings-backup-test caption-style-test subtitle-look-test oled-gradients-test speed-remember-test sponsorblock-extras-test audio-only-test queue-shelf-test shorts-leave-test early-browse-test dislike-timing-test per-account-test \
   pivot-filters-test settings-reset-test clear-player-data-test preview-handover-test speed-preview-test \
   whats-new-test guide-fit-test keyboard-search-test screensaver-test quality-tag-test \
   watch-time-test search-filter-test low-memory-style-test review-fixes-test \

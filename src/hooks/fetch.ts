@@ -94,7 +94,7 @@ export class FetchRegistry extends CustomEventTarget<EventMap> {
   }
 
   static async #dumpBody(resource: Request | Response) {
-    // By instanceof, not the constructor's name: the legacy bundle minifies
+    // By instanceof, not the constructor's name: the build minifies
     // the names of the fetch polyfill's Request and Response.
     const isRequest =
       typeof Request === 'function' && resource instanceof Request;
@@ -135,14 +135,14 @@ export class FetchRegistry extends CustomEventTarget<EventMap> {
     // zero allocations (no URL object, no CustomEvent dispatch). Tracking
     // block off is the common case for most sessions.
     if (
-      !window.__ytaf_debug__ &&
+      !window.__foxtended_debug__ &&
       !this.#hasListeners('request') &&
       !this.#hasListeners('response')
     ) {
       return this.#originalFetch(resource as Parameters<typeof fetch>[0], init);
     }
 
-    if (window.__ytaf_debug__) {
+    if (window.__foxtended_debug__) {
       console.debug(`Request ${this.#fetchCount}:`, resource);
       init && console.debug(`Options  ${this.#fetchCount}:`, init);
 
@@ -180,7 +180,7 @@ export class FetchRegistry extends CustomEventTarget<EventMap> {
 
     const res = await this.#originalFetch(resource as Parameters<typeof fetch>[0], init);
 
-    if (window.__ytaf_debug__) {
+    if (window.__foxtended_debug__) {
       console.debug(`Response ${this.#fetchCount}:`, res);
 
       const resBody = await FetchRegistry.#dumpBody(res);

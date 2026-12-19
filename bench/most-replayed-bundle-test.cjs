@@ -13,14 +13,12 @@
  * XMLHttpRequest the test answers); the bar's and track's boxes are set by
  * the test, as jsdom lays nothing out.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
-const LABEL = 'Show Most Replayed Graph Above the Seek Bar';
-const GREEN = 404;
 const TICK = 300;   // a little over the module's 250 ms
 const DURATION = 200;
 
@@ -100,7 +98,7 @@ function boot({ on = true, bar = BAR, video = A, answers = {} } = {}) {
   win.Element.prototype.getBoundingClientRect = function () { return boxes.get(this) || rect.call(this); };
 
   evaluate();
-  const rule =() => { const el = doc.getElementById('ytaf-most-replayed'); return el ? el.textContent : ''; };
+  const rule =() => { const el = doc.getElementById('foxtended-most-replayed'); return el ? el.textContent : ''; };
   return { win, doc, errors, lookups, answer, state, box, rule };
 }
 
@@ -113,23 +111,7 @@ function graphPath(rule) {
   return d ? d[1] : '';
 }
 
-function toggleSetting(win) {
-  const doc = win.document;
-  if (!doc.querySelector('.ytaf-ui-container')) {
-    trustedKey(win, GREEN);
-  }
-  const panel = doc.querySelector('.ytaf-ui-container');
-  if (!panel) throw new Error('the settings panel did not open');
-  for (let i = 0; i < 20; i++) panel.ensurePage(i);
-  const labels = panel.querySelectorAll('label');
-  let row = null;
-  for (let i = 0; i < labels.length; i++) if (labels[i].textContent.trim() === LABEL) row = labels[i];
-  if (!row) throw new Error('no "' + LABEL + '" switch in the panel');
-  const input = row.querySelector('input');
-  input.checked = !input.checked;
-  input.dispatchEvent(new win.Event('change', { bubbles: true }));
-  return input.checked;
-}
+const toggleSetting = (win) => setting(win, 'showMostReplayed').click().checked;
 
 run(async () => {
   const f = modern ? 'modern' : 'legacy';
@@ -150,7 +132,7 @@ run(async () => {
     t(n('the heatmap is asked for the playing video'), lookups.length === 1 && lookups[0].videoId === A &&
       lookups[0].method === 'POST', lookups.map((x) => x.videoId).join(' '));
     const r1 = rule();
-    const el = doc.getElementById('ytaf-most-replayed');
+    const el = doc.getElementById('foxtended-most-replayed');
     t(n('a <style> in the head draws it'), !!el && el.parentNode === doc.head && r1.length > 0);
     // 27 px high: 3.5 % of jsdom's 768 px window; 4 px above the track.
     t(n('...as an ::after on the bar, right above its track'),
@@ -338,6 +320,39 @@ run(async () => {
     env.win.close();
   }
 
+  // ---- A failed lookup is tried again ----
+  {
+    const env = boot();
+    const host = env.doc.querySelector(HOST);
+    env.box(host, 100, 900, 1720, 80);
+    env.box(host.querySelector('[idomkey="progress-bar"]'), 160, 950, 1600, 6);
+    await wait(TICK * 2);
+    // It fails 8 seconds later, and the minute counts from there.
+    const start = env.win.Date.now();
+    let later = 8000;
+    env.win.Date.now = () => start + later;
+    env.lookups[0].onerror();
+    await wait(TICK * 2);
+    t(n('a failed lookup: nothing drawn, not asked again at once'), env.rule() === '' && env.lookups.length === 1);
+    later = 62000;
+    await wait(TICK * 2);
+    t(n('...nor a minute after it was sent'), env.lookups.length === 1, String(env.lookups.length));
+    // Leaving the app and coming back does not start the minute again.
+    for (const hidden of [true, false]) {
+      Object.defineProperty(env.doc, 'hidden', { configurable: true, get: () => hidden });
+      env.doc.dispatchEvent(new env.win.Event('visibilitychange'));
+    }
+    await wait(TICK * 2);
+    t(n('...nor when the app is opened again'), env.lookups.length === 1, String(env.lookups.length));
+    later = 70000;
+    await wait(TICK * 2);
+    t(n('...asked again a minute after it failed'), env.lookups.length === 2 && env.lookups[1].videoId === A, String(env.lookups.length));
+    if (env.lookups[1]) env.answer(env.lookups[1], heatmap(VALUES_A));
+    await wait(TICK * 2);
+    t(n('...and drawn'), graphPath(env.rule()) !== '');
+    env.win.close();
+  }
+
   // ---- The setting off from the start ----
   {
     const env = boot({ on: false, answers: { [A]: heatmap(VALUES_A) } });
@@ -345,7 +360,7 @@ run(async () => {
     env.box(host, 100, 900, 1720, 80);
     env.box(host.querySelector('[idomkey="progress-bar"]'), 160, 950, 1600, 6);
     await wait(TICK * 2);
-    t(n('setting off: no lookup and no stylesheet'), env.lookups.length === 0 && !env.doc.getElementById('ytaf-most-replayed'));
+    t(n('setting off: no lookup and no stylesheet'), env.lookups.length === 0 && !env.doc.getElementById('foxtended-most-replayed'));
     t(n('setting off: no console.error / jsdomError'), env.errors.length === 0, env.errors.slice(0, 3).join(' || '));
     env.win.close();
   }

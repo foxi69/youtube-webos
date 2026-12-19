@@ -66,7 +66,7 @@ class Watch {
 
   /** Faint: the old box, almost clear (watch.css). */
   setBackground() {
-    this._watch.classList.toggle('ytaf-clock-faint', configRead('clockBackground') === 'faint');
+    this._watch.classList.toggle('foxtended-clock-faint', configRead('clockBackground') === 'faint');
   }
 
   /**
@@ -75,7 +75,7 @@ class Watch {
    * (NicholasBly discussion 220).
    */
   placeByPage() {
-    this._watch.classList.toggle('ytaf-clock-left', /^#\/browse\?(?:[^#]*&)?c=VL/.test(location.hash));
+    this._watch.classList.toggle('foxtended-clock-left', /^#\/browse\?(?:[^#]*&)?c=VL/.test(location.hash));
   }
 
   /** Time only, or the date with it; shown at once. */

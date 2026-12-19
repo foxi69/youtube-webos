@@ -13,11 +13,11 @@
  *     const { win, doc, errors } = bootPage({
  *       bodyClass: 'WEB_PAGE_TYPE_WATCH',
  *       inner: '<video></video>',                 // inside <ytlr-app>
- *       config: { enableSponsorBlock: false },    // 'ytaf-configuration'
+ *       config: { enableSponsorBlock: false },    // 'foxtended-configuration'
  *       fetch: 'pending'                          // requests never answer
  *     });
  *     trustedKey(win, 404);                       // the green button
- *     t('the panel opens', await until(() => doc.querySelector('.ytaf-ui-container')));
+ *     t('the panel opens', await until(() => doc.querySelector('.foxtended-ui-container')));
  *     t('no errors', errors.length === 0, errors[0]);
  *   });
  *
@@ -26,17 +26,20 @@
  *   on a failure (or when the test itself throws). bench/ci.sh shows a test's
  *   last line, and on a failure its FAIL lines with the line under each: so
  *   keep these formats, and put what was seen instead in `extra`.
- * - bootPage() reads the bundle and the build from the command line
- *   (<bundle> [legacy|modern]) unless `code` and `modern` are given: the
- *   legacy bundle runs with a webOS 3 user agent in the Chrome 38 environment
- *   of chrome38-env.cjs, the modern one with webOS 23 in the Chrome 87 one.
+ * - bootPage() reads the bundle and the kind of TV from the command line
+ *   (<bundle> [legacy|modern]) unless `code` and `modern` are given. It is
+ *   the same bundle in both: a legacy run has a webOS 3 user agent and the
+ *   Chrome 38 environment of chrome38-env.cjs, a modern one webOS 23 and
+ *   the Chrome 87 environment.
  *   What the page needs before the bundle runs goes in `setup` (before the
  *   environment takes the newer APIs away) or `beforeEval` (after it, e.g. a
- *   fetch of the test's own on the legacy build).
+ *   fetch of the test's own in a legacy run).
+ * - A setting is worked through setting(win, key) (below), by its key in
+ *   config.js, so a test does not depend on the words on the screen.
  * - Nothing here is required: a test with a setup of its own can use only
  *   the reporter, or only the pieces (silentXHR, trustedKey, wait, until).
  * - Add the test to bench/ci.sh: `run my-feature-test "$B" legacy`, and its
- *   name to the list run on the modern build.
+ *   name to the list run in a modern run.
  *
  * The bundle is read with fs.readFileSync, which the coverage run patches
  * (bench/coverage-preload.cjs), and the page is jsdom's JSDOM as it is when
@@ -272,17 +275,17 @@ function restoreRemove(win) {
  *     0 ms timeout; 'manual': the test runs them with the returned
  *     frames.pump(), each callback getting `frameTime` if given; 'none':
  *     no frame ever runs; a function: the page's requestAnimationFrame).
- *  4. localStorage: `config` as 'ytaf-configuration' (JSON), `storage`
+ *  4. localStorage: `config` as 'foxtended-configuration' (JSON), `storage`
  *     ({ key: string }) as it is.
  *  5. `setup(win)`: anything else before the environment is applied.
- *  6. the environment of the build (applyEnvironment; `restoreRemove`).
- *     On the legacy build this takes fetch, Reflect, Proxy and more away.
+ *  6. the environment of the run (applyEnvironment; `restoreRemove`).
+ *     In a legacy run this takes fetch, Reflect, Proxy and more away.
  *     `environment: false` leaves jsdom as it is (no API taken away, and
  *     Element#remove untouched), for a test of something the environment
  *     would remove.
  *  7. `fetch`: 'pending' (never answers) or a function, set after the
- *     environment, so it is the TV's own fetch on both builds. Left out,
- *     the legacy bundle uses its polyfill over XMLHttpRequest.
+ *     environment, so it is the TV's own fetch in both runs. Left out,
+ *     a legacy run uses the polyfill over XMLHttpRequest.
  *  8. `beforeEval(win)`: anything else just before the bundle.
  *  9. the bundle: `code`, or read from `bundlePath`, or from the command
  *     line (flavorFromArgs). `evaluate: false` leaves it to the test
@@ -350,7 +353,7 @@ function bootPage(opts = {}) {
   }
 
   // 4. localStorage
-  if (opts.config) win.localStorage.setItem('ytaf-configuration', JSON.stringify(opts.config));
+  if (opts.config) win.localStorage.setItem('foxtended-configuration', JSON.stringify(opts.config));
   for (const key of Object.keys(opts.storage || {})) win.localStorage.setItem(key, opts.storage[key]);
 
   // 5. the test's own setup
@@ -389,7 +392,7 @@ function bootPage(opts = {}) {
  * target: document.body by default; type: 'keydown' by default; init: more
  * for the KeyboardEvent ({ repeat: true, key: 'a', ctrlKey: true }),
  * init.props, own properties set on the event before it is sent
- * ({ __ytafSynthetic: true } for a key the app made itself), and
+ * ({ __foxtendedSynthetic: true } for a key the app made itself), and
  * init.isTrusted, another value for the flag (undefined: a press on Chrome 38,
  * which has none). Returns the event: its defaultPrevented says whether the
  * app took the press.
@@ -428,7 +431,160 @@ function until(cond, timeout = 3000, step = 10) {
   return poll();
 }
 
+/* ------------------------------------------------------------------ */
+/* The settings screen                                                 */
+/* ------------------------------------------------------------------ */
+
+const settingsPanel = (win) => win.document.querySelector('.foxtended-ui-container');
+const settingsOpen = (win) => !!settingsPanel(win) && settingsPanel(win).style.display !== 'none';
+// Named after what they turn off, shown the right way round.
+const REVERSED_SETTINGS = ['disableNotifications', 'disableAnimations'];
+
+/** Opens every topic in turn and calls visit(topic's button) on each, until one returns something. */
+function eachTopic(win, visit) {
+  for (let i = 0; ; i++) {
+    const topic = settingsPanel(win).querySelectorAll('.cat')[i];
+    if (!topic) return null;
+    topic.click();
+    const found = visit(settingsPanel(win).querySelectorAll('.cat')[i]);
+    if (found) return found;
+  }
+}
+
+/** Runs fn() with the settings open: opened for it when they are closed, and closed again. */
+function inSettings(win, fn) {
+  const wasOpen = settingsOpen(win);
+  if (!wasOpen) win.foxtended_showOptionsPanel(true);
+  if (!settingsOpen(win)) throw new Error('the settings do not open');
+  const out = fn();
+  if (!wasOpen) win.foxtended_showOptionsPanel(false);
+  return out;
+}
+
+/** Every row of the settings as { key, topic, name, text, value, dead, opens }; `opens`: OK opens a list, not the other of two choices. */
+function settingRows(win) {
+  const rows = [];
+  inSettings(win, () => eachTopic(win, (topic) => {
+    for (const row of settingsPanel(win).querySelectorAll('.row')) {
+      rows.push({
+        key: row.getAttribute('data-key'), topic: topic.textContent, name: row.querySelector('b').textContent,
+        text: (row.querySelector('small') || {}).textContent || '', value: row.querySelector('.tip').textContent,
+        dead: row.classList.contains('dead'), opens: !!row.querySelector('.tip svg')
+      });
+    }
+  }));
+  return rows;
+}
+
+/**
+ * One setting, by its key in config.js, worked as a viewer works it: clicks on
+ * its row and on its choices. The screen is opened for it when it is closed,
+ * and closed again (the app ignores that in the screen's first half second).
+ *
+ *   const ads = setting(win, 'enableAdBlock');
+ *   ads.exists      whether it has a row
+ *   ads.value       the text beside its name ('Hidden', 'Up to 1080p', '2 words')
+ *   ads.checked     a switch's value; ads.set(false) sets it, ads.click() turns it over
+ *   ads.dead        greyed out: something else has to be set first
+ *   ads.list()      the lines of its list: [{ name, note, colour }]
+ *   ads.pick('Off') picks one of them; step() the next one after the current
+ *                   (step(-1): the one before), stepTo('Max', by) until there
+ *   ads.open()      opens its list and gives the lines' elements
+ *   ads.text        the explanation, after what it waits for when it is greyed out
+ */
+function setting(win, key) {
+  const here = () => settingsPanel(win).querySelector(`.row[data-key="${key}"]`);
+  // A row that does something (@reset) waits for its second OK only while its topic stays open.
+  const row = () => (key.charAt(0) === '@' && here()) || eachTopic(win, here);
+  const need = () => {
+    const found = row();
+    if (!found) throw new Error('no row for ' + key + ' in the settings');
+    return found;
+  };
+  const visit = (fn) => inSettings(win, fn);
+  const valueOf = (found) => found.querySelector('.tip').textContent;
+  // The first click chooses the row, the next one is OK.
+  const press = () => {
+    if (!need().classList.contains('focus')) here().click();
+    here().click();
+  };
+  const lines = () => Array.from(settingsPanel(win).querySelectorAll('.opt'));
+  const nameOf = (line) => (line.querySelector('span') || {}).textContent || '';
+  const checked = () => /^(?:On|Hidden)$/.test(valueOf(need())) !== REVERSED_SETTINGS.includes(key);
+  const self = {
+    get exists() { return visit(() => !!row()); },
+    get value() { return visit(() => valueOf(need())); },
+    get text() {
+      return visit(() => {
+        if (!need().classList.contains('focus')) here().click();
+        const own = settingsPanel(win).querySelector('.row.focus small');
+        if (own) return own.textContent;
+        const beside = (part) => settingsPanel(win).querySelector('.side ' + part).textContent;
+        return (here().classList.contains('dead') ? beside('.def') + ' ' : '') + beside('.txt');
+      });
+    },
+    get checked() { return visit(checked); },
+    get dead() { return visit(() => need().classList.contains('dead')); },
+    click() { visit(press); return self; },
+    set(on) { visit(() => { if (checked() !== on) press(); }); return self; },
+    open() {
+      if (!settingsOpen(win)) win.foxtended_showOptionsPanel(true);
+      press();
+      return lines();
+    },
+    list() {
+      return visit(() => {
+        const before = valueOf(need());
+        press();
+        // Of two choices OK takes the other one: seen, and turned back.
+        if (here()) {
+          const other = valueOf(here());
+          press();
+          return [before, other].map((name) => ({ name, note: '', colour: '' }));
+        }
+        const all = lines().map((line) => ({
+          name: nameOf(line), note: (line.querySelector('.tip') || {}).textContent || '',
+          colour: line.querySelector('.dot') ? line.querySelector('.dot').style.backgroundColor : ''
+        }));
+        settingsPanel(win).querySelector('[data-do="back"]').click();
+        return all;
+      });
+    },
+    pick(text) {
+      return visit(() => {
+        press();
+        // Of two choices OK takes the other one.
+        if (here()) {
+          if (valueOf(here()) !== text) press();
+          if (valueOf(here()) !== text) throw new Error(`no "${text}" for ${key}`);
+          return text;
+        }
+        const line = lines().find((x) => nameOf(x) === text);
+        if (!line) throw new Error(`no "${text}" for ${key}: ${lines().map(nameOf).join(' | ')}`);
+        line.click();
+        return valueOf(need());
+      });
+    },
+    step(by = 1) {
+      return visit(() => {
+        press();
+        const all = lines();
+        if (all.length) all[(all.findIndex((x) => x.classList.contains('cur')) + by + all.length) % all.length].click();
+        return valueOf(need());
+      });
+    },
+    stepTo(text, by = 1) {
+      for (let i = 0; i < 30 && self.value !== text; i++) self.step(by);
+      return self.value;
+    }
+  };
+  return self;
+}
+
 module.exports = {
+  setting,
+  settingRows,
+  settingsOpen,
   ROOT,
   DEFAULT_BUNDLE,
   createReporter,

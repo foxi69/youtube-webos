@@ -11,7 +11,7 @@
  * Cookies set by YouTube's servers (HttpOnly) and its IndexedDB databases are
  * left: a page cannot clear the first, and webOS 3 cannot list the second.
  */
-const PENDING_KEY = 'ytaf-clear-player-data';
+const PENDING_KEY = 'foxtended-clear-player-data';
 
 export const PLAYER_DATA_KEYS = [
   // The player's bandwidth estimate: a low one starts videos at a low quality.
@@ -38,15 +38,16 @@ function clearPending() {
   }
 }
 
-/** Marks the data to clear and reloads the app; the keys go as it starts again. */
+/** Marks the data to clear and reloads the app; the keys go as it starts again. False if it could not be marked. */
 export function clearPlayerData() {
   try {
     window.localStorage.setItem(PENDING_KEY, '1');
   } catch (error) {
     console.error('[ClearPlayerData] Could not mark the data:', error);
-    return;
+    return false;
   }
   window.location.reload();
+  return true;
 }
 
 clearPending();

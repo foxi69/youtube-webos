@@ -1,7 +1,7 @@
 import sha256 from 'tiny-sha256';
 import { configAddChangeListener, configRemoveChangeListener, segmentTypes, configGetAll, configRead, configWrite, configActiveProfile } from './config';
 import { showNotification } from './notifications.js';
-import sponsorBlockUI from './Sponsorblock-UI.js';
+import { setMarkedParts } from './sponsorblock-parts.js';
 import sponsorBlockLabels, { isFullVideoSegment, shorterThan } from './sponsorblock-labels.js';
 import { isLegacyWebOS } from './webos-utils.js';
 import { getVideo, rendererChapterStarts } from './utils.js';
@@ -1130,7 +1130,7 @@ class SponsorBlockHandler {
         this.start();
 
         const initVideoID = this.videoID;
-        sponsorBlockUI.updateSegments([]);
+        setMarkedParts([]);
 
         const hash = sha256(this.videoID);
         if (!hash) return;
@@ -1327,7 +1327,7 @@ class SponsorBlockHandler {
         // switched away from that profile, the skip is not the new one's to take
         // back. Loaded from none (the restore of the copy loading the account in
         // use), the skip's totals went to that account, so it stays.
-        if (this.boundProfileChange) window.removeEventListener('ytaf-profile-change', this.boundProfileChange);
+        if (this.boundProfileChange) window.removeEventListener('foxtended-profile-change', this.boundProfileChange);
         // A skip counted with no account loaded can be undone in the account
         // that took those counters: the one the restore loads (its merge), or
         // one started from the shared settings; any other never had them.
@@ -1335,7 +1335,7 @@ class SponsorBlockHandler {
             const detail = evt && evt.detail ? evt.detail : {};
             if (!(detail.from === null && (detail.restored || detail.seeded))) this.lastAutoSkip = null;
         };
-        window.addEventListener('ytaf-profile-change', this.boundProfileChange);
+        window.addEventListener('foxtended-profile-change', this.boundProfileChange);
 
         // Resize forces an immediate overlay re-sync (bypassing the timeupdate throttle).
         if (this.boundResize) window.removeEventListener('resize', this.boundResize);
@@ -1456,14 +1456,14 @@ class SponsorBlockHandler {
     }
 
     /**
-     * The segments the settings panel lists: not a whole-video label, and not
+     * The segments the settings screen lists: not a whole-video label, and not
      * a mute segment while "Allow segments that mute audio" is off, where it
      * is neither muted nor skipped (the extension does not even ask for them
      * then).
      */
     updateSegmentList() {
         const muting = !!configGetAll().enableMutedSegments;
-        sponsorBlockUI.updateSegments(this.segments.filter(s => !isFullVideoSegment(s) && s.category !== 'chapter' &&
+        setMarkedParts(this.segments.filter(s => !isFullVideoSegment(s) && s.category !== 'chapter' &&
             (muting || s.actionType !== 'mute')));
     }
 
@@ -2036,7 +2036,9 @@ class SponsorBlockHandler {
         // We are inside a segment
         const seg = this.skipSegments[segmentIdx];
         
-        if (this.tempWhitelistIndex !== -1 && seg.originalIndex !== this.tempWhitelistIndex) {
+        // The one gone back to plays to its end, whichever others lie over it.
+        if (this.tempWhitelistIndex !== -1 && !this.backSegments.some((s) =>
+            s.originalIndex === this.tempWhitelistIndex && currentTime >= s.start && currentTime < s.end)) {
             this.tempWhitelistIndex = -1;
         }
 
@@ -2064,9 +2066,7 @@ class SponsorBlockHandler {
             return;
         }
         
-        if (seg.originalIndex === this.tempWhitelistIndex) {
-            return;
-        }
+        if (this.tempWhitelistIndex !== -1) return;
         if (this.isUndone(seg)) return;
 
         const config = configGetAll();
@@ -2255,7 +2255,12 @@ class SponsorBlockHandler {
     }
 
     if (!targetSeg) return false;
-    
+    // Part of a longer one that is skipped by itself (a self-promo in a sponsor): back to the whole of it.
+    const around = (seg) => seg.mode === 'auto_skip' && seg.start <= targetSeg.start &&
+        seg.end >= targetSeg.end && (seg.start < targetSeg.start || seg.end > targetSeg.end);
+    // A manual one is offered at its own start, whatever it lies in.
+    for (let outer; targetSeg.mode !== 'manual_skip' && (outer = this.skipSegments.find(around));) targetSeg = outer;
+
     this.tempWhitelistIndex = targetSeg.originalIndex;
     this.video.currentTime = targetSeg.start;
     
@@ -2472,7 +2477,7 @@ class SponsorBlockHandler {
         }
 
         if (this.boundProfileChange) {
-            window.removeEventListener('ytaf-profile-change', this.boundProfileChange);
+            window.removeEventListener('foxtended-profile-change', this.boundProfileChange);
             this.boundProfileChange = null;
         }
 
@@ -2514,8 +2519,7 @@ class SponsorBlockHandler {
         this._observedRoot = null;
         this._stopVideoWait();
 
-        sponsorBlockUI.togglePopup(false);
-        sponsorBlockUI.updateSegments([]);
+        setMarkedParts([]);
         sponsorBlockLabels.clear();
         if (this.overlay) {
             this.overlay.remove();
@@ -2552,9 +2556,9 @@ class SponsorBlockHandler {
 }
 
 if (typeof window !== 'undefined') {
-    if (window.__ytaf_sb_init) {
-        window.removeEventListener('hashchange', window.__ytaf_sb_init);
-        configRemoveChangeListener('enableSponsorBlock', window.__ytaf_sb_init);
+    if (window.__foxtended_sb_init) {
+        window.removeEventListener('hashchange', window.__foxtended_sb_init);
+        configRemoveChangeListener('enableSponsorBlock', window.__foxtended_sb_init);
     }
 
     window.sponsorblock = null;
@@ -2586,7 +2590,7 @@ if (typeof window !== 'undefined') {
         initTimeout = setTimeout(run, 10);
     };
 
-    window.__ytaf_sb_init = initSB;
+    window.__foxtended_sb_init = initSB;
     window.addEventListener('hashchange', initSB);
     // The switch applies at once, not from the next video.
     configAddChangeListener('enableSponsorBlock', initSB);

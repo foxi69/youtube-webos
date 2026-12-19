@@ -3,17 +3,17 @@
  * src/titles/titleFormatter.ts @ 482cf997c91efcf226e1c7852db186cc29a75474
  *
  * TypeScript types stripped with @babel/plugin-transform-typescript. Other
- * changes are marked [ytaf]: imports point at ./shim, language detection is
+ * changes are marked [foxtended]: imports point at ./shim, language detection is
  * disabled, the extension-page localisation helpers are dropped, and every
  * \p{...} regex literal is built at runtime via uRegExp() (see shim.js).
  */
-// [ytaf] File extensions on the imports: an ES module package resolves them as written.
+// [foxtended] File extensions on the imports: an ES module package resolves them as written.
 import Config, { TitleFormatting, getTitleFormatting, shouldCleanEmojis, chromeP, uRegExp } from "./shim.js";
 import { acronymBlocklist, allowlistedStartOfWords, allowlistedWords, fancyTextConversions, notStartOfSentence, titleCaseNotCapitalized } from "./titleFormatterData.js";
 
 
 
-// [ytaf] No language detection on the TV: cld3 is a large wasm module and
+// [foxtended] No language detection on the TV: cld3 is a large wasm module and
 // chrome.i18n does not exist here. Every title is treated as English.
 const cld = null;
 
@@ -482,7 +482,7 @@ async function checkLanguages(title, languages, percentage)
 
 
 {
-  // [ytaf] Was: !cld && (no chrome.i18n || ...). `"detectLanguage" in chrome.i18n`
+  // [foxtended] Was: !cld && (no chrome.i18n || ...). `"detectLanguage" in chrome.i18n`
   // throws when window.chrome exists without i18n, so only the cld check is kept.
   if (!cld) {
     return {
@@ -684,5 +684,5 @@ function listHasStartOfWord(list, word) {
   return false;
 }
 
-// [ytaf] localizeHtmlPageWithFormatting / getLocalizedMessageWithFormatting
+// [foxtended] localizeHtmlPageWithFormatting / getLocalizedMessageWithFormatting
 // removed: they localise the extension's own option pages via chrome.i18n.

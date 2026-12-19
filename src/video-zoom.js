@@ -12,7 +12,7 @@ import { configRead, configAddChangeListener } from './config.js';
  * (2026-12-06). Not on Shorts, whose upright picture it would blow up.
  */
 
-const FILL_CLASS = 'ytaf-video-fill';
+const FILL_CLASS = 'foxtended-video-fill';
 
 function sync() {
   document.documentElement.classList.toggle(FILL_CLASS, configRead('videoZoom') === 'fill');

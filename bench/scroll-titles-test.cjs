@@ -9,10 +9,10 @@
  *
  * Usage: node bench/scroll-titles-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, wait, setting } = require('./harness.cjs');
 
 const { t, run } = createReporter();
-const CLASS = 'ytaf-title-scroll';
+const CLASS = 'foxtended-title-scroll';
 
 // Heights jsdom does not lay out: the title box is 96px, two lines of 48px,
 // and its text `full` px tall.
@@ -58,15 +58,16 @@ function boot(cfg, preFocus) {
 const box = (win, id) => win.document.querySelector('#' + id + ' [data-full]');
 const animCss = (win) => [...win.document.querySelectorAll('style')].map((s) => s.textContent).join('');
 
-// The panel's switch, with the panel closed again (a press in its first
-// 500 ms is ignored) and the focus back on the page.
-async function panelSwitch(win) {
-  trustedKey(win, 404);
-  for (const tab of win.document.querySelectorAll('.ytaf-tab-btn')) tab.click();
-  const label = [...win.document.querySelectorAll('label')].find((l) => /Scroll Long Titles/.test(l.textContent));
+// The setting's row, with the settings closed again (a press in their first
+// 500 ms is ignored) and the focus back on the page. A click on the row, hidden
+// by then, still turns it over: that takes the focus from nothing.
+async function closedRow(win) {
+  const on = setting(win, 'scrollLongTitles').checked;
+  const row = win.document.querySelector('.row[data-key="scrollLongTitles"]');
+  row.click();
   await wait(600);
   trustedKey(win, 404);
-  return label && label.querySelector('input[type=checkbox]');
+  return { on, row };
 }
 
 run(async () => {
@@ -77,8 +78,7 @@ run(async () => {
     await wait(2300);
     t('off: the focused tile\'s title stays as it is',
       focused === 'long' && !box(win, 'long').classList.contains(CLASS) && !box(win, 'long').style.height, focused);
-    const input = await panelSwitch(win);
-    t('panel: a Scroll Long Titles switch, off by default', !!input && !input.checked);
+    t('a Scroll long titles switch, off by default', !(await closedRow(win)).on);
     t('off: no page errors', errors.length === 0, errors.join(' | '));
   }
   {
@@ -91,11 +91,11 @@ run(async () => {
     t('on: after 2 s the cut title scrolls, its box kept at 96px',
       long.classList.contains(CLASS) && long.style.height === '96px', long.className + ' ' + long.style.height);
     t('on: by the 144px it overflows, 2 s a 48px line', /::after\{transform:translateY\(-144px\);transition:transform 6s linear\}/.test(animCss(win)), animCss(win).slice(-120));
-    t('on: the ::after copy gets the whole title', long.getAttribute('data-ytaf-title') === 'A long title over five lines', long.getAttribute('data-ytaf-title'));
+    t('on: the ::after copy gets the whole title', long.getAttribute('data-foxtended-title') === 'A long title over five lines', long.getAttribute('data-foxtended-title'));
     t('on: the channel line is not touched', !win.document.querySelector('.channel').className.includes(CLASS));
 
     win.document.getElementById('short').focus();
-    t('focus moves: the box gets back what it had', !long.classList.contains(CLASS) && !long.style.height && !long.hasAttribute('data-ytaf-title') && !/translateY\(-/.test(animCss(win)));
+    t('focus moves: the box gets back what it had', !long.classList.contains(CLASS) && !long.style.height && !long.hasAttribute('data-foxtended-title') && !/translateY\(-/.test(animCss(win)));
     await wait(2300);
     const short = box(win, 'short');
     t('a title that is not cut does not move', !short.classList.contains(CLASS) && !short.style.height);
@@ -105,7 +105,7 @@ run(async () => {
     const old = box(win, 'old');
     t('older tile: the clamp box around the title scrolls, by 48px in 2 s',
       old.classList.contains(CLASS) && /translateY\(-48px\);transition:transform 2s linear/.test(animCss(win)) &&
-      old.getAttribute('data-ytaf-title') === 'An older tile, three lines', old.className);
+      old.getAttribute('data-foxtended-title') === 'An older tile, three lines', old.className);
 
     win.document.getElementById('other').focus();
     t('focus off the tiles: back as it was', !old.classList.contains(CLASS) && !old.style.height);
@@ -123,15 +123,15 @@ run(async () => {
     // Switched off with the tile still focused: only the setting's change
     // listener can stop it.
     const { win, errors } = boot({ scrollLongTitles: true });
-    const input = await panelSwitch(win);
+    const { row } = await closedRow(win);
     win.document.getElementById('long').focus();
     await wait(2300);
     const long = box(win, 'long');
     const before = long.classList.contains(CLASS) && win.document.activeElement.id === 'long';
-    input.click();
+    row.click();
     const after = win.document.activeElement.id;
     t('switched off while it scrolls: the box gets back what it had',
-      before && after === 'long' && !input.checked && !long.classList.contains(CLASS) && !long.style.height, after);
+      before && after === 'long' && !long.classList.contains(CLASS) && !long.style.height, after);
     t('switch: no page errors', errors.length === 0, errors.join(' | '));
   }
   {
@@ -142,21 +142,21 @@ run(async () => {
     await wait(2300);
     const el = box(win, 'emoji');
     t('emoji images: the live text scrolls, no copy',
-      el.classList.contains(CLASS) && !el.classList.contains(CLASS + '-copy') && !el.hasAttribute('data-ytaf-title') &&
+      el.classList.contains(CLASS) && !el.classList.contains(CLASS + '-copy') && !el.hasAttribute('data-foxtended-title') &&
         /::before\{margin-top:-48px;transition:margin-top 2s linear\}/.test(animCss(win)),
       el.className + ' ' + animCss(win).slice(-90));
     // A title changed while it scrolls (DeArrow, say): it starts again with the new text.
     win.document.getElementById('long').focus();
     await wait(2300);
     const long = box(win, 'long');
-    const was = long.getAttribute('data-ytaf-title');
+    const was = long.getAttribute('data-foxtended-title');
     long.firstChild.nodeValue = 'A new title from DeArrow';
     await wait(100);
-    const paused = !long.classList.contains(CLASS) && !long.hasAttribute('data-ytaf-title');
+    const paused = !long.classList.contains(CLASS) && !long.hasAttribute('data-foxtended-title');
     await wait(2300);
     t('title changed while it scrolls: stops, then scrolls the new text',
-      was === 'A long title over five lines' && paused && long.getAttribute('data-ytaf-title') === 'A new title from DeArrow',
-      was + ' | ' + paused + ' | ' + long.getAttribute('data-ytaf-title'));
+      was === 'A long title over five lines' && paused && long.getAttribute('data-foxtended-title') === 'A new title from DeArrow',
+      was + ' | ' + paused + ' | ' + long.getAttribute('data-foxtended-title'));
     t('emoji and change: no page errors', errors.length === 0, errors.join(' | '));
   }
   {

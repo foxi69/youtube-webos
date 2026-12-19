@@ -93,7 +93,7 @@ interface CustomEventTarget<T extends EmptyEventMap> extends EventTarget {
 /**
  * `new EventTarget()` only works from Chrome 64. On webOS 3-6 (Chrome 38-79)
  * it throws "Illegal constructor", which took FetchRegistry - and with it the
- * Tracking Block's request hook - down on the legacy build. This minimal
+ * Tracking Block's request hook - down there. This minimal
  * stand-in covers what the registry uses: add/remove and a synchronous
  * dispatch that reports preventDefault().
  */

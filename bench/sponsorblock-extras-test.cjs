@@ -7,7 +7,7 @@
  *
  * The page and the API are sponsorblock-fixtures.cjs's.
  */
-const { createReporter, flavorFromArgs, trustedKey, wait, until } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, trustedKey, wait, until, setting } = require('./harness.cjs');
 const { VIDEO_ID, BAR_MULTI, seg, fakeVideo, bootSponsorBlock } = require('./sponsorblock-fixtures.cjs');
 
 const { modern } = flavorFromArgs();
@@ -51,7 +51,7 @@ const boot = (cfg, segments, opts = {}) => {
 };
 
 const { savedCopy, hashString } = require('./fake-indexeddb.cjs');
-const stored = (win) => JSON.parse(win.localStorage.getItem('ytaf-configuration') || '{}');
+const stored = (win) => JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}');
 const BLUE = 406;
 const press = async (win, code) => {
   trustedKey(win, code, win.document.body, 'keydown');
@@ -238,7 +238,7 @@ run(async () => {
     const clock = {};
     let release;
     const gate = new Promise((r) => { release = r; });
-    const copy = savedCopy([['ytaf-configuration', JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4, foxThemeApplied: true })]]);
+    const copy = savedCopy([['foxtended-configuration', JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4, foxThemeApplied: true })]]);
     const env = await boot({}, [seg('sponsor', 30, 60)], { clock, copy, idb: { gate } });
     await env.playTo(30.2);
     t(n('stats before the read: precondition: the segment was skipped'), env.state.time === 60, String(env.state.time));
@@ -259,8 +259,8 @@ run(async () => {
     const clock = {};
     let release;
     const gate = new Promise((r) => { release = r; });
-    const copy = savedCopy([['ytaf-configuration', JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4, foxThemeApplied: true })]]);
-    const opts = { clock, copy, idb: { gate }, refuse: ['ytaf-configuration'] };
+    const copy = savedCopy([['foxtended-configuration', JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4, foxThemeApplied: true })]]);
+    const opts = { clock, copy, idb: { gate }, refuse: ['foxtended-configuration'] };
     const env = await boot({}, [seg('sponsor', 30, 60)], opts);
     await env.playTo(30.2);
     t(n('refused shared record: precondition: the segment was skipped'), env.state.time === 60, String(env.state.time));
@@ -270,7 +270,7 @@ run(async () => {
     // The restore over: its journal has the account's counts taken out (they
     // are in the account's copy) and keeps the shared ones. Before it, the
     // journal from the skip would pass the check below with no restore at all.
-    const journal = () => { try { return JSON.parse(env.win.localStorage.getItem('ytaf-settings-changed')); } catch { return null; } };
+    const journal = () => { try { return JSON.parse(env.win.localStorage.getItem('foxtended-settings-changed')); } catch { return null; } };
     const settled = await until(() => {
       const j = journal();
       return !!j && !!j.own && !!j.own[''] && Object.keys(j.own[''].counted || {}).length === 0;
@@ -297,14 +297,14 @@ run(async () => {
     const clock = {};
     let release;
     const gate = new Promise((r) => { release = r; });
-    const PROFILE = 'ytaf-configuration::' + hashString('accountId=abc');
+    const PROFILE = 'foxtended-configuration::' + hashString('accountId=abc');
     const copy = savedCopy([
-      ['ytaf-configuration', JSON.stringify({ perAccountSettings: true, foxThemeApplied: true })],
+      ['foxtended-configuration', JSON.stringify({ perAccountSettings: true, foxThemeApplied: true })],
       [PROFILE, JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4 })]
     ]);
     const storage = { 'yt.leanback.default::last-identity-used': JSON.stringify({ data: { accountId: 'abc' } }) };
     const idb = { gate, abortWrites: true, txIds: [] };
-    const opts = { clock, copy, storage, idb, refuse: ['ytaf-configuration', PROFILE] };
+    const opts = { clock, copy, storage, idb, refuse: ['foxtended-configuration', PROFILE] };
     const env = await boot({}, [seg('sponsor', 30, 60)], opts);
     await env.playTo(30.2);
     t(n('both refused, copy aborts: precondition: the segment was skipped'), env.state.time === 60, String(env.state.time));
@@ -313,7 +313,7 @@ run(async () => {
     t(n('both refused, copy aborts: precondition: the account\u2019s record was tried in the copy, and aborted'),
       tried && copy.get(PROFILE) === JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4 }), JSON.stringify(idb.txIds));
     await wait(50);
-    const journal = JSON.parse(env.win.localStorage.getItem('ytaf-settings-changed') || 'null');
+    const journal = JSON.parse(env.win.localStorage.getItem('foxtended-settings-changed') || 'null');
     t(n('both refused, copy aborts: the skip stays in the journal'),
       !!journal && !!journal.own && !!journal.own[''] && !!journal.own[''].counted.sbSkipCount, JSON.stringify(journal));
     const left = {};
@@ -336,9 +336,9 @@ run(async () => {
     const clock = {};
     let release;
     const gate = new Promise((r) => { release = r; });
-    const PROFILE = 'ytaf-configuration::' + hashString('accountId=abc');
+    const PROFILE = 'foxtended-configuration::' + hashString('accountId=abc');
     const copy = savedCopy([
-      ['ytaf-configuration', JSON.stringify({ perAccountSettings: true, foxThemeApplied: true })],
+      ['foxtended-configuration', JSON.stringify({ perAccountSettings: true, foxThemeApplied: true })],
       [PROFILE, JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4 })]
     ]);
     const storage = { 'yt.leanback.default::last-identity-used': JSON.stringify({ data: { accountId: 'abc' } }) };
@@ -352,7 +352,7 @@ run(async () => {
     const beforeEvaluate = (w) => {
       const real = w.localStorage;
       const check = (key, value) => {
-        if (key === 'ytaf-configuration') throw new Error('QuotaExceededError');
+        if (key === 'foxtended-configuration') throw new Error('QuotaExceededError');
         if (key === PROFILE && ctl.armed && firstMerge(value)) { ctl.refusedProfile++; throw new Error('QuotaExceededError'); }
       };
       const proxy = new Proxy(real, {
@@ -368,15 +368,8 @@ run(async () => {
     const env = await boot({}, [seg('sponsor', 30, 60), seg('sponsor', 70, 80)], { clock, copy, storage, idb, beforeEvaluate });
     await env.playTo(30.2);
     t(n('two owners: precondition: the first segment was skipped with no account loaded'), env.state.time === 60, String(env.state.time));
-    trustedKey(env.win, 404, env.win.document.body, 'keydown');
-    trustedKey(env.win, 404, env.win.document.body, 'keyup');
-    await until(() => env.win.document.querySelector('.ytaf-ui-container label'), 2000);
-    const label = Array.prototype.slice.call(env.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Separate Settings for Each Account');
-    if (label) label.querySelector('input').click();
-    t(n('two owners: precondition: Separate Settings switched on before the read'), !!label && label.querySelector('input').checked === true);
-    trustedKey(env.win, 404, env.win.document.body, 'keydown');
-    trustedKey(env.win, 404, env.win.document.body, 'keyup');
+    const separate = setting(env.win, 'perAccountSettings').click();
+    t(n('two owners: precondition: Separate settings switched on before the read'), separate.checked);
     await wait(100);
     await env.playTo(70.2);
     t(n('two owners: precondition: the second segment was skipped in the account'), env.state.time === 80, String(env.state.time));
@@ -394,9 +387,9 @@ run(async () => {
     }
     const next = await boot({}, [seg('sponsor', 30, 60)], { copy, storage: left });
     const own = () => JSON.parse(next.win.localStorage.getItem(PROFILE) || '{}');
-    const recovered = await until(() => next.win.localStorage.getItem('ytaf-settings-recovering') === null, 3000);
+    const recovered = await until(() => next.win.localStorage.getItem('foxtended-settings-recovering') === null, 3000);
     t(n('two owners: precondition: the next start recovered (the mark left, then cleared)'),
-      left['ytaf-settings-recovering'] === '1' && recovered, String(left['ytaf-settings-recovering']));
+      left['foxtended-settings-recovering'] === '1' && recovered, String(left['foxtended-settings-recovering']));
     await wait(100);
     t(n('two owners: the next start has each skip once'),
       own().sbSkipCount === 6 && Math.abs(own().sbTimeSaved - (100 + (60 - 30.2) + (80 - 70.2))) < 1e-9, JSON.stringify(own()));
@@ -408,23 +401,23 @@ run(async () => {
     const clock = {};
     let release;
     const gate = new Promise((r) => { release = r; });
-    const PROFILE = 'ytaf-configuration::' + hashString('accountId=abc');
+    const PROFILE = 'foxtended-configuration::' + hashString('accountId=abc');
     const copy = savedCopy([
-      ['ytaf-configuration', JSON.stringify({ perAccountSettings: true, foxThemeApplied: true })],
+      ['foxtended-configuration', JSON.stringify({ perAccountSettings: true, foxThemeApplied: true })],
       [PROFILE, JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4 })]
     ]);
     const storage = { 'yt.leanback.default::last-identity-used': JSON.stringify({ data: { accountId: 'abc' } }) };
-    const opts = { clock, copy, storage, idb: { gate }, refuse: ['ytaf-configuration', PROFILE] };
+    const opts = { clock, copy, storage, idb: { gate }, refuse: ['foxtended-configuration', PROFILE] };
     const env = await boot({}, [seg('sponsor', 30, 60)], opts);
     await env.playTo(30.2);
     release();
     const stored = await until(() => { try { return JSON.parse(copy.get(PROFILE)).sbSkipCount === 5; } catch { return false; } }, 3000);
     t(n('both refused, copy stores: precondition: the copy has the account\u2019s merged totals'), stored, copy.get(PROFILE));
     const cleared = await until(() => {
-      const j = JSON.parse(env.win.localStorage.getItem('ytaf-settings-changed') || 'null');
+      const j = JSON.parse(env.win.localStorage.getItem('foxtended-settings-changed') || 'null');
       return !!j && !!j.own && !!j.own[''] && Object.keys(j.own[''].counted || {}).length === 0;
     }, 2000);
-    t(n('both refused, copy stores: the journal lets the skip go'), cleared, env.win.localStorage.getItem('ytaf-settings-changed'));
+    t(n('both refused, copy stores: the journal lets the skip go'), cleared, env.win.localStorage.getItem('foxtended-settings-changed'));
     const left = {};
     for (let i = 0; i < env.win.localStorage.length; i++) {
       const k = env.win.localStorage.key(i);
@@ -445,15 +438,15 @@ run(async () => {
     const clock = {};
     let release;
     const gate = new Promise((r) => { release = r; });
-    const PROFILE = 'ytaf-configuration::' + hashString('accountId=abc');
+    const PROFILE = 'foxtended-configuration::' + hashString('accountId=abc');
     const old = JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4 });
     const copy = savedCopy([
-      ['ytaf-configuration', JSON.stringify({ perAccountSettings: true, foxThemeApplied: true })],
+      ['foxtended-configuration', JSON.stringify({ perAccountSettings: true, foxThemeApplied: true })],
       [PROFILE, old]
     ]);
     const storage = { 'yt.leanback.default::last-identity-used': JSON.stringify({ data: { accountId: 'abc' } }), [PROFILE]: old };
     const idb = { gate };
-    const opts = { clock, copy, storage, idb, refuse: ['ytaf-configuration', PROFILE] };
+    const opts = { clock, copy, storage, idb, refuse: ['foxtended-configuration', PROFILE] };
     const env = await boot({}, [seg('sponsor', 30, 60), seg('sponsor', 70, 80)], opts);
     await env.playTo(30.2);
     t(n(name + ': precondition: the segment was skipped'), env.state.time === 60, String(env.state.time));
@@ -463,8 +456,8 @@ run(async () => {
     t(n(name + ': precondition: localStorage still has the older record'), env.win.localStorage.getItem(PROFILE) === old,
       env.win.localStorage.getItem(PROFILE));
     t(n(name + ': the record is marked as older than the copy'),
-      await until(() => (env.win.localStorage.getItem('ytaf-settings-seeded') || '').indexOf(PROFILE) !== -1, 2000),
-      String(env.win.localStorage.getItem('ytaf-settings-seeded')));
+      await until(() => (env.win.localStorage.getItem('foxtended-settings-seeded') || '').indexOf(PROFILE) !== -1, 2000),
+      String(env.win.localStorage.getItem('foxtended-settings-seeded')));
     if (laterWrite) {
       idb.abortWrites = true;
       opts.refuse.splice(opts.refuse.indexOf(PROFILE), 1);
@@ -474,8 +467,8 @@ run(async () => {
       t(n(name + ': precondition: the later write is in localStorage only'),
         local && JSON.parse(copy.get(PROFILE)).sbSkipCount === 5, String(env.win.localStorage.getItem(PROFILE)));
       t(n(name + ': the mark goes with it'),
-        (env.win.localStorage.getItem('ytaf-settings-seeded') || '').indexOf(PROFILE) === -1,
-        String(env.win.localStorage.getItem('ytaf-settings-seeded')));
+        (env.win.localStorage.getItem('foxtended-settings-seeded') || '').indexOf(PROFILE) === -1,
+        String(env.win.localStorage.getItem('foxtended-settings-seeded')));
     }
     await wait(50);
     const left = {};
@@ -488,7 +481,7 @@ run(async () => {
     const own = () => JSON.parse(next.win.localStorage.getItem(PROFILE) || '{}');
     // Waited for the restore to finish (its mark gone), not for the totals:
     // localStorage may hold the wanted count before the copy is read.
-    const finished = await until(() => next.win.localStorage.getItem('ytaf-settings-recovering') === null, 3000);
+    const finished = await until(() => next.win.localStorage.getItem('foxtended-settings-recovering') === null, 3000);
     t(n(name + ': precondition: the next start finished its restore'), finished);
     await wait(100);
     const saved = 100 + (60 - 30.2) + (laterWrite ? 80 - 70.2 : 0);
@@ -504,30 +497,30 @@ run(async () => {
     const clock = {};
     let release;
     const gate = new Promise((r) => { release = r; });
-    const PROFILE = 'ytaf-configuration::' + hashString('accountId=abc');
+    const PROFILE = 'foxtended-configuration::' + hashString('accountId=abc');
     const old = JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4 });
     const copy = savedCopy([
-      ['ytaf-configuration', JSON.stringify({ perAccountSettings: true, foxThemeApplied: true })],
+      ['foxtended-configuration', JSON.stringify({ perAccountSettings: true, foxThemeApplied: true })],
       [PROFILE, old]
     ]);
     const storage = {
       'yt.leanback.default::last-identity-used': JSON.stringify({ data: { accountId: 'abc' } }),
       [PROFILE]: JSON.stringify({ sbTimeSaved: 0, sbSkipCount: 0 }),
-      'ytaf-settings-recovering': '1',
-      'ytaf-settings-seeded': JSON.stringify([PROFILE])
+      'foxtended-settings-recovering': '1',
+      'foxtended-settings-seeded': JSON.stringify([PROFILE])
     };
-    const opts = { clock, copy, storage, idb: { gate, abortWrites: true }, refuse: ['ytaf-configuration'] };
+    const opts = { clock, copy, storage, idb: { gate, abortWrites: true }, refuse: ['foxtended-configuration'] };
     const env = await boot({}, [seg('sponsor', 30, 60)], opts);
     await env.playTo(30.2);
     t(n('marked, merge stored: precondition: the segment was skipped'), env.state.time === 60, String(env.state.time));
     release();
     const merged = await until(() => { try { return JSON.parse(env.win.localStorage.getItem(PROFILE)).sbSkipCount === 5; } catch { return false; } }, 3000);
     t(n('marked, merge stored: precondition: localStorage has the merge, the copy its older record, the shared record refused'),
-      merged && copy.get(PROFILE) === old && opts.refused > 0 && env.win.localStorage.getItem('ytaf-settings-recovering') === '1',
+      merged && copy.get(PROFILE) === old && opts.refused > 0 && env.win.localStorage.getItem('foxtended-settings-recovering') === '1',
       `${env.win.localStorage.getItem(PROFILE)} ${copy.get(PROFILE)} ${opts.refused}`);
     t(n('marked, merge stored: the mark goes'),
-      (env.win.localStorage.getItem('ytaf-settings-seeded') || '').indexOf(PROFILE) === -1,
-      String(env.win.localStorage.getItem('ytaf-settings-seeded')));
+      (env.win.localStorage.getItem('foxtended-settings-seeded') || '').indexOf(PROFILE) === -1,
+      String(env.win.localStorage.getItem('foxtended-settings-seeded')));
     await wait(50);
     const left = {};
     for (let i = 0; i < env.win.localStorage.length; i++) {
@@ -536,9 +529,9 @@ run(async () => {
     }
     const next = await boot({}, [seg('sponsor', 30, 60)], { copy, storage: left });
     const own = () => JSON.parse(next.win.localStorage.getItem(PROFILE) || '{}');
-    const recovered = await until(() => next.win.localStorage.getItem('ytaf-settings-recovering') === null, 3000);
+    const recovered = await until(() => next.win.localStorage.getItem('foxtended-settings-recovering') === null, 3000);
     t(n('marked, merge stored: precondition: the next start recovered (the mark left, then cleared)'),
-      left['ytaf-settings-recovering'] === '1' && recovered, String(left['ytaf-settings-recovering']));
+      left['foxtended-settings-recovering'] === '1' && recovered, String(left['foxtended-settings-recovering']));
     await wait(100);
     t(n('marked, merge stored: the next start keeps the merge, the skip once'),
       own().sbSkipCount === 5 && Math.abs(own().sbTimeSaved - (100 + 60 - 30.2)) < 1e-9, JSON.stringify(own()));
@@ -549,9 +542,9 @@ run(async () => {
     const clock = {};
     let release;
     const gate = new Promise((r) => { release = r; });
-    const PROFILE = 'ytaf-configuration::' + hashString('accountId=abc');
+    const PROFILE = 'foxtended-configuration::' + hashString('accountId=abc');
     const copy = savedCopy([
-      ['ytaf-configuration', JSON.stringify({ perAccountSettings: true, foxThemeApplied: true })],
+      ['foxtended-configuration', JSON.stringify({ perAccountSettings: true, foxThemeApplied: true })],
       [PROFILE, JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4 })]
     ]);
     const storage = { 'yt.leanback.default::last-identity-used': JSON.stringify({ data: { accountId: 'abc' } }) };
@@ -571,8 +564,8 @@ run(async () => {
     // A skip in one account, then a switch to another within the 8 s: Blue
     // takes nothing back, so neither account's totals change for it.
     const clock = {};
-    const A = 'ytaf-configuration::' + hashString('accountId=abc');
-    const B = 'ytaf-configuration::' + hashString('accountId=xyz');
+    const A = 'foxtended-configuration::' + hashString('accountId=abc');
+    const B = 'foxtended-configuration::' + hashString('accountId=xyz');
     const storage = {
       'yt.leanback.default::last-identity-used': JSON.stringify({ data: { accountId: 'abc' } }),
       [A]: JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4 }),
@@ -585,10 +578,10 @@ run(async () => {
     t(n('switch after a skip: precondition: the skip is in the first account’s totals'),
       await until(() => rec(A).sbSkipCount === 5, 2000), JSON.stringify(rec(A)));
     const changes = [];
-    env.win.addEventListener('ytaf-profile-change', (e) => changes.push(e.detail));
+    env.win.addEventListener('foxtended-profile-change', (e) => changes.push(e.detail));
     env.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId: 'xyz' } }));
-    env.win.dispatchEvent(new env.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: true } }));
-    env.win.dispatchEvent(new env.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: false } }));
+    env.win.dispatchEvent(new env.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+    env.win.dispatchEvent(new env.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
     t(n('switch after a skip: precondition: switched from the first account to the other'),
       changes.length === 1 && changes[0].from === hashString('accountId=abc') && changes[0].to === hashString('accountId=xyz'),
       JSON.stringify(changes));
@@ -608,32 +601,27 @@ run(async () => {
     const clock = {};
     let release;
     const gate = new Promise((r) => { release = r; });
-    const A = 'ytaf-configuration::' + hashString('accountId=abc');
-    const B = 'ytaf-configuration::' + hashString('accountId=xyz');
+    const A = 'foxtended-configuration::' + hashString('accountId=abc');
+    const B = 'foxtended-configuration::' + hashString('accountId=xyz');
     const copy = savedCopy([
-      ['ytaf-configuration', JSON.stringify({ perAccountSettings: false, foxThemeApplied: true, enableSponsorBlock: true })],
+      ['foxtended-configuration', JSON.stringify({ perAccountSettings: false, foxThemeApplied: true, enableSponsorBlock: true })],
       [A, JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4 })],
       [B, JSON.stringify({ sbTimeSaved: 7, sbSkipCount: 1 })]
     ]);
     const storage = { 'yt.leanback.default::last-identity-used': JSON.stringify({ data: { accountId: 'abc' } }) };
     const env = await boot({}, [seg('sponsor', 30, 60)], { clock, copy, storage, idb: { gate } });
     const rec = (key) => JSON.parse(env.win.localStorage.getItem(key) || '{}');
-    trustedKey(env.win, 404, env.win.document.body, 'keydown');
-    trustedKey(env.win, 404, env.win.document.body, 'keyup');
-    await until(() => env.win.document.querySelector('.ytaf-ui-container label'), 2000);
-    const label = Array.prototype.slice.call(env.win.document.querySelectorAll('label'))
-      .find((l) => l.textContent.trim() === 'Separate Settings for Each Account');
-    const box = label && label.querySelector('input');
-    t(n('switch during the read: precondition: separate settings off before the read'), !!box && box.checked === false);
+    const box = setting(env.win, 'perAccountSettings');
+    t(n('switch during the read: precondition: separate settings off before the read'), !box.checked);
     box.click();
     t(n('switch during the read: precondition: on now'), box.checked === true);
     await env.playTo(30.2);
     t(n('switch during the read: precondition: the segment was skipped'), env.state.time === 60, String(env.state.time));
     const changes = [];
-    env.win.addEventListener('ytaf-profile-change', (e) => changes.push(e.detail));
+    env.win.addEventListener('foxtended-profile-change', (e) => changes.push(e.detail));
     env.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId: 'xyz' } }));
-    env.win.dispatchEvent(new env.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: true } }));
-    env.win.dispatchEvent(new env.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: false } }));
+    env.win.dispatchEvent(new env.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+    env.win.dispatchEvent(new env.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
     t(n('switch during the read: precondition: the switch waits for the read'), changes.length === 0, JSON.stringify(changes));
     release();
     const loaded = await until(() => changes.length > 0, 3000);
@@ -659,10 +647,10 @@ run(async () => {
     const clock = {};
     let release;
     const gate = new Promise((r) => { release = r; });
-    const A = 'ytaf-configuration::' + hashString('accountId=abc');
-    const B = 'ytaf-configuration::' + hashString('accountId=xyz');
+    const A = 'foxtended-configuration::' + hashString('accountId=abc');
+    const B = 'foxtended-configuration::' + hashString('accountId=xyz');
     const copy = savedCopy([
-      ['ytaf-configuration', JSON.stringify({ perAccountSettings: true, foxThemeApplied: true })],
+      ['foxtended-configuration', JSON.stringify({ perAccountSettings: true, foxThemeApplied: true })],
       [A, JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4 })],
       [B, JSON.stringify({ sbTimeSaved: 7, sbSkipCount: 1 })]
     ]);
@@ -672,13 +660,13 @@ run(async () => {
     await env.playTo(30.2);
     t(n('switch after the read: precondition: skipped before the read'), env.state.time === 60, String(env.state.time));
     const changes = [];
-    env.win.addEventListener('ytaf-profile-change', (e) => changes.push(e.detail));
+    env.win.addEventListener('foxtended-profile-change', (e) => changes.push(e.detail));
     release();
     t(n('switch after the read: precondition: the read put the skip in abc’s totals'),
       await until(() => rec(A).sbSkipCount === 5, 3000), JSON.stringify(rec(A)));
     env.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId: 'xyz' } }));
-    env.win.dispatchEvent(new env.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: true } }));
-    env.win.dispatchEvent(new env.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: false } }));
+    env.win.dispatchEvent(new env.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+    env.win.dispatchEvent(new env.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
     t(n('switch after the read: precondition: abc loaded from none, then xyz from abc'), changes.length === 2 &&
       changes[0].from === null && changes[1].from === hashString('accountId=abc') && changes[1].to === hashString('accountId=xyz'),
       JSON.stringify(changes));
@@ -693,7 +681,7 @@ run(async () => {
     // Separate settings on, no account readable at the start (no restore): the
     // skip goes to the shared totals. An existing account then loads (from
     // none, not by a restore): Blue must not take the skip off its totals.
-    const A = 'ytaf-configuration::' + hashString('accountId=abc');
+    const A = 'foxtended-configuration::' + hashString('accountId=abc');
     const clock = {};
     const storage = { [A]: JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4 }) };
     const env = await boot({ perAccountSettings: true }, [seg('sponsor', 30, 60)], { clock, storage });
@@ -701,10 +689,10 @@ run(async () => {
     await env.playTo(30.2);
     t(n('account loaded after a skip: precondition: skipped with no account loaded'), env.state.time === 60, String(env.state.time));
     const changes = [];
-    env.win.addEventListener('ytaf-profile-change', (e) => changes.push(e.detail));
+    env.win.addEventListener('foxtended-profile-change', (e) => changes.push(e.detail));
     env.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId: 'abc' } }));
-    env.win.dispatchEvent(new env.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: true } }));
-    env.win.dispatchEvent(new env.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: false } }));
+    env.win.dispatchEvent(new env.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+    env.win.dispatchEvent(new env.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
     await wait(50);
     t(n('account loaded after a skip: precondition: abc loaded from none, not by a restore'),
       changes.length === 1 && changes[0].from === null && !changes[0].restored, JSON.stringify(changes));
@@ -717,17 +705,17 @@ run(async () => {
   {
     // The same, but the account has no record yet: it starts from the shared
     // settings, the skip's counters included, so Blue still takes it back there.
-    const A = 'ytaf-configuration::' + hashString('accountId=new');
+    const A = 'foxtended-configuration::' + hashString('accountId=new');
     const clock = {};
     const env = await boot({ perAccountSettings: true, sbTimeSaved: 100, sbSkipCount: 4 }, [seg('sponsor', 30, 60)], { clock });
     const rec = (key) => JSON.parse(env.win.localStorage.getItem(key) || '{}');
     await env.playTo(30.2);
     t(n('new account after a skip: precondition: skipped with no account loaded'), env.state.time === 60, String(env.state.time));
     const changes = [];
-    env.win.addEventListener('ytaf-profile-change', (e) => changes.push(e.detail));
+    env.win.addEventListener('foxtended-profile-change', (e) => changes.push(e.detail));
     env.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId: 'new' } }));
-    env.win.dispatchEvent(new env.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: true } }));
-    env.win.dispatchEvent(new env.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: false } }));
+    env.win.dispatchEvent(new env.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+    env.win.dispatchEvent(new env.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
     await wait(50);
     t(n('new account after a skip: precondition: started from the shared settings, from none'),
       changes.length === 1 && changes[0].from === null && changes[0].seeded === true, JSON.stringify(changes));
@@ -743,8 +731,8 @@ run(async () => {
     // starts from the restored shared totals, which hold the early skip once.
     let release;
     const gate = new Promise((r) => { release = r; });
-    const PROFILE = 'ytaf-configuration::' + hashString('accountId=abc');
-    const copy = savedCopy([['ytaf-configuration', JSON.stringify({ perAccountSettings: true, foxThemeApplied: true, sbTimeSaved: 100, sbSkipCount: 4 })]]);
+    const PROFILE = 'foxtended-configuration::' + hashString('accountId=abc');
+    const copy = savedCopy([['foxtended-configuration', JSON.stringify({ perAccountSettings: true, foxThemeApplied: true, sbTimeSaved: 100, sbSkipCount: 4 })]]);
     const storage = { 'yt.leanback.default::last-identity-used': JSON.stringify({ data: { accountId: 'abc' } }) };
     const env = await boot({}, [seg('sponsor', 30, 60)], { copy, storage, idb: { gate } });
     await env.playTo(30.2);
@@ -817,7 +805,7 @@ run(async () => {
     await env.playTo(31);
     await wait(50);
     await env.playTo(40.3);
-    const button = env.win.document.querySelector('.ytaf-sb-skip-button');
+    const button = env.win.document.querySelector('.foxtended-sb-skip-button');
     t(n('auto skip onto a manual segment, Skip button: precondition: offered'), !!button && !!env.sb().currentManualSegment);
     clock.now += 500;
     if (button) button.click();
@@ -1066,16 +1054,9 @@ run(async () => {
     t(n('whitelist emptied while the jump waits: it waits first'), env.state.seeks.length === 0, env.state.seeks.join());
     t(n('whitelist emptied while the jump waits: precondition: the channel retry is set, and held'),
       !!env.sb() && held.some((h) => h.id === env.sb().channelRetryTimer), String(env.sb() && env.sb().channelRetryTimer));
-    // The panel, on its SponsorBlock tab, where the list is.
-    trustedKey(env.win, 404);
-    await wait(100);
-    env.win.document.querySelectorAll('.ytaf-tab-btn')[3].click();
-    await wait(100);
-    const entry = Array.prototype.slice.call(env.win.document.querySelectorAll('.ytaf-list-btn'))
-      .find((b) => b.textContent === '\u2715 Other Channel');
-    if (entry) entry.click();
+    const left = setting(env.win, 'sbWhitelistChannels').pick('Other Channel');
     const jumped = await until(() => env.state.seeks[0] === 90, 1500);
-    t(n('whitelist emptied while the jump waits: the jump comes, with the retry still held'), !!entry && jumped,
+    t(n('whitelist emptied while the jump waits: the jump comes, with the retry still held'), left === 'None' && jumped,
       env.state.seeks.join());
   }
 
@@ -1206,11 +1187,12 @@ run(async () => {
     const actionTypes = env.asked.map((u) => new URL(u).searchParams.get('actionTypes'));
     t(n('chapters: the request asks for the chapter action type'),
       JSON.stringify(actionTypes) === JSON.stringify(['["skip","mute","full","chapter"]']), JSON.stringify(actionTypes));
-    // The segment list lists the sponsor segment (it does list), but not the chapters.
-    const listed = Array.prototype.map.call(env.doc.querySelectorAll('.sb-segments-popup .sb-segment-row .sb-segment-time'),
-      (r) => r.textContent);
-    t(n('chapters: the segment list has only the sponsor segment'),
-      JSON.stringify(listed) === '["05:00 to 05:30"]', JSON.stringify(listed));
+    // The list of the parts has the sponsor segment (it does list), but not the chapters.
+    const listed = env.rows().map((part) => part.time);
+    t(n('chapters: the list of the parts has only the sponsor segment'), listed.join() === '5:00 to 5:30', JSON.stringify(listed));
+    // The settings take the number keys while they are open, and cannot be closed in their first 500 ms.
+    await wait(600);
+    env.win.foxtended_showOptionsPanel(false);
     await env.playTo(30.2);
     t(n('chapters: a chapter is not skipped'), env.state.time === 30.2, String(env.state.time));
     t(n('chapters: and has no mark on the bar'), env.marks().length === 1, String(env.marks().length));
@@ -1261,8 +1243,8 @@ run(async () => {
     const record = (e) => passed.push(`${e.type}:${e.keyCode}`);
     env.win.addEventListener('keydown', record, true);
     env.win.addEventListener('keyup', record, true);
-    const list = () => env.win.document.querySelector('.ytaf-chapter-list');
-    const rows = () => Array.prototype.map.call(env.win.document.querySelectorAll('.ytaf-chapter-row'),
+    const list = () => env.win.document.querySelector('.foxtended-chapter-list');
+    const rows = () => Array.prototype.map.call(env.win.document.querySelectorAll('.foxtended-chapter-row'),
       (r) => r.textContent + (r.classList.contains('current') ? ' [current]' : '') + (r.classList.contains('selected') ? ' [selected]' : ''));
     await env.playTo(70);
     // The first press on a bar with no chapter pieces sends the Enter that loads it, and the Back that
@@ -1326,7 +1308,7 @@ run(async () => {
     // The Magic Remote's wheel: a notch down selects the next chapter, up the one before; none reaches the page.
     const wheels = [];
     env.win.addEventListener('wheel', () => wheels.push(1), true);
-    const notch = (dy) => env.win.document.querySelector('.ytaf-chapter-rows')
+    const notch = (dy) => env.win.document.querySelector('.foxtended-chapter-rows')
       .dispatchEvent(new env.win.WheelEvent('wheel', { deltaY: dy, bubbles: true, cancelable: true }));
     notch(120); notch(120); notch(120); notch(-120);
     t(n('show chapters: wheel notches move the selection (down, down, down stops at the last, up), none reaches the page'),
@@ -1336,7 +1318,7 @@ run(async () => {
     // scrolling never reaches it.
     const scrolled = [];
     env.win.addEventListener('scroll', (e) => scrolled.push(e.target.className), true);
-    env.win.document.querySelector('.ytaf-chapter-rows').dispatchEvent(new env.win.Event('scroll'));
+    env.win.document.querySelector('.foxtended-chapter-rows').dispatchEvent(new env.win.Event('scroll'));
     t(n('show chapters: the list\'s scrolling is kept from YouTube\'s scroll reset'), scrolled.length === 0, scrolled.join(' '));
     await press(env.win, BACK);
   }
@@ -1355,7 +1337,7 @@ run(async () => {
     await press(env.win, 39);
     await wait(1200);
     t(n('show chapters, seek step: Right with the list open does not seek behind it'),
-      !!env.win.document.querySelector('.ytaf-chapter-list') && env.state.time === 70, String(env.state.time));
+      !!env.win.document.querySelector('.foxtended-chapter-list') && env.state.time === 70, String(env.state.time));
     await press(env.win, 461);
     await press(env.win, 39);
     await wait(1200);
@@ -1373,10 +1355,10 @@ run(async () => {
     trustedKey(env.win, 404, env.win.document.body, 'keydown');
     trustedKey(env.win, 404, env.win.document.body, 'keyup');
     await wait(900);
-    const panel = env.win.document.querySelector('.ytaf-ui-container');
+    const panel = env.win.document.querySelector('.foxtended-ui-container');
     t(n('show chapters: the settings opened during the lookup keep the screen, no list over them'),
-      !!panel && panel.style.display === 'block' && !env.win.document.querySelector('.ytaf-chapter-list'),
-      `${panel && panel.style.display} ${!!env.win.document.querySelector('.ytaf-chapter-list')}`);
+      !!panel && panel.style.display === 'block' && !env.win.document.querySelector('.foxtended-chapter-list'),
+      `${panel && panel.style.display} ${!!env.win.document.querySelector('.foxtended-chapter-list')}`);
   }
   {
     // No chapters of its own: the community's, with their names; between two of them none is playing.
@@ -1386,12 +1368,20 @@ run(async () => {
     await env.playTo(70);
     await press(env.win, 52);
     await wait(900);
-    const rows = Array.prototype.map.call(env.win.document.querySelectorAll('.ytaf-chapter-row'),
+    const rows = Array.prototype.map.call(env.win.document.querySelectorAll('.foxtended-chapter-row'),
       (r) => r.textContent + (r.classList.contains('current') ? ' [current]' : '') + (r.classList.contains('selected') ? ' [selected]' : ''));
     t(n('show chapters, community: listed with their names, none current after one ended, the first selected'),
       JSON.stringify(rows) === JSON.stringify(['0:30Intro [selected]', '1:40Main part']), JSON.stringify(rows));
     await press(env.win, 13);
     t(n('show chapters, community: OK jumps to its start'), env.state.time === 30, String(env.state.time));
+    // Green with the list open: the settings take its place, and their keys are theirs.
+    await press(env.win, 52);
+    await wait(900);
+    const list = () => env.win.document.querySelector('.foxtended-chapter-list');
+    const before = !!list();
+    await press(env.win, 404);
+    t(n('show chapters: the settings opening over it close the list'), before && !list() &&
+      !!env.win.document.querySelector('.foxtended-ui-container'), `${before} ${!!list()}`);
   }
   {
     const env = await boot({ shortcut_key_4: 'chapter_list', sbCommunityChapters: false },
@@ -1400,7 +1390,7 @@ run(async () => {
     await press(env.win, 52);
     await wait(900);
     t(n('show chapters, community chapters off: no list, "No chapters found"'),
-      !env.win.document.querySelector('.ytaf-chapter-list') && env.toasts().indexOf('No chapters found') !== -1, env.toasts());
+      !env.win.document.querySelector('.foxtended-chapter-list') && env.toasts().indexOf('No chapters found') !== -1, env.toasts());
   }
   // ---- The Skip button of a Manual Skip segment ----
   {
@@ -1411,7 +1401,7 @@ run(async () => {
     Object.defineProperty(env.win, 'innerWidth', { configurable: true, value: 1920 });
     Object.defineProperty(env.win, 'innerHeight', { configurable: true, value: 1080 });
     await env.playTo(30.2);
-    const button = () => env.win.document.querySelector('.ytaf-sb-skip-button');
+    const button = () => env.win.document.querySelector('.foxtended-sb-skip-button');
     t(n('skip button: shown in a Manual Skip segment, naming it and its key'), !!button() &&
       button().textContent === 'Skip SponsoredBlue', button() ? button().textContent : 'none');
     t(n('skip button: in the player\'s bottom right, above its controls'),
@@ -1457,7 +1447,7 @@ run(async () => {
     Object.defineProperty(env.win, 'innerWidth', { configurable: true, value: 1920 });
     Object.defineProperty(env.win, 'innerHeight', { configurable: true, value: 1080 });
     await env.playTo(30.2);
-    const button = env.win.document.querySelector('.ytaf-sb-skip-button');
+    const button = env.win.document.querySelector('.foxtended-sb-skip-button');
     t(n('skip button: a player element with no height is passed over for <ytlr-player>'),
       !!button && button.style.display === '' && button.style.right === '48px' && button.style.bottom === '216px',
       button ? `${button.style.display}|${button.style.right} ${button.style.bottom}` : 'none');
@@ -1466,10 +1456,10 @@ run(async () => {
     const env = await boot({ sbMode_sponsor: 'manual_skip', shortcut_key_blue: 'none', shortcut_key_red: 'sb_manual_skip' },
       [seg('sponsor', 30, 60)]);
     await env.playTo(30.2);
-    const key = env.win.document.querySelector('.ytaf-sb-skip-key');
+    const key = env.win.document.querySelector('.foxtended-sb-skip-key');
     t(n('skip button: names the key Manual Skip is set to'), !!key && key.textContent === 'Red', key ? key.textContent : 'none');
     await env.playTo(61);
-    t(n('skip button: gone once the segment is behind'), !env.win.document.querySelector('.ytaf-sb-skip-button'));
+    t(n('skip button: gone once the segment is behind'), !env.win.document.querySelector('.foxtended-sb-skip-button'));
   }
 
   // ---- Undo, the highlight's guard and a new <video> ----

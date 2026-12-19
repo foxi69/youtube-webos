@@ -5,9 +5,9 @@
  * presses handed over with Force Max Quality on, 8 of 8 with it off). A video
  * loaded anew is forced as before, and so is one opened with no preview.
  *
- * Runs on the MODERN bundle, as quality-reload-test.
+ * Runs as webOS 22 and newer, as quality-reload-test.
  *
- * Usage: node bench/handover-quality-test.cjs <modern bundle>
+ * Usage: node bench/handover-quality-test.cjs <bundle>
  */
 const { createReporter, readBundle, bootPage, failingXHR, wait } = require('./harness.cjs');
 
@@ -20,8 +20,7 @@ const { t, run: report } = createReporter();
 // gets a new source first), 'direct' (no preview: the watch page from the start).
 async function run(scenario) {
   const startPage = scenario === 'direct' ? 'WEB_PAGE_TYPE_WATCH' : 'WEB_PAGE_TYPE_BROWSE';
-  // The modern bundle whatever the command line says, in the Chrome 87
-  // environment (the oldest engine the modern build serves), with no network.
+  // A modern run whatever the command line says, with no network.
   const { win, frames } = bootPage({
     code: bundle,
     modern: true,

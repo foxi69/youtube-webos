@@ -183,7 +183,7 @@ function applyFix(fromStartup) {
   const found = findCollapsingRules();
   if (!styleEl) {
     styleEl = document.createElement('style');
-    styleEl.id = 'ytaf-comments-close-fix';
+    styleEl.id = 'foxtended-comments-close-fix';
     (document.head || document.documentElement).appendChild(styleEl);
   }
 

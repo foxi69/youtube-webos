@@ -441,7 +441,9 @@ class ReturnYouTubeDislike {
     }
     this.intersectionObserver = new IntersectionObserver((entries) => {
         if (!this.active) return;
-        if (entries[0].isIntersecting) {
+        // webOS 4 (Chromium 53) has no isIntersecting.
+        const { isIntersecting, intersectionRatio } = entries[0];
+        if (isIntersecting === undefined ? intersectionRatio > 0 : isIntersecting) {
             this.checkAndInjectDislike(this.panelElement);
             // Sync logic if focus is already inside
             if (this.panelElement.contains(document.activeElement)) {

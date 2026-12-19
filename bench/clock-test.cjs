@@ -12,13 +12,12 @@
  * The page's clock is a fake the test sets (real time plus an offset); the
  * text is compared with what Intl gives for that time.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait: sleep, until: waitFor } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait: sleep, until: waitFor, setting } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
-const GREEN = 404;
 const MIN = 60000;
 
 const { t, run } = createReporter();
@@ -50,7 +49,7 @@ function boot(cfg, start, hold = false) {
       thumbnailQuality: 'off', enableAutoLogin: false, checkForUpdates: false, showWhatsNew: false
     }, cfg),
     setup(win) {
-      // Set before the environment, which takes it away again on the legacy build.
+      // Set before the environment, which takes it away again in a legacy run.
       win.fetch = () => new Promise(() => {});
       RealDate = win.Date;
       class FakeDate extends RealDate {
@@ -72,33 +71,11 @@ function boot(cfg, start, hold = false) {
   const text = () => (el() || {}).textContent || '';
   const shown = () => !!el() && el().style.display === 'block';
   const hidden = () => !!el() && el().style.display === 'none';
-  const key = (code) => {
-    trustedKey(win, code);
-  };
-  const panelOpen = () => { const p = doc.querySelector('.ytaf-ui-container'); return !!p && p.style.display !== 'none'; };
-  // The panel row of a setting, by its label.
-  const withPanel = (fn) => {
-    if (!panelOpen()) key(GREEN);
-    const out = fn();
-    if (panelOpen()) key(GREEN);
-    return out;
-  };
-  const toggle = (label) => withPanel(() => {
-    const row = [...doc.querySelectorAll('.ytaf-ui-container label')].find((l) => l.textContent.trim() === label);
-    const input = row.querySelector('input');
-    input.checked = !input.checked;
-    input.dispatchEvent(new win.Event('change', { bubbles: true }));
-  });
-  // Clock in UI is a cycle row: OK steps Off -> Time -> Date and Time -> Off.
-  const cycleRow = (re) => withPanel(() => {
-    const row = [...doc.querySelectorAll('.ytaf-ui-container .shortcut-control-row')]
-      .find((r) => re.test(r.textContent));
-    row.click();
-    return row.querySelector('.current-value').textContent;
-  });
-  const cycleClock = () => cycleRow(/Clock in UI/);
+  // Opened and closed around each, as the clock hides under the settings.
+  const toggle = (key) => setting(win, key).click();
+  const cycleClock = () => setting(win, 'clockMode').step();
   const stateChange = (state) => win.dispatchEvent(new win.CustomEvent('yt-player-state-change', { detail: { state } }));
-  return { win, doc, errors, clock, release, now, el, text, shown, hidden, toggle, cycleRow, cycleClock, stateChange, stored: () => JSON.parse(win.localStorage.getItem('ytaf-configuration')) };
+  return { win, doc, errors, clock, release, now, el, text, shown, hidden, toggle, cycleClock, stateChange, stored: () => JSON.parse(win.localStorage.getItem('foxtended-configuration')) };
 }
 
 run(async () => {
@@ -135,15 +112,15 @@ run(async () => {
     t(n('back from the background: the time caught up at once'), env.text() === TIME.format(env.now()) && /:16/.test(env.text()),
       env.text());
 
-    env.toggle('Show Watch Time With the Clock');
+    env.toggle('showWatchTime');
     t(n('Show Watch Time: the watch time after the time'), env.text() === TIME.format(env.now()) + ' \u00b7 0m watched',
       JSON.stringify(env.text()));
-    env.toggle('Show Watch Time With the Clock');
+    env.toggle('showWatchTime');
     t(n('...and the time alone without it'), env.text() === TIME.format(env.now()), JSON.stringify(env.text()));
 
     // The setting, cycled in the panel.
     const mode = env.cycleClock();
-    t(n('Date and Time: the date with the time, at once'), mode === 'Date and Time' &&
+    t(n('Date and Time: the date with the time, at once'), mode === 'Date and time' &&
       env.text() === DATETIME.format(env.now()) && /^Mar 7/.test(env.text()), JSON.stringify(env.text()));
     t(n('...the setting is stored'), await waitFor(() => env.stored().clockMode === 'datetime', 1000));
     const els = env.doc.querySelectorAll('.webOs-watch').length;
@@ -151,14 +128,14 @@ run(async () => {
 
     // Day, Date and Time: in English the weekday before the date (discussion #302).
     const day = env.cycleClock();
-    t(n('Day, Date and Time: the weekday, the date and the time, at once'), day === 'Day, Date and Time' &&
+    t(n('Day, Date and Time: the weekday, the date and the time, at once'), day === 'Short day, date, time' &&
       env.text() === DAYDATETIME.format(env.now()) && /^Sat, Mar 7/.test(env.text()), JSON.stringify(env.text()));
     t(n('...the setting is stored'), await waitFor(() => env.stored().clockMode === 'daydatetime', 1000));
     t(n('...in the same clock'), env.doc.querySelectorAll('.webOs-watch').length === 1);
     // Full Day, Date and Time: the weekday written out, for languages whose
     // short weekday is a single letter (Hungarian "P" for péntek).
     const fullDay = env.cycleClock();
-    t(n('Full Day, Date and Time: the whole weekday, the date and the time, at once'), fullDay === 'Full Day, Date and Time' &&
+    t(n('Full Day, Date and Time: the whole weekday, the date and the time, at once'), fullDay === 'Full day, date, time' &&
       env.text() === FULLDAYDATETIME.format(env.now()) && /^Saturday, Mar 7/.test(env.text()), JSON.stringify(env.text()));
     t(n('...the setting is stored'), await waitFor(() => env.stored().clockMode === 'fulldaydatetime', 1000));
     t(n('...in the same clock'), env.doc.querySelectorAll('.webOs-watch').length === 1);
@@ -189,10 +166,10 @@ run(async () => {
     // clock and its text as they are.
     const intact = () =>
       env.doc.querySelectorAll('.webOs-watch').length === 1 && env.text() === DATETIME.format(env.now());
-    env.toggle('OLED-Care Mode (True Black UI)');
+    env.toggle('enableOledCareMode');
     await sleep(50);
     t(n('OLED-Care switched off: still one clock, with the date and time'), intact(), env.text());
-    env.toggle('OLED-Care Mode (True Black UI)');
+    env.toggle('enableOledCareMode');
     await sleep(50);
     t(n('...and on again: the same'), intact(), env.text());
     t(n('OLED-Care: no page errors'), env.errors.length === 0, env.errors.join(' | '));
@@ -202,33 +179,26 @@ run(async () => {
   {
     const env = boot({ clockMode: 'time' }, MID);
     await sleep(100);
-    const faint = () => env.doc.querySelector('.webOs-watch').classList.contains('ytaf-clock-faint');
+    const faint = () => env.doc.querySelector('.webOs-watch').classList.contains('foxtended-clock-faint');
     t(n('Clock Background: Glass by default'), !faint());
-    const v = env.cycleRow(/Clock Background/);
+    const bg = setting(env.win, 'clockBackground');
+    const v = bg.step();
     await sleep(50);
     t(n('...Faint from the panel marks the clock'), v === 'Faint' && faint(), v);
     t(n('...and is stored'), await waitFor(() => env.stored().clockBackground === 'faint', 1000));
-    env.cycleRow(/Clock Background/);
+    bg.step();
     await sleep(50);
     t(n('...and Glass again'), !faint());
-    const bgRow = () => [...env.doc.querySelectorAll('.ytaf-ui-container .shortcut-control-row')].find((r) => /Clock Background/.test(r.textContent));
-    t(n('...its row is active with the clock on'), bgRow().tabIndex === 0 && bgRow().style.opacity === '1');
+    t(n('...its row can be used with the clock on'), !bg.dead);
     // On to Off, through the date modes.
     for (let i = 0; i < 5 && env.cycleClock() !== 'Off'; i++) { /* next mode */ }
     await sleep(50);
-    t(n('...greyed out and out of the focus order with the clock off'), bgRow().tabIndex === -1 && bgRow().style.opacity === '0.5', bgRow().tabIndex + ' ' + bgRow().style.opacity);
-    // A Magic Remote click on the greyed row, or on either arrow, changes
-    // nothing: checked after each, as Left then Right would cancel out.
-    // The settings are saved a moment later: Glass is stored before the clicks.
+    t(n('...and waits for the clock once that is off'), bg.dead && /Turn on the clock first/.test(bg.text), bg.text);
+    // The settings are saved a moment later: Glass is stored before the click.
     t(n('...Glass is stored'), await waitFor(() => env.stored().clockBackground === 'glass', 1000));
-    const storedBg = 'glass';
-    const [leftArrow, rightArrow] = bgRow().querySelectorAll('.arrow-btn');
-    for (const [what, target] of [['row', bgRow()], ['left arrow', leftArrow], ['right arrow', rightArrow]]) {
-      target.click();
-      await sleep(50);
-      const shownBg = bgRow().querySelector('.current-value').textContent;
-      t(n('...a click on its ' + what + ' changes nothing'), shownBg === 'Glass' && env.stored().clockBackground === storedBg, shownBg + ' ' + env.stored().clockBackground);
-    }
+    bg.click();
+    await sleep(50);
+    t(n('...a click on it changes nothing'), bg.value === 'Glass' && env.stored().clockBackground === 'glass', bg.value + ' ' + env.stored().clockBackground);
     t(n('Clock Background: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
 
@@ -236,7 +206,7 @@ run(async () => {
   {
     const env = boot({ clockMode: 'time' }, MID);
     await sleep(100);
-    const left = () => env.doc.querySelector('.webOs-watch').classList.contains('ytaf-clock-left');
+    const left = () => env.doc.querySelector('.webOs-watch').classList.contains('foxtended-clock-left');
     t(n('the clock is not on the left on Home'), !left());
     for (const [hash, want] of [['#/browse?c=VLWL', true], ['#/browse?c=FEtopics', false], ['#/browse?c=VLPLabc&list=x', true], ['#/watch?v=abc&list=PLabc', false]]) {
       env.win.location.hash = hash;
@@ -298,13 +268,13 @@ run(async () => {
     t(n('the player overlay up: hidden'), await waitFor(env.hidden, 1000), env.el().style.display);
 
     // Keep the Clock On During Playback.
-    env.toggle('Keep the Clock On During Playback');
+    env.toggle('clockDuringPlayback');
     t(n('Keep the Clock On During Playback: shown at once over the video'), env.shown(), env.el().style.display);
     if (doc.activeElement && doc.activeElement !== doc.body) doc.activeElement.blur();
     env.stateChange(1);
     await sleep(150);
     t(n('...and stays shown while the video plays'), env.shown(), env.el().style.display);
-    env.toggle('Keep the Clock On During Playback');
+    env.toggle('clockDuringPlayback');
     t(n('switched off: hidden again over the video'), await waitFor(env.hidden, 1000), env.el().style.display);
 
     // The video closed: no player, the clock back.

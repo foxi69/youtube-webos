@@ -15,7 +15,7 @@ const fs = require('fs');
 const path = require('path');
 
 const DIR = path.resolve(__dirname, '../coverage');
-// The floor: coverage over src/ (both builds) below this fails the run, so a
+// The floor: coverage over src/ (both runs) below this fails the run, so a
 // change cannot take tests away, or add untested code, unnoticed. Raise it
 // as coverage grows; it sits a little under the figures it was set at
 // (2026-11-16: lines 94.1%, functions 92.5%, branches 82.6%, the same in
@@ -95,7 +95,7 @@ const share = (m) => {
 };
 const total = (m) => `${Math.round(share(m) * 10) / 10}%`;
 
-console.log('## Test coverage (legacy and modern builds)\n');
+console.log('## Test coverage\n');
 console.log(`Lines **${total('lines')}** · functions **${total('functions')}** · branches **${total('branches')}** (${rows.length} files in src/)\n`);
 console.log('| File | Lines | Functions | Branches |');
 console.log('|---|---|---|---|');

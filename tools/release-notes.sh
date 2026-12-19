@@ -79,8 +79,8 @@ tr -d '\r' < .github/release-notes.md | sed "s/@VERSION@/$version/g" |
     { print }'
 
 # A refreshed pre-release keeps its version: the commit tells its builds
-# apart, and the settings panel heading shows the same one.
+# apart, and the settings show the same one under App.
 if [ -n "$commit" ]; then
   echo
-  echo "**Build:** \`$commit\` (the settings panel heading shows it too: \"YouTube Foxtended $version ($commit)\")"
+  echo "**Build:** \`$commit\` (the settings show it too, under App: \"You have $version ($commit)\")"
 fi

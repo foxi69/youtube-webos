@@ -3,8 +3,8 @@
  *
  * Usage: node bench/ai-filter-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait, dispatchTrusted } = require('./harness.cjs');
-const BADGE = 'data-ytaf-ai-badge';
+const { createReporter, bootPage, wait, dispatchTrusted, setting } = require('./harness.cjs');
+const BADGE = 'data-foxtended-ai-badge';
 // The summary line and the exit code are this test's own (at the end).
 const { t, counts } = createReporter();
 const wrap = (contents) => ({ contents: { twoColumnWatchNextResults: { results: { results: { contents } } } } });
@@ -71,9 +71,8 @@ function boot(cfg, opts) {
     }
   };
   const release = (id) => { const respond = heldAnswers[id]; delete heldAnswers[id]; if (respond) respond(); };
-  // The page of the build the command line names (the legacy bundle with a
-  // webOS 3 user agent in the Chrome 38 environment, the modern one with
-  // webOS 23 in the Chrome 87 one), its XMLHttpRequest the one above.
+  // The page of the run the command line names, its XMLHttpRequest the one
+  // above.
   bootPage({
     url: 'https://www.youtube.com/tv#/',
     inner: '<div id="root"></div>',
@@ -88,8 +87,8 @@ function boot(cfg, opts) {
       enableReturnYouTubeDislike: false, thumbnailQuality: 'off'
     }, cfg),
     storage: Object.assign({},
-      opts.aiStore !== undefined ? { 'ytaf-ai-videos': opts.aiStore } : null,
-      opts.notAiStore !== undefined ? { 'ytaf-not-ai-videos': opts.notAiStore } : null),
+      opts.aiStore !== undefined ? { 'foxtended-ai-videos': opts.aiStore } : null,
+      opts.notAiStore !== undefined ? { 'foxtended-not-ai-videos': opts.notAiStore } : null),
     setup(w) {
       win = w;
       if (opts.fakeClock) fakeClock();
@@ -126,7 +125,7 @@ function boot(cfg, opts) {
 }
 const id = (n) => 'vid' + String(n).padStart(8, '0');
 const storedIds = (win) => {
-  try { return JSON.parse(win.localStorage.getItem('ytaf-ai-videos') || '[]').map((x) => x.id); }
+  try { return JSON.parse(win.localStorage.getItem('foxtended-ai-videos') || '[]').map((x) => x.id); }
   catch { return []; }
 };
 const watchBadge = (win, el) => {
@@ -139,13 +138,6 @@ const watchBadge = (win, el) => {
   observer.observe(el, { attributes: true, attributeFilter: [BADGE], attributeOldValue: true });
   return { observed, stop: () => observer.disconnect() };
 };
-// The AI Videos row (Show / Mark / Remove) in the opened panel.
-const openAiRow = async (h) => {
-  trustedKey(h.win, 404);
-  await wait(20);
-  return h.doc.querySelector('#ytaf-ai-videos');
-};
-const aiValue = (row) => row.querySelector('.current-value').textContent;
 const lockup = (videoId, contentType) => ({ lockupViewModel: {
   contentType: contentType || 'LOCKUP_CONTENT_TYPE_VIDEO', contentId: videoId,
   rendererContext: { commandContext: { onTap: { innertubeCommand: { watchEndpoint: { videoId } } } } }
@@ -263,13 +255,12 @@ function resultItems(win, out, surface) {
     await wait(150);
     const watch = watchBadge(h.win, pending);
     t('toggle setup: first AI card is already badged while second lookup is pending', existing.hasAttribute(BADGE) && !pending.hasAttribute(BADGE));
-    const row = await openAiRow(h);
-    // From Mark to Show: OK cycles Mark, Remove, Show.
-    for (let i = 0; i < 3 && aiValue(row) !== 'Show'; i++) row.click();
+    const row = setting(h.win, 'aiVideos');
+    row.pick('Shown');
     await wait(500);
     t('toggle off: existing badge removed and late AI reply never badges pending card',
       !existing.hasAttribute(BADGE) && !pending.hasAttribute(BADGE) && !watch.observed.added,
-      JSON.stringify({ existing: existing.getAttribute(BADGE), pending: pending.getAttribute(BADGE), added: watch.observed.added, mode: aiValue(row) }));
+      JSON.stringify({ existing: existing.getAttribute(BADGE), pending: pending.getAttribute(BADGE), added: watch.observed.added, mode: row.value }));
     watch.stop();
     h.close();
   }
@@ -338,11 +329,11 @@ function resultItems(win, out, surface) {
     await wait(700);
     t('first encounter: confirmed AI card receives badge', ai.hasAttribute(BADGE));
     t('first encounter: card remains visible while label is learned', h.win.getComputedStyle(ai).display !== 'none');
-    t('first encounter: confirmed id persisted', storedIds(h.win).indexOf(id(1)) !== -1, h.win.localStorage.getItem('ytaf-ai-videos'));
-    const learned = JSON.parse(h.win.localStorage.getItem('ytaf-ai-videos')).filter((entry) => entry.id === id(1))[0];
+    t('first encounter: confirmed id persisted', storedIds(h.win).indexOf(id(1)) !== -1, h.win.localStorage.getItem('foxtended-ai-videos'));
+    const learned = JSON.parse(h.win.localStorage.getItem('foxtended-ai-videos')).filter((entry) => entry.id === id(1))[0];
     t('first encounter: learned id gets a 30-day TTL', learned.expiresAt > startedAt + 29 * 86400000 && learned.expiresAt <= Date.now() + 30 * 86400000);
     t('first encounter: ordinary card remains unmarked', !plain.hasAttribute(BADGE));
-    const saved = h.win.localStorage.getItem('ytaf-ai-videos');
+    const saved = h.win.localStorage.getItem('foxtended-ai-videos');
     h.close();
 
     const h2 = boot({ aiVideos: 'remove' }, { aiStore: saved });
@@ -405,7 +396,7 @@ function resultItems(win, out, surface) {
     });
     h.card(id(5));
     await wait(800);
-    t('not AI result: removes previously learned id', storedIds(h.win).indexOf(id(5)) === -1, h.win.localStorage.getItem('ytaf-ai-videos'));
+    t('not AI result: removes previously learned id', storedIds(h.win).indexOf(id(5)) === -1, h.win.localStorage.getItem('foxtended-ai-videos'));
     h.close();
   }
 
@@ -449,8 +440,8 @@ function resultItems(win, out, surface) {
     h.card(id(20));
     h.card(id(21));
     // The store writes 3 s after the last answer.
-    await until(() => (h.win.localStorage.getItem('ytaf-not-ai-videos') || '').indexOf(id(20) + ':') !== -1, 10000);
-    const saved = h.win.localStorage.getItem('ytaf-not-ai-videos') || '';
+    await until(() => (h.win.localStorage.getItem('foxtended-not-ai-videos') || '').indexOf(id(20) + ':') !== -1, 10000);
+    const saved = h.win.localStorage.getItem('foxtended-not-ai-videos') || '';
     t('not AI result: remembered', saved.indexOf(id(20) + ':') === 0, saved);
     t('AI result: not among the remembered "not AI"', saved.indexOf(id(21)) === -1, saved);
     h.close();

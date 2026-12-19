@@ -52,7 +52,7 @@ export const BACKGROUNDS = {
 const SEGMENT = '.ytp-caption-segment';
 const CAPTION_AREA = '.ytp-caption-window-container';
 const WINDOW = `${CAPTION_AREA} .caption-window`;
-const STYLE_ID = 'ytaf-subtitle-look';
+const STYLE_ID = 'foxtended-subtitle-look';
 const SCALE_720 = 2 / 3;
 const OUTLINE_STYLES = ['soft', 'sharp', 'bold'];
 const BOLD_MIN = 2;
@@ -123,24 +123,24 @@ for (let pct = 95; pct >= 5; pct -= 5) OPACITIES[`p${pct}`] = pct / 100;
 export function subtitleLookCss() {
   const lines = [];
   for (const [key, hex] of Object.entries(TEXT_COLORS)) {
-    lines.push(`html.ytaf-subs-color-${key} ${SEGMENT} { color: ${hex} !important; }`);
+    lines.push(`html.foxtended-subs-color-${key} ${SEGMENT} { color: ${hex} !important; }`);
   }
   for (const [style, shadow, color] of [
     ['soft', softShadow, '#222222'],
     ['sharp', sharpShadow, '#000000']
   ]) {
-    const cls = `ytaf-subs-edge-${style}`;
+    const cls = `foxtended-subs-edge-${style}`;
     lines.push(`html.${cls} ${SEGMENT} { text-shadow: ${shadow(color)} !important; }`);
-    lines.push(`html.ytaf-vp-720.${cls} ${SEGMENT} { text-shadow: ${shadow(color, SCALE_720)} !important; }`);
+    lines.push(`html.foxtended-vp-720.${cls} ${SEGMENT} { text-shadow: ${shadow(color, SCALE_720)} !important; }`);
   }
   const bold = supportsBoldOffset ? boldShadow(BOLD_OFFSET, BOLD_NEGATIVE_OFFSET) : boldShadow(BOLD_EM);
-  lines.push(`html.ytaf-subs-edge-bold ${SEGMENT} { text-shadow: ${bold} !important; }`);
+  lines.push(`html.foxtended-subs-edge-bold ${SEGMENT} { text-shadow: ${bold} !important; }`);
   for (const [key, value] of Object.entries(BACKGROUNDS)) {
-    lines.push(`html.ytaf-subs-bg-${key} ${SEGMENT} { background-color: ${value} !important; }`);
+    lines.push(`html.foxtended-subs-bg-${key} ${SEGMENT} { background-color: ${value} !important; }`);
   }
-  lines.push(`html.ytaf-subs-bg-none ${WINDOW} { background-color: transparent !important; }`);
+  lines.push(`html.foxtended-subs-bg-none ${WINDOW} { background-color: transparent !important; }`);
   for (const [key, value] of Object.entries(OPACITIES)) {
-    lines.push(`html.ytaf-subs-opacity-${key} ${SEGMENT} { opacity: ${value} !important; }`);
+    lines.push(`html.foxtended-subs-opacity-${key} ${SEGMENT} { opacity: ${value} !important; }`);
   }
   return lines.join('\n');
 }
@@ -154,20 +154,20 @@ const isModeKey = (map, key) => typeof key === 'string' && Object.prototype.hasO
 export function subtitleLookClasses(settings) {
   const s = settings || {};
   const out = [];
-  if (isModeKey(TEXT_COLORS, s.textColor)) out.push(`ytaf-subs-color-${s.textColor}`);
-  if (OUTLINE_STYLES.includes(s.outline)) out.push(`ytaf-subs-edge-${s.outline}`);
-  if (isModeKey(BACKGROUNDS, s.background)) out.push(`ytaf-subs-bg-${s.background}`);
-  if (isModeKey(OPACITIES, s.opacity)) out.push(`ytaf-subs-opacity-${s.opacity}`);
+  if (isModeKey(TEXT_COLORS, s.textColor)) out.push(`foxtended-subs-color-${s.textColor}`);
+  if (OUTLINE_STYLES.includes(s.outline)) out.push(`foxtended-subs-edge-${s.outline}`);
+  if (isModeKey(BACKGROUNDS, s.background)) out.push(`foxtended-subs-bg-${s.background}`);
+  if (isModeKey(OPACITIES, s.opacity)) out.push(`foxtended-subs-opacity-${s.opacity}`);
   return out;
 }
 
 /** Every class subtitleLookClasses can give. */
 export function allSubtitleLookClasses() {
   const out = [];
-  for (const key of Object.keys(TEXT_COLORS)) out.push(`ytaf-subs-color-${key}`);
-  for (const style of OUTLINE_STYLES) out.push(`ytaf-subs-edge-${style}`);
-  for (const key of Object.keys(BACKGROUNDS)) out.push(`ytaf-subs-bg-${key}`);
-  for (const key of Object.keys(OPACITIES)) out.push(`ytaf-subs-opacity-${key}`);
+  for (const key of Object.keys(TEXT_COLORS)) out.push(`foxtended-subs-color-${key}`);
+  for (const style of OUTLINE_STYLES) out.push(`foxtended-subs-edge-${style}`);
+  for (const key of Object.keys(BACKGROUNDS)) out.push(`foxtended-subs-bg-${key}`);
+  for (const key of Object.keys(OPACITIES)) out.push(`foxtended-subs-opacity-${key}`);
   return out;
 }
 
@@ -181,7 +181,7 @@ function injectStyle() {
 
 function syncSubtitleViewport() {
   const height = window.innerHeight;
-  document.documentElement.classList.toggle('ytaf-vp-720', height > 0 && height <= 800);
+  document.documentElement.classList.toggle('foxtended-vp-720', height > 0 && height <= 800);
 }
 
 function applySubtitleLook() {

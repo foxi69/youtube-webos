@@ -13,11 +13,10 @@
  * Previews in the panel (webOS 3-6), and a platform year past the table
  * (2026 -> 26, not the simulator fallback).
  *
- * The legacy bundle runs in a Chrome 38 environment, as the other legacy
- * tests do; the modern one in a Chrome 87 one. Each page gets the user agent
+ * A legacy run has the Chrome 38 environment, a modern one the Chrome 87 one. Each page gets the user agent
  * of its row in the matrix instead of the harness's own two.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, settingRows } = require('./harness.cjs');
 
 const { flavor } = flavorFromArgs();
 const code = readBundle();
@@ -84,7 +83,7 @@ function load(entry) {
     // jsdom has no Request, which src/hooks/fetch.ts checks every request
     // against: without it each one fails with a ReferenceError, which would
     // pass for a block.
-    // Only the modern build relies on the TV's own: the legacy one brings its
+    // Only a modern run relies on the TV's own: a legacy one uses the
     // fetch polyfill, which a Request here would turn off.
     beforeEval(win) {
       if (flavor === 'modern') win.Request = Request;
@@ -96,17 +95,6 @@ function load(entry) {
     catchThrow: true
   });
   return { win, errors, info, threw, fetched };
-}
-
-function openPanel(win) {
-  trustedKey(win, 404);
-  const panel = win.document.querySelector('.ytaf-ui-container');
-  if (!panel) return null;
-  // Only the first page is built on open, the others one per frame after
-  // (ui.js buildDeferredPages): build them all now.
-  if (typeof panel.ensurePage !== 'function') throw new Error('the panel has no ensurePage');
-  for (let i = 0; i < 20; i++) panel.ensurePage(i);
-  return panel.textContent;
 }
 
 run(async () => {
@@ -151,21 +139,21 @@ run(async () => {
       t(n + 'after a cast launch, wake_cast_core let through', await reaches('/wake_cast_core'));
     }
 
-    // Legacy-only modules: the modern build leaves them out altogether.
+    // The modules for webOS 4 and older only.
     const oldTv = flavor === 'legacy' && v <= 4;
-    const emojiClass = win.document.documentElement.classList.contains('ytaf-legacy-emoji');
+    const emojiClass = win.document.documentElement.classList.contains('foxtended-legacy-emoji');
     t(n + (oldTv ? 'the legacy emoji fix is on' : 'no legacy emoji fix'), emojiClass === oldTv);
     const bufferLimit = info.some((l) => /Initiating buffer limit/.test(l));
     t(n + (oldTv ? 'the buffer limit is on' : 'no buffer limit'), bufferLimit === oldTv);
 
-    let text = null, panelThrew = null;
-    try { text = openPanel(win); } catch (e) { panelThrew = e; }
-    t(n + 'the settings panel opens', !panelThrew && text !== null, panelThrew && panelThrew.message);
-    if (text !== null) {
-      const has = (label) => text.indexOf(label) !== -1;
-      t(n + `panel: Block webOS Cast Service ${blocks ? 'offered' : 'not offered'}`,
-        has('Block webOS Cast Service') === blocks);
-      t(n + 'panel: Fix Black Tile Previews offered', has('Fix Black Tile Previews'));
+    let keys = null, threwThere = null;
+    try { keys = settingRows(win).map((r) => r.key); } catch (e) { threwThere = e; }
+    t(n + 'the settings open', !threwThere && !!keys && keys.length > 100, threwThere && threwThere.message);
+    if (keys) {
+      t(n + `settings: Block LG's own casting ${blocks ? 'offered' : 'not offered'}`, keys.includes('blockWebosCast') === blocks);
+      // From webOS 25 on, the TV does not pass a keyboard's letters to an app.
+      t(n + `settings: Type with a keyboard ${v >= 25 ? 'not offered' : 'offered'}`, keys.includes('keyboardSearch') === (v < 25));
+      t(n + 'settings: Fix black previews offered', keys.includes('fixBlackPreviews'));
     }
     t(n + 'no console.error / jsdomError', errors.length === 0, errors.slice(0, 2).join(' || '));
     win.close();

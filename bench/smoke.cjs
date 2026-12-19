@@ -6,7 +6,7 @@
  *
  *   node bench/smoke.cjs <bundle> [legacy|modern]
  *
- * `modern`: the modern bundle, in a Chrome 87 environment with a webOS 23
+ * `modern`: the bundle, in a Chrome 87 environment with a webOS 23
  * user agent. The page comes from the harness; the checks are listed and
  * printed here ("PASS  name", "N/N checks passed"), as they always were.
  */
@@ -36,7 +36,7 @@ const page = bootPage({
   webOS: true,
   xhr: failingXHR(),
   errorStacks: true,
-  setup(win) { win.__ytaf_debug__ = false; },
+  setup(win) { win.__foxtended_debug__ = false; },
   restoreRemove: false,
   catchThrow: true,
   evaluate: false
@@ -53,13 +53,13 @@ const done = () => {
   push('no exception during evaluation', !threw, threw && (threw.stack || String(threw)).split('\n').slice(0, 4).join(' | '));
   push('JSON.parse was hooked', win.JSON.parse.toString().indexOf('native code') === -1);
   push('JSON.stringify was hooked', win.JSON.stringify.toString().indexOf('native code') === -1);
-  // The bundle's stylesheets (src/styles.js) in one <style>: the panel's
+  // The bundle's stylesheets (src/styles.js) in one <style>: the app's own
   // (ui.css), SponsorBlock's and the clock's (watch.css) rules together.
   const styleTags = Array.prototype.slice.call(win.document.querySelectorAll('style'));
-  const bundleSheets = styleTags.filter((s) => s.textContent.indexOf('.ytaf-ui-container') !== -1 ||
+  const bundleSheets = styleTags.filter((s) => s.textContent.indexOf('.foxtended-notification-container') !== -1 ||
     s.textContent.indexOf('#previewbar') !== -1 || s.textContent.indexOf('.webOs-watch{') !== -1);
   push('CSS injected as one <style>', bundleSheets.length === 1 &&
-       bundleSheets[0].textContent.indexOf('.ytaf-ui-container') !== -1 &&
+       bundleSheets[0].textContent.indexOf('.foxtended-notification-container') !== -1 &&
        bundleSheets[0].textContent.indexOf('#previewbar') !== -1 &&
        bundleSheets[0].textContent.indexOf('.webOs-watch{') !== -1,
        'style tags holding bundle CSS: ' + bundleSheets.length);

@@ -17,8 +17,8 @@
 const { createReporter, flavorFromArgs, wait } = require('./harness.cjs');
 const { VIDEO_ID, OTHER_ID, BAR_MULTI, seg, bootSponsorBlock } = require('./sponsorblock-fixtures.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 
 const MIN = 60 * 1000;
@@ -63,9 +63,8 @@ async function boot(cfg, segments, opts = {}) {
     await wait(80);
   };
   const lefts = () => env.marks().map((m) => Math.round(parseFloat(m.style.left))).join();
-  const rows = () => Array.prototype.map.call(env.doc.querySelectorAll('.sb-segments-popup .sb-segment-row'),
-    (r) => r.querySelector('.sb-segment-time').textContent);
-  return Object.assign(env, { refreshes, fireRefresh, lefts, rows });
+  const times = () => env.rows().map((part) => part.time).join();
+  return Object.assign(env, { refreshes, fireRefresh, lefts, times });
 }
 
 run(async () => {
@@ -82,7 +81,7 @@ run(async () => {
     t(n('...when it comes due the API is asked'), env.net.asked.length === 2, String(env.net.asked.length));
     t(n('...a new segment is announced'), /SponsorBlock: 1 new segment/.test(env.toasts()), env.toasts());
     t(n('...its mark is drawn on the bar'), env.lefts() === '5,50', env.lefts());
-    t(n('...and it is listed'), env.rows().join() === '00:30 to 01:00,05:00 to 05:30', env.rows().join());
+    t(n('...and it is listed'), env.times() === '0:30 to 1:00,5:00 to 5:30', env.times());
     await env.playTo(290);
     await env.playTo(300.2);
     t(n('...and skipped when reached'), env.state.time === 330, env.state.seeks.join(','));
@@ -191,14 +190,14 @@ run(async () => {
     t(n('...and the new one is skipped'), env.state.time === 40, env.state.seeks.join(','));
   }
 
-  // ---- The switch in the panel ----
+  // ---- The switch in the settings ----
   {
     const env = await boot({}, [seg('sponsor', 30, 60)]);
     await env.openPanel();
-    const off = await env.toggle('Periodically Check for New Segments');
+    const off = await env.toggle('sbPeriodicRefresh');
     t(n('the refresh switched off mid-video: no check pending'), off === false && env.refreshes().length === 0,
       JSON.stringify(env.refreshes()));
-    const on = await env.toggle('Periodically Check for New Segments');
+    const on = await env.toggle('sbPeriodicRefresh');
     t(n('...switched on: checked again in 15 minutes'), on === true && env.refreshes().join() === '15',
       JSON.stringify(env.refreshes()));
   }
@@ -260,7 +259,7 @@ run(async () => {
     t(n('...its mute undone'), env.state.muted === false);
     t(n('...the bar shows the new video\'s segments only'), env.lefts() === '50' &&
       env.doc.querySelectorAll('#previewbar').length === 1, env.lefts());
-    t(n('...so does the list'), env.rows().join() === '05:00 to 06:00', env.rows().join());
+    t(n('...so does the list'), env.times() === '5:00 to 6:00', env.times());
     t(n('...and the time with skips'), /\(9:00\)/.test(env.labelsCss()), env.labelsCss());
     await env.playTo(20);
     await env.playTo(30.2);
@@ -270,7 +269,7 @@ run(async () => {
     t(n('another video: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
 
-  // ---- SponsorBlock switched off in the panel ----
+  // ---- SponsorBlock switched off in the settings ----
   {
     const env = await boot({ enableMutedSegments: true, sbShowTimeWithSkips: true },
       [seg('sponsor', 30, 60), seg('sponsor', 100, 130, 'mute')]);
@@ -278,7 +277,7 @@ run(async () => {
     await env.playTo(110);
     await env.openPanel();
     t(n('switched off: the list was there'), env.rows().length === 2 && env.marks().length === 2);
-    t(n('SponsorBlock switched off'), await env.toggle('SponsorBlock') === false);
+    t(n('SponsorBlock switched off'), await env.toggle('enableSponsorBlock') === false);
     t(n('...the handler is gone at once'), first.isDestroyed === true && !env.sb());
     t(n('...the mute it made is undone'), env.state.muted === false);
     t(n('...no marks, no list, no time with skips'), env.overlay() === null && env.rows().length === 0 &&
@@ -291,7 +290,7 @@ run(async () => {
     env.win.dispatchEvent(new env.win.Event('resize'));
     await wait(50);
     t(n('...the player\'s events after it change nothing'), env.overlay() === null && env.state.seeks.length === 0);
-    t(n('SponsorBlock switched on again'), await env.toggle('SponsorBlock') === true);
+    t(n('SponsorBlock switched on again'), await env.toggle('enableSponsorBlock') === true);
     await wait(100);
     t(n('...segments fetched and drawn again'), env.net.asked.length === 2 && env.marks().length === 2 &&
       !!env.sb() && env.sb() !== first);

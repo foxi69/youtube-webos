@@ -88,20 +88,19 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      # Builds both packages and runs every bench test (bench/ci.sh).
+      # Builds the app and runs every bench test (bench/ci.sh).
       - name: Test
         run: npm test
 
-      # Both bundles in a real Chromium (bench/chromium-smoke.cjs): layout and
+      # The bundle in a real Chromium, as a new and as an old TV (bench/chromium-smoke.cjs): layout and
       # CSS, trusted key presses, the engine's own fetch and Request, which
       # jsdom does not have. Playwright is a pinned devDependency, so the
       # lockfile fixes its version and hash; this step adds its Chromium.
       - name: Chromium smoke
         run: |
           npx playwright install --with-deps chromium
-          npx webpack --mode=production --stats errors-warnings --env modern
-          node bench/chromium-smoke.cjs dist/webOSUserScripts/userScript.js modern
           npx webpack --mode=production --stats errors-warnings
+          node bench/chromium-smoke.cjs dist/webOSUserScripts/userScript.js modern
           node bench/chromium-smoke.cjs dist/webOSUserScripts/userScript.js legacy
 
       # The same tests under c8: the report goes to the job summary, and the
@@ -132,7 +131,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: youtube_foxtended_ipk
-          path: out/youtube.leanback.v4_*_all.ipk
+          path: out/io.github.foxi69.foxtended_*_all.ipk
           if-no-files-found: error
           retention-days: 7
 

@@ -257,9 +257,9 @@ function manageObserverState() {
 
 if (document.characterSet === 'UTF-8' && getWebOSVersion() <= 4) {
   // Rules for the legacy font + emoji-render styling live in emoji-font.css
-  // (already imported above) and are gated by html.ytaf-legacy-emoji so they
+  // (already imported above) and are gated by html.foxtended-legacy-emoji so they
   // only apply on legacy webOS where this module actually loads.
-  document.documentElement.classList.add('ytaf-legacy-emoji');
+  document.documentElement.classList.add('foxtended-legacy-emoji');
 
   // The Noto fonts the rules in emoji-font.css fall back to. A <link>, not an
   // @import in that file: styles.js joins every stylesheet of the bundle into
@@ -274,7 +274,7 @@ if (document.characterSet === 'UTF-8' && getWebOSVersion() <= 4) {
   configAddChangeListener('enableLegacyEmojiFix', manageObserverState);
   
   // Pause scanning immediately on heavy nav states
-  window.addEventListener('ytaf-page-update', (e) => {
+  window.addEventListener('foxtended-page-update', (e) => {
     if (e.detail.isAccountSelector && isObserving) {
        textNodesToProcess.clear(); // Flush queue on big UI transitions
     }

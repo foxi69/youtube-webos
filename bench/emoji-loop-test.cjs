@@ -9,12 +9,12 @@
  *
  * On a page nothing is touching, a correct implementation converges to zero.
  *
- * Usage: node bench/emoji-loop-test.cjs [bundle] [frames]   (the legacy bundle)
+ * Usage: node bench/emoji-loop-test.cjs [bundle] [frames]
  */
 const { bootPage } = require('./harness.cjs');
 
-// The second argument is the number of frames here, not the build: this is
-// always the legacy bundle (the emoji fix is only in it).
+// The second argument is the number of frames here: this is always a
+// legacy run (the emoji fix is for webOS 3 and 4).
 const FRAMES = +(process.argv[3] || 60);
 
 // webOS 3 in the Chrome 38 environment as it is, without Element#remove.

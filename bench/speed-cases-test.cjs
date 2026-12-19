@@ -15,15 +15,14 @@
  *
  * Usage: node bench/speed-cases-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, readBundle, bootPage, failingXHR, trustedKey, wait, flavorFromArgs, UA } = require('./harness.cjs');
+const { createReporter, readBundle, bootPage, failingXHR, trustedKey, wait, flavorFromArgs, UA, setting } = require('./harness.cjs');
 
-// With `modern`, bootPage runs the modern bundle (webOS 22 and newer) in a
-// Chrome 87 environment with a webOS 23 user agent, instead of the legacy one
-// in a Chrome 38 one.
+// With `modern`, bootPage runs the bundle in a
+// Chrome 87 environment with a webOS 23 user agent, instead of a Chrome 38
+// one.
 const bundle = readBundle();
 const { modern } = flavorFromArgs();
 
-const GREEN = 404;
 // RELOAD_DELAY_MS in playback-speed.js, with room.
 const AFTER_DELAY_MS = 800 + 150;
 
@@ -45,7 +44,7 @@ const press = async (win, ...codes) => {
 const allErrors = [];
 
 function boot(cfg = {}, { live = false, page = 'WEB_PAGE_TYPE_WATCH', userAgent } = {}) {
-  const { win, errors, frames, evaluate } = bootPage({
+  const { win, errors, evaluate } = bootPage({
     code: bundle,
     bodyClass: page,
     inner: '<div id="ytlr-player__player-container-player"><video></video></div>',
@@ -93,21 +92,10 @@ function boot(cfg = {}, { live = false, page = 'WEB_PAGE_TYPE_WATCH', userAgent 
     getPlaybackRate() { return this.rate; }
   });
   evaluate();
-  const pump = frames.pump;
-  const toasts = () => Array.from(win.document.querySelectorAll('.ytaf-notification-container .message')).map((m) => m.textContent);
+  const toasts = () => Array.from(win.document.querySelectorAll('.foxtended-notification-container .message')).map((m) => m.textContent);
   const parse = (obj) => win.JSON.parse(win.JSON.stringify(obj));
-  const toggle = (label, on) => {
-    if (!win.document.querySelector('.ytaf-ui-container')) {
-      trustedKey(win, GREEN);
-      for (let i = 0; i < 20; i++) pump();
-    }
-    const input = Array.from(win.document.querySelectorAll('.ytaf-ui-container label'))
-      .find((l) => l.querySelector('.label-text')?.textContent === label)?.querySelector('input');
-    if (!input) throw new Error(label + ' switch missing');
-    input.checked = on;
-    input.dispatchEvent(new win.Event('change'));
-  };
-  return { win, p, log, errors, speed: win.ytafSpeed, toasts, parse, toggle, quality: (q) => { quality = q; } };
+  const toggle = (on) => setting(win, 'enablePlaybackSpeed').set(on);
+  return { win, p, log, errors, speed: win.foxtendedSpeed, toasts, parse, toggle, quality: (q) => { quality = q; } };
 }
 
 run(async () => {
@@ -152,7 +140,7 @@ run(async () => {
     const { win, speed, log, toasts } = boot({ enablePlaybackSpeed: false });
     speed.setSpeed(1.5);
     await wait(AFTER_DELAY_MS);
-    t('switched off: a speed key only says so', toasts().includes('Playback speed is disabled in YTAF settings') &&
+    t('switched off: a speed key only says so', toasts().includes('Playback speed is disabled in Foxtended settings') &&
       speed.getSpeed() === 1 && log.loads.length === 0, toasts().join(' | '));
     t('switched off: YouTube\'s speed menu is not offered', win.eval('({}).enableSpeedOptions') === false);
     win.close();
@@ -161,10 +149,10 @@ run(async () => {
     const { win, speed, log, toggle } = boot();
     speed.setSpeed(1.5, { immediate: true });
     t('a speed set at once reloads at once', log.loads.length === 1, log.loads.join());
-    toggle('Playback Speed Control', false);
+    toggle(false);
     t('switched off mid-video: back to 1x at once', log.loads.length === 2 && speed.getSpeed() === 1, log.loads.join());
-    toggle('Playback Speed Control', true);
-    toggle('Playback Speed Control', false);
+    toggle(true);
+    toggle(false);
     t('switched off at 1x: nothing to reload', log.loads.length === 2, log.loads.join());
     win.close();
   }
@@ -322,7 +310,7 @@ run(async () => {
     const { win, p, speed, log } = boot();
     // The player element's own setPlaybackRate is bound a second in.
     await wait(1100);
-    t('the player\'s setPlaybackRate is bound', p.__ytafSpeedBound === true && typeof p.__ytafOriginalSetPlaybackRate === 'function');
+    t('the player\'s setPlaybackRate is bound', p.__foxtendedSpeedBound === true && typeof p.__foxtendedOriginalSetPlaybackRate === 'function');
     // A player API object YouTube builds: the rate it is told is the viewer's pick in the menu.
     const api = win.eval('({})');
     const calls = [];

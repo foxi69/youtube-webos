@@ -4,7 +4,7 @@
  * And, further down, of the videos found to have none, so they are not asked
  * about again at every start of the app.
  */
-const STORAGE_KEY = 'ytaf-ai-videos';
+const STORAGE_KEY = 'foxtended-ai-videos';
 const MAX_ENTRIES = 2000;
 const TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const WRITE_DELAY_MS = 200;
@@ -84,7 +84,7 @@ export function removeAiVideo(id) {
  * Stored as "id:day,id:day" (the day it runs out, in days since 1970), not
  * JSON: up to NOT_AI_MAX entries are read with one split.
  */
-const NOT_AI_KEY = 'ytaf-not-ai-videos';
+const NOT_AI_KEY = 'foxtended-not-ai-videos';
 const NOT_AI_MAX = 3000;
 const NOT_AI_DAYS = 7;
 const NOT_AI_WRITE_DELAY_MS = 3000;

@@ -119,7 +119,7 @@ function urlOf(resource) {
 }
 
 function log(what, via, url) {
-  if (DEBUG || window.__ytaf_debug__) console.info('[PreviewHistory] ' + what + ' (' + via + '):', url);
+  if (DEBUG || window.__foxtended_debug__) console.info('[PreviewHistory] ' + what + ' (' + via + '):', url);
 }
 
 const originalFetch = window.fetch;
@@ -178,26 +178,26 @@ if (typeof originalFetch === 'function') {
 
 // A send held back for a kept start ping belongs to the operation it was made
 // in: open() and abort() start another one, and the held send is dropped.
-const nextOp = (xhr) => (xhr.__ytafOp = (xhr.__ytafOp || 0) + 1);
+const nextOp = (xhr) => (xhr.__foxtendedOp = (xhr.__foxtendedOp || 0) + 1);
 
 XMLHttpRequest.prototype.open = function (method, url) {
   nextOp(this);
   const urlStr = urlOf(url);
   const stats = urlStr.indexOf('/api/stats/') !== -1;
-  this.__ytafPreviewPing = stats && isPreviewPing(urlStr) ? { method, url: urlStr, headers: [] } : null;
-  this.__ytafCpn = null;
-  if (this.__ytafPreviewPing) {
+  this.__foxtendedPreviewPing = stats && isPreviewPing(urlStr) ? { method, url: urlStr, headers: [] } : null;
+  this.__foxtendedCpn = null;
+  if (this.__foxtendedPreviewPing) {
     log('Dropped a preview ping', 'XHR', urlStr);
     // An empty data: URL instead of the ping, as Tracking Block does: the
     // caller still gets its load event.
     return originalOpen.call(this, 'GET', 'data:text/plain,', arguments.length > 2 ? arguments[2] : true);
   }
   const cpn = stats && cpnOf(urlStr);
-  this.__ytafCpn = cpn || null;
+  this.__foxtendedCpn = cpn || null;
   return originalOpen.apply(this, arguments);
 };
 XMLHttpRequest.prototype.send = function (body) {
-  const preview = this.__ytafPreviewPing;
+  const preview = this.__foxtendedPreviewPing;
   if (preview) {
     keepStart(preview.url, () => new Promise((resolve) => {
       const x = new XMLHttpRequest();
@@ -208,21 +208,21 @@ XMLHttpRequest.prototype.send = function (body) {
     }));
     return originalSend.call(this);
   }
-  const pending = startBefore(this.__ytafCpn);
+  const pending = startBefore(this.__foxtendedCpn);
   if (!pending) return originalSend.apply(this, arguments);
-  this.__ytafCpn = null;
+  this.__foxtendedCpn = null;
   const self = this;
   const args = arguments;
-  const op = self.__ytafOp;
+  const op = self.__foxtendedOp;
   const go = () => {
-    if (self.__ytafOp === op) originalSend.apply(self, args);
+    if (self.__foxtendedOp === op) originalSend.apply(self, args);
   };
   pending.then(go);
 };
 // A dropped preview's headers, for its start ping sent later as it came.
 if (typeof originalSetHeader === 'function') {
   XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
-    if (this.__ytafPreviewPing) this.__ytafPreviewPing.headers.push([name, value]);
+    if (this.__foxtendedPreviewPing) this.__foxtendedPreviewPing.headers.push([name, value]);
     return originalSetHeader.apply(this, arguments);
   };
 }

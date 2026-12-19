@@ -73,7 +73,7 @@ function check() {
   const duration = video.duration;
   // No end (Infinity) or a very short video: left alone.
   if (!isFinite(duration) || duration <= END_MARGIN_S * 2) return;
-  // A seek to the very end while it plays (on modern builds SponsorBlock's
+  // A seek to the very end while it plays (on newer TVs SponsorBlock's
   // auto-skip of an outro goes there) or an ended video goes back too: the
   // player moves on from there. Otherwise, paused or seeking: a viewer who put
   // it near the end keeps it there.
@@ -94,7 +94,7 @@ function check() {
   }
 }
 
-// A seek to the end while it plays (on modern builds SponsorBlock's auto-skip
+// A seek to the end while it plays (on newer TVs SponsorBlock's auto-skip
 // of an outro goes there, or the viewer seeks into the last second) ends the
 // video, and the player or the queue moves on before the timer looks (seen on
 // the TV). The seek is sent
@@ -110,7 +110,7 @@ document.addEventListener('seeking', (evt) => {
   video.currentTime = 0;
 }, true);
 
-window.addEventListener('ytaf-page-update', (evt) => {
+window.addEventListener('foxtended-page-update', (evt) => {
   if (!evt.detail || !evt.detail.isWatch) repeatId = null;
 });
 // Another video ends it at once, whether or not that video ever played: back

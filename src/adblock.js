@@ -1492,11 +1492,11 @@ function hideRecommendedVideos(data, schema) {
   let list = results?.pivot?.sectionListRenderer;
   if (!list && schema?.pivotPath) list = getByPath(data, schema.pivotPath.slice(0, -1));
   if (!list || !Array.isArray(list.contents)) return;
-  const playlistId = data.currentVideoEndpoint?.watchEndpoint?.playlistId;
+  const { playlistId, videoId } = data.currentVideoEndpoint?.watchEndpoint || {};
   const kept = playlistId ? list.contents.filter((entry) => isPlaylistRow(entry, playlistId)) : [];
   if (DEBUG) debugLog(`NEXT: Hid ${list.contents.length - kept.length} recommended row(s)`);
   // Nothing left: the rows go, unless the Queue row comes (addQueueShelf).
-  if (!kept.length && results && results.pivot && !queueShelf()) {
+  if (!kept.length && results && results.pivot && !queueShelf(videoId)) {
     delete results.pivot;
     return;
   }

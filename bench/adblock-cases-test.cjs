@@ -14,14 +14,13 @@
  * Legacy runs as webOS 3, where the emoji fix is on; modern as webOS 23,
  * where it must change nothing.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
-const GREEN = 404;
 const pad = 'z'.repeat(600);   // over the filter's 500-byte gate
 const OPEN = '​', CLOSE = '‌';
 const SMILE = '😀';
@@ -64,23 +63,6 @@ function boot(cfg = {}, opts = {}) {
   evaluate();
   const P = (obj) => win.JSON.parse(NS(obj));
   return { win, doc, errors, xhr, P, XHR: win.XMLHttpRequest };
-}
-
-// A switch of the settings panel, by its label, set to `on`.
-function setSwitch(win, label, on) {
-  const doc = win.document;
-  if (!doc.querySelector('.ytaf-ui-container')) {
-    trustedKey(win, GREEN);
-  }
-  const panel = doc.querySelector('.ytaf-ui-container');
-  for (let i = 0; i < 20; i++) panel.ensurePage(i);
-  const row = Array.prototype.find.call(panel.querySelectorAll('label'), (l) => l.textContent.trim() === label);
-  if (!row) throw new Error('no "' + label + '" switch in the panel');
-  const input = row.querySelector('input');
-  if (input.checked !== on) {
-    input.checked = on;
-    input.dispatchEvent(new win.Event('change', { bubbles: true }));
-  }
 }
 
 run(async () => {
@@ -260,7 +242,7 @@ run(async () => {
       got[0].engagementActions.type === TYPE + 'SHOPPING' && Array.isArray(got[1].otherActions) &&
       got[2].engagementActions.length === 1 && got[2].engagementActions[0] === null && on.errors.length === 0,
       JSON.stringify(got) + on.errors.join(' | '));
-    setSwitch(on.win, 'Hide the Ask, Super Thanks and Shopping Buttons', false);
+    setting(on.win, 'hidePromoButtons').set(false);
     t(n('promo buttons, switched off in the panel: they stay from the next video'), types(on.P(full())).split(',').length === 5);
   }
 
@@ -441,11 +423,11 @@ run(async () => {
     t(n('XHR: a URL object is read too'), calls[0][2] === 'data:text/plain,' && calls[1].length === 1, JSON.stringify(calls));
 
     const hooked = XHR.prototype.open;
-    setSwitch(env.win, 'Reduce Telemetry & Tracking', false);
+    setting(env.win, 'enableTrackingBlock').set(false);
     calls = req('https://www.youtube.com/api/stats/qoe', 'q');
     t(n('Tracking Block off in the panel: the TV\'s own open() is back, telemetry goes out'),
       XHR.prototype.open !== hooked && calls[0][2] === 'https://www.youtube.com/api/stats/qoe' && calls[1][1] === 'q', JSON.stringify(calls));
-    setSwitch(env.win, 'Reduce Telemetry & Tracking', true);
+    setting(env.win, 'enableTrackingBlock').set(true);
     calls = req('https://www.youtube.com/api/stats/qoe', 'q');
     t(n('...on again: blocked again'), calls[0][2] === 'data:text/plain,', JSON.stringify(calls));
   }
@@ -455,11 +437,11 @@ run(async () => {
     const browse = () => P({ responseContext: { _pad: pad }, contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: {
       sectionListRenderer: { contents: [shelf([ad(), tile('toggle00001')])] } } } } } } });
     const items = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents[0].shelfRenderer.content.horizontalListRenderer.items;
-    setSwitch(env.win, 'Ad Blocking', false);
+    setting(env.win, 'enableAdBlock').set(false);
     t(n('Ad Blocking off in the panel: the ads stay'), items(browse()).length === 2);
     const calls = (() => { env.xhr.length = 0; const x = new env.XHR(); x.open('POST', 'https://www.youtube.com/api/stats/qoe'); return env.xhr.slice(); })();
     t(n('...and the Tracking Block, which is part of it, is off too'), calls[0][2] === 'https://www.youtube.com/api/stats/qoe', JSON.stringify(calls));
-    setSwitch(env.win, 'Ad Blocking', true);
+    setting(env.win, 'enableAdBlock').set(true);
     t(n('Ad Blocking on again: the ads go'), ids(items(browse())) === 'toggle00001');
   }
 

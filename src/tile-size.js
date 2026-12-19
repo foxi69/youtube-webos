@@ -108,7 +108,7 @@ function measureInset(list) {
 /**
  * Marks a row's shelf with the rem the row starts its first tile at (its
  * inset: 6.5 beside the guide, 4 on a channel page). tile-size.css pads,
- * clips and lines up the shelf's heading from it (--ytaf-inset, 6.5rem when
+ * clips and lines up the shelf's heading from it (--foxtended-inset, 6.5rem when
  * unknown). A row YouTube brings back scrolled (back from a video) takes the
  * inset of another row of its page that is at its start: a page starts all
  * its rows at the same place. An attribute: YouTube rewrites the class when
@@ -121,7 +121,7 @@ function markInset(list) {
   // A row away from its start keeps what it has; one with nothing yet asks
   // its page's other rows.
   if (Number.isNaN(inset)) {
-    if (shelf.hasAttribute('data-ytaf-inset')) return false;
+    if (shelf.hasAttribute('data-foxtended-inset')) return false;
     const section = list.closest('ytlr-section-list-renderer');
     for (const other of section ? section.querySelectorAll('yt-virtual-list') : []) {
       if (other.__instance?.props?.layout !== 'horizontal') continue;
@@ -130,16 +130,16 @@ function markInset(list) {
     }
     if (Number.isNaN(inset)) return false;
   }
-  if (shelf.getAttribute('data-ytaf-inset') === String(inset)) return false;
+  if (shelf.getAttribute('data-foxtended-inset') === String(inset)) return false;
   if (!insetRules.has(inset)) {
     insetRules.add(inset);
     if (!insetSheet) {
       insetSheet = document.createElement('style');
       document.head.appendChild(insetSheet);
     }
-    insetSheet.textContent += `[data-ytaf-inset="${inset}"]{--ytaf-inset:${inset}rem}`;
+    insetSheet.textContent += `[data-foxtended-inset="${inset}"]{--foxtended-inset:${inset}rem}`;
   }
-  shelf.setAttribute('data-ytaf-inset', String(inset));
+  shelf.setAttribute('data-foxtended-inset', String(inset));
   return true;
 }
 
@@ -287,9 +287,9 @@ function sync() {
   if (thumb !== was) document.addEventListener('focusin', onFocusBack);
   textExtra = thumb !== 1 && !textBroken && configRead('thumbnailTextSize') === 'full' ? TEXT_REM * (1 / thumb - 1) : 0;
   const root = document.documentElement;
-  root.classList.toggle('ytaf-tile-size', thumb !== 1);
-  root.classList.toggle('ytaf-tile-text-full', textExtra > 0);
-  root.style.setProperty('--ytaf-thumb-scale', String(thumb));
+  root.classList.toggle('foxtended-tile-size', thumb !== 1);
+  root.classList.toggle('foxtended-tile-text-full', textExtra > 0);
+  root.style.setProperty('--foxtended-thumb-scale', String(thumb));
   observer.disconnect();
   if (thumb !== 1) observer.observe(document.body, { childList: true, subtree: true });
   schedule();
@@ -301,7 +301,7 @@ function sync() {
  * 38) leaves the tiles alone and the panel does not offer the setting. The
  * same on webOS 4 and 5: `zoom` leaves the tiles' rem sizes as they are there.
  */
-export const tileSizeSupported = !!(window.CSS && CSS.supports && CSS.supports('--ytaf-x', '0')) && zoomScalesRem();
+export const tileSizeSupported = !!(window.CSS && CSS.supports && CSS.supports('--foxtended-x', '0')) && zoomScalesRem();
 
 /** Not in Chrome 53 and 68, in Chrome 79 and newer (measured 2026-12-15). */
 function zoomScalesRem() {

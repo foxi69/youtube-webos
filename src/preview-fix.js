@@ -43,10 +43,10 @@ import { isLegacyWebOS } from './webos-utils.js';
  * of the whole page.
  */
 
-const CLEAR_CLASS = 'ytaf-pfix-cleared';
+const CLEAR_CLASS = 'foxtended-pfix-cleared';
 // The app's own layers on <body>, as src/ui.js names them.
-const OWN_UI = '.ytaf-ui-container, .ytaf-dialog-backdrop, .ytaf-notification-container';
-const ON_CLASS = 'ytaf-pfix-clear';
+const OWN_UI = '.foxtended-ui-container, .foxtended-dialog-backdrop, .foxtended-notification-container';
+const ON_CLASS = 'foxtended-pfix-clear';
 const TICK_MS = 1000;
 const RESCAN_MS = 5000;
 // webOS 22 and newer: a focus move is looked up once the focus has stayed
@@ -61,7 +61,7 @@ const FULL_EVERY = 5;
 // thumbnail that only lies under its middle does not.
 const MIN_COVER = 0.5;
 // On webOS 22 and newer: the shadow is not cleared (yt-fixes.css).
-const MODERN_CLASS = 'ytaf-pfix-modern';
+const MODERN_CLASS = 'foxtended-pfix-modern';
 
 let legacy = false;
 let timer = null;
@@ -314,7 +314,7 @@ export function initPreviewFix() {
   // Its source taken away (a tile recycled) or failed: stopped too.
   document.addEventListener('emptied', onStopped, true);
   document.addEventListener('error', onStopped, true);
-  window.addEventListener('ytaf-page-update', sync);
+  window.addEventListener('foxtended-page-update', sync);
   configAddChangeListener('fixBlackPreviews', onSettingChange);
   configAddChangeListener('enableOledCareMode', onSettingChange);
   sync();

@@ -10,8 +10,8 @@
 <meta name="theme-color" content="#120c08">
 <script>
   try {
-    var th = localStorage.getItem('ytaf-site-theme'); if (th === 'blue' || th === 'red') document.documentElement.dataset.theme = th;
-    if (localStorage.getItem('ytaf-site-oled') === '1') document.documentElement.dataset.oled = '';
+    var th = localStorage.getItem('foxtended-site-theme'); if (th === 'blue' || th === 'red') document.documentElement.dataset.theme = th;
+    if (localStorage.getItem('foxtended-site-oled') === '1') document.documentElement.dataset.oled = '';
   } catch (e) {}
 </script>
 <meta property="og:type" content="website">
@@ -167,6 +167,7 @@
   summary { cursor: pointer; font-weight: 700; font-size: 18px; list-style: none; }
   summary::-webkit-details-marker { display: none; }
   summary::after { content: '+'; float: right; color: var(--a2); font-weight: 900; }
+  #faq summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
   details[open] summary::after { content: '–'; }
   details p { color: var(--muted); margin: 12px 0 0; }
   .faq { max-width: 820px; margin: 40px auto 0; }
@@ -240,7 +241,7 @@
     .brand span { display: none; }
   }
 
-  /* Themes: Blue and Red as in the app's settings panel; OLED-Care keeps the theme's colours on true black. */
+  /* Themes: Blue and Red as in the app's settings; OLED care keeps the theme's colours on true black. */
   html[data-theme="blue"] {
     --bg: #000d18; --bg2: #001a2e; --card: #03233a; --card2: #011829; --text: #eaf8ff; --muted: #9fb8c8;
     --a1: #00b8f0; --a2: #5fe3ff; --a3: #00d4ff; --rgb: 0, 212, 255; --rgb2: 0, 110, 255; --on: #001a2e; --soft: #bdf3ff;
@@ -307,7 +308,7 @@
       <div>
         <div class="tv">
           <video src="assets/demo.mp4" poster="assets/poster.jpg" autoplay muted loop playsinline preload="metadata"
-            aria-label="A 36-second tour of YouTube Foxtended on an LG TV: no ads, SponsorBlock, the settings panel, scrolling titles and the remote"></video>
+            aria-label="A 36-second tour of YouTube Foxtended on an LG TV: no ads, SponsorBlock, the settings, scrolling titles and the remote"></video>
         </div>
         <div class="stand"></div>
       </div>
@@ -331,12 +332,12 @@
     </div>
     <div class="wrap grid">
       <div class="card reveal"><div class="ic">🚫</div><h3>No ads</h3><p>A schema-based filter engine cleans Home, Search and Shorts, and drops QR-code, shop and "paid promotion" overlays during playback.</p></div>
-      <div class="card reveal"><div class="ic">⏭️</div><h3>SponsorBlock</h3><p>Every skip category, with its own colour on the seek bar. Auto, manual or seek-bar-only per category, and new segments are picked up while you watch.</p></div>
-      <div class="card reveal"><div class="ic">🎮</div><h3>Your remote, your rules</h3><p>All four colour buttons and 0-9 can run any action: playback speed, Sleep Timer, Audio-Only, Jump to Live, chapters, subtitles and more. The Magic Remote wheel seeks.</p></div>
+      <div class="card reveal"><div class="ic">⏭️</div><h3>SponsorBlock</h3><p>Every kind of part, with its own colour on the seek bar. Skip it, be asked first or only see it, and new parts are picked up while you watch.</p></div>
+      <div class="card reveal"><div class="ic">🎮</div><h3>Your remote, your rules</h3><p>All four colour buttons and 0-9 can run any action: speed, sleep timer, sound only, jump to live, chapters, subtitles and more. The Magic Remote wheel seeks.</p></div>
       <div class="card reveal"><div class="ic">⏩</div><h3>Playback speed</h3><p>0.25× to 2× with the pitch kept, on webOS 4 and newer: older TVs included, where YouTube's own app offers no speed control.</p></div>
       <div class="card reveal"><div class="ic">🌍</div><h3>Your subtitle language</h3><p>Auto-translated subtitles in about 30 languages, where the TV app normally offers about 16. Original audio in place of dubbed tracks.</p></div>
       <div class="card reveal"><div class="ic">🧹</div><h3>A cleaner feed</h3><p>Hide watched, short, old and repeated videos, blocked channels, title keywords, Mixes, Shorts, live and members-only videos. DeArrow replaces clickbait titles and thumbnails.</p></div>
-      <div class="card reveal"><div class="ic">🖤</div><h3>OLED care</h3><p>A black overlay on 🟥 Red while the audio plays, a true-black UI, Audio-Only Mode and adjustable UI brightness.</p></div>
+      <div class="card reveal"><div class="ic">🖤</div><h3>OLED care</h3><p>A black screen on 🟥 Red while the sound plays, a true-black look, a sound-only mode and adjustable menu brightness.</p></div>
       <div class="card reveal"><div class="ic">📋</div><h3>A video queue</h3><p>"Add to queue" in the long-press menu of any video: the queued videos play one after another, and a Queue row under the player shows them.</p></div>
       <div class="card reveal"><div class="ic">🔔</div><h3>Updates on the TV</h3><p>The app tells you about new releases and shows what is new after an update. With the Homebrew Channel, updating is one button.</p></div>
     </div>
@@ -346,19 +347,23 @@
     <div class="wrap center reveal">
       <div class="eyebrow">Settings</div>
       <h2>One button, <span class="grad">every setting</span></h2>
-      <p class="lead">Press 🟩 Green anywhere in the app. Real screenshots from an LG TV running webOS 26.</p>
+      <p class="lead">Press 🟩 Green anywhere in the app. Each setting says what it does, and a drawing shows the choice before you take it.</p>
     </div>
     <div class="wrap reveal">
-      <div class="tabs" role="tablist" aria-label="Settings tabs">
-        <button role="tab" aria-selected="true" data-img="filters" data-cap="Ad blocking and feed filters: Shorts, live, members-only and AI videos, watched and repeated videos, blocked channels and title keywords.">Filters</button>
-        <button role="tab" aria-selected="false" data-img="player" data-cap="Force Max Quality without AI-upscaled qualities, playback speed, Video Zoom, auto-translated subtitles and where they sit.">Player</button>
-        <button role="tab" aria-selected="false" data-img="interface" data-cap="Panel theme, sign-in and per-account settings, original untranslated titles, the clock, OLED-Care Mode, notifications and search with a keyboard.">Interface</button>
-        <button role="tab" aria-selected="false" data-img="sponsorblock" data-cap="Each SponsorBlock category: Auto Skip, Manual Skip, Show in Seek Bar or Disable, in its own colour.">SponsorBlock</button>
-        <button role="tab" aria-selected="false" data-img="shortcuts" data-cap="Give 0-9 and the four colour buttons any action: speed, Sleep Timer, Audio-Only, chapters, subtitles, Like and more.">Shortcuts</button>
-        <button role="tab" aria-selected="false" data-img="uitweaks" data-cap="UI brightness, tile previews and how they open, previews on playlist rows, and more: Liquid Glass look, Start Page, Thumbnail Size and the left menu further down.">UI Tweaks</button>
+      <div class="tabs" role="tablist" aria-label="Settings topics">
+        <button role="tab" aria-selected="true" data-img="home-feed" data-cap="Ads, Shorts, live, members-only and AI videos, watched and repeated videos, blocked channels and words in the title.">Home feed</button>
+        <button role="tab" aria-selected="false" data-img="browsing" data-cap="The start page, the left menu, thumbnails and their titles, previews, and what Search shows.">Browsing</button>
+        <button role="tab" aria-selected="false" data-img="picture-and-sound" data-cap="The best quality without AI-upscaled ones, or the best up to a limit, the codec, zoom and the original sound.">Picture and sound</button>
+        <button role="tab" aria-selected="false" data-img="subtitles" data-cap="Translated subtitles in about 30 languages, where they sit and how they look: the drawing shows your choice.">Subtitles</button>
+        <button role="tab" aria-selected="false" data-img="player" data-cap="The speed menu, seeking, time left, the most replayed graph, dislikes, and the video beside the comments.">Player</button>
+        <button role="tab" aria-selected="false" data-img="sponsorblock" data-cap="Each kind of part: skipped, asked about first, or only shown on the seek bar, in a colour you pick.">SponsorBlock</button>
+        <button role="tab" aria-selected="false" data-img="dearrow" data-cap="Titles and pictures written by viewers, in place of clickbait.">DeArrow</button>
+        <button role="tab" aria-selected="false" data-img="remote" data-cap="Give 0-9 and the four colour buttons any action: speed, sleep timer, sound only, chapters, subtitles, Like and more.">Remote</button>
+        <button role="tab" aria-selected="false" data-img="appearance" data-cap="Fox, Blue or Red, Liquid Glass, OLED care, menu brightness and the clock.">Appearance</button>
+        <button role="tab" aria-selected="false" data-img="app" data-cap="Accounts, tracking, notifications, updates and a fresh start.">App</button>
       </div>
-      <div class="tv"><img id="tour-img" src="assets/panel-filters.jpg" alt="The settings panel of YouTube Foxtended on the Filters tab, over YouTube's Gaming page" width="1600" height="900" loading="lazy"></div>
-      <p class="tour-cap" id="tour-cap" aria-live="polite">Ad blocking and feed filters: Shorts, live, members-only and AI videos, watched and repeated videos, blocked channels and title keywords.</p>
+      <div class="tv"><img id="tour-img" src="assets/settings-home-feed.jpg" alt="The Home feed topic of the settings of YouTube Foxtended" width="1280" height="720" loading="lazy"></div>
+      <p class="tour-cap" id="tour-cap" aria-live="polite">Ads, Shorts, live, members-only and AI videos, watched and repeated videos, blocked channels and words in the title.</p>
     </div>
   </section>
 
@@ -367,24 +372,24 @@
       <div class="reveal">
         <div class="eyebrow">SponsorBlock</div>
         <h2>Skip the <span class="grad">sponsor talk</span></h2>
-        <p class="lead">Segments submitted by the SponsorBlock community, each category in its own colour between the video's chapters. Skipped for you, or on a press of 🟦 Blue.</p>
+        <p class="lead">Parts marked by the SponsorBlock community, each kind in its own colour between the video's chapters. Skipped for you, or on a press of 🟦 Blue.</p>
         <ul>
           <li>Sponsor, intro, outro, self-promotion, reminders, filler and more</li>
-          <li>Highlights to jump to, and muted segments</li>
-          <li>Community chapters on videos that have none</li>
+          <li>Highlights to go to, and parts that only mute</li>
+          <li>Viewers' chapters on videos that have none</li>
         </ul>
       </div>
-      <div class="reveal"><div class="round"><img src="assets/panel-sponsorblock.jpg" alt="The SponsorBlock tab of the settings panel: each category with its own action and colour" width="1600" height="900" loading="lazy"><img src="assets/seekbar.png" alt="A seek bar with its chapters and SponsorBlock segments in their own colours" width="1760" height="85" loading="lazy"></div></div>
+      <div class="reveal"><div class="round"><img src="assets/settings-sponsorblock.jpg" alt="SponsorBlock in the settings: each kind of part with its own action and colour" width="1280" height="720" loading="lazy"><img src="assets/seekbar.png" alt="A seek bar with its chapters and SponsorBlock parts in their own colours" width="1760" height="85" loading="lazy"></div></div>
     </div>
   </section>
 
   <section>
     <div class="wrap split">
-      <div class="reveal"><img src="assets/remote.svg" alt="An LG remote: Red turns on the OLED black overlay" width="1280" height="420" loading="lazy"></div>
+      <div class="reveal"><img src="assets/remote.svg" alt="An LG remote: Red turns the screen black" width="1280" height="420" loading="lazy"></div>
       <div class="reveal">
         <div class="eyebrow">Remote control</div>
         <h2>Your remote, <span class="grad">your rules</span></h2>
-        <p class="lead">🟩 Green opens the settings, 🟥 Red blacks out the screen while the audio plays, 🟦 Blue skips a segment. Every colour button and 0-9 can be given any action you like.</p>
+        <p class="lead">🟩 Green opens the settings, 🟥 Red blacks out the screen while the audio plays, 🟦 Blue skips a part. Every colour button and 0-9 can be given any action you like.</p>
       </div>
     </div>
   </section>
@@ -393,22 +398,22 @@
     <div class="wrap center reveal">
       <div class="eyebrow">Look</div>
       <h2>Make it <span class="grad">yours</span></h2>
-      <p class="lead">Fox, Blue and Red panel themes, any of them in true black with OLED-Care Mode, and a Liquid Glass look for YouTube itself. Try them here: this page takes the theme you pick.</p>
+      <p class="lead">The settings in Fox, Blue or Red, or in true black with OLED care, and a Liquid Glass look for YouTube and the settings alike. Try them here: this page takes the theme you pick.</p>
       <div class="look-pick">
         <div class="tabs" role="group" aria-label="Page theme">
           <button type="button" data-pick="fox" aria-pressed="true">🦊 Fox</button>
           <button type="button" data-pick="blue" aria-pressed="false">💠 Blue</button>
           <button type="button" data-pick="red" aria-pressed="false">🔴 Red</button>
         </div>
-        <div class="tabs"><button type="button" data-oled-toggle aria-pressed="false">🖤 OLED-Care</button></div>
+        <div class="tabs"><button type="button" data-oled-toggle aria-pressed="false">🖤 OLED care</button></div>
       </div>
       <div class="look-strip">
-        <div class="round"><img src="assets/themes.png" alt="The settings panel in the Fox, Blue and Red themes, and in Fox with OLED-Care Mode" width="1648" height="240" loading="lazy"></div>
+        <div class="round"><img src="assets/themes.jpg" alt="The settings in Fox, Blue and Red, and in true black with OLED care" width="1648" height="300" loading="lazy"></div>
         <div class="hl" aria-hidden="true"></div>
         <button type="button" data-pick="fox" data-oled-off style="left:0" aria-label="Fox theme"></button>
         <button type="button" data-pick="blue" style="left:25.2%" aria-label="Blue theme"></button>
         <button type="button" data-pick="red" style="left:50.4%" aria-label="Red theme"></button>
-        <button type="button" data-pick="fox" data-oled-on style="left:75.7%" aria-label="Fox theme with OLED-Care"></button>
+        <button type="button" data-pick="fox" data-oled-on style="left:75.7%" aria-label="True black, with OLED care"></button>
       </div>
     </div>
   </section>
@@ -417,7 +422,10 @@
     <div class="wrap center reveal">
       <div class="eyebrow">Install</div>
       <h2>On your TV in <span class="grad">three steps</span></h2>
-      <p class="lead">First uninstall the official YouTube app. No root needed: LG's Developer Mode app is enough.</p>
+      <p class="lead">No root needed: LG's Developer Mode app is enough.</p>
+    </div>
+    <div class="wrap">
+      <div class="note"><b>Coming from version 0.12 or older, or another ad-free YouTube app?</b> Uninstall it first, then sign in to the new app and set it up again. YouTube Foxtended is an app of its own now and installs beside the old one, and uninstalling the old one clears the sign-in and settings of both. YouTube's official app can stay, but a cast from the phone then opens there: if you want it gone, uninstall it before you sign in too.</div>
     </div>
     <div class="wrap steps">
       <div class="card step reveal">
@@ -426,9 +434,8 @@
       </div>
       <div class="card step reveal">
         <h3>Add the repo link</h3>
-        <p>In the Homebrew Channel's settings, add only the one for your TV:</p>
-        <div class="code"><code><small>webOS 22 and newer</small>https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo-webos22.json</code><button type="button" data-copy>Copy</button></div>
-        <div class="code"><code><small>webOS 3-6 (or any TV)</small>https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo.json</code><button type="button" data-copy>Copy</button></div>
+        <p>In the Homebrew Channel's settings, add:</p>
+        <div class="code"><code><small>Every TV, webOS 3 and newer</small>https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo.json</code><button type="button" data-copy>Copy</button></div>
       </div>
       <div class="card step reveal">
         <h3>Install, then update in one press</h3>
@@ -439,8 +446,7 @@
       <table>
         <thead><tr><th>Package on the Releases page</th><th>For</th></tr></thead>
         <tbody>
-          <tr><td><code>youtube.leanback.v4_&lt;version&gt;_all_webOS22+.ipk</code></td><td><b>webOS 22 and newer</b> (2022+ TVs, webOS 26 included). Lighter and faster.</td></tr>
-          <tr><td><code>youtube.leanback.v4_&lt;version&gt;_all.ipk</code></td><td><b>webOS 3-6</b> (2016-2021 TVs). Also runs on newer TVs.</td></tr>
+          <tr><td><code>io.github.foxi69.foxtended_&lt;version&gt;_all.ipk</code></td><td><b>Every TV</b>, webOS 3 (2016) to webOS 26.</td></tr>
         </tbody>
       </table>
       <div class="note"><b>Without the Homebrew Channel:</b> install the downloaded <code>.ipk</code> with the <a href="https://github.com/webosbrew/dev-manager-desktop">Device Manager app</a> or the <a href="https://webostv.developer.lge.com/develop/tools/cli-installation">webOS TV CLI tools</a> (<code>ares-install</code>). webOS 1 and 2 (2014-2015 TVs) are not supported. More in the <a href="https://github.com/foxi69/youtube-webos#-installation">full guide</a> and <a href="https://github.com/foxi69/youtube-webos#-troubleshooting">troubleshooting</a>.</div>
@@ -466,10 +472,10 @@
     <div class="wrap faq reveal">
       <details><summary>Is this the official YouTube app?</summary><p>No. YouTube Foxtended is an unofficial, community-made app. It loads YouTube's own TV site and adds its features on top. It is not affiliated with or endorsed by Google, YouTube or LG.</p></details>
       <details><summary>Does my TV need to be rooted?</summary><p>No. LG's Developer Mode app is enough; on a TV in Developer Mode the developer session has to be extended now and then. On a rooted TV the app stays installed without that.</p></details>
-      <details><summary>Which TVs does it run on?</summary><p>LG TVs with webOS 3 to webOS 26, that is from 2016 on. Use the webOS 22+ package on 2022 and newer TVs, and the other one on webOS 3-6.</p></details>
+      <details><summary>Which TVs does it run on?</summary><p>LG TVs with webOS 3 to webOS 26, that is from 2016 on. One package runs on all of them.</p></details>
       <details><summary>Can I sign in with my account?</summary><p>Yes, like in YouTube's own app, or watch as a guest. Settings can be kept separately for each account on the TV.</p></details>
       <details><summary>Does it cost anything?</summary><p>No. It is free and open source under the GPL-3.0 licence. If it makes your TV nicer to use, you can <a href="https://ko-fi.com/foxi69">buy the developer a coffee on Ko-fi</a>.</p></details>
-      <details><summary>Something does not work. Where do I report it?</summary><p>Check the <a href="https://github.com/foxi69/youtube-webos#-troubleshooting">troubleshooting table</a> first, then open a <a href="https://github.com/foxi69/youtube-webos/issues/new?template=bug_report.yml">bug report</a> with the app version, the package and your webOS version.</p></details>
+      <details><summary>Something does not work. Where do I report it?</summary><p>Check the <a href="https://github.com/foxi69/youtube-webos#-troubleshooting">troubleshooting table</a> first, then open a <a href="https://github.com/foxi69/youtube-webos/issues/new?template=bug_report.yml">bug report</a> with the app version and your webOS version.</p></details>
     </div>
   </section>
 
@@ -480,9 +486,9 @@
           <div class="eyebrow" style="color:#7fd3f5">Support</div>
           <h2>Keep the fox <span class="grad">running</span></h2>
           <p class="lead">YouTube Foxtended is free and has no ads of its own. It is built and tested on real TVs in spare time, and YouTube changes something every few weeks. If the app makes your TV nicer to use, a coffee on Ko-fi keeps the fixes coming.</p>
-          <div class="cta"><a class="btn kofi" href="https://ko-fi.com/foxi69">☕ Buy me a coffee on Ko-fi</a><a class="btn ghost" href="https://github.com/foxi69/youtube-webos">★ Star on GitHub</a></div>
+          <div class="cta"><a class="btn kofi" href="https://ko-fi.com/foxi69">☕ Buy me a coffee on Ko&#8209;fi</a><a class="btn ghost" href="https://github.com/foxi69/youtube-webos">★ Star on GitHub</a></div>
         </div>
-        <div><img class="qr" src="assets/qr-kofi.svg" alt="QR code for ko-fi.com/foxi69" width="168" height="168" loading="lazy"><small>Scan with your phone. The app's About tab shows it too.</small></div>
+        <div><img class="qr" src="assets/qr-kofi.svg" alt="QR code for ko-fi.com/foxi69" width="168" height="168" loading="lazy"><small>Scan with your phone. The app's settings show it too, under App.</small></div>
       </div>
     </div>
   </section>
@@ -520,26 +526,26 @@
 </footer>
 
 <script>
-  // Settings tour: the tabs switch the screenshot and its caption.
+  // Settings tour: the topics switch the screenshot and its caption.
   var tabs = document.querySelectorAll('#tour .tabs button');
   var img = document.getElementById('tour-img');
   var cap = document.getElementById('tour-cap');
   tabs.forEach(function (b) {
     b.addEventListener('click', function () {
       tabs.forEach(function (o) { o.setAttribute('aria-selected', o === b ? 'true' : 'false'); });
-      img.src = 'assets/panel-' + b.dataset.img + '.jpg';
-      img.alt = 'The settings panel of YouTube Foxtended on the ' + b.textContent + ' tab';
+      img.src = 'assets/settings-' + b.dataset.img + '.jpg';
+      img.alt = 'The ' + b.textContent + ' topic of the settings of YouTube Foxtended';
       cap.textContent = b.dataset.cap;
     });
   });
-  // Page theme: Fox, Blue or Red, and OLED-Care, as in the app; remembered for the next visit.
+  // Page theme: Fox, Blue or Red, and OLED care, as in the app; remembered for the next visit.
   var html = document.documentElement;
   var logos = { fox: 'assets/logo.png', blue: 'assets/logo-blue.png', red: 'assets/logo-red.png' };
   var bars = { fox: '#120c08', blue: '#001a2e', red: '#1a1a1a' };
   function applyTheme(name, oled) {
     if (name === 'fox') delete html.dataset.theme; else html.dataset.theme = name;
     if (oled) html.dataset.oled = ''; else delete html.dataset.oled;
-    try { localStorage.setItem('ytaf-site-theme', name); localStorage.setItem('ytaf-site-oled', oled ? '1' : '0'); } catch (e) {}
+    try { localStorage.setItem('foxtended-site-theme', name); localStorage.setItem('foxtended-site-oled', oled ? '1' : '0'); } catch (e) {}
     document.querySelectorAll('[data-pick]:not(.look-strip button)').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.pick === name)); });
     document.querySelectorAll('[data-oled-toggle]').forEach(function (b) { b.setAttribute('aria-pressed', String(oled)); });
     document.querySelectorAll('img[src^="assets/logo"]').forEach(function (i) { i.src = logos[name]; });

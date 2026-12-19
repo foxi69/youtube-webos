@@ -5,7 +5,7 @@
  *
  * Usage: node bench/video-formats-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait, UA } = require('./harness.cjs');
+const { createReporter, bootPage, wait, UA, setting } = require('./harness.cjs');
 
 const pad = 'z'.repeat(600);
 
@@ -215,32 +215,22 @@ run(async () => {
     t('unknown response: not walked with only Skip AI-Upscaled Qualities on', walked(Object.assign({}, alone, { removeUpscaledFormats: true })) === 0);
   }
 
-  // ---- The panel row ----
+  // ---- The setting ----
   {
     const { win } = boot({ forceQuality: 'off' });
-    trustedKey(win, 404, win.document.body, 'keydown');
-    trustedKey(win, 404, win.document.body, 'keyup');
-    await wait(300);
-    const rows = Array.prototype.slice.call(win.document.querySelectorAll('.shortcut-control-row'));
-    const row = rows.find((r) => (r.querySelector('.shortcut-label') || {}).textContent.trim() === 'Force Max Quality');
-    const value = () => row.querySelector('.current-value').textContent;
+    const force = setting(win, 'forceQuality');
     const stored = () => {
-      const c = JSON.parse(win.localStorage.getItem('ytaf-configuration') || '{}');
+      const c = JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}');
       return c.forceQuality;
     };
-    const press = (code) => { row.focus(); trustedKey(win, code, row, 'keydown'); trustedKey(win, code, row, 'keyup'); };
-    const right = () => press(39);
-    const left = () => press(37);
-    t('panel: Force Max Quality is a choice row starting at Off', !!row && value() === 'Off', row ? value() : 'no row');
-    if (row) {
-      right(); await wait(260);
-      t('panel: Right picks Max', value() === 'Max' && stored() === 'max', value() + ' ' + stored());
-      right(); right(); right(); await wait(260);
-      t('panel: then Up to 1080p', value() === 'Up to 1080p' && stored() === 'up1080', value() + ' ' + stored());
-      left(); left(); left(); left(); await wait(260);
-      t('panel: Left back to Off', value() === 'Off' && stored() === 'off', value() + ' ' + stored());
-      left(); await wait(260);
-      t('panel: Left from Off goes round to Up to 480p', value() === 'Up to 480p' && stored() === 'up480', value() + ' ' + stored());
-    }
+    t('settings: Best quality starts at Off', force.value === 'Off', force.value);
+    force.step(); await wait(260);
+    t('settings: the next choice is Max', force.value === 'Max' && stored() === 'max', force.value + ' ' + stored());
+    force.step(); force.step(); force.step(); await wait(260);
+    t('settings: then Up to 1080p', force.value === 'Up to 1080p' && stored() === 'up1080', force.value + ' ' + stored());
+    force.step(-1); force.step(-1); force.step(-1); force.step(-1); await wait(260);
+    t('settings: back to Off', force.value === 'Off' && stored() === 'off', force.value + ' ' + stored());
+    force.pick('Up to 480p'); await wait(260);
+    t('settings: Up to 480p, the last choice', force.value === 'Up to 480p' && stored() === 'up480', force.value + ' ' + stored());
   }
 });

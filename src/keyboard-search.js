@@ -195,7 +195,7 @@ function inOwnTerritory(target) {
   if (!target || target.nodeType !== 1) return false;
   const tag = target.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable) return true;
-  return !!(target.closest && target.closest('.ytaf-ui-container'));
+  return !!(target.closest && target.closest('.foxtended-ui-container'));
 }
 
 function resetSession() {
@@ -365,6 +365,6 @@ function onKeyUp(evt) {
 // here never reaches YouTube's own handlers as well.
 window.addEventListener('keydown', onKeyDown, true);
 window.addEventListener('keyup', onKeyUp, true);
-window.addEventListener('ytaf-page-update', (evt) => {
+window.addEventListener('foxtended-page-update', (evt) => {
   if (!evt || !evt.detail || !evt.detail.isSearch) resetSession();
 });

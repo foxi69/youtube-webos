@@ -1,5 +1,5 @@
 /**
- * perf_mon.js — YTAF Engine Diagnostics
+ * perf_mon.js — Foxtended Engine Diagnostics
  * =====================================================================
  * Dev-only instrumentation for the webOS YouTube mod.
  *
@@ -277,7 +277,7 @@ export {};
     }
   })();
 
-  var BUNDLE_RE = /ytaf|userScript|webpack-internal|perf_mon/i;
+  var BUNDLE_RE = /foxtended|userScript|webpack-internal|perf_mon/i;
 
   // When the bundle is injected with eval() or an inline <script>, frames carry
   // no file URL at all — Chrome labels them VM<n>. Capture our own tag at boot
@@ -308,10 +308,10 @@ export {};
     [/hookedParse|SCHEMA_REGISTRY|walkAndProcess|adPlacements|trackingParams|TRACKING_PARAMS_RE/, 'adblock.js'],
     [/twemoji|EMOJI_RE|processTextNode/, 'emoji-font.js'],
     [/setPlaybackQualityRange|yt-player-quality/, 'video-quality.js'],
-    [/ytaf-hide-logo|oled-theme-active|ytaf-remove-borders|configWrite/, 'ui.js'],
+    [/foxtended-hide-logo|oled-theme-active|foxtended-remove-borders|configWrite/, 'ui.js'],
     [/webOs-watch/, 'watch.js'],
     [/whosWatching|identityBypass|attemptActiveBypass/, 'auto-login.js'],
-    [/WEB_PAGE_TYPE_|ytaf-page-update/, 'utils.js']
+    [/WEB_PAGE_TYPE_|foxtended-page-update/, 'utils.js']
   ];
 
   function moduleFromSource(fn) {
@@ -349,7 +349,7 @@ export {};
   var MODULE_FILES = [
     'adblock.js',
     'sponsorblock.js',
-    'Sponsorblock-UI.js',
+    'sponsorblock-parts.js',
     'return-dislike.js',
     'thumbnail-quality.js',
     'video-quality.js',
@@ -452,12 +452,8 @@ export {};
     setupConfigListeners: ['sponsorblock.js', 'Re-arms on a category mode change', 'free'],
     requestAF: ['sponsorblock.js', 'Coalesces overlay work into one frame', 'free'],
 
-    // ---- Sponsorblock-UI.js ---------------------------------------------
-    createPopup: ['Sponsorblock-UI.js', 'Builds the segment list popup', 'medium'],
-    updateSegments: ['Sponsorblock-UI.js', 'Rebuilds popup rows from segments', 'medium'],
-    togglePopup: ['Sponsorblock-UI.js', 'Shows or hides the segment popup', 'light'],
-    getSegmentColor: ['Sponsorblock-UI.js', 'Maps a category to its configured colour', 'free'],
-    formatTime: ['Sponsorblock-UI.js', 'Seconds to mm:ss', 'free'],
+    // ---- sponsorblock-parts.js ------------------------------------------
+    setMarkedParts: ['sponsorblock-parts.js', 'Keeps the marked parts for the settings', 'light'],
 
     // ---- return-dislike.js ----------------------------------------------
     fetchVideoData: ['return-dislike.js', 'Network: Return YouTube Dislike votes lookup', 'medium'],
@@ -508,12 +504,11 @@ export {};
     // ---- ui.js -----------------------------------------------------------
     eventHandler: ['ui.js', 'Global keydown router for shortcuts', 'hot'],
     handleShortcutAction: ['ui.js', 'Dispatches the mapped shortcut action', 'light'],
-    createOptionsPanel: ['ui.js', 'Builds the settings panel (lazy, one-off)', 'heavy'],
+    createSettingsPanel: ['settings-panel.js', 'Builds the settings screen (lazy, one-off)', 'medium'],
     showOptionsPanel: ['ui.js', 'Shows or hides settings and moves focus', 'medium'],
     initGlobalStyles: ['ui.js', 'One-time global stylesheet injection', 'free'],
     applyOledMode: ['ui.js', 'Toggles the OLED classes on <html>', 'light'],
     applyTheme: ['ui.js', 'Applies the UI theme classes', 'light'],
-    updateLogoState: ['ui.js', 'Swaps the logo variant for the theme', 'light'],
     applyLogoStyle: ['logo-style.js', 'Applies the YouTube Logo setting', 'light'],
     syncOledShelfOpacity: ['ui.js', 'Updates the shelf opacity property', 'free'],
     skipChapter: ['ui.js', 'Chapter navigation shortcut', 'medium'],
@@ -527,14 +522,9 @@ export {};
     resolveCached: ['ui.js', 'Cached multi-selector element lookup', 'medium'],
     updateShortcutCache: ['ui.js', 'Re-reads one shortcut binding', 'free'],
     triggerInternal: ['ui.js', 'Fires an internal YouTube UI action', 'light'],
-    createConfigCheckbox: ['ui.js', 'Settings row: boolean', 'light'],
-    createCycleControl: ['ui.js', 'Settings row: cycling enum', 'light'],
-    createSegmentControl: ['ui.js', 'Settings row: SponsorBlock category', 'light'],
-    createShortcutControl: ['ui.js', 'Settings row: key binding', 'light'],
-    createOpacityControl: ['ui.js', 'Settings row: opacity', 'light'],
 
     // ---- utils.js / config.js -------------------------------------------
-    updatePageState: ['utils.js', 'Detects page type, fires ytaf-page-update', 'light'],
+    updatePageState: ['utils.js', 'Detects page type, fires foxtended-page-update', 'light'],
     waitForChildAdd: ['utils.js', 'Promise over a scoped MutationObserver', 'medium'],
     getVideo: ['utils.js', 'Cached <video> lookup', 'free'],
     sendKey: ['utils.js', 'Synthesises a remote key event', 'light'],
@@ -665,12 +655,12 @@ export {};
       mod = moduleFromStack(stack) || moduleFromSource(fn) || (reg && reg.module) || (hint && hint.module) || null;
     }
     var o = {
-      module: mod || (ours ? 'ytaf (minified)' : 'youtube'),
+      module: mod || (ours ? 'foxtended (minified)' : 'youtube'),
       fn: name || (hint && hint.fn) || 'anonymous',
       role: reg ? reg.role : (hint && hint.role) || null,
       cost: reg ? reg.cost : null,
       ours: ours,
-      key: (mod || (ours ? 'ytaf' : 'yt')) + ':' + (name || (hint && hint.fn) || 'anon')
+      key: (mod || (ours ? 'foxtended' : 'yt')) + ':' + (name || (hint && hint.fn) || 'anon')
     };
     originCache.set(fn, o);
     return o;
@@ -849,7 +839,7 @@ export {};
 
   // ===================================================================
   // 6. PAGE STATE
-  //    utils.js already computes this and fires ytaf-page-update, but we
+  //    utils.js already computes this and fires foxtended-page-update, but we
   //    must not depend on the mod's own eventing to observe the mod — so
   //    we derive it independently and use the event only as a trigger.
   // ===================================================================
@@ -1770,7 +1760,7 @@ export {};
   //     Defaults mirror config.js — keep in sync when adding options.
   // ===================================================================
 
-  var CONFIG_KEY = 'ytaf-configuration';
+  var CONFIG_KEY = 'foxtended-configuration';
 
   var CONFIG_DEFAULTS = {
     uiTheme: 'blue-force-field',
@@ -2341,7 +2331,7 @@ export {};
         'adblock also wraps emoji inside frameworkUpdates on every response.',
       fns: ['manageObserverState', 'scanElement', 'processQueue', 'processTextNode'],
       probe: function () {
-        if (!hasClass('ytaf-legacy-emoji')) {
+        if (!hasClass('foxtended-legacy-emoji')) {
           return {
             state: 'idle',
             detail: 'Not a legacy webOS build (or the document is not UTF-8) — this module is inert.'
@@ -2527,10 +2517,10 @@ export {};
       module: 'logo-style.js',
       pages: ALL_PAGES,
       cost: 'free',
-      expect: 'html.ytaf-hide-logo is set. Static CSS only.',
+      expect: 'html.foxtended-hide-logo is set. Static CSS only.',
       fns: ['applyLogoStyle'],
       probe: function () {
-        var on = hasClass('ytaf-hide-logo');
+        var on = hasClass('foxtended-hide-logo');
         return {
           state: on ? 'firing' : 'stalled',
           detail: on ? 'Class applied. No runtime cost.' : 'Class missing from <html>.'
@@ -2546,11 +2536,11 @@ export {};
       pages: ALL_PAGES,
       cost: 'light',
       expect:
-        'html.ytaf-remove-borders is set. Static CSS, but blur and transparency raise GPU ' +
+        'html.foxtended-remove-borders is set. Static CSS, but blur and transparency raise GPU ' +
         'compositing cost on older panels.',
       fns: ['initGlobalStyles'],
       probe: function () {
-        var on = hasClass('ytaf-remove-borders');
+        var on = hasClass('foxtended-remove-borders');
         return {
           state: on ? 'firing' : 'stalled',
           detail: on ? 'Class applied. Watch FPS if the panel is a webOS 3 unit.' : 'Class missing.'
@@ -3330,7 +3320,7 @@ export {};
     });
 
     return {
-      schema: 'ytaf-perfmon/2',
+      schema: 'foxtended-perfmon/2',
       generatedAt: new Date().toISOString(),
       uptimeSec: Math.round((t - BOOT) / 100) / 10,
       runtime: {
@@ -3638,7 +3628,7 @@ export {};
    */
   function el(tag, styles, text) {
     var e = document.createElement(tag);
-    e.className = 'twemoji-injected ytaf-perf';
+    e.className = 'twemoji-injected foxtended-perf';
     if (styles) {
       for (var k in styles) {
         if (Object.prototype.hasOwnProperty.call(styles, k)) e.style[k] = styles[k];
@@ -3858,7 +3848,7 @@ export {};
     var title = el(
       'div',
       { fontSize: '17px', letterSpacing: '3px', color: C.tungsten, fontWeight: 'bold' },
-      'YTAF ENGINE DIAGNOSTICS'
+      'FOXTENDED ENGINE DIAGNOSTICS'
     );
     var pageBadge = el('div', { fontSize: '14px', letterSpacing: '2px', color: C.ink });
     head.appendChild(title);
@@ -4307,7 +4297,7 @@ export {};
   //     so `=== false` fails open there. Kept as a secondary check, and
   //     switchable via OPTIONS so tests can drive the sequence directly
   //     (no test harness can forge a trusted event).
-  var SYNTHETIC_KEY_FLAG = '__ytafSynthetic';
+  var SYNTHETIC_KEY_FLAG = '__foxtendedSynthetic';
 
   function isSyntheticKey(evt) {
     if (evt[SYNTHETIC_KEY_FLAG]) return true;
@@ -4463,7 +4453,7 @@ export {};
     if (OPTIONS.startVisible) show();
 
     console.info(
-      '%c[PERF] YTAF engine diagnostics armed. Press 0 three times to open the cluster; __PERF.help() lists the API.',
+      '%c[PERF] Foxtended engine diagnostics armed. Press 0 three times to open the cluster; __PERF.help() lists the API.',
       'color:#ffb648;font-weight:bold'
     );
   }
@@ -4603,7 +4593,7 @@ export {};
     help: function () {
       console.log(
         [
-          'YTAF ENGINE DIAGNOSTICS',
+          'FOXTENDED ENGINE DIAGNOSTICS',
           '',
           '  0 0 0 (within 1.5s)  toggle the instrument cluster',
           '  LEFT / RIGHT      change tab (ENGINE, FEATURES, FUNCTIONS, SYSTEMS)',

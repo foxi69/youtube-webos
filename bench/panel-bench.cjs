@@ -4,7 +4,7 @@
  * capture this showed up as a single 170.4 ms call and an fps drop 60 -> 32.
  *
  * Reports wall time and, more usefully for a slow device, the number of DOM
- * elements created per page - element creation and the resulting style/layout
+ * elements made - element creation and the resulting style/layout
  * work is what actually costs on Chromium 38.
  */
 const fs = require('fs');
@@ -31,8 +31,11 @@ const pumpFrame = () => { const q = rafQ; rafQ = []; for (const cb of q) cb(Date
 let created = 0;
 const realCreate = win.document.createElement.bind(win.document);
 win.document.createElement = function (t) { created++; return realCreate(t); };
+// The icons and the drawings.
+const realCreateNS = win.document.createElementNS.bind(win.document);
+win.document.createElementNS = function (ns, t) { created++; return realCreateNS(ns, t); };
 
-win.localStorage.setItem('ytaf-configuration', win.JSON.stringify({
+win.localStorage.setItem('foxtended-configuration', win.JSON.stringify({
   enableAdBlock: true, enableLegacyEmojiFix: true, enableSponsorBlock: true,
   enableReturnYouTubeDislike: true, thumbnailQuality: 'off', enableAutoLogin: true
 }));
@@ -51,25 +54,18 @@ setTimeout(async () => {
   const openMs = Number(process.hrtime.bigint() - t0) / 1e6;
   const openCreated = created - before;
 
-  const panel = win.document.querySelector('.ytaf-ui-container');
+  const panel = win.document.querySelector('.foxtended-ui-container');
   const visible = !!panel && panel.style.display === 'block';
-  const count = (sel) => { const p = panel && panel.querySelector(sel); return p ? p.getElementsByTagName('*').length : 0; };
-
   console.log(`=== ${label} ===`);
   console.log(`panel visible after the keypress : ${visible}`);
-  console.log(`createElement calls IN the handler: ${openCreated}`);
+  console.log(`elements made IN the handler      : ${openCreated}`);
   console.log(`handler wall time                 : ${openMs.toFixed(2)} ms`);
 
   // Let any deferred build work run.
   const beforeDefer = created;
   for (let f = 0; f < 30; f++) { pumpFrame(); await tick(); }
-  console.log(`createElement calls deferred to later frames: ${created - beforeDefer}`);
+  console.log(`elements made in later frames     : ${created - beforeDefer}`);
 
-  console.log('\nelements per page (after everything settles):');
-  for (const [name, sel] of [['Main', '#ytaf-page-main'], ['SponsorBlock', '#ytaf-page-sponsor'],
-                             ['Shortcuts', '#ytaf-page-shortcuts'], ['UI Tweaks', '#ytaf-page-ui-tweaks']]) {
-    console.log(`  ${name.padEnd(13)} ${String(count(sel)).padStart(4)}`);
-  }
   console.log(`  ${'TOTAL panel'.padEnd(13)} ${String(panel ? panel.getElementsByTagName('*').length : 0).padStart(4)}`);
   console.log(`\nJSON:${JSON.stringify({ openCreated, openMs: +openMs.toFixed(2), deferred: created - beforeDefer, visible })}`);
   process.exit(0);

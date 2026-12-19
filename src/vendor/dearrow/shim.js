@@ -1,5 +1,5 @@
 /**
- * [ytaf] Stand-ins for the DeArrow extension modules that titleFormatter.js
+ * [foxtended] Stand-ins for the DeArrow extension modules that titleFormatter.js
  * imports. Only formatTitleInternal() is called from here, and it takes every
  * setting as an argument, so these just need to exist.
  */
@@ -20,14 +20,15 @@ export const shouldCleanEmojis = async () => false;
 export const chromeP = null;
 
 /**
- * [ytaf] The formatter's \p{...} regexes are built from strings at runtime.
- * As literals, Babel expands them into enormous character classes for the
- * legacy build (~200 KB); browsers older than Chrome 64 (webOS 4 and below)
- * can't run them at all, so formatting is switched off there instead.
+ * [foxtended] The formatter's \p{...} regexes are built from strings at runtime.
+ * As literals, Babel expands them into enormous character classes
+ * (~200 KB); browsers without \p{Extended_Pictographic} (webOS 5 and below;
+ * \p{...} itself is Chrome 64) can't run them, so formatter.js uses the Title
+ * Case one there.
  */
 export const unicodeRegExpSupported = (() => {
   try {
-    new RegExp('\\p{L}', 'u');
+    new RegExp('[\\p{L}\\p{Extended_Pictographic}]', 'u');
     return true;
   } catch {
     return false;

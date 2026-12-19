@@ -96,8 +96,8 @@ function keepCaptionStyle() {
   if (changed) configWrite(BACKUP_KEY, backups);
 }
 
-const POSITION_CLASSES = { raised: 'ytaf-subs-raised', high: 'ytaf-subs-high' };
-const STYLE_ID = 'ytaf-subtitle-position';
+const POSITION_CLASSES = { raised: 'foxtended-subs-raised', high: 'foxtended-subs-high' };
+const STYLE_ID = 'foxtended-subtitle-position';
 
 function injectPositionStyle() {
   if (document.getElementById(STYLE_ID)) return;
@@ -165,7 +165,7 @@ if (typeof window !== 'undefined') {
   configAddChangeListener('subtitleDelay', ({ detail }) => { delayMs = subtitleDelayMs(detail.newValue); });
   installDelayHook();
   keepCaptionStyle();
-  window.addEventListener('ytaf-page-update', () => {
+  window.addEventListener('foxtended-page-update', () => {
     if (Date.now() - lastCheck >= MIN_CHECK_GAP_MS) keepCaptionStyle();
   });
   // config.js writes its waiting changes on this event before this listener

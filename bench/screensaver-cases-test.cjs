@@ -15,8 +15,8 @@
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, until } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -63,7 +63,7 @@ function boot(opts = {}) {
   player.getPlayerState = () => state.playerState;
   // The synthetic key presses the page receives.
   const keys = [];
-  doc.addEventListener('keydown', (e) => { if (e.__ytafSynthetic) keys.push(e.keyCode); }, true);
+  doc.addEventListener('keydown', (e) => { if (e.__foxtendedSynthetic) keys.push(e.keyCode); }, true);
 
   if (opts.clock) {
     opts.clock.now = win.Date.now();
@@ -265,7 +265,7 @@ run(async () => {
     const env = boot({ config: { shortcut_key_yellow: 'config_menu' }, clock });
     const echoes = [];
     env.doc.addEventListener('keydown', (e) => {
-      if (!e.__ytafSynthetic) return;
+      if (!e.__foxtendedSynthetic) return;
       setTimeout(() => {
         echoes.push(e.keyCode);
         trustedKey(env.win, YELLOW_ALT, env.doc.body, 'keydown', { isTrusted: undefined });
@@ -273,7 +273,7 @@ run(async () => {
       }, 5);
     }, true);
     const panelOpen = () => {
-      const c = env.doc.querySelector('.ytaf-ui-container');
+      const c = env.doc.querySelector('.foxtended-ui-container');
       return !!c && env.win.getComputedStyle(c).display !== 'none';
     };
     await wait(50);
@@ -296,7 +296,7 @@ run(async () => {
     // close right after it opened (600 ms of real time).
     await wait(700);
     clock.now += 1000;
-    env.win.ytaf_showOptionsPanel(false);
+    env.win.foxtended_showOptionsPanel(false);
     t(n('echo: precondition: the panel is closed again'), await until(() => !panelOpen(), 1000));
     clock.now += 1000;
     trustedKey(env.win, YELLOW, env.doc.body, 'keydown');
@@ -314,7 +314,7 @@ run(async () => {
     const env = boot({ config: { shortcut_key_yellow: 'config_menu' }, clock: {} });
     let pressed = false;
     env.doc.addEventListener('keydown', (e) => {
-      if (!e.__ytafSynthetic || pressed) return;
+      if (!e.__foxtendedSynthetic || pressed) return;
       pressed = e.keyCode;
       setTimeout(() => {
         trustedKey(env.win, YELLOW, env.doc.body, 'keydown');
@@ -326,7 +326,7 @@ run(async () => {
     await env.page('SHORTS');
     t(n('echo window: precondition: the keep-alive sent Yellow'), await until(() => pressed === YELLOW, 3000), String(pressed));
     t(n('echo window: a trusted Yellow inside it runs the Yellow binding'), await until(() => {
-      const c = env.doc.querySelector('.ytaf-ui-container');
+      const c = env.doc.querySelector('.foxtended-ui-container');
       return !!c && env.win.getComputedStyle(c).display !== 'none';
     }, 1000));
     env.win.close();

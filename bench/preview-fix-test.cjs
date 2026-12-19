@@ -9,9 +9,9 @@
  *
  *   node bench/preview-fix-test.cjs <bundle> [legacy|modern]
  *
- * legacy: the legacy bundle as webOS 3 (no elementsFromPoint: only the
+ * legacy: as webOS 3 (no elementsFromPoint: only the
  * surface pages over the video count) and as webOS 6 (elementsFromPoint: the
- * whole stack). modern: the modern bundle as webOS 23, on by default there too.
+ * whole stack). modern: as webOS 23, on by default there too.
  *
  * jsdom has no layout: getBoundingClientRect gives each element the rectangle
  * the case sets, and on webOS 6 document.elementsFromPoint returns, topmost
@@ -20,18 +20,17 @@
  * getComputedStyle (which applies the bundle's !important rules over them)
  * says what paints.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = require('./harness.cjs');
 
-// `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87 environment
-// with a webOS 23 user agent, instead of the legacy one in a Chrome 38 one.
+// `modern`: the bundle, in a Chrome 87 environment
+// with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
 const UA_WEBOS6 = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) ' +
   'Chrome/79.0.3945.79 Safari/537.36 WebAppManager webOS.TV-2021';
-const GREEN = 404;
-const CLEARED = 'ytaf-pfix-cleared';
-const ON = 'ytaf-pfix-clear';
+const CLEARED = 'foxtended-pfix-cleared';
+const ON = 'foxtended-pfix-clear';
 const TICK = 1150;   // one of the module's 1 s re-checks, and a little more
 
 const { t, run } = createReporter();
@@ -74,7 +73,7 @@ const ORDER = ['label1', 'tint1', 'glass1', 'shade1', 'thumb1', 'tile1', 'label2
 
 /** The bundle on the browse page as `webos` (3, 6 or 23), with `cfg` stored. */
 function boot(webos, cfg = {}) {
-  // webOS 6 runs the legacy bundle too, in the same Chrome 38 environment.
+  // webOS 6 runs in the same Chrome 38 environment.
   const { win, doc, errors, evaluate } = bootPage({
     code,
     html: PAGE,
@@ -137,25 +136,8 @@ function boot(webos, cfg = {}) {
     on: () => doc.documentElement.classList.contains(ON),
     style: (id) => win.getComputedStyle(doc.getElementById(id)),
     async page(type) { doc.body.className = 'WEB_PAGE_TYPE_' + type; await wait(30); },
-    openPanel() {
-      trustedKey(win, GREEN);
-      const tab = Array.prototype.find.call(doc.querySelectorAll('.ytaf-tab-btn'), (b) => b.textContent.trim() === 'UI Tweaks');
-      if (tab) tab.click();
-      return !!tab;
-    },
-    // The panel's Fix Black Tile Previews checkbox, or the one of `text` (null when not offered).
-    checkbox(text = 'Fix Black Tile Previews') {
-      const label = Array.prototype.find.call(doc.querySelectorAll('.ytaf-ui-container label'),
-        (l) => l.textContent.trim() === text);
-      return label ? label.querySelector('input[type=checkbox]') : null;
-    },
-    setBox(on, text) {
-      const b = env.checkbox(text);
-      if (!b) return false;
-      b.checked = on;
-      b.dispatchEvent(new win.Event('change', { bubbles: true }));
-      return true;
-    }
+    // The Fix black previews row, or another one.
+    box: (key = 'fixBlackPreviews') => setting(win, key)
   };
   return env;
 }
@@ -168,11 +150,11 @@ run(async () => {
       await wait(50);
       dflt.play();
       t('webOS 23: on by default: a playing preview is cleared', dflt.on() && dflt.cleared() !== '', dflt.cleared());
-      t('webOS 23: ...the panel offers it, checked', dflt.openPanel() && !!dflt.checkbox() && dflt.checkbox().checked);
+      t('webOS 23: ...the settings offer it, on', dflt.box().checked);
       // OLED-Care turned on while that preview is being fixed: the page it
       // paints black is cleared at once, not at the 5 s re-check.
       t('webOS 23: ...the page without a colour of its own is not cleared yet', dflt.cleared().indexOf('clearpage') === -1, dflt.cleared());
-      t('webOS 23: OLED-Care turned on while it plays', dflt.setBox(true, 'OLED-Care Mode (True Black UI)'));
+      t('webOS 23: OLED-Care turned on while it plays', dflt.box('enableOledCareMode').set(true).checked);
       t('webOS 23: ...the page OLED-Care blackened is cleared at once',
         dflt.cleared().indexOf('clearpage') !== -1 && dflt.style('clearpage').backgroundColor === 'rgba(0, 0, 0, 0)',
         dflt.cleared() + ' / ' + dflt.style('clearpage').backgroundColor);
@@ -182,7 +164,7 @@ run(async () => {
     // covers the preview on every TV (NicholasBly/youtube-webos#231), so the
     // fix runs anyway and the panel shows it checked and greyed out ----
     {
-      const OLED = 'OLED-Care Mode (True Black UI)';
+      const OLED = 'enableOledCareMode';
       const oled = boot(23, { fixBlackPreviews: false, enableOledCareMode: true });
       await wait(50);
       t('OLED-Care: <html> gets the fix\'s class with the setting off', oled.on(), oled.doc.documentElement.className);
@@ -190,16 +172,16 @@ run(async () => {
       // OLED-Care paints every surface page black: the one without a colour of its own too.
       t('OLED-Care: ...a playing preview is cleared, the page OLED-Care blackened too', oled.cleared() === 'browse,tile1,thumb1,shade1,tint1,clearpage', oled.cleared());
       t('OLED-Care: ...that page shows through', oled.style('clearpage').backgroundColor === 'rgba(0, 0, 0, 0)', oled.style('clearpage').backgroundColor);
-      t('OLED-Care: ...the panel shows it checked and disabled',
-        oled.openPanel() && !!oled.checkbox() && oled.checkbox().checked && oled.checkbox().disabled);
+      t('OLED-Care: ...the settings show it on, and not to be changed',
+        oled.box().checked && oled.box().dead);
       // OLED-Care turned off: the stored value (off) is back, the preview is no longer cleared.
-      t('OLED-Care: turned off in the panel', oled.setBox(false, OLED) && !oled.on(), oled.doc.documentElement.className);
+      t('OLED-Care: turned off in the panel', !oled.box(OLED).set(false).checked && !oled.on(), oled.doc.documentElement.className);
       t('OLED-Care: ...nothing stays cleared', oled.cleared() === '', oled.cleared());
-      t('OLED-Care: ...the box is unchecked and enabled again', !oled.checkbox().checked && !oled.checkbox().disabled);
+      t('OLED-Care: ...the row is off and can be changed again', !oled.box().checked && !oled.box().dead);
       // On again while the preview plays: cleared at once, not from the next preview.
-      t('OLED-Care: turned on again', oled.setBox(true, OLED) && oled.on());
+      t('OLED-Care: turned on again', oled.box(OLED).set(true).checked && oled.on());
       t('OLED-Care: ...the preview playing is cleared at once', oled.cleared() === 'browse,tile1,thumb1,shade1,tint1,clearpage', oled.cleared());
-      t('OLED-Care: ...the box is checked and disabled again', oled.checkbox().checked && oled.checkbox().disabled);
+      t('OLED-Care: ...the row is on and not to be changed again', oled.box().checked && oled.box().dead);
       t('OLED-Care: no errors', oled.errors.length === 0, oled.errors.join(' | '));
       oled.win.close();
     }
@@ -214,14 +196,13 @@ run(async () => {
     await wait(TICK);
     t('webOS 23: nothing cleared a second later either, and no stack is looked up',
       env.cleared() === '' && env.state.fromPoint.length === 0, env.cleared() + ' / ' + env.state.fromPoint.length);
-    const opened = env.openPanel();
-    t('webOS 23: the panel offers Fix Black Tile Previews, unchecked', opened && !!env.checkbox() && !env.checkbox().checked);
+    t('webOS 23: the panel offers Fix Black Tile Previews, unchecked', !env.box().checked);
 
     // Turned on (a TV that plays the sound over a black tile): the preview
     // playing now is cleared at once, its whole stack as on webOS 6.
     // The 5 s re-check counts from here: the switch starts its timer.
     const switchedOn = Date.now();
-    t('webOS 23: turned on in the panel', env.setBox(true) && env.on());
+    t('webOS 23: turned on in the panel', env.box().set(true).checked && env.on());
     t('webOS 23: ...the preview playing is cleared at once', env.cleared() === 'browse,tile1,thumb1,shade1,tint1', env.cleared());
     t('webOS 23: ...the browse page shows through', env.style('browse').backgroundColor === 'rgba(0, 0, 0, 0)',
       env.style('browse').backgroundColor);
@@ -259,7 +240,7 @@ run(async () => {
     // The settings panel open over the playing preview: it keeps its background.
     const panel = env.doc.createElement('div');
     panel.id = 'panelbox';
-    panel.className = 'ytaf-ui-container';
+    panel.className = 'foxtended-ui-container';
     panel.setAttribute('style', 'background-color: rgb(0, 0, 0)');
     env.doc.body.appendChild(panel);
     RECTS.panelbox = FULL;
@@ -275,11 +256,11 @@ run(async () => {
     // backdrop and box keep their background too.
     const backdrop = env.doc.createElement('div');
     backdrop.id = 'dlgbackdrop';
-    backdrop.className = 'ytaf-dialog-backdrop';
+    backdrop.className = 'foxtended-dialog-backdrop';
     backdrop.setAttribute('style', 'background-color: rgba(0, 0, 0, 0.6)');
     const dialog = env.doc.createElement('div');
     dialog.id = 'dlgbox';
-    dialog.className = 'ytaf-dialog';
+    dialog.className = 'foxtended-dialog';
     dialog.setAttribute('style', BLACK);
     backdrop.appendChild(dialog);
     env.doc.body.appendChild(backdrop);
@@ -298,7 +279,7 @@ run(async () => {
     env.doc.querySelector = function querySelector(sel) { return sel === 'ytlr-app' ? null : realQuery.call(this, sel); };
     const panel2 = env.doc.createElement('div');
     panel2.id = 'panelbox';
-    panel2.className = 'ytaf-ui-container';
+    panel2.className = 'foxtended-ui-container';
     panel2.setAttribute('style', BLACK);
     env.doc.body.appendChild(panel2);
     RECTS.panelbox = FULL;
@@ -442,16 +423,15 @@ run(async () => {
 
       // The setting, switched in the panel while a preview plays.
       env.play(TILE1);
-      env.openPanel();
-      t('webOS 3: the panel offers Fix Black Tile Previews, checked', !!env.checkbox() && env.checkbox().checked);
-      t('webOS 3: turned off in the panel', env.setBox(false));
+      t('webOS 3: the panel offers Fix Black Tile Previews, checked', env.box().checked);
+      t('webOS 3: turned off in the panel', !env.box().set(false).checked);
       t('webOS 3: ...<html> loses the fix\'s class', !env.on(), env.doc.documentElement.className);
       t('webOS 3: ...and the playing preview\'s page gets its background back at once',
         env.cleared() === '' && env.style('browse').backgroundColor === 'rgb(0, 0, 0)', env.cleared());
       env.play();
       await wait(TICK);
       t('webOS 3: off: a preview playing clears nothing', env.cleared() === '', env.cleared());
-      env.setBox(true);
+      env.box().set(true);
       t('webOS 3: turned on again: <html> gets the class back', env.on());
       env.play();
       t('webOS 3: ...and the next preview is cleared', env.cleared() === 'browse', env.cleared());
@@ -469,8 +449,7 @@ run(async () => {
       t('setting off: a playing preview clears nothing', env.cleared() === '' &&
         env.style('browse').backgroundColor === 'rgb(0, 0, 0)', env.cleared());
       // Turned on while that preview plays: it is fixed then, not from the next one.
-      env.openPanel();
-      t('setting off: turned on in the panel', env.setBox(true) && env.on());
+      t('setting off: turned on in the panel', env.box().set(true).checked && env.on());
       t('setting off, then on: the preview playing now is cleared at once', env.cleared() === 'browse' &&
         env.style('browse').backgroundColor === 'rgba(0, 0, 0, 0)', env.cleared());
       await wait(TICK);

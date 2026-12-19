@@ -5,11 +5,9 @@
  *
  *   node bench/clear-player-data-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait: sleep, UA } = require('./harness.cjs');
+const { createReporter, bootPage, wait: sleep, UA, setting } = require('./harness.cjs');
 
-const GREEN = 404;
-const LABEL = 'Clear YouTube\'s Player Data';
-const PENDING = 'ytaf-clear-player-data';
+const PENDING = 'foxtended-clear-player-data';
 const CLEARED = [
   'yt-player-bandwidth',
   'yt-player-performance-cap-active-set',
@@ -60,13 +58,10 @@ run(async () => {
   // ---- The button: two presses mark the data, nothing is removed yet ----
   {
     const { win, errors } = boot(storageWith({}));
-    trustedKey(win, GREEN);
-    const tabs = win.document.querySelectorAll('.ytaf-tab-btn');
-    tabs[tabs.length - 1].click();
-    const button = [...win.document.querySelectorAll('#ytaf-page-about button')].find((b) => b.textContent === LABEL);
-    t('the button is on the About tab', !!button);
+    const button = setting(win, '@clear');
+    t('the row is in the settings', button.value === 'Clear', button.value);
     button.click();
-    t('one press asks for a second', /press again/i.test(button.textContent), button.textContent);
+    t('one press asks for a second', button.value === 'Press OK again', button.value);
     t('...and marks nothing', win.localStorage.getItem(PENDING) === null);
     t('...and does not reload', reloads(errors) === 0, String(reloads(errors)));
     button.click();
@@ -77,6 +72,26 @@ run(async () => {
     t('no page errors', otherErrors(errors).length === 0, otherErrors(errors).join(' | '));
   }
 
+  // ---- The mark cannot be stored: it says so, and the next press tries again ----
+  {
+    const { win, errors } = boot(storageWith({}));
+    const button = setting(win, '@clear');
+    const proto = win.Storage.prototype;
+    const setItem = proto.setItem;
+    proto.setItem = function(key, value) {
+      if (key === PENDING) throw new Error('full');
+      return setItem.call(this, key, value);
+    };
+    button.click();
+    button.click();
+    t('a mark that cannot be stored is not called Done', button.value === 'Failed, OK tries again', button.value);
+    t('...and does not reload', reloads(errors) === 0, String(reloads(errors)));
+    proto.setItem = setItem;
+    button.click();
+    await sleep(50);
+    t('...and the next press marks the data and reloads', win.localStorage.getItem(PENDING) === '1' && reloads(errors) === 1, button.value);
+  }
+
   // ---- The next start: the player and device keys go, the rest stays ----
   {
     const { win, errors } = boot(storageWith({ [PENDING]: '1' }));
@@ -85,7 +100,7 @@ run(async () => {
     t('the player and device keys are gone', left.length === 0, left.join(', '));
     const changed = KEPT.filter((k) => win.localStorage.getItem(k) !== valueOf(k));
     t('accounts and paired devices stay as they were', changed.length === 0, changed.join(', '));
-    const cfg = JSON.parse(win.localStorage.getItem('ytaf-configuration') || '{}');
+    const cfg = JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}');
     t('this app\'s settings stay', cfg.enableAdBlock === false && cfg.seekStep === '10', JSON.stringify(cfg).slice(0, 80));
     t('the mark is gone', win.localStorage.getItem(PENDING) === null);
     t('no page errors', errors.length === 0, errors.join(' | '));

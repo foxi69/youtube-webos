@@ -5,11 +5,11 @@
  *
  *   node bench/new-features-test.cjs <bundle> [legacy|modern]
  *
- * `modern`: the modern bundle (webOS 22 and newer), in a Chrome 87
- * environment, instead of the legacy one in a Chrome 38 one. Both run with a
+ * `modern`: the bundle, in a Chrome 87
+ * environment, instead of a Chrome 38 one. Both run with a
  * webOS 23 user agent.
  */
-const { createReporter, bootPage, trustedKey, wait, UA } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, wait, UA, setting, settingRows } = require('./harness.cjs');
 
 const PREMIUM_URL = 'https://www.gstatic.com/youtube/img/branding/livingroom/premium/wordmark_truncated/fullcolor_white_57_2x_v2.png';
 const DEFAULT_URL = 'https://www.gstatic.com/youtube/img/branding/livingroom/youtube/wordmark/fullcolor_white_57_2x_v2.png';
@@ -38,7 +38,7 @@ function boot(cfg, extraHtml = '', storage = {}, before) {
     raf: 'manual',
     frameTime: 0,
     // Before the environment is applied: the Chrome 38 one takes this fetch
-    // away again, so only the modern bundle sees it.
+    // away again, so only a modern run sees it.
     setup(win) {
       win.fetch = () => Promise.reject(new Error('offline'));
       NS = win.JSON.stringify;
@@ -109,7 +109,7 @@ reporter.run(async () => {
     t(`[logo:${style}] left repositioned`, s.left === expectLeft, s.left);
     t(`[logo:${style}] width matches the asset`, s.width === expectWidth, s.width);
     t(`[logo:${style}] not hidden`,
-      !win.document.documentElement.classList.contains('ytaf-hide-logo'));
+      !win.document.documentElement.classList.contains('foxtended-hide-logo'));
     t(`[logo:${style}] YouTube's element is not written`,
       win.document.querySelector('ytlr-thumbnail-details').style.backgroundImage.indexOf(expectUrl) === -1);
   }
@@ -117,8 +117,8 @@ reporter.run(async () => {
     const { win } = boot({ logoStyle: 'hidden' }, LOGO_HTML);
     await wait(50);
     const cl = win.document.documentElement.classList;
-    t('[logo:hidden] hide class applied', cl.contains('ytaf-hide-logo'));
-    t('[logo:hidden] no wordmark class', !cl.contains('ytaf-logo-default') && !cl.contains('ytaf-logo-premium'));
+    t('[logo:hidden] hide class applied', cl.contains('foxtended-hide-logo'));
+    t('[logo:hidden] no wordmark class', !cl.contains('foxtended-logo-default') && !cl.contains('foxtended-logo-premium'));
     t('[logo:hidden] logo rendered hidden',
       win.getComputedStyle(win.document.querySelector('ytlr-logo-entity')).visibility === 'hidden');
   }
@@ -128,7 +128,7 @@ reporter.run(async () => {
     const { win } = boot({ logoStyle: 'toString' }, LOGO_HTML);
     await wait(50);
     t('[logo] unknown value shows the Default wordmark', shown(win).url.indexOf(DEFAULT_URL) !== -1 &&
-      win.document.documentElement.classList.contains('ytaf-logo-default'), shown(win).url);
+      win.document.documentElement.classList.contains('foxtended-logo-default'), shown(win).url);
   }
   {
     // Header not painted yet at startup, and painted again later with
@@ -153,8 +153,8 @@ reporter.run(async () => {
     await wait(50);
     const cl = win.document.documentElement.classList;
     t('[logo] one wordmark class at a time',
-      cl.contains('ytaf-logo-premium') && !cl.contains('ytaf-logo-default'));
-    t('[logo] stylesheet injected once', win.document.querySelectorAll('#ytaf-logo-style').length === 1);
+      cl.contains('foxtended-logo-premium') && !cl.contains('foxtended-logo-default'));
+    t('[logo] stylesheet injected once', win.document.querySelectorAll('#foxtended-logo-style').length === 1);
   }
 
   // ---------- 2. Live filter ----------
@@ -297,7 +297,7 @@ reporter.run(async () => {
     t('[sidebar] nothing hidden by default', JSON.stringify(sideTitles(out)) ===
       JSON.stringify([['Search', 'Home', 'Subscriptions'], ['Some Channel'], ['Music', 'Gaming']]),
       JSON.stringify(sideTitles(out)));
-    const stored = win.localStorage.getItem('ytaf-sidebar-entries');
+    const stored = win.localStorage.getItem('foxtended-sidebar-entries');
     t('[sidebar] the entries are learnt for the panel, without Home and the channels',
       stored === LEARNT, stored);
     win.close();
@@ -306,11 +306,11 @@ reporter.run(async () => {
     // webOS 25's Home is FEtopics: never listed, so it cannot be hidden; a
     // list saved by an older version, with Home switched off, loses it.
     const { win, NS } = boot({ enableAdBlock: false, hiddenSidebarEntries: ['FEtopics'] }, '', {
-      'ytaf-sidebar-entries': JSON.stringify([{ id: 'FEtopics', title: 'Home' }, { id: 'FEtopics_music', title: 'Music' }]) });
+      'foxtended-sidebar-entries': JSON.stringify([{ id: 'FEtopics', title: 'Home' }, { id: 'FEtopics_music', title: 'Music' }]) });
     await wait(300);
     const out = win.JSON.parse(NS({ responseContext: { _pad: pad }, items: [{ guideSectionRenderer: { items: [
       navEntry('Home', browseTo('FEtopics')), navEntry('Music', browseTo('FEtopics_music'))] } }] }));
-    const stored = win.localStorage.getItem('ytaf-sidebar-entries');
+    const stored = win.localStorage.getItem('foxtended-sidebar-entries');
     t('[sidebar] webOS 25 Home (FEtopics) stays and is not listed, also from an older saved list',
       JSON.stringify(sideTitles(out)) === '[["Home","Music"]]' &&
       stored === JSON.stringify([{ id: 'FEtopics_music', title: 'Music' }]), JSON.stringify(sideTitles(out)) + ' ' + stored);
@@ -325,7 +325,7 @@ reporter.run(async () => {
       JSON.stringify(sideTitles(out)) === JSON.stringify([['Home', 'Subscriptions'], ['Some Channel']]),
       JSON.stringify(sideTitles(out)));
     t('[sidebar] the hidden ones stay listed for the panel',
-      win.localStorage.getItem('ytaf-sidebar-entries') === LEARNT, win.localStorage.getItem('ytaf-sidebar-entries'));
+      win.localStorage.getItem('foxtended-sidebar-entries') === LEARNT, win.localStorage.getItem('foxtended-sidebar-entries'));
     // A flat list of entries, the shape the Shorts tests use.
     const flat = win.JSON.parse(NS({ responseContext: { _pad: pad }, items: [
       navEntry('Home', browseTo('FEwhat_to_watch')), navEntry('Music', browseTo('FEtopics_music'))] }));
@@ -338,45 +338,31 @@ reporter.run(async () => {
     win.close();
   }
   {
-    // The panel lists the learnt entries; ticking one hides it from the next guide on.
-    const { win, NS, pump } = boot({ enableAdBlock: false }, '', { 'ytaf-sidebar-entries': LEARNT });
+    // The settings list the learnt entries; OK on one hides it from the next guide on.
+    const { win, NS } = boot({ enableAdBlock: false }, '', { 'foxtended-sidebar-entries': LEARNT });
     await wait(300);
-    trustedKey(win, 404);
-    for (let i = 0; i < 20; i++) pump();
-    const section = Array.from(win.document.querySelectorAll('#ytaf-page-ui-tweaks .ytaf-settings-section'))
-      .find((s) => s.querySelector('.section-title')?.textContent === 'Hide Left Menu Entries');
-    t('[sidebar] a Hide Left Menu Entries section on UI Tweaks', !!section);
-    const rows = section ? Array.from(section.querySelectorAll('label')) : [];
-    t('[sidebar] one switch per learnt entry, all off',
-      JSON.stringify(rows.map((l) => l.textContent)) === JSON.stringify(['Search', 'Subscriptions', 'Music', 'Gaming']) &&
-      rows.every((l) => !l.querySelector('input').checked), JSON.stringify(rows.map((l) => l.textContent)));
-    const music = rows.find((l) => l.textContent === 'Music');
-    if (music) {
-      const input = music.querySelector('input');
-      input.checked = true;
-      input.dispatchEvent(new win.Event('change'));
-    }
+    const menu = setting(win, 'hiddenSidebarEntries');
+    const before = menu.list().map((e) => e.name + ' ' + e.note);
+    t('[sidebar] the Left menu row lists the learnt entries, all shown',
+      JSON.stringify(before) === JSON.stringify(['Search Shown', 'Subscriptions Shown', 'Music Shown', 'Gaming Shown']), JSON.stringify(before));
+    menu.pick('Music');
     await wait(300);
-    const saved = JSON.parse(win.localStorage.getItem('ytaf-configuration'));
-    t('[sidebar] ticking a switch saves the entry as hidden',
+    const saved = JSON.parse(win.localStorage.getItem('foxtended-configuration'));
+    t('[sidebar] OK on an entry saves it as hidden',
       JSON.stringify(saved.hiddenSidebarEntries) === JSON.stringify(['FEtopics_music']), JSON.stringify(saved.hiddenSidebarEntries));
     const out = win.JSON.parse(NS(sideGuide()));
     t('[sidebar] and the next guide comes without it',
       JSON.stringify(sideTitles(out)[2]) === JSON.stringify(['Gaming']), JSON.stringify(sideTitles(out)));
-    t('[sidebar] the switch stays ticked', !!music && music.querySelector('input').checked);
+    t('[sidebar] the entry is shown as hidden', menu.value === '1 hidden' && menu.list()[2].note === 'Hidden', menu.value);
     win.close();
   }
   {
     // A Hungarian TV's menu (as stored on a webOS 25 TV): the switches are in English all the same.
     const HU = JSON.stringify([{ id: 'search', title: 'Keresés' }, { id: 'FEsubscriptions', title: 'Feliratkozások' },
       { id: 'FElibrary', title: 'Könyvtár' }, { id: 'FEtopics_podcasts', title: 'Podcastok' }]);
-    const { win, pump } = boot({ enableAdBlock: false }, '', { 'ytaf-sidebar-entries': HU });
+    const { win } = boot({ enableAdBlock: false }, '', { 'foxtended-sidebar-entries': HU });
     await wait(300);
-    trustedKey(win, 404);
-    for (let i = 0; i < 20; i++) pump();
-    const section = Array.from(win.document.querySelectorAll('#ytaf-page-ui-tweaks .ytaf-settings-section'))
-      .find((s) => s.querySelector('.section-title')?.textContent === 'Hide Left Menu Entries');
-    const names = section ? Array.from(section.querySelectorAll('label')).map((l) => l.textContent) : [];
+    const names = setting(win, 'hiddenSidebarEntries').list().map((e) => e.name);
     t('[sidebar] the switches are named in English whatever language the menu came in',
       JSON.stringify(names) === JSON.stringify(['Search', 'Subscriptions', 'Library', 'Podcasts']), JSON.stringify(names));
     win.close();
@@ -384,33 +370,24 @@ reporter.run(async () => {
   {
     // A smaller menu (fewer entries) keeps a hidden entry listed, so it can be shown again.
     const { win, NS } = boot({ enableAdBlock: false, hiddenSidebarEntries: ['FEtopics_music'] }, '',
-      { 'ytaf-sidebar-entries': LEARNT });
+      { 'foxtended-sidebar-entries': LEARNT });
     await wait(300);
     win.JSON.parse(NS({ responseContext: { _pad: pad }, items: [{ guideSectionRenderer: { items: [
       navEntry('Search', { searchEndpoint: {} }), navEntry('Subscriptions', browseTo('FEsubscriptions'))] } }] }));
-    const list = JSON.parse(win.localStorage.getItem('ytaf-sidebar-entries')).map((e) => e.id).join(',');
+    const list = JSON.parse(win.localStorage.getItem('foxtended-sidebar-entries')).map((e) => e.id).join(',');
     t('[sidebar] a smaller menu keeps the hidden entry listed, and drops the others',
       list === 'search,FEsubscriptions,FEtopics_music', list);
     win.close();
   }
   {
     // A stored value that is not a list counts as nothing hidden; the switches still work.
-    const { win, NS, pump } = boot({ enableAdBlock: false, hiddenSidebarEntries: 'oops' }, '',
-      { 'ytaf-sidebar-entries': LEARNT });
+    const { win, NS } = boot({ enableAdBlock: false, hiddenSidebarEntries: 'oops' }, '',
+      { 'foxtended-sidebar-entries': LEARNT });
     await wait(300);
-    trustedKey(win, 404);
-    for (let i = 0; i < 20; i++) pump();
-    const section = Array.from(win.document.querySelectorAll('#ytaf-page-ui-tweaks .ytaf-settings-section'))
-      .find((s) => s.querySelector('.section-title')?.textContent === 'Hide Left Menu Entries');
-    const music = section && Array.from(section.querySelectorAll('label')).find((l) => l.textContent === 'Music');
-    t('[sidebar] with a broken stored value the section is still built', !!music);
-    if (music) {
-      const input = music.querySelector('input');
-      input.checked = true;
-      input.dispatchEvent(new win.Event('change'));
-    }
+    const picked = setting(win, 'hiddenSidebarEntries').pick('Music');
+    t('[sidebar] with a broken stored value the entries are still listed', picked === '1 hidden', picked);
     const out = win.JSON.parse(NS(sideGuide()));
-    t('[sidebar] and ticking a switch still hides the entry',
+    t('[sidebar] and OK on one still hides the entry',
       JSON.stringify(sideTitles(out)[2]) === JSON.stringify(['Gaming']), JSON.stringify(sideTitles(out)));
     win.close();
   }
@@ -419,7 +396,7 @@ reporter.run(async () => {
     // while an entry is hidden or none is learnt yet.
     const bare = { enableAdBlock: false, enableAutoLogin: false };
     const a = boot(Object.assign({ hiddenSidebarEntries: ['FEtopics_music'] }, bare), '',
-      { 'ytaf-sidebar-entries': LEARNT });
+      { 'foxtended-sidebar-entries': LEARNT });
     await wait(300);
     const out = a.win.JSON.parse(a.NS(sideGuide()));
     t('[sidebar] a hidden entry keeps the hook in with nothing else on',
@@ -429,87 +406,77 @@ reporter.run(async () => {
     await wait(300);
     b.win.JSON.parse(b.NS(sideGuide()));
     t('[sidebar] and so does an empty list to learn',
-      b.win.localStorage.getItem('ytaf-sidebar-entries') === LEARNT);
+      b.win.localStorage.getItem('foxtended-sidebar-entries') === LEARNT);
     b.win.close();
   }
   {
-    const { win, pump } = boot({}, '');
+    const { win } = boot({}, '');
     await wait(300);
-    trustedKey(win, 404);
-    for (let i = 0; i < 20; i++) pump();
-    const section = Array.from(win.document.querySelectorAll('#ytaf-page-ui-tweaks .ytaf-settings-section'))
-      .find((s) => s.querySelector('.section-title')?.textContent === 'Hide Left Menu Entries');
-    t('[sidebar] before the menu has loaded, the section says so',
-      !!section && /None yet/.test(section.textContent) && !section.querySelector('label'));
+    const menu = setting(win, 'hiddenSidebarEntries');
+    menu.open();
+    const said = win.document.querySelector('.grp.say');
+    t('[sidebar] before the menu has loaded, the row says so', !!said && /None yet/.test(said.textContent));
     win.JSON.parse(win.JSON.stringify(sideGuide()));
-    const rows = section ? section.querySelectorAll('label').length : 0;
-    t('[sidebar] and lists the entries once it has', rows === 4, String(rows));
+    await wait(50);
+    // The list that is open, not one opened again.
+    const names = () => Array.from(win.document.querySelectorAll('.opt span:not([class])'), (x) => x.textContent).join();
+    t('[sidebar] and lists the entries once it has', names() === 'Search,Subscriptions,Music,Gaming', names());
+    const chosen = () => (win.document.querySelector('.opt.focus span') || {}).textContent;
+    for (let i = 0; i < 2; i++) win.document.querySelector('.foxtended-ui-container').dispatchEvent(trustedKey(win, 40));
+    const was = chosen();
+    const turned = sideGuide();
+    turned.items[2].guideSectionRenderer.items.reverse();
+    win.JSON.parse(win.JSON.stringify(turned));
+    await wait(50);
+    t('[sidebar] the chosen entry stays chosen when the menu comes in another order',
+      was === 'Music' && names() === 'Search,Subscriptions,Gaming,Music' && chosen() === 'Music', `${was}; ${names()}; ${chosen()}`);
+    turned.items[2].guideSectionRenderer.items.pop();
+    win.JSON.parse(win.JSON.stringify(turned));
+    await wait(50);
+    const ok = () => win.document.querySelector('.foxtended-ui-container').dispatchEvent(trustedKey(win, 13));
+    ok();
+    t('[sidebar] with the chosen entry gone none is chosen, and OK hides no other one',
+      names() === 'Search,Subscriptions,Gaming' && chosen() === undefined, `${names()}; ${chosen()}`);
+    win.document.querySelector('.foxtended-ui-container').dispatchEvent(trustedKey(win, 40));
+    t('[sidebar] and an arrow in the same list picks one again', chosen() === 'Search' && menu.value === 'All shown', chosen() + '; ' + menu.value);
     win.close();
   }
 
-  // ---------- 3. Page 1 sizing ----------
+  // ---------- 3. The settings ----------
   {
-    const { win, pump } = boot({});
+    const { win } = boot({});
     await wait(300);
-    trustedKey(win, 404);
-    for (let i = 0; i < 20; i++) pump();
-    const filters = win.document.querySelector('#ytaf-page-filters');
-    const ui = win.document.querySelector('#ytaf-page-interface');
-    t('[panel] Remove Live Videos row present',
-      !!filters && /Remove Live Videos/.test(filters.textContent), filters && filters.textContent.slice(0, 80));
-    t('[panel] AI Videos row present',
-      !!filters && /AI Videos/.test(filters.textContent) && !/Mark AI Videos/.test(filters.textContent));
-    t('[panel] YouTube Logo is now a selector, not a checkbox',
-      !!ui && /YouTube Logo/.test(ui.textContent) &&
-      !/Hide YouTube Logo/.test(ui.textContent));
-    const css = Array.from(win.document.querySelectorAll('style')).map((s) => s.textContent).join('\n');
-    t('[panel] sectioned-page density rules shipped', /\.ytaf-page-sectioned label/.test(css));
-    t('[panel] settings page can scroll rather than clip', /overflow-y:\s*auto/.test(css));
+    const rows = settingRows(win);
+    t('[settings] rows for the live videos, the AI videos and the YouTube logo',
+      ['removeLiveVideos', 'aiVideos', 'logoStyle'].every((key) => rows.some((r) => r.key === key)), rows.length + ' rows');
   }
 
   {
-    // AI Videos: one Show / Mark / Remove row, usable with Ad Blocking off
-    // (Mark works without it).
+    // AI videos: Shown, Marked or Hidden, usable with Ads shown (Marked works
+    // without it).
     const h = boot({ enableAdBlock: false, aiVideos: 'remove' });
     await wait(300);
-    trustedKey(h.win, 404);
-    for (let i = 0; i < 20; i++) h.pump();
-    const row = h.win.document.querySelector('#ytaf-ai-videos');
-    const value = () => row.querySelector('.current-value').textContent;
-    t('[panel] AI Videos is one row showing the stored choice, Remove saying it needs Ad Blocking',
-      !!row && value() === 'Remove (needs Ad Blocking)', row && value());
-    t('[panel] AI Videos stays usable when Ad Blocking is off', row.tabIndex === 0 && row.style.opacity !== '0.5');
-    t('[panel] no separate Remove / Mark AI checkboxes', !h.win.document.querySelector('#ytaf-remove-ai, #ytaf-mark-ai'));
-    const adBlock = [...h.win.document.querySelectorAll('.ytaf-ui-container label')]
-      .find((l) => l.textContent.trim() === 'Ad Blocking').querySelector('input');
-    adBlock.checked = true;
-    adBlock.dispatchEvent(new h.win.Event('change', { bubbles: true }));
-    await wait(50);
-    t('[panel] Ad Blocking switched on: the row says Remove', value() === 'Remove', value());
+    const row = setting(h.win, 'aiVideos');
+    t('[settings] AI videos shows the stored choice, and says what Hidden needs',
+      row.value === 'Hidden' && /Hidden needs Ads set to Hidden/.test(row.text), row.value + ' ' + row.text);
+    t('[settings] AI videos can be set with the ads shown', !row.dead && row.pick('Marked') === 'Marked' && setting(h.win, 'enableAdBlock').value === 'Shown', row.value);
     h.win.close();
   }
   {
     const h = boot({ enableAdBlock: true, aiVideos: 'show' });
     await wait(300);
-    trustedKey(h.win, 404);
-    for (let i = 0; i < 20; i++) h.pump();
-    const row = h.win.document.querySelector('#ytaf-ai-videos');
-    const value = () => row.querySelector('.current-value').textContent;
-    t('[panel] AI Videos starts at Show', value() === 'Show', value());
-    row.click();
-    t('[panel] OK cycles to Mark', value() === 'Mark', value());
-    row.click();
+    const row = setting(h.win, 'aiVideos');
+    t('[settings] AI videos starts at Shown', row.value === 'Shown', row.value);
+    t('[settings] then Marked', row.step() === 'Marked', row.value);
+    row.step();
     await wait(300);
-    t('[panel] ...then Remove', value() === 'Remove', value());
-    const saved = JSON.parse(h.win.localStorage.getItem('ytaf-configuration'));
-    t('[panel] the choice persists as one setting', saved.aiVideos === 'remove' && !('markAiVideos' in saved) && !('removeAiVideos' in saved), JSON.stringify([saved.aiVideos, saved.markAiVideos, saved.removeAiVideos]));
+    t('[settings] ...then Hidden', row.value === 'Hidden', row.value);
+    const saved = JSON.parse(h.win.localStorage.getItem('foxtended-configuration'));
+    t('[settings] the choice persists as one setting', saved.aiVideos === 'remove' && !('markAiVideos' in saved) && !('removeAiVideos' in saved), JSON.stringify([saved.aiVideos, saved.markAiVideos, saved.removeAiVideos]));
     h.win.close();
     const h2 = boot(saved);
     await wait(300);
-    trustedKey(h2.win, 404);
-    for (let i = 0; i < 20; i++) h2.pump();
-    const row2 = h2.win.document.querySelector('#ytaf-ai-videos');
-    t('[panel] persisted Remove is shown after a restart', row2.querySelector('.current-value').textContent === 'Remove');
+    t('[settings] the stored choice is shown after a restart', setting(h2.win, 'aiVideos').value === 'Hidden');
     h2.win.close();
   }
 

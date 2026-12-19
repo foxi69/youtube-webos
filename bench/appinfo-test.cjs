@@ -10,6 +10,8 @@
  * the webOS version from "webOS.TV-<year>" ($platformName$-$platformVersion$)
  * and, failing that, the firmware after "_TV_O18/".
  *
+ * Also the app id, and the DIAL name YouTube: the TV starts a cast by it.
+ *
  * Usage: node bench/appinfo-test.cjs
  */
 const fs = require('fs');
@@ -27,7 +29,8 @@ const t = (name, ok, detail) => report(name, ok, detail !== undefined && `got: $
 const userAgentOf = (file) => {
   const full = path.join(ROOT, file);
   if (!fs.existsSync(full)) return { missing: true };
-  return { ua: JSON.parse(fs.readFileSync(full, 'utf8')).vendorExtension?.userAgent };
+  const info = JSON.parse(fs.readFileSync(full, 'utf8'));
+  return { ua: info.vendorExtension?.userAgent, id: info.id, dial: info.dialAppName };
 };
 
 const src = userAgentOf('assets/appinfo.json');
@@ -36,5 +39,7 @@ t('assets/appinfo.json: the user agent sends O18', src.ua === EXPECTED, JSON.str
 const built = userAgentOf('dist/appinfo.json');
 t('dist/appinfo.json exists (run after a build)', !built.missing);
 t('dist/appinfo.json: the packaged user agent sends O18', built.ua === EXPECTED, JSON.stringify(built.ua));
+t('dist/appinfo.json: the app id', built.id === 'io.github.foxi69.foxtended', JSON.stringify(built.id));
+t('dist/appinfo.json: the DIAL name is YouTube', built.dial === 'YouTube', JSON.stringify(built.dial));
 
 done();
