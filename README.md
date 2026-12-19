@@ -413,6 +413,7 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 | **End cards** | The video tiles that cover the picture in the last seconds. | Shown |
 | **Ask, Thanks, Shopping** | Three buttons in the player's row. Applies from the next video. | Shown |
 | **Shrink beside menus** | The video gets smaller and plays on next to the comments and menus, not behind them. | Off |
+| **Search over the video** | Yellow opens YouTube's search and the video plays on, darkened, behind it and its results. Back returns to the video. Previews of the results stay off meanwhile, and SponsorBlock waits until you are back. | Off |
 | **Comments at the end** | Opens the comments when the video is over. Only with autoplay off. | Off |
 | **Remove black text boxes** | Takes away the boxes YouTube puts behind titles and times to save memory. | On |
 
