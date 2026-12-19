@@ -65,7 +65,7 @@ run(async () => {
   t(n('the first rows, AI videos, the time saved and the parts wait for nothing'), FREE.every((key) => !setting(win, key).dead));
 
   // The clock's rows, and the one that OLED care keeps on.
-  const clock = ['clockDuringPlayback', 'showWatchTime', 'clockBackground'];
+  const clock = ['clockDuringPlayback', 'clockHiddenInMenus', 'showWatchTime', 'clockBackground'];
   setting(win, 'clockMode').pick('Off');
   t(n('the clock off: its rows wait for it'), clock.every((key) => /Turn on the clock first/.test(setting(win, key).text)));
   setting(win, 'clockMode').pick('Time');

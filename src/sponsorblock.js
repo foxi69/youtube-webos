@@ -2251,7 +2251,7 @@ class SponsorBlockHandler {
     let targetSeg = null;
 
     for (let i = list.length - 1; i >= 0; i--) {
-        if (list[i].start < currentTime - 2) {
+        if (list[i].start < currentTime - 3) {
             targetSeg = list[i];
             break;
         }

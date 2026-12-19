@@ -145,6 +145,8 @@ export const shortcutActions = {
   sb_manual_skip: 'Skip or go to highlight',
   sb_whitelist_channel: 'Never skip on this channel',
   jump_to_live: 'Jump to live',
+  next_video: 'Next video',
+  toggle_stats: 'Stats for nerds',
   config_menu: 'Open settings',
   speed_up: 'Speed up',
   speed_down: 'Speed down',
@@ -507,6 +509,7 @@ const configOptions = new Map([
   ['logoStyle', { default: 'default', desc: 'YouTube logo' }],
   ['clockMode', { default: 'off', desc: 'Clock' }],
   ['clockDuringPlayback', { default: false, desc: 'Also during a video' }],
+  ['clockHiddenInMenus', { default: false, desc: 'Not in the menus' }],
   // How long videos have played since the app started, after the time (watch-time.js).
   ['showWatchTime', { default: false, desc: 'Time watched' }],
   ['clockBackground', { default: 'glass', desc: 'Clock background' }],

@@ -14,7 +14,7 @@
  * is counted. The sleep timer's and the keep-alive's long timers are held by
  * the test and run when it says.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, until } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -725,6 +725,48 @@ run(async () => {
     await env.press(D(K.live));
     t(n('jump to live: the player refusing is "Live edge not available"'), /Live edge not available/.test(env.toasts()) &&
       !/Jumped/.test(env.toasts()), env.toasts());
+  }
+
+  // ---- Next video: the command of YouTube's own Next button ----
+  for (const refuses of [false, true]) {
+    const env = await boot({ shortcut_key_5: 'next_video' });
+    const sent = [];
+    const resolveCommand = (cmd) => { if (refuses) throw new Error('no'); sent.push(cmd); return true; };
+    env.win._yttv = { resolver: Object.assign(function Resolver() {}, { instance: { resolveCommand } }) };
+    await env.press(D(5));
+    await until(() => sent.length || /Next video/.test(env.toasts()), 3000);
+    t(n(refuses ? 'next video: YouTube refusing is said' : 'next video: YouTube\'s own command, once, with no message'),
+      refuses ? /Next video not available/.test(env.toasts())
+        : sent.length === 1 && sent[0].signalAction.signal === 'PLAYER_PLAY_NEXT' && !/Next video/.test(env.toasts()), JSON.stringify(sent) + env.toasts());
+  }
+
+  // Pressed while YouTube's resolver is still looked for.
+  for (const moved of [false, true]) {
+    const env = await boot({ shortcut_key_5: 'next_video' });
+    const sent = [];
+    await env.press(D(5));
+    if (moved) env.win.location.hash = '#/watch?v=anothervid1';
+    const resolveCommand = (cmd) => { sent.push(cmd); return true; };
+    env.win._yttv = { resolver: Object.assign(function Resolver() {}, { instance: { resolveCommand } }) };
+    await until(() => sent.length, 2500);
+    t(n(moved ? 'next video: another video opened before the command could go out is not skipped'
+      : 'next video: the command waits for YouTube\'s resolver'), sent.length === (moved ? 0 : 1), JSON.stringify(sent));
+  }
+
+  // ---- Stats for nerds ----
+  {
+    const env = await boot({ shortcut_key_5: 'toggle_stats' });
+    const player = env.doc.getElementById('ytlr-player__player-container-player');
+    await env.press(D(5));
+    t(n('stats for nerds: a player without it says so'), /Stats for nerds not available/.test(env.toasts()) && env.errors.length === 0, env.toasts());
+    let shown = false;
+    player.isVideoInfoVisible = () => shown;
+    player.showVideoInfo = () => { shown = true; };
+    player.hideVideoInfo = () => { shown = false; };
+    await env.press(D(5));
+    const first = shown;
+    await env.press(D(5));
+    t(n('stats for nerds: one press shows them, the next hides them'), first === true && shown === false, `${first} ${shown}`);
   }
 
   // ---- Sleep timer ----
