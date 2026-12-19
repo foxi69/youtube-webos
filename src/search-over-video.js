@@ -15,7 +15,7 @@ import './search-over-video.css';
 const ACTIVE_CLASS = 'foxtended-search-over-video';
 // YouTube pauses the video just before the page changes, and the event of it comes
 // after; a pause longer ago, or later, is the viewer's.
-const OWN_PAUSE_MS = 1500;
+const OWN_PAUSE_MS = 500;
 
 let wasWatch = false;
 let pausedAt = 0; // 0: no pause since it last played

@@ -87,7 +87,7 @@ run(async () => {
   {
     const env = await boot();
     env.video.pause();
-    await wait(1600);
+    await wait(600);
     await env.page('SEARCH');
     t(n('a video the viewer had paused stays paused'), env.video.paused && !env.shown());
   }
@@ -95,7 +95,7 @@ run(async () => {
   {
     const env = await boot();
     await env.page('SEARCH');
-    await wait(1600);
+    await wait(600);
     env.video.pause();
     await wait(30);
     t(n('paused by the viewer during the search: stays paused, in view'), env.video.paused && env.shown());
