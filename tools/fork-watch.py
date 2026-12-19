@@ -108,7 +108,11 @@ SKIPPED = []
 def rate_limited(err):
     """Whether a 403 is GitHub's rate limit, not a repository it keeps closed."""
     headers = err.headers or {}
-    return headers.get('X-RateLimit-Remaining') == '0' or bool(headers.get('Retry-After'))
+    # The secondary limit can come with neither header: only its message tells.
+    body = err.read()
+    err.read = lambda: body  # read again for the error report
+    return (headers.get('X-RateLimit-Remaining') == '0' or bool(headers.get('Retry-After'))
+            or b'rate limit' in body.lower())
 
 
 def request(method, path, body=None, params=None):

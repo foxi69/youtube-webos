@@ -345,9 +345,9 @@ fw.request('PATCH', '/repos/me/youtube-webos/issues/1', {'body': 'b'})
 check('request: a failed PATCH (the state) is sent again', st['n'] == 2, st)
 
 
-def blocked(code, headers):
+def blocked(code, headers, body=b'{"message": "Repository access blocked"}'):
     def urlopen(req, timeout=None):
-        raise urllib.error.HTTPError('https://api.github.com/x', code, 'error', headers, io.BytesIO(b'{}'))
+        raise urllib.error.HTTPError('https://api.github.com/x', code, 'error', headers, io.BytesIO(body))
     return urlopen
 
 
@@ -366,6 +366,14 @@ for code, headers in ((403, {'X-RateLimit-Remaining': '0'}), (403, {'Retry-After
         check(f'request: the rate limit ({code} {headers}) stops the run', False, 'no error')
     except urllib.error.HTTPError as err:
         check(f'request: the rate limit ({code} {headers}) stops the run', err.code == code, err.code)
+fw.urllib.request.urlopen = blocked(403, {'X-RateLimit-Remaining': '4000'},
+                                    b'{"message": "You have exceeded a secondary rate limit."}')
+try:
+    fw.get('/x')
+    check('request: the secondary limit, told only by its message, stops the run', False, 'no error')
+except urllib.error.HTTPError as err:
+    check('request: the secondary limit, told only by its message, stops the run',
+          err.code == 403 and b'secondary rate limit' in err.read(), err.code)
 
 
 def urlopen_cut_off(times):
