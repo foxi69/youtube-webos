@@ -762,10 +762,10 @@ run(async () => {
     const html = env.doc.documentElement;
     await env.press(D(K.audio));
     t(n('audio-only: on (a class on <html>), with a toast'), html.classList.contains('foxtended-audio-only') &&
-      /Audio-Only Mode Enabled/.test(env.toasts()), env.toasts());
+      /Sound only on/.test(env.toasts()), env.toasts());
     await env.press(D(K.audio));
     t(n('...pressed again: off'), !html.classList.contains('foxtended-audio-only') &&
-      /Audio-Only Mode Disabled/.test(env.toasts()), env.toasts());
+      /Sound only off/.test(env.toasts()), env.toasts());
     await env.press(D(K.audio));
     env.doc.body.className = 'WEB_PAGE_TYPE_BROWSE';
     await wait(30);
@@ -1031,7 +1031,7 @@ run(async () => {
     const overlay = env.doc.getElementById('oled-black-overlay');
     const keepAlive = env.long.filter((h) => h.kind === 'interval' && h.ms === 30 * 60000);
     t(n('red: the blackout covers the screen, with a toast'), !!overlay && overlay.style.zIndex === '10000' &&
-      env.doc.documentElement.classList.contains('foxtended-oled-blackout') && /OLED Black Overlay On/.test(env.toasts()), env.toasts());
+      env.doc.documentElement.classList.contains('foxtended-oled-blackout') && /Black screen on/.test(env.toasts()), env.toasts());
     t(n('...and keeps YouTube\'s activity time fresh every 30 minutes'), keepAlive.length === 1);
     env.sent.length = 0;
     env.sentAt.length = 0;
@@ -1042,7 +1042,7 @@ run(async () => {
       gap >= 240, `${env.sent.join()} gap=${gap}`);
     await env.press(KEY.RED);
     t(n('red again: the blackout ends, with a toast'), !env.doc.getElementById('oled-black-overlay') &&
-      !env.doc.documentElement.classList.contains('foxtended-oled-blackout') && /OLED Black Overlay Off/.test(env.toasts()), env.toasts());
+      !env.doc.documentElement.classList.contains('foxtended-oled-blackout') && /Black screen off/.test(env.toasts()), env.toasts());
     t(n('...and the keep-alive stops'), env.long.filter((h) => h.kind === 'interval').length === 0);
   }
 
@@ -1459,10 +1459,10 @@ run(async () => {
     const fill = () => env.doc.documentElement.classList.contains('foxtended-video-fill');
     t(n('Video Zoom: Fit by default, <html> not marked'), !fill());
     const taken = await env.press(D(5));
-    t(n('...the key sets Fill, marks <html> and says so'), taken === true && fill() && /Video Zoom: Fill/.test(env.toasts()),
+    t(n('...the key sets Fill, marks <html> and says so'), taken === true && fill() && /Zoom: Fill/.test(env.toasts()),
       `taken=${taken} fill=${fill()} ${env.toasts()}`);
     await env.press(D(5));
-    t(n('...pressed again: Fit, the mark goes'), !fill() && /Video Zoom: Fit/.test(env.toasts()), `fill=${fill()} ${env.toasts()}`);
+    t(n('...pressed again: Fit, the mark goes'), !fill() && /Zoom: Fit/.test(env.toasts()), `fill=${fill()} ${env.toasts()}`);
     const started = await boot({ videoZoom: 'fill' });
     t(n('...set to Fill before the start: <html> marked at once'),
       started.doc.documentElement.classList.contains('foxtended-video-fill'));
