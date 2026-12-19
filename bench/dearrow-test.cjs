@@ -409,12 +409,12 @@ run(async () => {
     const item = tile('custom00001', 'Clickbait');
     const el = render(win, item, { onScreen: true });
     parse(browse([item]));
-    await waitFor(() => held.length > 0, 2000);
+    const waited = await waitFor(() => held.length > 0, 2000);
     const asked = images.length;
     const before = shownThumb(el);
     held.splice(0).forEach((fn) => { fn(); });
     await waitFor(() => shownThumb(el).indexOf('COPY') !== -1, 2000);
-    t('a submitted frame that failed is asked for again, and shown', before.indexOf('COPY') === -1 &&
+    t('a submitted frame that failed is asked for again, and shown', waited && before.indexOf('COPY') === -1 &&
       images.length > asked && shownThumb(el).indexOf('COPY') !== -1, `${asked} ${images.length} ${shownThumb(el)}`);
   }
 
