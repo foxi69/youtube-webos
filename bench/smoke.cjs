@@ -51,6 +51,9 @@ const done = () => {
   const push = (name, ok, extra) => checks.push({ name, ok, extra });
 
   push('no exception during evaluation', !threw, threw && (threw.stack || String(threw)).split('\n').slice(0, 4).join(' | '));
+  // Fine in ES5, but webosbrew's package check takes the word for an ES2015 class
+  // and fails the app on webOS 3.
+  push('no property named class', !/[{,]class:/.test(require('fs').readFileSync(process.argv[2], 'utf8')));
   push('JSON.parse was hooked', win.JSON.parse.toString().indexOf('native code') === -1);
   push('JSON.stringify was hooked', win.JSON.stringify.toString().indexOf('native code') === -1);
   // The bundle's stylesheets (src/styles.js) in one <style>: the app's own
