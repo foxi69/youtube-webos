@@ -227,7 +227,18 @@ export function initPreviews() {
   // Default is applied too: a record forced earlier (another account's
   // setting, say) is given back to YouTube at startup, not only on a change.
   setTimeout(() => {
-    setInlinePlayback(configRead('videoPreviews'));
+    const mode = configRead('videoPreviews');
+    if (mode === 'off') {
+      // Off was written as the app started (below): another record there now is
+      // one YouTube loaded since, its own, and the one Default gives back.
+      const own = localStorage.getItem(INLINE_PLAYBACK_KEY);
+      if (own !== JSON.stringify({ data: false })) {
+        try {
+          localStorage.setItem(INLINE_PLAYBACK_SAVED_KEY, JSON.stringify({ value: own }));
+        } catch { /* the older backup stays */ }
+      }
+    }
+    setInlinePlayback(mode);
   }, 2500);
 }
 
@@ -501,6 +512,10 @@ function initAutoLogin() {
 function initAccountSelection() {
   if (!configRead('autoSelectAccount')) setAlwaysAskWhosWatching(true, keepSessionAccount);
 }
+
+// At once too, before YouTube draws Home: drawn with previews on, its first
+// tile plays one all the same.
+if (configRead('videoPreviews') === 'off') setInlinePlayback('off');
 
 document.readyState === 'loading'
   ? document.addEventListener('DOMContentLoaded', () => { initAutoLogin(); initAccountSelection(); initPreviews(); })

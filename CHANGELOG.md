@@ -42,6 +42,7 @@ The settings are a new screen too: every setting of the old one is there, under 
 + Hiding ads and the other filters look inside the whole rows YouTube loads after the page (`appendContinuationItemsAction`, `reloadContinuationItemsCommand`): only single tiles were checked there, so an ad inside such a row stayed. A row left with nothing in it goes, as on the page itself.
 + Playback speed: a video opened from its playing preview for the second time keeps your speed too, instead of 1x. Turning the speed off on Home no longer loads the video you left there again.
 + SponsorBlock: going back to the last skipped part works when a shorter part lies inside a longer one (it was skipped again at once), and a long live stream shows no "Infinity:NaN:NaN" beside its time.
++ Video previews, Off: the first video on Home no longer starts playing as the app opens or another account is chosen. It could go on unseen, with sound, after you moved to another video.
 + Another account chosen: the first Home is filtered too. YouTube draws it before the app's script starts, so it could show an ad; now it is loaded once more. An ad can still show until then, about a second on the TV this was tested on.
 + What's new and the update window, with the Magic Remote's pointer: OK presses the button under the pointer. It pressed the chosen one too, wherever the pointer was.
 + The most replayed graph is asked for again a minute after a failed try, not only with the next video.

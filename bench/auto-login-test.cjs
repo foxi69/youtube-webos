@@ -359,11 +359,35 @@ run(async () => {
   // ---- Video Previews ----
   for (const [mode, want] of [['sound', true], ['muted', true], ['off', false]]) {
     const env = await boot({ enableAutoLogin: false, videoPreviews: mode });
-    t(n(`previews ${mode}: not written before YouTube has loaded its own`), env.read(INLINE) === null);
+    // Off at once too, before Home is drawn; YouTube may write its own after.
+    if (mode === 'off') {
+      t(n('previews off: written as the app starts'), JSON.stringify(env.read(INLINE)) === '{"data":false}', env.store.getItem(INLINE));
+      env.store.setItem(INLINE, '{"data":true}');
+    } else t(n(`previews ${mode}: not written before YouTube has loaded its own`), env.read(INLINE) === null);
     await pageMs(3000);
     t(n(`previews ${mode}: inline playback forced ${want ? 'on' : 'off'}`),
       JSON.stringify(env.read(INLINE)) === JSON.stringify({ data: want }), env.store.getItem(INLINE));
     env.win.close();
+  }
+  {
+    // Off as the app starts, then YouTube loads a record of its own: that one
+    // is given back on Default. With none loaded, the one from before is.
+    const loaded = { data: true, expiration: 9e12, creation: 7 };
+    const before = { data: true, expiration: 8e12, creation: 6 };
+    for (const [what, storage, writes, want] of [['none before, one loaded', {}, loaded, loaded],
+      ['one before, another loaded', { [INLINE]: before }, loaded, loaded], ['one before, none loaded', { [INLINE]: before }, null, before]]) {
+      const env = await boot({ enableAutoLogin: false, videoPreviews: 'off' }, { storage });
+      if (writes) env.store.setItem(INLINE, JSON.stringify(writes));
+      await pageMs(3000);
+      const forced = env.store.getItem(INLINE);
+      env.pressGreen();
+      await wait(20);
+      const back = env.cycle('videoPreviews', true);
+      t(n(`previews off, YouTube's record ${what}: forced off, and given back on Default`),
+        forced === '{"data":false}' && back === 'As in YouTube' && JSON.stringify(env.read(INLINE)) === JSON.stringify(want),
+        `${forced} ${back} ${env.store.getItem(INLINE)}`);
+      env.win.close();
+    }
   }
   {
     // Set back to Default before the delayed start-up write: that write must
@@ -419,7 +443,14 @@ run(async () => {
     t(n('previews default: the record is not written'), env.read(INLINE) === null, env.store.getItem(INLINE));
     env.pressGreen();
     await wait(20);
+    const video = env.win.document.createElement('video');
+    let paused = false;
+    Object.defineProperty(video, 'paused', { get: () => paused });
+    video.pause = () => { paused = true; };
+    env.win.document.body.appendChild(video);
     const off = env.cycle('videoPreviews');
+    t(n('previews set to Off while one plays: it is paused'), paused);
+    video.remove();
     t(n('previews set to Off in the panel: written at once'), off === 'Off' &&
       JSON.stringify(env.read(INLINE)) === '{"data":false}', `${off} ${env.store.getItem(INLINE)}`);
     const muted = env.cycle('videoPreviews');
