@@ -113,7 +113,7 @@ webOS 1 and 2 (2014-2015 TVs) are not supported.
 - ⌨️ **[webOS TV CLI tools](https://webostv.developer.lge.com/develop/tools/cli-installation)**:
   `ares-install io.github.foxi69.foxtended...ipk` (see [Development TV setup](#development-tv-setup)).
 
-**Updating:** with the repo link added, press **Update** on this app's entry in the Homebrew Channel. The app's own **Update** button needs a TV that lets the app reach the Homebrew Channel, which webOS 25 and newer do not. Version 0.12 or older is another app: uninstall it first, then install this one. It offers 1.0.0 as an update too, but its **Update** button puts this app beside it, not over it. There is no **Update** back to it either: uninstall this app, then install the older one. On a pre-release of 1.0.0 or newer, the Homebrew Channel's **Update** would take you back to the older full release. Without the Homebrew Channel, install the new `.ipk` the same way as the first one.
+**Updating:** with the repo link added, press **Update** on this app's entry in the Homebrew Channel. The app's own **Update** button needs a TV that lets the app reach the Homebrew Channel, which webOS 25 and newer do not. Version 0.12 or older is another app: uninstall it first, then install this one, as uninstalling it clears the sign-in and settings of both. From 0.9.1 on it offers 1.0.0 as an update too, but its **Update** button puts this app beside it, not over it. There is no **Update** back to it either: uninstall this app, then install the older one. On a pre-release of 1.0.0 or newer, the Homebrew Channel's **Update** would take you back to the older full release. Without the Homebrew Channel, install the new `.ipk` the same way as the first one.
 
 ## 🩺 Troubleshooting
 
