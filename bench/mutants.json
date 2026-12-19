@@ -22,6 +22,8 @@
   {"id":"shorts-leave-off","file":"src/shorts-leave.js","from":"if (!evt.detail.isShorts || !hidden())","to":"if (!hidden())","why":"every page is left, not only a Short"},
   {"id":"shorts-leave-ads","file":"src/shorts-leave.js","from":"configRead('enableAdBlock') && ","to":"","why":"a Short is closed though the Shorts filter is greyed out"},
   {"id":"shorts-leave-late","file":"src/shorts-leave.js","from":"mine !== visit || ","to":"","why":"a late answer sends back from the page after the Short"},
+  {"id":"previews-off-late","file":"src/auto-login.js","from":"if (configRead('videoPreviews') === 'off') setInlinePlayback('off');","to":"","why":"previews Off is written only after YouTube has drawn Home"},
+  {"id":"previews-off-plays","file":"src/mute-previews.js","from":"if (evt.type !== 'volumechange') pausePreview(evt.target);","to":"","why":"a preview YouTube starts with previews Off plays on"},
   {"id":"mute-unmuted","file":"src/mute-previews.js","from":"if (video && !video.muted) {","to":"if (video && video.muted) {","why":"an unmuted preview is not muted"},
   {"id":"mute-shorts","file":"src/mute-previews.js","from":"return !isWatchPage() && !isShortsPage();","to":"return !isWatchPage();","why":"Shorts count as previews and are muted"},
   {"id":"replayed-live","file":"src/most-replayed.js","from":"if (!data || data.isLive) return '';","to":"if (!data) return '';","why":"a live stream gets a graph"},

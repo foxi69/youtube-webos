@@ -269,6 +269,25 @@ async function mute() {
   t('control, With sound: playing leaves the sound on', offRun.afterPlaying === false);
   t('control, With sound: a volume change leaves the sound on', offRun.afterVolume === false);
   t('control, With sound: no page errors', offRun.errors.length === 0, offRun.errors.join(' | '));
+
+  // Previews Off: one that YouTube starts on Home all the same is paused; a
+  // video opened, on the watch or the Shorts page, plays.
+  for (const [mode, page, want] of [['off', 'WEB_PAGE_TYPE_BROWSE', true], ['off', 'WEB_PAGE_TYPE_WATCH', false],
+    ['off', 'WEB_PAGE_TYPE_SHORTS', false], ['sound', 'WEB_PAGE_TYPE_BROWSE', false]]) {
+    for (const type of ['play', 'playing']) {
+      const { win, errors } = boot(Object.assign({}, ALL_OFF, { videoPreviews: mode }));
+      win.document.body.className = page;
+      for (let i = 0; i < 5; i++) await tick(win, 5);
+      const video = win.document.createElement('video');
+      win.document.body.appendChild(video);
+      let paused = false;
+      Object.defineProperty(video, 'paused', { get: () => paused });
+      video.pause = () => { paused = true; };
+      video.dispatchEvent(new win.Event(type));
+      t(`previews ${mode}, ${type} on ${page}: ${want ? 'paused' : 'plays on'}`, paused === want && errors.length === 0, errors.join(' | '));
+      win.close();
+    }
+  }
 }
 
 // A Watch Later page whose rows carry a preview command each.
