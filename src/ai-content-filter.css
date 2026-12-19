@@ -1,11 +1,11 @@
 /* A card with no positioning of its own gets a containing block for the badge. */
-[data-ytaf-ai-badge='static'] {
+[data-foxtended-ai-badge='static'] {
   position: relative;
 }
 
 /* "AI" badge over the top-left corner of the thumbnail. Drawn as a pseudo-element
    so nothing is inserted into YouTube's own markup. */
-[data-ytaf-ai-badge]::after {
+[data-foxtended-ai-badge]::after {
   content: 'AI';
   position: absolute;
   top: 1vh;

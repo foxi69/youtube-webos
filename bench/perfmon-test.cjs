@@ -50,8 +50,8 @@ const { win, dom, errors, threw } = bootPage({
   catchThrow: true,
   beforeEval(win) {
     win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: identity }));
-    win.localStorage.setItem('ytaf-configuration', JSON.stringify({ perAccountSettings: true, enableSponsorBlock: true, thumbnailQuality: 'safe' }));
-    win.localStorage.setItem('ytaf-configuration::' + profileOf(identity), JSON.stringify({ enableSponsorBlock: false }));
+    win.localStorage.setItem('foxtended-configuration', JSON.stringify({ perAccountSettings: true, enableSponsorBlock: true, thumbnailQuality: 'safe' }));
+    win.localStorage.setItem('foxtended-configuration::' + profileOf(identity), JSON.stringify({ enableSponsorBlock: false }));
   }
 });
 
@@ -69,7 +69,7 @@ function key(code, synthetic = false) {
   const evt = new win.KeyboardEvent('keydown', { bubbles: true, cancelable: true });
   Object.defineProperty(evt, 'keyCode', { get: () => code, configurable: true });
   Object.defineProperty(evt, 'which', { get: () => code, configurable: true });
-  if (synthetic) evt.__ytafSynthetic = true;
+  if (synthetic) evt.__foxtendedSynthetic = true;
   win.document.body.dispatchEvent(evt);
   return evt;
 }

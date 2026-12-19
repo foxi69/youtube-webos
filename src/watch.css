@@ -15,18 +15,18 @@
    discussion 220). Dark, not the 4K badge's light grey: the clock also shows
    over the video, and white text on a light box vanishes in a bright scene.
    OLED-Care and Clock Background: Faint keep the old box. */
-html:not(.oled-theme-active) .webOs-watch:not(.ytaf-clock-faint) {
+html:not(.oled-theme-active) .webOs-watch:not(.foxtended-clock-faint) {
   padding: 0.4rem 0.75rem;
   background-color: rgba(40, 40, 40, 0.8);
   color: #fff;
 }
 
-.webOs-watch.ytaf-clock-left {
+.webOs-watch.foxtended-clock-left {
   right: auto;
   left: 0;
 }
 
 /* Half of it would stick out from behind the settings. */
-.ytaf-settings-open .webOs-watch {
+.foxtended-settings-open .webOs-watch {
   visibility: hidden;
 }

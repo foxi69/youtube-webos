@@ -101,8 +101,8 @@ run(async () => {
   // hour from the last page): LG's search (webOS 26) loads the app again with
   // the video, and YouTube opens the selector for it. Seen on the TV 2026-12-01.
   {
-    const KEY = 'ytaf-account-chosen';
-    const PENDING = 'ytaf-pending-video';
+    const KEY = 'foxtended-account-chosen';
+    const PENDING = 'foxtended-pending-video';
     const ASK = { enableAutoLogin: true, autoSelectAccount: false };
     const pick = { onIdentityChanged: { isSameIdentity: false } };
 

@@ -1,4 +1,4 @@
-.ytaf-notification-container {
+.foxtended-notification-container {
   position: fixed;
   top: 1.85vh;
   right: 1.85vh;
@@ -8,7 +8,7 @@
   max-width: 37vh;
 }
 
-.ytaf-notification-container .message {
+.foxtended-notification-container .message {
   background: #002840;
   border: 0.09vh solid rgba(0, 212, 255, 0.4);
   color: white;
@@ -25,20 +25,20 @@
   line-height: 1.4;
 }
 
-.ytaf-notification-container.theme-classic-red .message {
+.foxtended-notification-container.theme-classic-red .message {
   background: #1a1a1a;
   border-color: #3f3f3f;
   border-left-color: #ff0000;
 }
 
-.ytaf-notification-container .message-hidden {
+.foxtended-notification-container .message-hidden {
   opacity: 0;
   transform: translateX(1.85vh);
 }
 
 /* OLED Care Mode */
 
-.ytaf-notification-container.oled-care .message {
+.foxtended-notification-container.oled-care .message {
   background: #000000;
   border: 0.09vh solid #00d4ff;
   border-left: 0.37vh solid #00d4ff;
@@ -46,18 +46,18 @@
   color: #cccccc;
 }
 
-.ytaf-notification-container.oled-care.theme-classic-red .message {
+.foxtended-notification-container.oled-care.theme-classic-red .message {
   border-color: #ff4444;
   border-left-color: #ff4444;
 }
 
-.ytaf-notification-container.theme-fox .message {
+.foxtended-notification-container.theme-fox .message {
   background: #1f1610;
   border-color: rgba(255, 122, 26, 0.4);
   border-left-color: #ff7a1a;
 }
 
-.ytaf-notification-container.oled-care.theme-fox .message {
+.foxtended-notification-container.oled-care.theme-fox .message {
   background: #000000;
   border-color: #ff7a1a;
   border-left-color: #ff7a1a;
@@ -67,7 +67,7 @@
    UI Brightness: a dark layer over YouTube's browse UI (ui.js
    syncUiBrightness). Under the panel (1000), the clock (1199) and the
    notifications (10001); every pointer event goes through it. */
-#ytaf-dim-overlay {
+#foxtended-dim-overlay {
   position: fixed;
   top: 0;
   left: 0;
@@ -83,7 +83,7 @@
    Settings button for the Magic Remote pointer (ui.js showPointerButton).
    Top-right; moved under the clock when Clock in UI is on. Hidden while the
    settings are open, which have their own Close button. */
-#ytaf-pointer-btn {
+#foxtended-pointer-btn {
   position: fixed;
   top: 2.8vh;
   right: 2.8vh;
@@ -100,15 +100,15 @@
   transition: transform 0.15s ease, background-color 0.15s ease;
 }
 
-#ytaf-pointer-btn.ytaf-visible {
+#foxtended-pointer-btn.foxtended-visible {
   display: block;
 }
 
-#ytaf-pointer-btn.ytaf-below-clock {
+#foxtended-pointer-btn.foxtended-below-clock {
   top: 9vh;
 }
 
-#ytaf-pointer-btn:hover {
+#foxtended-pointer-btn:hover {
   background: rgba(255, 122, 26, 0.35);
   -webkit-transform: scale(1.1);
   transform: scale(1.1);
@@ -117,36 +117,36 @@
 /* The ring and hover follow the theme, like the logo inside (the fox
    colours above are the default). One class per logo variant, set by
    syncPointerButtonTheme() in ui.js. */
-#ytaf-pointer-btn.ytaf-logo-blue {
+#foxtended-pointer-btn.foxtended-logo-blue {
   background: rgba(0, 26, 46, 0.85);
   border-color: #00d4ff;
 }
 
-#ytaf-pointer-btn.ytaf-logo-blue:hover {
+#foxtended-pointer-btn.foxtended-logo-blue:hover {
   background: rgba(0, 212, 255, 0.35);
 }
 
-#ytaf-pointer-btn.ytaf-logo-red {
+#foxtended-pointer-btn.foxtended-logo-red {
   background: rgba(26, 26, 26, 0.85);
   border-color: #ff4444;
 }
 
-#ytaf-pointer-btn.ytaf-logo-red:hover {
+#foxtended-pointer-btn.foxtended-logo-red:hover {
   background: rgba(255, 0, 0, 0.3);
 }
 
 /* OLED-Care: true black, a grey ring for the grey fox. */
-#ytaf-pointer-btn.ytaf-logo-dark {
+#foxtended-pointer-btn.foxtended-logo-dark {
   background: #000000;
   border-color: #555555;
   box-shadow: none;
 }
 
-#ytaf-pointer-btn.ytaf-logo-dark:hover {
+#foxtended-pointer-btn.foxtended-logo-dark:hover {
   background: #222222;
 }
 
-#ytaf-pointer-btn img {
+#foxtended-pointer-btn img {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -158,7 +158,7 @@
 }
 
 /* --- Release notes in the windows below (about.js) ------------------------ */
-.ytaf-reader {
+.foxtended-reader {
   max-height: 42vh;
   overflow-y: auto;
   overflow-x: hidden;
@@ -172,21 +172,21 @@
   outline: none;
 }
 
-.ytaf-reader:focus {
+.foxtended-reader:focus {
   outline: 0.19vh solid #00d4ff;
 }
 
-.ytaf-reader code {
+.foxtended-reader code {
   font-family: monospace;
   background: rgba(255, 255, 255, 0.1);
   padding: 0 0.3vh;
 }
 
-.ytaf-cl-entry {
+.foxtended-cl-entry {
   margin-bottom: 1.6vh;
 }
 
-.ytaf-cl-version {
+.foxtended-cl-version {
   font-size: 2.3vh;
   font-weight: bold;
   color: #00d4ff;
@@ -194,13 +194,13 @@
   margin-bottom: 0.5vh;
 }
 
-.ytaf-cl-date {
+.foxtended-cl-date {
   font-weight: normal;
   font-size: 1.8vh;
   color: #aaaaaa;
 }
 
-.ytaf-cl-tag {
+.foxtended-cl-tag {
   margin-left: 1vh;
   padding: 0.1vh 0.7vh;
   border-radius: 0.5vh;
@@ -210,30 +210,30 @@
   font-weight: normal;
 }
 
-.ytaf-cl-heading {
+.foxtended-cl-heading {
   font-weight: bold;
   color: #dddddd;
   margin: 0.8vh 0 0.3vh 0;
 }
 
-.ytaf-cl-item {
+.foxtended-cl-item {
   padding-left: 2vh;
   text-indent: -1.4vh;
   margin: 0.2vh 0;
 }
 
-.ytaf-cl-item:before {
+.foxtended-cl-item:before {
   content: '\2022\00a0\00a0';
 }
 
-.ytaf-cl-text {
+.foxtended-cl-text {
   margin: 0.3vh 0;
 }
 
 /* --- Update available / What's New windows (about.js) ---------------------
    Over everything, the panel included; the window takes every key while it
    is open. No inset/gap: Chrome 38. */
-.ytaf-dialog-backdrop {
+.foxtended-dialog-backdrop {
   position: fixed;
   top: 0;
   left: 0;
@@ -246,7 +246,7 @@
   background: rgba(0, 0, 0, 0.6);
 }
 
-.ytaf-dialog {
+.foxtended-dialog {
   width: 58vw;
   max-height: 88vh;
   display: flex;
@@ -260,41 +260,41 @@
   font-family: 'YouTube Noto', Roboto, Arial, sans-serif;
 }
 
-.ytaf-dialog-title {
+.foxtended-dialog-title {
   font-size: 2.6vh;
   font-weight: bold;
   margin-bottom: 0.6vh;
 }
 
-.ytaf-dialog-subtitle {
+.foxtended-dialog-subtitle {
   font-size: 1.9vh;
   color: #bbbbbb;
   margin-bottom: 1.2vh;
 }
 
-.ytaf-dialog .ytaf-dialog-reader {
+.foxtended-dialog .foxtended-dialog-reader {
   flex: 1 1 auto;
   min-height: 12vh;
   max-height: 50vh;
 }
 
-.ytaf-dialog-status {
+.foxtended-dialog-status {
   font-size: 1.9vh;
   margin: 0.8vh 0;
 }
 
-.ytaf-dialog-note {
+.foxtended-dialog-note {
   margin: 0.8vh 0;
   font-size: 1.8vh;
 }
 
-.ytaf-dialog-buttons {
+.foxtended-dialog-buttons {
   display: flex;
   justify-content: center;
   margin-top: 1.4vh;
 }
 
-.ytaf-dialog-btn {
+.foxtended-dialog-btn {
   min-width: 16vh;
   margin: 0 1vh;
   padding: 0.9vh 2.4vh;
@@ -308,30 +308,30 @@
   outline: none;
 }
 
-.ytaf-dialog-btn.ytaf-dialog-focused {
+.foxtended-dialog-btn.foxtended-dialog-focused {
   color: #000000;
   background: #00d4ff;
 }
 
-.ytaf-dialog.theme-fox {
+.foxtended-dialog.theme-fox {
   border-color: #ff7a1a;
 }
 
-.ytaf-dialog.theme-fox .ytaf-dialog-btn.ytaf-dialog-focused {
+.foxtended-dialog.theme-fox .foxtended-dialog-btn.foxtended-dialog-focused {
   background: #ff7a1a;
 }
 
-.ytaf-dialog.theme-classic-red {
+.foxtended-dialog.theme-classic-red {
   border-color: #ff4e45;
 }
 
-.ytaf-dialog.theme-classic-red .ytaf-dialog-btn.ytaf-dialog-focused {
+.foxtended-dialog.theme-classic-red .foxtended-dialog-btn.foxtended-dialog-focused {
   background: #ff4e45;
   color: #ffffff;
 }
 
 /* Show Chapters: the chapter list over the player (ui.js openChapterList). */
-.ytaf-chapter-list {
+.foxtended-chapter-list {
   position: fixed;
   top: 12vh;
   right: 3.7vh;
@@ -348,74 +348,74 @@
   padding: 1.1vh 0;
 }
 
-.ytaf-chapter-title {
+.foxtended-chapter-title {
   font-weight: 600;
   padding: 0.6vh 1.85vh 1.1vh;
 }
 
-.ytaf-chapter-rows {
+.foxtended-chapter-rows {
   position: relative;
   max-height: 62vh;
   overflow: hidden;
 }
 
-.ytaf-chapter-row {
+.foxtended-chapter-row {
   display: flex;
   padding: 0.9vh 1.85vh;
   line-height: 1.4;
 }
 
-.ytaf-chapter-time {
+.foxtended-chapter-time {
   flex: none;
   width: 9vh;
   opacity: 0.75;
 }
 
-.ytaf-chapter-name {
+.foxtended-chapter-name {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.ytaf-chapter-row.current .ytaf-chapter-name {
+.foxtended-chapter-row.current .foxtended-chapter-name {
   color: #00d4ff;
   font-weight: 600;
 }
 
-.ytaf-chapter-row.selected {
+.foxtended-chapter-row.selected {
   background: rgba(0, 212, 255, 0.25);
 }
 
-.ytaf-chapter-list.theme-classic-red {
+.foxtended-chapter-list.theme-classic-red {
   background: #1a1a1a;
   border-color: #3f3f3f;
   border-left-color: #ff0000;
 }
 
-.ytaf-chapter-list.theme-classic-red .ytaf-chapter-row.current .ytaf-chapter-name {
+.foxtended-chapter-list.theme-classic-red .foxtended-chapter-row.current .foxtended-chapter-name {
   color: #ff4444;
 }
 
-.ytaf-chapter-list.theme-classic-red .ytaf-chapter-row.selected {
+.foxtended-chapter-list.theme-classic-red .foxtended-chapter-row.selected {
   background: rgba(255, 0, 0, 0.25);
 }
 
-.ytaf-chapter-list.theme-fox {
+.foxtended-chapter-list.theme-fox {
   background: #1f1610;
   border-color: rgba(255, 122, 26, 0.4);
   border-left-color: #ff7a1a;
 }
 
-.ytaf-chapter-list.theme-fox .ytaf-chapter-row.current .ytaf-chapter-name {
+.foxtended-chapter-list.theme-fox .foxtended-chapter-row.current .foxtended-chapter-name {
   color: #ff7a1a;
 }
 
-.ytaf-chapter-list.theme-fox .ytaf-chapter-row.selected {
+.foxtended-chapter-list.theme-fox .foxtended-chapter-row.selected {
   background: rgba(255, 122, 26, 0.25);
 }
 
-.ytaf-chapter-list.oled-care {
+.foxtended-chapter-list.oled-care {
   background: #000000;
   box-shadow: none;
   color: #cccccc;

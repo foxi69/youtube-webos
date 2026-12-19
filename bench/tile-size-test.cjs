@@ -75,8 +75,8 @@ run(async () => {
       Math.abs(row.props.size - 80 / 0.6) < 1e-9 && row.redraws === 1, JSON.stringify({ size: row.props.size, redraws: row.redraws }));
     t(n('...the vertical list is left alone'), vertical.props.size === 40 && vertical.redraws === 0);
     t(n('...<html> carries the class and the scale'),
-      doc.documentElement.classList.contains('ytaf-tile-size') &&
-      doc.documentElement.style.getPropertyValue('--ytaf-thumb-scale') === '0.6');
+      doc.documentElement.classList.contains('foxtended-tile-size') &&
+      doc.documentElement.style.getPropertyValue('--foxtended-thumb-scale') === '0.6');
     row.props = { size: 90, layout: 'horizontal', items: [1, 2], getSize: () => 1 };
     t(n('...props YouTube sets later keep the scale'), Math.abs(row.props.size - 90 / 0.6) < 1e-9, String(row.props.size));
     t(n('...its row in the settings'), setting(win, 'thumbnailSize').exists);
@@ -87,9 +87,9 @@ run(async () => {
     const { win, doc } = boot({ thumbnailSize: '60' }, true);
     const { row } = page(win, doc, { throwOnRedraw: true });
     // Polled: the class goes only when giveUp runs, after the tenth refusal.
-    for (let i = 0; i < 60 && doc.documentElement.classList.contains('ytaf-tile-size'); i++) await sleep(50);
+    for (let i = 0; i < 60 && doc.documentElement.classList.contains('foxtended-tile-size'); i++) await sleep(50);
     t(n('a redraw that keeps throwing: the row keeps YouTube\'s size'), row.props.size === 80, String(row.props.size));
-    t(n('...and the page is not zoomed'), !doc.documentElement.classList.contains('ytaf-tile-size'));
+    t(n('...and the page is not zoomed'), !doc.documentElement.classList.contains('foxtended-tile-size'));
   }
 
   {
@@ -99,7 +99,7 @@ run(async () => {
     await sleep(300);
     t(n('a redraw refused twice (an update still running): tried again, the row is resized'),
       Math.abs(row.props.size - 80 / 0.6) < 1e-9 && row.redraws === 3 &&
-      doc.documentElement.classList.contains('ytaf-tile-size'), JSON.stringify({ size: row.props.size, redraws: row.redraws }));
+      doc.documentElement.classList.contains('foxtended-tile-size'), JSON.stringify({ size: row.props.size, redraws: row.redraws }));
   }
 
   {
@@ -139,7 +139,7 @@ run(async () => {
     }
     await sleep(300);
     t(n('twelve rows refused once each: all resized, the setting stays on'),
-      rows.every((r) => Math.abs(r.props.size - 80 / 0.6) < 1e-9) && doc.documentElement.classList.contains('ytaf-tile-size'),
+      rows.every((r) => Math.abs(r.props.size - 80 / 0.6) < 1e-9) && doc.documentElement.classList.contains('foxtended-tile-size'),
       JSON.stringify(rows.map((r) => r.props.size)));
   }
 
@@ -149,7 +149,7 @@ run(async () => {
     delete row.props.size;
     row.props = Object.assign({}, row.props);
     await sleep(120);
-    t(n('a row with no size (renamed by YouTube): the page is not zoomed'), !doc.documentElement.classList.contains('ytaf-tile-size'));
+    t(n('a row with no size (renamed by YouTube): the page is not zoomed'), !doc.documentElement.classList.contains('foxtended-tile-size'));
   }
 
   {
@@ -165,7 +165,7 @@ run(async () => {
     doc.querySelector('ytlr-horizontal-list-renderer').appendChild(other);
     await sleep(300);
     t(n('back to 100%, a row refused once is redrawn at YouTube\'s size'),
-      resizedOk && row.props.size === 80 && row.redraws === 3 && !doc.documentElement.classList.contains('ytaf-tile-size'),
+      resizedOk && row.props.size === 80 && row.redraws === 3 && !doc.documentElement.classList.contains('foxtended-tile-size'),
       JSON.stringify({ resizedOk, size: row.props.size, redraws: row.redraws }));
   }
 
@@ -174,7 +174,7 @@ run(async () => {
     const { row } = page(win, doc, { noRedraw: true });
     await sleep(120);
     t(n('no redraw method (renamed by YouTube): the row keeps YouTube\'s size'), row.props.size === 80, String(row.props.size));
-    t(n('...and the page is not zoomed'), !doc.documentElement.classList.contains('ytaf-tile-size'));
+    t(n('...and the page is not zoomed'), !doc.documentElement.classList.contains('foxtended-tile-size'));
   }
 
   {
@@ -196,7 +196,7 @@ run(async () => {
     shelf.appendChild(list);
     doc.querySelector('ytlr-section-list-renderer > yt-virtual-list').appendChild(shelf);
     await sleep(120);
-    const marks = [...doc.querySelectorAll('ytlr-horizontal-list-renderer')].map((e) => e.getAttribute('data-ytaf-inset'));
+    const marks = [...doc.querySelectorAll('ytlr-horizontal-list-renderer')].map((e) => e.getAttribute('data-foxtended-inset'));
     t(n('a row at its start: its inset (4rem) is read from its first tile; a scrolled row of the page takes it'),
       marks.length === 2 && marks.every((m) => m === '4'), JSON.stringify(marks));
   }
@@ -212,7 +212,7 @@ run(async () => {
     track.appendChild(doc.createElement('div'));
     doc.querySelector('ytlr-horizontal-list-renderer > yt-virtual-list').appendChild(track);
     await sleep(120);
-    const mark = doc.querySelector('ytlr-horizontal-list-renderer').getAttribute('data-ytaf-inset');
+    const mark = doc.querySelector('ytlr-horizontal-list-renderer').getAttribute('data-foxtended-inset');
     t(n('a row placed by its margin: its inset (4rem) is read from it'), mark === '4', String(mark));
   }
 
@@ -230,7 +230,7 @@ run(async () => {
       vertical.props = { size: 40, layout: 'vertical', items: [shelf, chips], getSize: () => 20 };
       return Object.assign(b, { vertical, size: (item) => vertical.props.getSize(item, 0, vertical.props) });
     };
-    const full = () => full.doc.documentElement.classList.contains('ytaf-tile-text-full');
+    const full = () => full.doc.documentElement.classList.contains('foxtended-tile-text-full');
 
     const on = textPage({ thumbnailSize: '80', thumbnailTextSize: 'full' });
     full.doc = on.doc;
@@ -278,7 +278,7 @@ run(async () => {
     full.doc = stuck.doc;
     for (let i = 0; i < 400 && (i < 2 || full()); i++) await sleep(50);
     t(n('a page list that cannot be redrawn: the text setting goes off, the tiles stay small'),
-      !full() && near(row.props.size, 80 / 0.8) && stuck.doc.documentElement.classList.contains('ytaf-tile-size'), String(row.props.size));
+      !full() && near(row.props.size, 80 / 0.8) && stuck.doc.documentElement.classList.contains('foxtended-tile-size'), String(row.props.size));
     const back = () => warnings.filter((w) => /redraw back/.test(w)).length;
     for (let i = 0; i < 400 && !back(); i++) await sleep(50);
     const before = tries;
@@ -318,7 +318,7 @@ run(async () => {
     const { row } = page(win, doc);
     await sleep(120);
     t(n('100% (the default): nothing changes'),
-      row.props.size === 80 && row.redraws === 0 && !doc.documentElement.classList.contains('ytaf-tile-size'));
+      row.props.size === 80 && row.redraws === 0 && !doc.documentElement.classList.contains('foxtended-tile-size'));
   }
 
   {
@@ -334,7 +334,7 @@ run(async () => {
     const { row } = page(win, doc);
     await sleep(120);
     t(n('zoom leaves rem sizes alone (webOS 4 and 5): the setting is not applied'), row.props.size === 80 && row.redraws === 0 &&
-      !doc.documentElement.classList.contains('ytaf-tile-size'), String(row.props.size));
+      !doc.documentElement.classList.contains('foxtended-tile-size'), String(row.props.size));
     t(n('...nor offered in the settings'), !setting(win, 'thumbnailSize').exists && !setting(win, 'thumbnailTextSize').exists);
     t(n('...and the measuring box is gone'), !doc.querySelector('html > div'));
   }

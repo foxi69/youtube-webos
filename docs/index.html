@@ -10,8 +10,8 @@
 <meta name="theme-color" content="#120c08">
 <script>
   try {
-    var th = localStorage.getItem('ytaf-site-theme'); if (th === 'blue' || th === 'red') document.documentElement.dataset.theme = th;
-    if (localStorage.getItem('ytaf-site-oled') === '1') document.documentElement.dataset.oled = '';
+    var th = localStorage.getItem('foxtended-site-theme'); if (th === 'blue' || th === 'red') document.documentElement.dataset.theme = th;
+    if (localStorage.getItem('foxtended-site-oled') === '1') document.documentElement.dataset.oled = '';
   } catch (e) {}
 </script>
 <meta property="og:type" content="website">
@@ -425,7 +425,7 @@
       <p class="lead">No root needed: LG's Developer Mode app is enough.</p>
     </div>
     <div class="wrap">
-      <div class="note"><b>Coming from version 0.12 or older, or YouTube AdFree?</b> Uninstall it first, then sign in to the new app and set it up again. YouTube Foxtended is an app of its own now and installs beside the old one, and uninstalling the old one clears the sign-in and settings of both. YouTube's official app can stay, but a cast from the phone then opens there: if you want it gone, uninstall it before you sign in too.</div>
+      <div class="note"><b>Coming from version 0.12 or older, or another ad-free YouTube app?</b> Uninstall it first, then sign in to the new app and set it up again. YouTube Foxtended is an app of its own now and installs beside the old one, and uninstalling the old one clears the sign-in and settings of both. YouTube's official app can stay, but a cast from the phone then opens there: if you want it gone, uninstall it before you sign in too.</div>
     </div>
     <div class="wrap steps">
       <div class="card step reveal">
@@ -545,7 +545,7 @@
   function applyTheme(name, oled) {
     if (name === 'fox') delete html.dataset.theme; else html.dataset.theme = name;
     if (oled) html.dataset.oled = ''; else delete html.dataset.oled;
-    try { localStorage.setItem('ytaf-site-theme', name); localStorage.setItem('ytaf-site-oled', oled ? '1' : '0'); } catch (e) {}
+    try { localStorage.setItem('foxtended-site-theme', name); localStorage.setItem('foxtended-site-oled', oled ? '1' : '0'); } catch (e) {}
     document.querySelectorAll('[data-pick]:not(.look-strip button)').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.pick === name)); });
     document.querySelectorAll('[data-oled-toggle]').forEach(function (b) { b.setAttribute('aria-pressed', String(oled)); });
     document.querySelectorAll('img[src^="assets/logo"]').forEach(function (i) { i.src = logos[name]; });

@@ -92,7 +92,7 @@ function boot(cfg, early) {
     // The webOS 23 user agent in both runs.
     userAgent: UA.webos23,
     config: cfg,
-    storage: { 'ytaf-sidebar-entries': LEARNT_SIDEBAR },
+    storage: { 'foxtended-sidebar-entries': LEARNT_SIDEBAR },
     consoleErrors: false,
     // The legacy environment has no Element#remove here.
     restoreRemove: false,

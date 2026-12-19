@@ -31,7 +31,7 @@ import { configRead, configAddChangeListener } from './config.js';
 
 const QUALITY_CLASS = 'app-quality-root';
 const CONFIG_KEY = 'removeLowMemoryStyle';
-const STRIPPED_CLASS = 'ytaf-quality-stripped';
+const STRIPPED_CLASS = 'foxtended-quality-stripped';
 // How long to wait for <body> at most: 300 x 100 ms.
 const BODY_WAIT_MS = 100;
 const BODY_WAIT_TRIES = 300;

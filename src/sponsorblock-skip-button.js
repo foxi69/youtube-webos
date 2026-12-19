@@ -57,8 +57,8 @@ function place(button) {
   }
   // Unchanged since the last look: nothing written.
   // (Kept on the element, not in an attribute, which would restyle it too.)
-  if (button.ytafPlace === place) return;
-  button.ytafPlace = place;
+  if (button.foxtendedPlace === place) return;
+  button.foxtendedPlace = place;
   if (place === 'none') {
     button.style.display = 'none';
     return;
@@ -86,15 +86,15 @@ export function skipKeyName() {
  */
 export function showSkipButton(title, onSkip) {
   const button = document.createElement('div');
-  button.className = 'ytaf-sb-skip-button';
+  button.className = 'foxtended-sb-skip-button';
   const label = document.createElement('span');
-  label.className = 'ytaf-sb-skip-label';
+  label.className = 'foxtended-sb-skip-label';
   label.textContent = `Skip ${title}`;
   button.appendChild(label);
   const key = skipKeyName();
   if (key) {
     const hint = document.createElement('span');
-    hint.className = `ytaf-sb-skip-key ytaf-sb-skip-key-${key.toLowerCase()}`;
+    hint.className = `foxtended-sb-skip-key foxtended-sb-skip-key-${key.toLowerCase()}`;
     hint.textContent = key;
     button.appendChild(hint);
   }

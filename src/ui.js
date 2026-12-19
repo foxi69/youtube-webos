@@ -28,7 +28,7 @@ import { onWebClientRefused } from './web-client.js';
 // the focus below the panel's edge and the page never followed. Registered
 // at load, this stops the event before YouTube's sees the panel's own
 // scrolling, or the chapter list's (Show Chapters), when it comes first.
-const OWN_SCROLLERS = '.ytaf-ui-container, .ytaf-dialog-backdrop, .ytaf-chapter-list';
+const OWN_SCROLLERS = '.foxtended-ui-container, .foxtended-dialog-backdrop, .foxtended-chapter-list';
 window.addEventListener('scroll', (evt) => {
   const target = evt.target;
   if (target instanceof Element && target.closest(OWN_SCROLLERS)) evt.stopImmediatePropagation();
@@ -59,7 +59,7 @@ window.addEventListener('scroll', (evt) => {
 // ends here, on window, before YouTube's.
 window.addEventListener('wheel', (evt) => {
   const target = evt.target;
-  if (!(target instanceof Element) || !target.closest('.ytaf-ui-container')) return;
+  if (!(target instanceof Element) || !target.closest('.foxtended-ui-container')) return;
   evt.stopImmediatePropagation();
   if (optionsPanel) optionsPanel.roll(evt);
 }, true);
@@ -165,7 +165,7 @@ function findPlayerButton(match) {
     return null;
 }
 
-window.addEventListener('ytaf-page-update', (e) => {
+window.addEventListener('foxtended-page-update', (e) => {
     if (e.detail.isWatch) {
         cachedSelectors.comments = null;
         cachedSelectors.description = null;
@@ -299,7 +299,7 @@ function endOledBlackout() {
   const overlay = document.getElementById('oled-black-overlay');
   if (!overlay) return false;
   overlay.remove();
-  document.documentElement.classList.remove('ytaf-oled-blackout');
+  document.documentElement.classList.remove('foxtended-oled-blackout');
   if (oledKeepAliveTimer) { clearInterval(oledKeepAliveTimer); oledKeepAliveTimer = null; }
   return true;
 }
@@ -388,7 +388,7 @@ document.addEventListener('focus', (e) => {
   }
 }, true);
 
-window.ytaf_showOptionsPanel = showOptionsPanel;
+window.foxtended_showOptionsPanel = showOptionsPanel;
 
 // --- Video Control Logic ---
 
@@ -447,7 +447,7 @@ function cancelDelayedPlaybackActions() {
   }
 }
 window.addEventListener('hashchange', cancelDelayedPlaybackActions);
-window.addEventListener('ytaf-page-update', cancelDelayedPlaybackActions);
+window.addEventListener('foxtended-page-update', cancelDelayedPlaybackActions);
 
 /**
  * The chapters' start times in seconds. The bar renderer's data has them
@@ -680,7 +680,7 @@ function selectChapterRow(index) {
   // Scrolled by hand: scrollIntoView takes no options before Chrome 61. From
   // the boxes, not offsetTop: rows are fractions of a pixel high, and whole
   // pixels left every fifth row's bottom a pixel or two out of sight.
-  const list = box.querySelector('.ytaf-chapter-rows');
+  const list = box.querySelector('.foxtended-chapter-rows');
   const listBox = list.getBoundingClientRect();
   const rowBox = row.getBoundingClientRect();
   if (rowBox.top < listBox.top) list.scrollTop -= Math.ceil(listBox.top - rowBox.top);
@@ -704,16 +704,16 @@ function openChapterList(video, items) {
   const current = currentChapterIndex(items, video.currentTime);
   const theme = configRead('uiTheme');
   const rows = items.map((item, i) => createElement('div', {
-    class: 'ytaf-chapter-row' + (i === current ? ' current' : ''),
+    class: 'foxtended-chapter-row' + (i === current ? ' current' : ''),
     events: { click: () => { if (chapterList) pickChapter(i); } }
-  }, createElement('span', { class: 'ytaf-chapter-time', text: formatTime(item.start) }),
-     createElement('span', { class: 'ytaf-chapter-name', text: item.name || `Chapter ${i + 1}` })));
+  }, createElement('span', { class: 'foxtended-chapter-time', text: formatTime(item.start) }),
+     createElement('span', { class: 'foxtended-chapter-name', text: item.name || `Chapter ${i + 1}` })));
   const box = createElement('div', {
-    class: 'ytaf-chapter-list' +
+    class: 'foxtended-chapter-list' +
       (configRead('enableOledCareMode') ? ' oled-care' : '') +
       (theme === 'classic-red' || theme === 'fox' ? ` theme-${theme}` : '')
-  }, createElement('div', { class: 'ytaf-chapter-title', text: 'Chapters' }),
-     createElement('div', { class: 'ytaf-chapter-rows' }, ...rows));
+  }, createElement('div', { class: 'foxtended-chapter-title', text: 'Chapters' }),
+     createElement('div', { class: 'foxtended-chapter-rows' }, ...rows));
   document.body.appendChild(box);
   // The mark follows the playback while the list is open; the selection stays.
   let marked = current;
@@ -1272,7 +1272,7 @@ function playPauseLogic(video) {
         if (!isControlsVisible) {
             const watchOverlay = document.querySelector('.webOs-watch');
             
-            document.body.classList.add('ytaf-hide-controls');
+            document.body.classList.add('foxtended-hide-controls');
             if (watchOverlay) watchOverlay.style.opacity = '0';
             
             // We only process the dismissal timers if we aren't on a Shorts page
@@ -1298,7 +1298,7 @@ function playPauseLogic(video) {
             // Cleanup CSS and overlay (on Shorts too, or the controls and the
             // clock stay hidden after leaving them)
             setTimeout(() => {
-              document.body.classList.remove('ytaf-hide-controls');
+              document.body.classList.remove('foxtended-hide-controls');
               if (watchOverlay) watchOverlay.style.opacity = '';
             }, 750);
         }
@@ -1381,7 +1381,7 @@ function handleShortcutAction(action) {
           // does not burn in on a black screen.
           const overlay = createElement('div', { id: 'oled-black-overlay', style: { position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: '#000', zIndex: 10000 }});
           document.body.appendChild(overlay);
-          document.documentElement.classList.add('ytaf-oled-blackout');
+          document.documentElement.classList.add('foxtended-oled-blackout');
 
           // Two presses of Up every 30 minutes keep YouTube's own last-activity
           // time (window._lact, from its key listeners) fresh, so "Are you
@@ -1639,7 +1639,15 @@ const eventHandler = (evt) => {
   // With the settings open the only shortcut is the key that closes them; Red
   // puts the chosen setting back to its default.
   if (optionsPanelVisible && action !== 'config_menu') {
-    if (keyName === 'red' && !evt.repeat) optionsPanel.toDefault();
+    if (keyName === 'red' && !evt.repeat) {
+      // The second code of the same press would confirm the reset of a list.
+      const pressed = Date.now();
+      if (lastShortcutKey !== 'red' || pressed - lastShortcutTime >= BURST_DUPLICATE_MS) {
+        lastShortcutTime = pressed;
+        lastShortcutKey = 'red';
+        optionsPanel.toDefault();
+      }
+    }
     evt.preventDefault();
     evt.stopImmediatePropagation();
     return false;
@@ -2062,7 +2070,7 @@ function oledGradientCss() {
     '.Vdm04.jxtlY:before',
     '.IF1t9e',
     // Any page with a thumbnail URL. Placeholders and loading skeletons keep their grey.
-    'ytlr-thumbnail-details[style*="url("]:not(.ytaf-pfix-cleared)'
+    'ytlr-thumbnail-details[style*="url("]:not(.foxtended-pfix-cleared)'
   ];
   rules.push(`${underOledCare(fills)} { background-color: #000 !important; }`);
   return rules.join('\n');
@@ -2073,31 +2081,31 @@ function initGlobalStyles() {
     // <html> element activates/deactivates each section. We use documentElement
     // rather than body because YouTube's leanback app rewrites body.className
     // on tab navigation (Home → Gaming, etc.) and would wipe our toggles.
-    // .ytaf-hide-controls stays on body because it's owned by play/pause logic,
+    // .foxtended-hide-controls stays on body because it's owned by play/pause logic,
     // not config — YouTube never touches it.
     const style = createElement('style');
     style.textContent = `
-        html.ytaf-oled-blackout .webOs-watch { display: none !important; }
-        html.ytaf-audio-only video { visibility: hidden !important; }
+        html.foxtended-oled-blackout .webOs-watch { display: none !important; }
+        html.foxtended-audio-only video { visibility: hidden !important; }
 
-        html.ytaf-hide-logo ytlr-redux-connect-ytlr-logo-entity,
-        html.ytaf-hide-logo ytlr-logo-entity { visibility: hidden !important; }
+        html.foxtended-hide-logo ytlr-redux-connect-ytlr-logo-entity,
+        html.foxtended-hide-logo ytlr-logo-entity { visibility: hidden !important; }
 
-        body.ytaf-hide-controls .GLc3cc,
-        body.ytaf-hide-controls .webOs-watch,
-        body.ytaf-hide-controls .ytLrWatchDefaultShadow,
-        body.ytaf-hide-controls [idomkey='shadow'],
-        body.ytaf-hide-controls .ytLrWatchDefault2025Shadow { opacity: 0 !important; }
+        body.foxtended-hide-controls .GLc3cc,
+        body.foxtended-hide-controls .webOs-watch,
+        body.foxtended-hide-controls .ytLrWatchDefaultShadow,
+        body.foxtended-hide-controls [idomkey='shadow'],
+        body.foxtended-hide-controls .ytLrWatchDefault2025Shadow { opacity: 0 !important; }
 
         /* OLED-care mode — written once, toggled by html.oled-theme-active.
            Gated on <html> rather than <body> because YouTube's leanback app
            rewrites body.className on tab navigation and panel dialogs, which
            would wipe a body-class gate and silently disable these rules.
-           Same reason ytaf-hide-logo / ytaf-remove-borders
+           Same reason foxtended-hide-logo / foxtended-remove-borders
            already live on documentElement.
 
            The shelf backdrop's opacity is a rule of its own in
-           <style id="ytaf-oled-opacity"> (syncOledShelfOpacity), so a
+           <style id="foxtended-oled-opacity"> (syncOledShelfOpacity), so a
            videoShelfOpacity slider tick never rebuilds this block; the
            conditional rules sit under html.oled-transparent-shelf. */
         html.oled-theme-active #container,
@@ -2134,40 +2142,40 @@ function initGlobalStyles() {
             padding-top: 0.37vh !important;
         }
 
-        html.ytaf-remove-borders yt-formatted-string,
-        html.ytaf-remove-borders .style-scope.ytd-rich-grid-media,
-        html.ytaf-remove-borders #video-title,
-        html.ytaf-remove-borders #metadata-line,
-        html.ytaf-remove-borders .ytd-video-meta-block {
+        html.foxtended-remove-borders yt-formatted-string,
+        html.foxtended-remove-borders .style-scope.ytd-rich-grid-media,
+        html.foxtended-remove-borders #video-title,
+        html.foxtended-remove-borders #metadata-line,
+        html.foxtended-remove-borders .ytd-video-meta-block {
             background-color: transparent !important;
             background: none !important;
             box-shadow: none !important;
         }
-        html.ytaf-remove-borders #details.ytd-rich-grid-media {
+        html.foxtended-remove-borders #details.ytd-rich-grid-media {
             background-color: transparent !important;
             margin-top: 4px !important;
         }
-        html.ytaf-remove-borders ytd-thumbnail,
-        html.ytaf-remove-borders .ytd-searchbox,
-        html.ytaf-remove-borders .ytp-videowall-still-info-bg {
+        html.foxtended-remove-borders ytd-thumbnail,
+        html.foxtended-remove-borders .ytd-searchbox,
+        html.foxtended-remove-borders .ytp-videowall-still-info-bg {
             background-color: transparent !important;
         }
-        html.ytaf-remove-borders .app-quality-root .boSXqb .QFqCxd:before,
-        html.ytaf-remove-borders .app-quality-root .V7jTHe,
-        html.ytaf-remove-borders .app-quality-root .g6XRz,
-        html.ytaf-remove-borders .app-quality-root .UGcxnc .sjENQb {
+        html.foxtended-remove-borders .app-quality-root .boSXqb .QFqCxd:before,
+        html.foxtended-remove-borders .app-quality-root .V7jTHe,
+        html.foxtended-remove-borders .app-quality-root .g6XRz,
+        html.foxtended-remove-borders .app-quality-root .UGcxnc .sjENQb {
             background-color: transparent !important;
         }
-        html.ytaf-remove-borders .ltewod.BZ345e { background-color: #f1f1f1 !important; }
+        html.foxtended-remove-borders .ltewod.BZ345e { background-color: #f1f1f1 !important; }
         /* The player's left (channel, description, subscribe) and middle (previous,
            next) buttons: YouTube draws them itself, solid in memory saving and
            faintly white without it. A focused one turns into .lu66D.zylon-focus,
            its white highlight, and is left alone. (#158) */
-        html.ytaf-remove-borders ytlr-player-actions-container yt-button-container.CgA6bd.UMztjd:not(.zylon-focus),
-        html.ytaf-remove-borders .MIiKQd.CgA6bd,
-        html.ytaf-remove-borders .clJQEe,
-        html.ytaf-remove-borders .dySudf,
-        html.ytaf-remove-borders .ltewod {
+        html.foxtended-remove-borders ytlr-player-actions-container yt-button-container.CgA6bd.UMztjd:not(.zylon-focus),
+        html.foxtended-remove-borders .MIiKQd.CgA6bd,
+        html.foxtended-remove-borders .clJQEe,
+        html.foxtended-remove-borders .dySudf,
+        html.foxtended-remove-borders .ltewod {
             background-color: rgba(45, 45, 45, 0.45) !important;
             background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 100%) !important;
             box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3) !important;
@@ -2190,10 +2198,10 @@ function initGlobalStyles() {
            Near-zero durations rather than "none": a transitionend or
            animationend that YouTube waits for still fires, just at once.
            Chrome 38 (webOS 3) only knows the -webkit- animation properties. */
-        html.ytaf-no-animations ytlr-app,
-        html.ytaf-no-animations ytlr-app *,
-        html.ytaf-no-animations ytlr-app *:before,
-        html.ytaf-no-animations ytlr-app *:after {
+        html.foxtended-no-animations ytlr-app,
+        html.foxtended-no-animations ytlr-app *,
+        html.foxtended-no-animations ytlr-app *:before,
+        html.foxtended-no-animations ytlr-app *:after {
             -webkit-transition-duration: 0.01ms !important;
             transition-duration: 0.01ms !important;
             -webkit-transition-delay: 0s !important;
@@ -2209,15 +2217,15 @@ function initGlobalStyles() {
 
         /* Hide Recommended Videos (adblock.js): with the rows gone the pivot
            under the player keeps its grey skeleton tiles up for good. */
-        html.ytaf-hide-recommended ytlr-pivot ytlr-ghost-surface { display: none !important; }
+        html.foxtended-hide-recommended ytlr-pivot ytlr-ghost-surface { display: none !important; }
     `;
     document.head.appendChild(style);
 
     const syncClass = (cls, key) => document.documentElement.classList.toggle(cls, !!configRead(key));
     const CLASS_KEYS = {
-        'ytaf-remove-borders': 'removeBlackBorders',
-        'ytaf-no-animations': 'disableAnimations',
-        'ytaf-hide-recommended': 'hideRecommendedVideos'
+        'foxtended-remove-borders': 'removeBlackBorders',
+        'foxtended-no-animations': 'disableAnimations',
+        'foxtended-hide-recommended': 'hideRecommendedVideos'
     };
     for (const [cls, key] of Object.entries(CLASS_KEYS)) {
         syncClass(cls, key);
@@ -2247,10 +2255,10 @@ function currentLogoVariant() {
 // declaration, leaving the shelf un-blacked. From mirijanristic's fork.
 function syncOledShelfOpacity() {
   const opacityVal = configRead('videoShelfOpacity');
-  let style = document.getElementById('ytaf-oled-opacity');
+  let style = document.getElementById('foxtended-oled-opacity');
   if (!style) {
     style = document.createElement('style');
-    style.id = 'ytaf-oled-opacity';
+    style.id = 'foxtended-oled-opacity';
     (document.head || document.documentElement).appendChild(style);
   }
   style.textContent = `html.oled-theme-active .Jx9xPc { background-color: rgba(0, 0, 0, ${opacityVal / 100}) !important; }`;
@@ -2302,7 +2310,7 @@ initPlaybackSpeed();
 applyOledMode(configRead('enableOledCareMode'));
 configAddChangeListener('enableOledCareMode', (evt) => applyOledMode(evt.detail.newValue));
 
-// The Fox theme is this fork's default. An install that already stored the
+// The Fox theme is this app's default. An install that already stored the
 // old default (blue) is moved to it once; after that the choice is the
 // viewer's.
 if (!configRead('foxThemeApplied')) {
@@ -2346,14 +2354,14 @@ function syncUiBrightness() {
   }
   if (!dimOverlay) {
     if (!document.body) return;
-    dimOverlay = createElement('div', { id: 'ytaf-dim-overlay' });
+    dimOverlay = createElement('div', { id: 'foxtended-dim-overlay' });
     document.body.appendChild(dimOverlay);
   }
   dimOverlay.style.opacity = String((100 - Math.max(0, brightness)) / 100);
   dimOverlay.style.display = 'block';
 }
 configAddChangeListener('uiBrightness', syncUiBrightness);
-window.addEventListener('ytaf-page-update', syncUiBrightness);
+window.addEventListener('foxtended-page-update', syncUiBrightness);
 
 // --- Settings button for the Magic Remote pointer ---
 //
@@ -2372,13 +2380,13 @@ let lastPointerY = -1;
 
 function hidePointerButton() {
   clearTimeout(pointerButtonTimer);
-  if (pointerButton) pointerButton.classList.remove('ytaf-visible');
+  if (pointerButton) pointerButton.classList.remove('foxtended-visible');
 }
 
 function createPointerButton() {
   const swallow = (evt) => { evt.preventDefault(); evt.stopPropagation(); };
   const btn = createElement('div', {
-    id: 'ytaf-pointer-btn',
+    id: 'foxtended-pointer-btn',
     title: 'YouTube Foxtended settings',
     events: {
       // preventDefault keeps focus where it is (no blur of the panel's row).
@@ -2402,7 +2410,7 @@ function createPointerButton() {
 function syncPointerButtonTheme() {
   if (!pointerButton) return;
   const variant = currentLogoVariant();
-  for (const key of Object.keys(LOGO_URLS)) pointerButton.classList.toggle(`ytaf-${key}`, key === variant);
+  for (const key of Object.keys(LOGO_URLS)) pointerButton.classList.toggle(`foxtended-${key}`, key === variant);
   const img = pointerButton.firstChild;
   if (img && img.getAttribute('src') !== LOGO_URLS[variant]) img.setAttribute('src', LOGO_URLS[variant]);
 }
@@ -2411,8 +2419,8 @@ function showPointerButton() {
   // Not over the settings, which have a Close button there.
   if (!configRead('pointerSettingsButton') || !document.body || optionsPanelVisible) return;
   if (!pointerButton) pointerButton = createPointerButton();
-  pointerButton.classList.toggle('ytaf-below-clock', configRead('clockMode') !== 'off');
-  pointerButton.classList.add('ytaf-visible');
+  pointerButton.classList.toggle('foxtended-below-clock', configRead('clockMode') !== 'off');
+  pointerButton.classList.add('foxtended-visible');
   clearTimeout(pointerButtonTimer);
   pointerButtonTimer = setTimeout(hidePointerButton, POINTER_BUTTON_HIDE_MS);
 }
@@ -2434,7 +2442,7 @@ window.addEventListener('keydown', (evt) => {
   if (evt.keyCode in ARROW_KEY_CODE) hidePointerButton();
 }, true);
 // Picking a video with the pointer must not leave the button over it.
-window.addEventListener('ytaf-page-update', (evt) => {
+window.addEventListener('foxtended-page-update', (evt) => {
   if (evt.detail.isWatch || evt.detail.isShorts) hidePointerButton();
 });
 configAddChangeListener('pointerSettingsButton', (evt) => { if (!evt.detail.newValue) hidePointerButton(); });

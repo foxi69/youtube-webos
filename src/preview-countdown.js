@@ -120,4 +120,4 @@ document.addEventListener('focusin', () => {
   const focused = document.activeElement;
   if (!focused || !focused.closest || focused.closest(TILE) !== current.badge.closest(TILE)) restore();
 }, true);
-window.addEventListener('ytaf-page-update', restore);
+window.addEventListener('foxtended-page-update', restore);

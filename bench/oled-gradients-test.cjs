@@ -52,7 +52,7 @@ run(async () => {
     fade.length === expectedFade.length && fade.every((body, i) => body === expectedFade[i]), fade.join('\n'));
   t('...the scrolled backdrop, posts and thumbnails with a picture filled black',
     /html\.oled-theme-active \.Vdm04\.fB5tAb:before,/.test(css) && /html\.oled-theme-active \.IF1t9e,/.test(css) &&
-    /html\.oled-theme-active ytlr-thumbnail-details\[style\*="url\("\]:not\(\.ytaf-pfix-cleared\) \{ background-color: #000 !important; \}/.test(css));
+    /html\.oled-theme-active ytlr-thumbnail-details\[style\*="url\("\]:not\(\.foxtended-pfix-cleared\) \{ background-color: #000 !important; \}/.test(css));
   t('...the loading skeleton left grey', !/gQqvS/.test(css));
 
   const thumbnail = document.createElement('ytlr-thumbnail-details');

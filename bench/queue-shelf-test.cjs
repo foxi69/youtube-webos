@@ -38,7 +38,7 @@ function boot(cfg) {
   const parse = (obj) => win.JSON.parse(NS(obj));
   // A command through the TV app's resolver, as a tile or menu entry sends it.
   const command = (cmd) => win._yttv.resolver.instance.resolveCommand(cmd);
-  const action = (name, params) => command({ playlistEditEndpoint: { ytafAction: { action: name, params } } });
+  const action = (name, params) => command({ playlistEditEndpoint: { foxtendedAction: { action: name, params } } });
   const state = (s, videoId) => win.dispatchEvent(new win.CustomEvent('yt-player-state-change', { detail: { state: s, videoId } }));
   return Object.assign(page, { parse, command, action, state, resolved });
 }

@@ -9,7 +9,7 @@ const fs = require('fs');
 const { createReporter, bootPage, trustedKey, wait: sleep, until } = require('./harness.cjs');
 
 const INSTALLED = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
-const SEEN = 'ytaf-seen-version';
+const SEEN = 'foxtended-seen-version';
 // Polls until cond() holds or the time runs out; returns whether it held.
 const waitFor = (cond) => until(cond, 5000, 25);
 
@@ -25,7 +25,7 @@ function boot(bodyClass, storage, setup) {
   }).win;
 }
 
-const open = (win) => !!win.document.querySelector('.ytaf-dialog');
+const open = (win) => !!win.document.querySelector('.foxtended-dialog');
 const seen = (win) => win.localStorage.getItem(SEEN);
 const CONFIG = JSON.stringify({ enableAdBlock: true });
 
@@ -33,7 +33,7 @@ const { t, run } = createReporter();
 
 run(async () => {
   // An update, still on "Who's watching".
-  const picker = boot('WEB_PAGE_TYPE_ACCOUNT_SELECTOR', { 'ytaf-configuration': CONFIG, [SEEN]: '0.1.0' });
+  const picker = boot('WEB_PAGE_TYPE_ACCOUNT_SELECTOR', { 'foxtended-configuration': CONFIG, [SEEN]: '0.1.0' });
   await sleep(3600);
   t('no window on the account picker', !open(picker));
   t('the seen version waits for the window', seen(picker) === '0.1.0', seen(picker));
@@ -42,15 +42,15 @@ run(async () => {
   t('the window opens on the browse page', open(picker));
   t('and the version counts as seen then', seen(picker) === INSTALLED, seen(picker));
   // YouTube adds an OK of its own to a press with the pointer (webOS 26); the chosen button is not what was pressed.
-  trustedKey(picker, 13, picker.document.querySelector('.ytaf-dialog-title'), 'keydown', { isTrusted: false });
+  trustedKey(picker, 13, picker.document.querySelector('.foxtended-dialog-title'), 'keydown', { isTrusted: false });
   t('OK with the pointer beside the buttons presses none', open(picker));
-  trustedKey(picker, 13, picker.document.querySelector('.ytaf-dialog-title'), 'keydown', { isTrusted: undefined });
+  trustedKey(picker, 13, picker.document.querySelector('.foxtended-dialog-title'), 'keydown', { isTrusted: undefined });
   t('...nor on Chrome 38, which has no isTrusted', open(picker));
   trustedKey(picker, 13, picker.document.activeElement, 'keydown', { isTrusted: undefined });
   t('OK of the remote presses the chosen one', !open(picker));
 
   // No update: nothing to show.
-  const same = boot('WEB_PAGE_TYPE_BROWSE', { 'ytaf-configuration': CONFIG, [SEEN]: INSTALLED });
+  const same = boot('WEB_PAGE_TYPE_BROWSE', { 'foxtended-configuration': CONFIG, [SEEN]: INSTALLED });
   await sleep(3600);
   t('same version: no window', !open(same));
 
@@ -61,7 +61,7 @@ run(async () => {
   t('first install: the version is stored', seen(fresh) === INSTALLED, seen(fresh));
 
   // The option off: not shown, and not owed later.
-  const off = boot('WEB_PAGE_TYPE_BROWSE', { 'ytaf-configuration': JSON.stringify({ showWhatsNew: false }), [SEEN]: '0.1.0' });
+  const off = boot('WEB_PAGE_TYPE_BROWSE', { 'foxtended-configuration': JSON.stringify({ showWhatsNew: false }), [SEEN]: '0.1.0' });
   await sleep(3600);
   t('option off: no window', !open(off));
   t('option off: the version is stored', seen(off) === INSTALLED, seen(off));
@@ -74,8 +74,8 @@ run(async () => {
     const bridgeErrors = [];
     let hbAnswered = false;
     const update = boot('WEB_PAGE_TYPE_ACCOUNT_SELECTOR', {
-      'ytaf-configuration': CONFIG, [SEEN]: '0.1.0',
-      'ytaf-update-check': JSON.stringify({ at: Date.now(), latest: '99.0.0', ipk: { url: 'https://example.com/a.ipk' } })
+      'foxtended-configuration': CONFIG, [SEEN]: '0.1.0',
+      'foxtended-update-check': JSON.stringify({ at: Date.now(), latest: '99.0.0', ipk: { url: 'https://example.com/a.ipk' } })
     }, (win) => {
       const realTimeout = win.setTimeout.bind(win);
       win.setTimeout = (fn, ms, ...args) => realTimeout(fn, ms === 3000 ? 350 : (ms || 0) / 10, ...args);
@@ -94,7 +94,7 @@ run(async () => {
     });
     await sleep(1600);
     update.document.body.className = 'WEB_PAGE_TYPE_BROWSE';
-    const titles = () => Array.from(update.document.querySelectorAll('.ytaf-dialog-title')).map((n) => n.textContent);
+    const titles = () => Array.from(update.document.querySelectorAll('.foxtended-dialog-title')).map((n) => n.textContent);
     // Both windows must have had their chance: What's New is open and the
     // Homebrew Channel has answered the update offer. Only then does "one
     // window" say the Update window waited, whatever the timing on CI.
@@ -109,7 +109,7 @@ run(async () => {
     const updateOpen = await waitFor(() => titles().some((x) => /Update/.test(x)));
     t('and the Update window comes once What\'s New closes',
       updateOpen && titles().length === 1 && /Update/.test(titles()[0]), JSON.stringify(titles()));
-    const button = Array.from(update.document.querySelectorAll('.ytaf-dialog-btn')).find((b) => b.textContent === 'Update');
+    const button = Array.from(update.document.querySelectorAll('.foxtended-dialog-btn')).find((b) => b.textContent === 'Update');
     if (button) button.click();
     await sleep(100);
     t('an installer answer that is not an object throws nothing', !!button && bridgeErrors.length === 0, button ? bridgeErrors.join(' | ') : 'no Update button');

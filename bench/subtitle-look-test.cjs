@@ -21,7 +21,7 @@ function boot(config, beforeEval) {
 }
 
 const subsClasses = (win) => [...win.document.documentElement.classList]
-  .filter((c) => c.startsWith('ytaf-subs-')).sort().join(' ');
+  .filter((c) => c.startsWith('foxtended-subs-')).sort().join(' ');
 // The shadows of a text-shadow list (commas inside rgb() kept).
 const shadows = (value) => value.split(/, (?=-?[0-9.]+px )/);
 
@@ -58,7 +58,7 @@ run(async () => {
     const { win, errors } = boot({});
     await wait(50);
     t('defaults: no subtitle class and no stylesheet', subsClasses(win) === '' &&
-      !win.document.getElementById('ytaf-subtitle-look'), subsClasses(win));
+      !win.document.getElementById('foxtended-subtitle-look'), subsClasses(win));
     const line = addCaption(win);
     const look = lookOf(win, line);
     playerShadow = look.shadow;
@@ -79,8 +79,8 @@ run(async () => {
     t('a caption line: Orange text over the player\'s white', look.color === 'rgb(255, 165, 0)', look.color);
     t('...Black 75% behind it', look.background === 'rgba(0, 0, 0, 0.75)', look.background);
     t('...dimmed to 50%', look.opacity === '0.5', look.opacity);
-    // 24 shadows at 1080p; in a 720p window (ytaf-vp-720) the 2/3-size disk has 12.
-    const small = win.document.documentElement.classList.contains('ytaf-vp-720');
+    // 24 shadows at 1080p; in a 720p window (foxtended-vp-720) the 2/3-size disk has 12.
+    const small = win.document.documentElement.classList.contains('foxtended-vp-720');
     t('...with the sharp outline (no blur, black)', shadows(look.shadow).length === (small ? 12 : 24) &&
       shadows(look.shadow).every((x) => / 0 rgba?\(0, 0, 0[,)]/.test(x)), look.shadow);
 
@@ -100,25 +100,25 @@ run(async () => {
     });
     await wait(50);
     t('the settings put their classes on <html>',
-      subsClasses(win) === 'ytaf-subs-bg-none ytaf-subs-color-lightGrey ytaf-subs-edge-sharp', subsClasses(win));
-    const style = win.document.getElementById('ytaf-subtitle-look');
+      subsClasses(win) === 'foxtended-subs-bg-none foxtended-subs-color-lightGrey foxtended-subs-edge-sharp', subsClasses(win));
+    const style = win.document.getElementById('foxtended-subtitle-look');
     t('...and the stylesheet is in the page', !!style);
     const css = style ? style.textContent : '';
-    t('Light Grey is #d9d9d9', /html\.ytaf-subs-color-lightGrey \.ytp-caption-segment \{ color: #d9d9d9 !important; \}/.test(css));
+    t('Light Grey is #d9d9d9', /html\.foxtended-subs-color-lightGrey \.ytp-caption-segment \{ color: #d9d9d9 !important; \}/.test(css));
     t('Orange, Red and Light Red are there, 8 colours in all',
-      /ytaf-subs-color-orange \.ytp-caption-segment \{ color: #ffa500/.test(css) &&
-      /ytaf-subs-color-red \.ytp-caption-segment \{ color: #ff5050/.test(css) &&
-      /ytaf-subs-color-lightRed \.ytp-caption-segment \{ color: #ff6b6b/.test(css) &&
-      (css.match(/ytaf-subs-color-/g) || []).length === 8);
-    const sharp = (/html\.ytaf-subs-edge-sharp \.ytp-caption-segment \{ text-shadow: ([^!]+) !important; \}/.exec(css) || [])[1] || '';
+      /foxtended-subs-color-orange \.ytp-caption-segment \{ color: #ffa500/.test(css) &&
+      /foxtended-subs-color-red \.ytp-caption-segment \{ color: #ff5050/.test(css) &&
+      /foxtended-subs-color-lightRed \.ytp-caption-segment \{ color: #ff6b6b/.test(css) &&
+      (css.match(/foxtended-subs-color-/g) || []).length === 8);
+    const sharp = (/html\.foxtended-subs-edge-sharp \.ytp-caption-segment \{ text-shadow: ([^!]+) !important; \}/.exec(css) || [])[1] || '';
     const parts = shadows(sharp.trim());
     t('Outline (sharp): a 2 px disk of whole-pixel copies (24), no blur', parts.length === 24 &&
       parts.every((p) => / 0 rgba?\(/.test(p)), String(parts.length));
     t('...pure black, round corners at partial coverage', parts.includes('2px 0px 0 rgb(0, 0, 0)') &&
       parts.includes('2px 1px 0 rgba(0, 0, 0, 0.76)') && parts.includes('2px 2px 0 rgba(0, 0, 0, 0.17)'));
     t('None: no box behind the lines nor the caption window',
-      /html\.ytaf-subs-bg-none \.ytp-caption-segment \{ background-color: transparent !important; \}/.test(css) &&
-      /html\.ytaf-subs-bg-none \.ytp-caption-window-container \.caption-window \{ background-color: transparent !important; \}/.test(css));
+      /html\.foxtended-subs-bg-none \.ytp-caption-segment \{ background-color: transparent !important; \}/.test(css) &&
+      /html\.foxtended-subs-bg-none \.ytp-caption-window-container \.caption-window \{ background-color: transparent !important; \}/.test(css));
     t('...with no page error', errors.length === 0, errors[0]);
   }
 
@@ -126,8 +126,8 @@ run(async () => {
   {
     const { win } = boot({ subtitleOutline: 'soft' });
     await wait(50);
-    const css = (win.document.getElementById('ytaf-subtitle-look') || {}).textContent || '';
-    const soft = (/html\.ytaf-subs-edge-soft \.ytp-caption-segment \{ text-shadow: ([^!]+) !important; \}/.exec(css) || [])[1] || '';
+    const css = (win.document.getElementById('foxtended-subtitle-look') || {}).textContent || '';
+    const soft = (/html\.foxtended-subs-edge-soft \.ytp-caption-segment \{ text-shadow: ([^!]+) !important; \}/.exec(css) || [])[1] || '';
     const parts = shadows(soft.trim());
     t('Outline (soft): 8 shadows of 2.25 px, blurred 2.25 px, in #222222', parts.length === 8 &&
       parts.includes('2.25px 2.25px 2.25px rgb(34, 34, 34)'), soft.slice(0, 80));
@@ -141,17 +141,17 @@ run(async () => {
       ['subtitleTextColor', 'subtitleOutline', 'subtitleBackground', 'subtitleOpacity'].every((key) => rows.some((r) => r.key === key)), rows.map((r) => r.key).join());
     const outline = setting(win, 'subtitleOutline');
     for (const [text, kind] of [['Soft', 'soft'], ['Sharp', 'sharp'], ['Bold', 'bold']]) {
-      t('Outline on to ' + text, outline.step() === text && subsClasses(win) === 'ytaf-subs-edge-' + kind, outline.value + ' ' + subsClasses(win));
+      t('Outline on to ' + text, outline.step() === text && subsClasses(win) === 'foxtended-subs-edge-' + kind, outline.value + ' ' + subsClasses(win));
     }
     t('Outline wraps from Bold to As in YouTube', outline.step() === 'As in YouTube' && subsClasses(win) === '', outline.value + ' ' + subsClasses(win));
     const opacity = setting(win, 'subtitleOpacity');
-    const css = () => (win.document.getElementById('ytaf-subtitle-look') || {}).textContent || '';
+    const css = () => (win.document.getElementById('foxtended-subtitle-look') || {}).textContent || '';
     t('Opacity starts at 100%', opacity.value === '100%', opacity.value);
-    t('...90%: the lines are dimmed', opacity.pick('90%') === '90%' && subsClasses(win) === 'ytaf-subs-opacity-p90' &&
-      /html\.ytaf-subs-opacity-p90 \.ytp-caption-segment \{ opacity: 0\.9 !important; \}/.test(css()), subsClasses(win));
+    t('...90%: the lines are dimmed', opacity.pick('90%') === '90%' && subsClasses(win) === 'foxtended-subs-opacity-p90' &&
+      /html\.foxtended-subs-opacity-p90 \.ytp-caption-segment \{ opacity: 0\.9 !important; \}/.test(css()), subsClasses(win));
     for (let i = 0; i < 17; i++) opacity.step();
-    t('...down to 5%, the last level', opacity.value === '5%' && subsClasses(win) === 'ytaf-subs-opacity-p5' &&
-      /html\.ytaf-subs-opacity-p5 \.ytp-caption-segment \{ opacity: 0\.05 !important; \}/.test(css()), subsClasses(win));
+    t('...down to 5%, the last level', opacity.value === '5%' && subsClasses(win) === 'foxtended-subs-opacity-p5' &&
+      /html\.foxtended-subs-opacity-p5 \.ytp-caption-segment \{ opacity: 0\.05 !important; \}/.test(css()), subsClasses(win));
     t('...and wraps to 100%, with no opacity class', opacity.step() === '100%' && subsClasses(win) === '', opacity.value + ' ' + subsClasses(win));
     t('...with no page error', errors.length === 0, errors[0]);
   }
@@ -180,13 +180,13 @@ run(async () => {
   const cssShadows = (css, selector) => css.split('\n')
     .find(rule => rule.startsWith(`${selector} { text-shadow: `))?.split('text-shadow: ')[1].split(' !important')[0];
   const sortedShadows = value => value?.split(/, (?![^()]*\))/).sort().join('|');
-  const boldSelector = 'html.ytaf-subs-edge-bold .ytp-caption-segment';
+  const boldSelector = 'html.foxtended-subs-edge-bold .ytp-caption-segment';
   const mathShadow = 'max(2px, 0.0625em) calc(-1 * max(2px, 0.0625em)) 0 #000';
   {
     const { win, errors } = boot({ subtitleOutline: 'bold' }, (window) => {
       window.CSS = { supports: (property, value) => property === 'text-shadow' && value === mathShadow };
     });
-    const css = win.document.getElementById('ytaf-subtitle-look').textContent;
+    const css = win.document.getElementById('foxtended-subtitle-look').textContent;
     const actual = sortedShadows(cssShadows(css, boldSelector));
     t('bold with CSS max(): all eight black 92% shadows use max(2 px, font size / 16), without blur',
       actual === expectedShadows('calc(-1 * max(2px, 0.0625em))', 'max(2px, 0.0625em)'), actual);
@@ -197,7 +197,7 @@ run(async () => {
       // Older engines accept a plain text-shadow, but reject max() in it.
       window.CSS = { supports: (property, value) => property === 'text-shadow' && value === '2px 2px 0 #000' };
     });
-    const css = win.document.getElementById('ytaf-subtitle-look').textContent;
+    const css = win.document.getElementById('foxtended-subtitle-look').textContent;
     const proportional = sortedShadows(cssShadows(css, boldSelector));
     t('bold without CSS max(): all eight black 92% shadows use font-relative offsets',
       proportional === expectedShadows('-0.0625em', '0.0625em'), proportional);
@@ -225,7 +225,7 @@ run(async () => {
     await wait(50);
     t('non-string subtitle values: no subtitle class', subsClasses(win) === '', subsClasses(win));
     t('...a module imported later still runs (Video Zoom Fill)',
-      win.document.documentElement.classList.contains('ytaf-video-fill'), win.document.documentElement.className);
+      win.document.documentElement.classList.contains('foxtended-video-fill'), win.document.documentElement.className);
     t('...with no page error', errors.length === 0, errors[0]);
   }
 });

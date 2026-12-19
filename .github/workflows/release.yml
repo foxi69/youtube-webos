@@ -101,7 +101,7 @@ jobs:
         run: |
           npm ci
           # The commit, shown in the settings under App (webpack.config.js).
-          export YTAF_BUILD="${GITHUB_SHA::7}"
+          export FOXTENDED_BUILD="${GITHUB_SHA::7}"
           npm pkg set version="$VERSION"
           node tools/sync-version.cjs
           # Start clean so no earlier package ends up inside the new one.

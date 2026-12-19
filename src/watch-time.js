@@ -70,7 +70,7 @@ function resumeIfPlaying() {
 
 // Leaving the player, or the app going to the background, ends a stretch;
 // the next 'playing' starts one, or coming back to a video that plays on.
-window.addEventListener('ytaf-page-update', () => {
+window.addEventListener('foxtended-page-update', () => {
   if (!isWatchPage() && !isShortsPage()) {
     stop();
     return;

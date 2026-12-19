@@ -145,7 +145,7 @@ async function boot(yt = {}, cfg = {}) {
       : k === 'Enter' ? 13 : k === 'Backspace' ? 8 : k === ' ' ? 32 : k === 'ArrowLeft' ? 37
         : k.length === 1 ? k.toUpperCase().charCodeAt(0) : 0;
     const fields = { key: name, ctrlKey: !!o.ctrl, shiftKey: !!o.shift };
-    const props = o.synthetic ? { __ytafSynthetic: true } : null;
+    const props = o.synthetic ? { __foxtendedSynthetic: true } : null;
     const target = o.target || doc.activeElement || doc.body;
     // An untrusted press: a plain dispatchEvent, as a page script would make.
     const untrusted = (type) => {
@@ -221,7 +221,7 @@ run(async () => {
     b.doc.body.appendChild(input);
     t(n('a key aimed at a text field is left alone'), b.press('a', { target: input }) === true && b.query() === before);
     const panel = b.doc.createElement('div');
-    panel.className = 'ytaf-ui-container';
+    panel.className = 'foxtended-ui-container';
     const btn = b.doc.createElement('button');
     panel.appendChild(btn);
     b.doc.body.appendChild(panel);

@@ -13,11 +13,11 @@
  *     const { win, doc, errors } = bootPage({
  *       bodyClass: 'WEB_PAGE_TYPE_WATCH',
  *       inner: '<video></video>',                 // inside <ytlr-app>
- *       config: { enableSponsorBlock: false },    // 'ytaf-configuration'
+ *       config: { enableSponsorBlock: false },    // 'foxtended-configuration'
  *       fetch: 'pending'                          // requests never answer
  *     });
  *     trustedKey(win, 404);                       // the green button
- *     t('the panel opens', await until(() => doc.querySelector('.ytaf-ui-container')));
+ *     t('the panel opens', await until(() => doc.querySelector('.foxtended-ui-container')));
  *     t('no errors', errors.length === 0, errors[0]);
  *   });
  *
@@ -275,7 +275,7 @@ function restoreRemove(win) {
  *     0 ms timeout; 'manual': the test runs them with the returned
  *     frames.pump(), each callback getting `frameTime` if given; 'none':
  *     no frame ever runs; a function: the page's requestAnimationFrame).
- *  4. localStorage: `config` as 'ytaf-configuration' (JSON), `storage`
+ *  4. localStorage: `config` as 'foxtended-configuration' (JSON), `storage`
  *     ({ key: string }) as it is.
  *  5. `setup(win)`: anything else before the environment is applied.
  *  6. the environment of the run (applyEnvironment; `restoreRemove`).
@@ -353,7 +353,7 @@ function bootPage(opts = {}) {
   }
 
   // 4. localStorage
-  if (opts.config) win.localStorage.setItem('ytaf-configuration', JSON.stringify(opts.config));
+  if (opts.config) win.localStorage.setItem('foxtended-configuration', JSON.stringify(opts.config));
   for (const key of Object.keys(opts.storage || {})) win.localStorage.setItem(key, opts.storage[key]);
 
   // 5. the test's own setup
@@ -392,7 +392,7 @@ function bootPage(opts = {}) {
  * target: document.body by default; type: 'keydown' by default; init: more
  * for the KeyboardEvent ({ repeat: true, key: 'a', ctrlKey: true }),
  * init.props, own properties set on the event before it is sent
- * ({ __ytafSynthetic: true } for a key the app made itself), and
+ * ({ __foxtendedSynthetic: true } for a key the app made itself), and
  * init.isTrusted, another value for the flag (undefined: a press on Chrome 38,
  * which has none). Returns the event: its defaultPrevented says whether the
  * app took the press.
@@ -435,7 +435,7 @@ function until(cond, timeout = 3000, step = 10) {
 /* The settings screen                                                 */
 /* ------------------------------------------------------------------ */
 
-const settingsPanel = (win) => win.document.querySelector('.ytaf-ui-container');
+const settingsPanel = (win) => win.document.querySelector('.foxtended-ui-container');
 const settingsOpen = (win) => !!settingsPanel(win) && settingsPanel(win).style.display !== 'none';
 // Named after what they turn off, shown the right way round.
 const REVERSED_SETTINGS = ['disableNotifications', 'disableAnimations'];
@@ -454,10 +454,10 @@ function eachTopic(win, visit) {
 /** Runs fn() with the settings open: opened for it when they are closed, and closed again. */
 function inSettings(win, fn) {
   const wasOpen = settingsOpen(win);
-  if (!wasOpen) win.ytaf_showOptionsPanel(true);
+  if (!wasOpen) win.foxtended_showOptionsPanel(true);
   if (!settingsOpen(win)) throw new Error('the settings do not open');
   const out = fn();
-  if (!wasOpen) win.ytaf_showOptionsPanel(false);
+  if (!wasOpen) win.foxtended_showOptionsPanel(false);
   return out;
 }
 
@@ -528,7 +528,7 @@ function setting(win, key) {
     click() { visit(press); return self; },
     set(on) { visit(() => { if (checked() !== on) press(); }); return self; },
     open() {
-      if (!settingsOpen(win)) win.ytaf_showOptionsPanel(true);
+      if (!settingsOpen(win)) win.foxtended_showOptionsPanel(true);
       press();
       return lines();
     },

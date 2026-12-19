@@ -13,7 +13,7 @@ function makeEl(tag, className, text) {
 
 function ensureContainer() {
   if (notificationContainer) return notificationContainer;
-  notificationContainer = makeEl('div', 'ytaf-notification-container');
+  notificationContainer = makeEl('div', 'foxtended-notification-container');
   if (configRead('enableOledCareMode')) notificationContainer.classList.add('oled-care');
   if (configRead('uiTheme') === 'classic-red') notificationContainer.classList.add('theme-classic-red');
   if (configRead('uiTheme') === 'fox') notificationContainer.classList.add('theme-fox');

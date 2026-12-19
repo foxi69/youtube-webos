@@ -1,6 +1,6 @@
 import { backupWrite, backupReadAll } from './config-backup.js';
 
-export const CONFIG_KEY = 'ytaf-configuration';
+export const CONFIG_KEY = 'foxtended-configuration';
 
 export const segmentTypes = {
   sponsor: { color: '#00d400', opacity: '0.7', name: 'sponsored' },
@@ -520,7 +520,7 @@ const configOptions = new Map([
   ['searchType', { default: 'any', desc: 'Kind' }],
   ['searchFeature', { default: 'any', desc: 'Only with' }],
   // Named after what it first did (black borders); it now turns on the Liquid
-  // Glass UI (html.ytaf-remove-borders). Not renamed: settings are never
+  // Glass UI (html.foxtended-remove-borders). Not renamed: settings are never
   // migrated, so a new key would switch it off for everyone who has it on.
   ['removeBlackBorders', { default: false, desc: 'Liquid Glass' }],
   ['videoPreviews', { default: 'default', desc: 'Video previews' }],
@@ -826,7 +826,7 @@ function writeNow() {
 // failed leaves it, so the next start tries again instead of taking the
 // settings that run stored (its defaults) for the real ones and copying them
 // over the copy.
-const RECOVERING_KEY = 'ytaf-settings-recovering';
+const RECOVERING_KEY = 'foxtended-settings-recovering';
 let recovering = false;
 try { recovering = window.localStorage.getItem(RECOVERING_KEY) === '1'; } catch { /* no storage */ }
 let backupChecked = !!sharedConfigStored && !recovering;
@@ -839,7 +839,7 @@ let sharedRestorePending = false;
 // so they are not newer than their copies, which take their place. Kept in
 // localStorage (SEEDED_KEY) until a read has worked: after a failed one the
 // next start still knows them for what they are.
-const SEEDED_KEY = 'ytaf-settings-seeded';
+const SEEDED_KEY = 'foxtended-settings-seeded';
 function readSeeded() {
   try {
     const keys = JSON.parse(window.localStorage.getItem(SEEDED_KEY) || '[]');
@@ -862,7 +862,7 @@ function forgetWrittenBeforeRead(key) {
   if (writtenBeforeRead.delete(key)) saveSeeded();
 }
 // The settings changed before the copy was read (CHANGED_KEY, below).
-const CHANGED_KEY = 'ytaf-settings-changed';
+const CHANGED_KEY = 'foxtended-settings-changed';
 // The copy read back and the shared record stored: the next start has nothing to recover.
 function endRecovery() {
   try {
@@ -1163,7 +1163,7 @@ function switchProfile(profile, restored = false) {
   // while the copy was read), detail.to: this one; detail.restored: loaded by
   // the restore, whose merge took what was counted with none loaded;
   // detail.seeded: started from the shared settings, their counters included.
-  window.dispatchEvent(new CustomEvent('ytaf-profile-change', { detail: { from: previous, to: profile, restored, seeded } }));
+  window.dispatchEvent(new CustomEvent('foxtended-profile-change', { detail: { from: previous, to: profile, restored, seeded } }));
 }
 
 /**
@@ -1218,7 +1218,7 @@ configAddChangeListener('perAccountSettings', ({ detail }) => {
 if (typeof window !== 'undefined') {
   let onSelector = false;
   let recheckTimers = [];
-  window.addEventListener('ytaf-page-update', (evt) => {
+  window.addEventListener('foxtended-page-update', (evt) => {
     const wasOnSelector = onSelector;
     onSelector = !!(evt.detail && evt.detail.isAccountSelector);
     if (onSelector || !wasOnSelector || !localConfig.perAccountSettings) return;

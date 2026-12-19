@@ -14,7 +14,7 @@ import { showNotification } from './notifications.js';
 const hidden = () => configRead('enableAdBlock') && configRead('removeGlobalShorts');
 let visit = 0;
 
-window.addEventListener('ytaf-page-update', (evt) => {
+window.addEventListener('foxtended-page-update', (evt) => {
   const mine = ++visit;
   if (!evt.detail.isShorts || !hidden()) return;
   ResolveCommandRegistry.getInstance().then((registry) => {

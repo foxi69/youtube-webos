@@ -272,18 +272,18 @@ async function nativeFetchTv() {
   t(n('...telemetry then reaches the TV\'s fetch'), !r.error && fetched.length === before + 1, describe(r));
   // The registry numbers the requests it handled itself; one that went
   // straight through is not counted. Its number shows in the debug log.
-  win.__ytaf_debug__ = true;
+  win.__foxtended_debug__ = true;
   await call(win, '/probe1');
-  win.__ytaf_debug__ = false;
+  win.__foxtended_debug__ = false;
   const no1 = lastRequestNo(env.debug);
   before = fetched.length;
   const opts = { method: 'POST', body: 'p' };
   for (let i = 0; i < 3; i++) await call(win, '/youtubei/v1/browse', opts);
   t(n('no listeners: each request reaches the TV\'s fetch as passed'),
     fetched.length === before + 3 && fetched.slice(before).every((c) => c.resource === '/youtubei/v1/browse' && c.init === opts));
-  win.__ytaf_debug__ = true;
+  win.__foxtended_debug__ = true;
   await call(win, '/probe2');
-  win.__ytaf_debug__ = false;
+  win.__foxtended_debug__ = false;
   const no2 = lastRequestNo(env.debug);
   t(n('...without passing through the registry (its count does not move)'), no1 >= 0 && no2 === no1 + 1,
     `request numbers ${no1} then ${no2}`);
@@ -304,18 +304,18 @@ async function nativeFetchTv() {
   await call(win, '/youtubei/v1/browse');
   t(n('a request listener left in its capture registration is still called'), kept.length === 1, kept.length);
   reg.removeEventListener('request', onKept, true);
-  win.__ytaf_debug__ = true;
+  win.__foxtended_debug__ = true;
   await call(win, '/probe3');
-  win.__ytaf_debug__ = false;
+  win.__foxtended_debug__ = false;
   const kept3 = lastRequestNo(env.debug);
   before = fetched.length;
   r = await call(win, '/youtubei/v1/browse');
   t(n('...the request then still reaches the TV\'s fetch'), !r.error && fetched.length === before + 1,
     r.error || fetched.length - before);
   t(n('...and not once that one is removed too'), kept.length === 1, kept.length);
-  win.__ytaf_debug__ = true;
+  win.__foxtended_debug__ = true;
   await call(win, '/probe4');
-  win.__ytaf_debug__ = false;
+  win.__foxtended_debug__ = false;
   const kept4 = lastRequestNo(env.debug);
   t(n('...and with no listener left, requests go straight through again (the count does not move)'),
     kept3 >= 0 && kept4 === kept3 + 1, `request numbers ${kept3} then ${kept4}`);
@@ -328,8 +328,8 @@ async function nativeFetchTv() {
   t(n('a request listener added with an inherited once runs once'), inherited.length === 1, inherited.length);
   reg.removeEventListener('request', onInherited);
 
-  // ---- window.__ytaf_debug__: the bodies in the log ----
-  win.__ytaf_debug__ = true;
+  // ---- window.__foxtended_debug__: the bodies in the log ----
+  win.__foxtended_debug__ = true;
   env.debug.length = 0;
   let readByFetch = null;
   const posted = new Request(ORIGIN + '/youtubei/v1/log', { method: 'POST', body: 'hello', headers: { 'content-type': 'text/plain' } });
@@ -393,7 +393,7 @@ async function nativeFetchTv() {
       !debugLine(env.debug, 'Request Body') && !debugLine(env.debug, 'Response Body'), env.debug.map((a) => a[0]).join(' | '));
   }
   win.FileReader = GoodReader;
-  win.__ytaf_debug__ = false;
+  win.__foxtended_debug__ = false;
 
   // ---- The Tracking Block back on ----
   t(n('the Tracking Block switched on again'), toggleTrackingBlock(win) === true);
@@ -433,7 +433,7 @@ async function webos3() {
   t(n('any other request is sent, method and body intact'), !!x && x.method === 'POST' && x.body === 'b');
   t(n('...and the caller reads its answer'), !r.error && r.res.status === 200 && r.body === '{"path":"/youtubei/v1/browse"}', describe(r));
 
-  win.__ytaf_debug__ = true;
+  win.__foxtended_debug__ = true;
   env.debug.length = 0;
   r = await call(win, '/youtubei/v1/next');
   t(n('debug: request and response logged'), lastRequestNo(env.debug) >= 0 &&
@@ -452,7 +452,7 @@ async function webos3() {
     !!resBody && /^data:[^,]*;base64,/.test(resBody[1]) && resBody[1].split(',')[1] === b64('{"path":"/youtubei/v1/log"}'),
     resBody && resBody[1]);
   t(n('...and the caller still reads it'), r.body === '{"path":"/youtubei/v1/log"}', describe(r));
-  win.__ytaf_debug__ = false;
+  win.__foxtended_debug__ = false;
 
   t(n('the Tracking Block switched off in the panel'), toggleTrackingBlock(win) === false);
   r = await call(win, '/youtubei/v1/log_event?alt=json', { method: 'POST' });

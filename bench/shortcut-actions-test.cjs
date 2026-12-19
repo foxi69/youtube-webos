@@ -98,13 +98,13 @@ async function boot(cfg = {}, opts = {}) {
   // sentAt: when each was sent (Date.now()).
   const sent = [];
   const sentAt = [];
-  win.document.addEventListener('keydown', (e) => { if (e.__ytafSynthetic) { sent.push(e.keyCode); sentAt.push(Date.now()); } });
+  win.document.addEventListener('keydown', (e) => { if (e.__foxtendedSynthetic) { sent.push(e.keyCode); sentAt.push(Date.now()); } });
 
   evaluate();
   // The Return YouTube Dislike handler is made 0.5 s after the page.
   await wait(opts.settle || 600);
 
-  const container = () => win.document.querySelector('.ytaf-notification-container');
+  const container = () => win.document.querySelector('.foxtended-notification-container');
   const toasts = () => (container() || {}).textContent || '';
   // Messages still on screen are reused for the same text: start each press
   // with none, so the text after it is what that press showed.
@@ -761,18 +761,18 @@ run(async () => {
     const env = await boot();
     const html = env.doc.documentElement;
     await env.press(D(K.audio));
-    t(n('audio-only: on (a class on <html>), with a toast'), html.classList.contains('ytaf-audio-only') &&
+    t(n('audio-only: on (a class on <html>), with a toast'), html.classList.contains('foxtended-audio-only') &&
       /Audio-Only Mode Enabled/.test(env.toasts()), env.toasts());
     await env.press(D(K.audio));
-    t(n('...pressed again: off'), !html.classList.contains('ytaf-audio-only') &&
+    t(n('...pressed again: off'), !html.classList.contains('foxtended-audio-only') &&
       /Audio-Only Mode Disabled/.test(env.toasts()), env.toasts());
     await env.press(D(K.audio));
     env.doc.body.className = 'WEB_PAGE_TYPE_BROWSE';
     await wait(30);
-    t(n('...and it ends with the watch page'), !html.classList.contains('ytaf-audio-only'));
+    t(n('...and it ends with the watch page'), !html.classList.contains('foxtended-audio-only'));
     const taken = await env.press(D(K.audio));
     t(n('a player action on the home screen does nothing, the key goes on to YouTube'),
-      taken === false && !html.classList.contains('ytaf-audio-only') && env.toasts() === '', env.toasts());
+      taken === false && !html.classList.contains('foxtended-audio-only') && env.toasts() === '', env.toasts());
   }
 
   // ---- Repeat Video ----
@@ -807,7 +807,7 @@ run(async () => {
       for (const fn of [...active.values()]) fn();
       return env.vs.time;
     };
-    const message = () => env.doc.querySelector('.ytaf-notification-container .message');
+    const message = () => env.doc.querySelector('.foxtended-notification-container .message');
     env.vs.duration = Infinity;
     await pressRepeat();
     t(n('repeat video on a live stream: it says so and stays off'),
@@ -1031,7 +1031,7 @@ run(async () => {
     const overlay = env.doc.getElementById('oled-black-overlay');
     const keepAlive = env.long.filter((h) => h.kind === 'interval' && h.ms === 30 * 60000);
     t(n('red: the blackout covers the screen, with a toast'), !!overlay && overlay.style.zIndex === '10000' &&
-      env.doc.documentElement.classList.contains('ytaf-oled-blackout') && /OLED Black Overlay On/.test(env.toasts()), env.toasts());
+      env.doc.documentElement.classList.contains('foxtended-oled-blackout') && /OLED Black Overlay On/.test(env.toasts()), env.toasts());
     t(n('...and keeps YouTube\'s activity time fresh every 30 minutes'), keepAlive.length === 1);
     env.sent.length = 0;
     env.sentAt.length = 0;
@@ -1042,7 +1042,7 @@ run(async () => {
       gap >= 240, `${env.sent.join()} gap=${gap}`);
     await env.press(KEY.RED);
     t(n('red again: the blackout ends, with a toast'), !env.doc.getElementById('oled-black-overlay') &&
-      !env.doc.documentElement.classList.contains('ytaf-oled-blackout') && /OLED Black Overlay Off/.test(env.toasts()), env.toasts());
+      !env.doc.documentElement.classList.contains('foxtended-oled-blackout') && /OLED Black Overlay Off/.test(env.toasts()), env.toasts());
     t(n('...and the keep-alive stops'), env.long.filter((h) => h.kind === 'interval').length === 0);
   }
 
@@ -1053,14 +1053,14 @@ run(async () => {
     const clock = env.doc.querySelector('.webOs-watch');
     await env.press(KEY.YELLOW);
     t(n('play/pause: pauses a playing video'), env.vs.pauses === 1 && /Paused/.test(env.toasts()), env.toasts());
-    t(n('...hiding the controls and the clock for a moment'), env.doc.body.classList.contains('ytaf-hide-controls') &&
+    t(n('...hiding the controls and the clock for a moment'), env.doc.body.classList.contains('foxtended-hide-controls') &&
       clock.style.opacity === '0');
     // YouTube shows its controls on the pause: the shortcut closes them with Back.
     controls.classList.add('zylon-focus');
     await wait(300);
     t(n('...the controls YouTube opened are closed with Back'), env.backs() === 1, env.sent.join());
     await wait(600);
-    t(n('...and the controls and clock come back after'), !env.doc.body.classList.contains('ytaf-hide-controls') &&
+    t(n('...and the controls and clock come back after'), !env.doc.body.classList.contains('foxtended-hide-controls') &&
       clock.style.opacity === '');
     await wait(600);   // the pause's longer debounce
     await env.press(KEY.YELLOW);
@@ -1070,7 +1070,7 @@ run(async () => {
     await env.press(KEY.YELLOW);
     await wait(300);
     t(n('pausing with the controls on screen leaves them (no hiding, no Back)'), env.vs.pauses === 2 &&
-      !env.doc.body.classList.contains('ytaf-hide-controls') && env.backs() === 1, env.sent.join());
+      !env.doc.body.classList.contains('foxtended-hide-controls') && env.backs() === 1, env.sent.join());
   }
 
   // ---- Chapters ----
@@ -1406,11 +1406,11 @@ run(async () => {
     const env = await boot({}, { page: 'WEB_PAGE_TYPE_BROWSE' });
     const reached = [];
     // On window, in the capture phase, as YouTube's own key handler listens.
-    env.win.addEventListener('keydown', (e) => { if (!e.__ytafSynthetic && e.keyCode === KEY.BACK) reached.push(e.repeat); }, true);
+    env.win.addEventListener('keydown', (e) => { if (!e.__foxtendedSynthetic && e.keyCode === KEY.BACK) reached.push(e.repeat); }, true);
     await env.press(KEY.GREEN);
     await wait(500);   // the panel ignores toggles in its first half second
     await env.press(KEY.BACK, {}, 'keydown');
-    const panel = env.doc.querySelector('.ytaf-ui-container');
+    const panel = env.doc.querySelector('.foxtended-ui-container');
     t(n('Back closes the settings panel'), !!panel && panel.style.display === 'none');
     reached.length = 0;
     const repeat = await env.press(KEY.BACK, { repeat: true }, 'keydown');
@@ -1427,10 +1427,10 @@ run(async () => {
     const html = env.doc.documentElement;
     env.doc.getElementById('box').focus();
     const typed = await env.press(D(K.audio));
-    t(n('a number typed into a text box stays a number'), typed === false && !html.classList.contains('ytaf-audio-only'));
+    t(n('a number typed into a text box stays a number'), typed === false && !html.classList.contains('foxtended-audio-only'));
     env.doc.getElementById('box').blur();
     const held = await env.press(D(K.audio), { repeat: true });
-    t(n('a held bound key\'s repeat is taken but runs nothing'), held === true && !html.classList.contains('ytaf-audio-only'));
+    t(n('a held bound key\'s repeat is taken but runs nothing'), held === true && !html.classList.contains('foxtended-audio-only'));
     const unbound = await env.press(D(3));
     t(n('a number key bound to nothing goes on to YouTube'), unbound === false);
   }
@@ -1456,7 +1456,7 @@ run(async () => {
     // Video Zoom (video-zoom.js): the key switches Fit and Fill; Fill marks
     // <html> for the rule in yt-fixes.css (object-fit: cover on the video).
     const env = await boot({ shortcut_key_5: 'video_zoom' });
-    const fill = () => env.doc.documentElement.classList.contains('ytaf-video-fill');
+    const fill = () => env.doc.documentElement.classList.contains('foxtended-video-fill');
     t(n('Video Zoom: Fit by default, <html> not marked'), !fill());
     const taken = await env.press(D(5));
     t(n('...the key sets Fill, marks <html> and says so'), taken === true && fill() && /Video Zoom: Fill/.test(env.toasts()),
@@ -1465,7 +1465,7 @@ run(async () => {
     t(n('...pressed again: Fit, the mark goes'), !fill() && /Video Zoom: Fit/.test(env.toasts()), `fill=${fill()} ${env.toasts()}`);
     const started = await boot({ videoZoom: 'fill' });
     t(n('...set to Fill before the start: <html> marked at once'),
-      started.doc.documentElement.classList.contains('ytaf-video-fill'));
+      started.doc.documentElement.classList.contains('foxtended-video-fill'));
   }
   {
     // A binding the settings no longer offer (an older version's action).

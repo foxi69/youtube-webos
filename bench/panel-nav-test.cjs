@@ -54,7 +54,7 @@ run(async () => {
   });
   await wait(50);
 
-  const panel = () => d.querySelector('.ytaf-ui-container');
+  const panel = () => d.querySelector('.foxtended-ui-container');
   const all = (sel) => Array.prototype.slice.call(panel().querySelectorAll(sel));
   const isOpen = () => !!panel() && panel().style.display === 'block';
   const focused = () => d.activeElement;
@@ -65,7 +65,7 @@ run(async () => {
   const choice = () => lit() && lit().classList.contains('opt') ? lit().querySelector('span').textContent : '';
   const inTopics = () => !!lit() && lit().classList.contains('cat');
   const where = () => `${topicOn()} / ${title()} / ${lit() ? lit().textContent.slice(0, 40) : 'nothing'}`;
-  const config = () => JSON.parse(win.localStorage.getItem('ytaf-configuration'));
+  const config = () => JSON.parse(win.localStorage.getItem('foxtended-configuration'));
   const stored = async (key) => { await wait(250); return config()[key]; };
   const shift = () => -Number(/translateY\((-?\d+)px\)/.exec(panel().querySelector('[data-ref="rail"]').style.transform)[1]);
   // A press of the remote: keydown and keyup on whatever has the focus.
@@ -217,7 +217,7 @@ run(async () => {
   // ---- The text box ----
   t(n('the words to hide are reached'), goTo('What is shown', 'blockedKeywords') || goTo(topics[1], 'blockedKeywords'), where());
   press(KEY.OK);
-  const box = () => panel().querySelector('.ytaf-text-input');
+  const box = () => panel().querySelector('.foxtended-text-input');
   t(n('the focus is in the text box'), !!box() && focused() === box());
   box().value = 'abc';
   box().setSelectionRange(1, 1);
@@ -301,7 +301,7 @@ run(async () => {
   all('.cat')[0].click();
 
   // ---- Looking at everything changes nothing ----
-  win.ytaf_showOptionsPanel(true);
+  win.foxtended_showOptionsPanel(true);
   await wait(250); // a change is stored after 200 ms
   const before = JSON.stringify(config());
   let lists = 0;
@@ -389,7 +389,7 @@ run(async () => {
   press(KEY.GREEN);
   await wait(550);
   panel().querySelector('[data-do="close"]').click();
-  t(n('the X closes them with the pointer, and the clock may show again'), !isOpen() && !d.documentElement.classList.contains('ytaf-settings-open'));
+  t(n('the X closes them with the pointer, and the clock may show again'), !isOpen() && !d.documentElement.classList.contains('foxtended-settings-open'));
 
   // The opener disabled while they are open: its focus() does nothing, and the
   // hidden settings must still let go of the focus.

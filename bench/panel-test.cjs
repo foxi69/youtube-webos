@@ -32,7 +32,7 @@ setTimeout(async () => {
   // ---- Case 1: built when first opened, and only once ----
   {
     const { win, errors } = boot();
-    const panels = () => win.document.querySelectorAll('.ytaf-ui-container');
+    const panels = () => win.document.querySelectorAll('.foxtended-ui-container');
     t('nothing is built before the settings are opened', panels().length === 0);
     key(win, GREEN);
     const panel = panels()[0];
@@ -68,7 +68,7 @@ setTimeout(async () => {
     channels.pick('Block this video\'s channel: Linus Tech Tips');
     t('OK on it blocks the channel, and it is offered no more', channels.value === '1 channel' && offered() === '', channels.value + ' ' + offered());
     // The same channel again with other letter case: no duplicate, and it says so.
-    win.document.querySelector('.ytaf-text-input').value = 'LINUS tech tips';
+    win.document.querySelector('.foxtended-text-input').value = 'LINUS tech tips';
     win.document.querySelector('[data-do="add"]').click();
     const msgs = [...win.document.querySelectorAll('.message')].map((m) => m.textContent);
     t('a duplicate channel is not added and says Already blocked',
@@ -82,6 +82,16 @@ setTimeout(async () => {
     t('Default on a list of names asks first', listed() === '1 channel' && /Again to empty/.test(empty().textContent), listed());
     empty().click();
     t('...and empties it at the second press', listed() !== '1 channel' && !empty(), listed());
+    // One press of Red can send both of its codes: that is still one press.
+    const red = () => { for (const code of [403, 166]) key(win, code, win.document.body); };
+    channels.pick('Block this video\'s channel: Linus Tech Tips');
+    channels.open();
+    win.document.querySelector('[data-do="back"]').click();
+    red();
+    t('Red that sends two codes asks first too', listed() === '1 channel' && /Again to empty/.test(empty().textContent), listed());
+    await new Promise((r) => setTimeout(r, 150));
+    red();
+    t('...and its second press empties the list', listed() !== '1 channel' && !empty(), listed());
     t('no jsdomError on the watch page', errors.length === 0, errors[0]);
   }
 
@@ -108,7 +118,7 @@ setTimeout(async () => {
     let live = false;
     win.document.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ isLive: live });
     // The text is on the duration, in our attribute, which a ::before shows.
-    const text = () => (win.document.querySelector('[idomkey="duration"]').getAttribute('data-ytaf-remaining') || '');
+    const text = () => (win.document.querySelector('[idomkey="duration"]').getAttribute('data-foxtended-remaining') || '');
     await new Promise((r) => setTimeout(r, 1100));
     t('remaining time shown on a normal video', /ends /.test(text()), text());
     t('Both shows both halves', /^-59:45 · ends \S/.test(text()), text());
@@ -122,15 +132,15 @@ setTimeout(async () => {
     const { win } = boot('WEB_PAGE_TYPE_WATCH',
       '<div idomkey="time-label"><span idomkey="duration"></span></div><video></video>',
       (w) => {
-        const c = JSON.parse(w.localStorage.getItem('ytaf-configuration'));
+        const c = JSON.parse(w.localStorage.getItem('foxtended-configuration'));
         c.timeRemainingMode = 'end';
-        w.localStorage.setItem('ytaf-configuration', JSON.stringify(c));
+        w.localStorage.setItem('foxtended-configuration', JSON.stringify(c));
       });
     const v = win.document.querySelector('video');
     Object.defineProperty(v, 'duration', { value: 600 });
     Object.defineProperty(v, 'currentTime', { value: 60, writable: true });
     // The text is on the duration, in our attribute, which a ::before shows.
-    const text = () => (win.document.querySelector('[idomkey="duration"]').getAttribute('data-ytaf-remaining') || '');
+    const text = () => (win.document.querySelector('[idomkey="duration"]').getAttribute('data-foxtended-remaining') || '');
     await new Promise((r) => setTimeout(r, 1100));
     t('End Time shows only the end time', /^ends \S/.test(text()), text());
     const row = setting(win, 'timeRemainingMode');
@@ -176,8 +186,8 @@ setTimeout(async () => {
     Object.defineProperty(v, 'playbackRate', { configurable: true, value: 1 });
     await new Promise((r) => setTimeout(r, 1100));
     t('a duration rebuilt while the controls are hidden gets the last text back, not refreshed',
-      rebuilt.getAttribute('data-ytaf-remaining') === shownText && !old.hasAttribute('data-ytaf-remaining'),
-      rebuilt.getAttribute('data-ytaf-remaining') + ' / ' + shownText);
+      rebuilt.getAttribute('data-foxtended-remaining') === shownText && !old.hasAttribute('data-foxtended-remaining'),
+      rebuilt.getAttribute('data-foxtended-remaining') + ' / ' + shownText);
     // Rebuilt again just after a tick, and the controls come up on a key
     // press before the next one: the text is back within 200 ms, not a second.
     // The tick is found by a duration rebuilt while hidden: it gets the text
@@ -185,7 +195,7 @@ setTimeout(async () => {
     const probe = win.document.createElement('span');
     probe.setAttribute('idomkey', 'duration');
     rebuilt.parentNode.replaceChild(probe, rebuilt);
-    for (const t0 = Date.now(); !probe.hasAttribute('data-ytaf-remaining') && Date.now() - t0 < 1500;) {
+    for (const t0 = Date.now(); !probe.hasAttribute('data-foxtended-remaining') && Date.now() - t0 < 1500;) {
       await new Promise((r) => setTimeout(r, 10));
     }
     const again = win.document.createElement('span');
@@ -195,14 +205,14 @@ setTimeout(async () => {
     key(win, 40);
     await new Promise((r) => setTimeout(r, 200));
     t('controls up on a key right after a rebuild: the text is there within 200 ms',
-      /^-\d+:\d\d · ends \S/.test(again.getAttribute('data-ytaf-remaining') || ''), String(again.getAttribute('data-ytaf-remaining')));
+      /^-\d+:\d\d · ends \S/.test(again.getAttribute('data-foxtended-remaining') || ''), String(again.getAttribute('data-foxtended-remaining')));
     // A key turns it off (a press on the setting's row): the look 100 ms after
     // the key finds it off and writes nothing back.
     key(win, 40);
     row.step();
     await new Promise((r) => setTimeout(r, 200));
     t('turned off by a key: nothing is written back after it', value() === 'Off' &&
-      !win.document.querySelector('[data-ytaf-remaining]'), value() + ' / ' + text());
+      !win.document.querySelector('[data-foxtended-remaining]'), value() + ' / ' + text());
   }
 
   // ---- Case 6: the Premium logo comes back after YouTube repaints the header ----
@@ -254,9 +264,9 @@ setTimeout(async () => {
       '<yt-button-container aria-label="Megjegyzések"><yt-icon class="MjctSe ieYpu nGYLgf"></yt-icon></yt-button-container>' +
       '</ytlr-button-renderer></ytlr-player-actions-container><video></video>',
       (w) => {
-        const c = JSON.parse(w.localStorage.getItem('ytaf-configuration'));
+        const c = JSON.parse(w.localStorage.getItem('foxtended-configuration'));
         c.shortcut_key_8 = 'toggle_comments';
-        w.localStorage.setItem('ytaf-configuration', JSON.stringify(c));
+        w.localStorage.setItem('foxtended-configuration', JSON.stringify(c));
       });
     const d = win.document;
     d.querySelector('ytlr-button-renderer').__instance = { props: { data: { icon: { iconType: 'COMMENT' } } } };

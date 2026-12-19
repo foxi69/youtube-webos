@@ -47,8 +47,8 @@ function boot(cfg) {
     trustedKey(page.win, KEY_7, page.win.document.body, 'keyup');
     await wait(200);
   };
-  const on = () => page.win.document.documentElement.classList.contains('ytaf-audio-only');
-  const notice = () => (page.win.document.querySelector('.ytaf-notification-container') || {}).textContent || '';
+  const on = () => page.win.document.documentElement.classList.contains('foxtended-audio-only');
+  const notice = () => (page.win.document.querySelector('.foxtended-notification-container') || {}).textContent || '';
   return Object.assign(page, { loads, parse, press, on, playing, notice });
 }
 
@@ -126,7 +126,7 @@ run(async () => {
     const env = boot({ audioOnlyStream: true });
     await wait(100);
     let speed = 1.5;
-    env.win.ytafSpeed = { getSpeed: () => speed };
+    env.win.foxtendedSpeed = { getSpeed: () => speed };
     await env.press();
     t('at 1.5x: precondition: the picture is hidden', env.on());
     t('at 1.5x: turned on, nothing is loaded again and responses are as they are',

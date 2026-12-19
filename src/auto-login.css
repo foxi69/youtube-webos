@@ -2,10 +2,10 @@
    only during the bypass window. Now permanently loaded but gated by a body
    class so the page-hide only applies while we're actively bypassing. */
 
-body.ytaf-bypassing-login .WEB_PAGE_TYPE_ACCOUNT_SELECTOR,
-body.ytaf-bypassing-login ytlr-account-selector,
-body.ytaf-bypassing-login .ytlr-account-selector,
-body.ytaf-bypassing-login [class*='account-selector'] {
+body.foxtended-bypassing-login .WEB_PAGE_TYPE_ACCOUNT_SELECTOR,
+body.foxtended-bypassing-login ytlr-account-selector,
+body.foxtended-bypassing-login .ytlr-account-selector,
+body.foxtended-bypassing-login [class*='account-selector'] {
   opacity: 0 !important;
   visibility: hidden !important;
   display: none !important;

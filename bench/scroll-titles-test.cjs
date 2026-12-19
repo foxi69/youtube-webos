@@ -12,7 +12,7 @@
 const { createReporter, bootPage, trustedKey, wait, setting } = require('./harness.cjs');
 
 const { t, run } = createReporter();
-const CLASS = 'ytaf-title-scroll';
+const CLASS = 'foxtended-title-scroll';
 
 // Heights jsdom does not lay out: the title box is 96px, two lines of 48px,
 // and its text `full` px tall.
@@ -91,11 +91,11 @@ run(async () => {
     t('on: after 2 s the cut title scrolls, its box kept at 96px',
       long.classList.contains(CLASS) && long.style.height === '96px', long.className + ' ' + long.style.height);
     t('on: by the 144px it overflows, 2 s a 48px line', /::after\{transform:translateY\(-144px\);transition:transform 6s linear\}/.test(animCss(win)), animCss(win).slice(-120));
-    t('on: the ::after copy gets the whole title', long.getAttribute('data-ytaf-title') === 'A long title over five lines', long.getAttribute('data-ytaf-title'));
+    t('on: the ::after copy gets the whole title', long.getAttribute('data-foxtended-title') === 'A long title over five lines', long.getAttribute('data-foxtended-title'));
     t('on: the channel line is not touched', !win.document.querySelector('.channel').className.includes(CLASS));
 
     win.document.getElementById('short').focus();
-    t('focus moves: the box gets back what it had', !long.classList.contains(CLASS) && !long.style.height && !long.hasAttribute('data-ytaf-title') && !/translateY\(-/.test(animCss(win)));
+    t('focus moves: the box gets back what it had', !long.classList.contains(CLASS) && !long.style.height && !long.hasAttribute('data-foxtended-title') && !/translateY\(-/.test(animCss(win)));
     await wait(2300);
     const short = box(win, 'short');
     t('a title that is not cut does not move', !short.classList.contains(CLASS) && !short.style.height);
@@ -105,7 +105,7 @@ run(async () => {
     const old = box(win, 'old');
     t('older tile: the clamp box around the title scrolls, by 48px in 2 s',
       old.classList.contains(CLASS) && /translateY\(-48px\);transition:transform 2s linear/.test(animCss(win)) &&
-      old.getAttribute('data-ytaf-title') === 'An older tile, three lines', old.className);
+      old.getAttribute('data-foxtended-title') === 'An older tile, three lines', old.className);
 
     win.document.getElementById('other').focus();
     t('focus off the tiles: back as it was', !old.classList.contains(CLASS) && !old.style.height);
@@ -142,21 +142,21 @@ run(async () => {
     await wait(2300);
     const el = box(win, 'emoji');
     t('emoji images: the live text scrolls, no copy',
-      el.classList.contains(CLASS) && !el.classList.contains(CLASS + '-copy') && !el.hasAttribute('data-ytaf-title') &&
+      el.classList.contains(CLASS) && !el.classList.contains(CLASS + '-copy') && !el.hasAttribute('data-foxtended-title') &&
         /::before\{margin-top:-48px;transition:margin-top 2s linear\}/.test(animCss(win)),
       el.className + ' ' + animCss(win).slice(-90));
     // A title changed while it scrolls (DeArrow, say): it starts again with the new text.
     win.document.getElementById('long').focus();
     await wait(2300);
     const long = box(win, 'long');
-    const was = long.getAttribute('data-ytaf-title');
+    const was = long.getAttribute('data-foxtended-title');
     long.firstChild.nodeValue = 'A new title from DeArrow';
     await wait(100);
-    const paused = !long.classList.contains(CLASS) && !long.hasAttribute('data-ytaf-title');
+    const paused = !long.classList.contains(CLASS) && !long.hasAttribute('data-foxtended-title');
     await wait(2300);
     t('title changed while it scrolls: stops, then scrolls the new text',
-      was === 'A long title over five lines' && paused && long.getAttribute('data-ytaf-title') === 'A new title from DeArrow',
-      was + ' | ' + paused + ' | ' + long.getAttribute('data-ytaf-title'));
+      was === 'A long title over five lines' && paused && long.getAttribute('data-foxtended-title') === 'A new title from DeArrow',
+      was + ' | ' + paused + ' | ' + long.getAttribute('data-foxtended-title'));
     t('emoji and change: no page errors', errors.length === 0, errors.join(' | '));
   }
   {

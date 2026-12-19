@@ -4,7 +4,7 @@ declare global {
   interface Window {
     _yttv?: Record<string, unknown>;
     // Debug toggle read by hooks/fetch.ts (set via devtools); optional.
-    __ytaf_debug__?: boolean;
+    __foxtended_debug__?: boolean;
   }
 }
 
@@ -37,7 +37,7 @@ export class ResolveCommandRegistry {
     command: Record<string, unknown>,
     extra?: unknown
   ) => {
-    if (window.__ytaf_debug__) {
+    if (window.__foxtended_debug__) {
       console.group(`[${this.constructor.name}] Resolving`);
       console.debug(`Command:`);
       console.debug(command);

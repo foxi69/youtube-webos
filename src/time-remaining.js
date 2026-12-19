@@ -27,7 +27,7 @@ import './time-remaining.css';
  */
 
 const DURATION_SELECTOR = '[idomkey="time-label"] [idomkey="duration"]';
-const ATTR = 'data-ytaf-remaining';
+const ATTR = 'data-foxtended-remaining';
 const BAR_SELECTOR = 'ytlr-progress-bar, ytlr-multi-markers-player-bar-renderer';
 const TICK_MS = 1000;
 
@@ -112,7 +112,7 @@ function sync() {
   }
 }
 
-window.addEventListener('ytaf-page-update', sync);
+window.addEventListener('foxtended-page-update', sync);
 // A backgrounded TV app needs no layout polling; resume immediately on return.
 document.addEventListener('visibilitychange', sync);
 // From one shown mode to another the timer keeps running: the text changes at once.

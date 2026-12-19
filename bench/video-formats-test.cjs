@@ -220,7 +220,7 @@ run(async () => {
     const { win } = boot({ forceQuality: 'off' });
     const force = setting(win, 'forceQuality');
     const stored = () => {
-      const c = JSON.parse(win.localStorage.getItem('ytaf-configuration') || '{}');
+      const c = JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}');
       return c.forceQuality;
     };
     t('settings: Best quality starts at Off', force.value === 'Off', force.value);

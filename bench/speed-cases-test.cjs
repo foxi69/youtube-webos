@@ -92,10 +92,10 @@ function boot(cfg = {}, { live = false, page = 'WEB_PAGE_TYPE_WATCH', userAgent 
     getPlaybackRate() { return this.rate; }
   });
   evaluate();
-  const toasts = () => Array.from(win.document.querySelectorAll('.ytaf-notification-container .message')).map((m) => m.textContent);
+  const toasts = () => Array.from(win.document.querySelectorAll('.foxtended-notification-container .message')).map((m) => m.textContent);
   const parse = (obj) => win.JSON.parse(win.JSON.stringify(obj));
   const toggle = (on) => setting(win, 'enablePlaybackSpeed').set(on);
-  return { win, p, log, errors, speed: win.ytafSpeed, toasts, parse, toggle, quality: (q) => { quality = q; } };
+  return { win, p, log, errors, speed: win.foxtendedSpeed, toasts, parse, toggle, quality: (q) => { quality = q; } };
 }
 
 run(async () => {
@@ -140,7 +140,7 @@ run(async () => {
     const { win, speed, log, toasts } = boot({ enablePlaybackSpeed: false });
     speed.setSpeed(1.5);
     await wait(AFTER_DELAY_MS);
-    t('switched off: a speed key only says so', toasts().includes('Playback speed is disabled in YTAF settings') &&
+    t('switched off: a speed key only says so', toasts().includes('Playback speed is disabled in Foxtended settings') &&
       speed.getSpeed() === 1 && log.loads.length === 0, toasts().join(' | '));
     t('switched off: YouTube\'s speed menu is not offered', win.eval('({}).enableSpeedOptions') === false);
     win.close();
@@ -310,7 +310,7 @@ run(async () => {
     const { win, p, speed, log } = boot();
     // The player element's own setPlaybackRate is bound a second in.
     await wait(1100);
-    t('the player\'s setPlaybackRate is bound', p.__ytafSpeedBound === true && typeof p.__ytafOriginalSetPlaybackRate === 'function');
+    t('the player\'s setPlaybackRate is bound', p.__foxtendedSpeedBound === true && typeof p.__foxtendedOriginalSetPlaybackRate === 'function');
     // A player API object YouTube builds: the rate it is told is the viewer's pick in the menu.
     const api = win.eval('({})');
     const calls = [];

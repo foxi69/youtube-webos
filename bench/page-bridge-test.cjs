@@ -72,12 +72,12 @@ function boot(cfg = {}, opts = {}) {
     storage: opts.storage,
     fetch: 'pending',
     beforeEval(win) {
-      win.addEventListener('ytaf-page-update', (e) => pageEvents.push(e.detail));
+      win.addEventListener('foxtended-page-update', (e) => pageEvents.push(e.detail));
       jsdomUtils().implForWrapper(win.location)._locationObjectSetterNavigate = (url) => { navigations.push(serializeURL(url)); };
       if (opts.before) opts.before(win);
     }
   });
-  const toasts = () => (win.document.querySelector('.ytaf-notification-container') || {}).textContent || '';
+  const toasts = () => (win.document.querySelector('.foxtended-notification-container') || {}).textContent || '';
   return { win, doc: win.document, errors, warnings, logs, pageEvents, toasts, navigations };
 }
 
@@ -116,7 +116,7 @@ run(async () => {
     await setClass('WEB_PAGE_TYPE_WATCH zylon-focus');
     await setClass('WEB_PAGE_TYPE_WATCH');
     t(n('a class that is not a page type changing: no event'), env.pageEvents.length === 1, JSON.stringify(env.pageEvents));
-    await setClass('WEB_PAGE_TYPE_WATCH ytaf-extra');
+    await setClass('WEB_PAGE_TYPE_WATCH foxtended-extra');
     t(n('the page type class written again with the same page: no event'), env.pageEvents.length === 1);
     await setClass('WEB_PAGE_TYPE_SHORTS');
     await setClass('WEB_PAGE_TYPE_SEARCH');
@@ -153,7 +153,7 @@ run(async () => {
     });
     env.doc.querySelector('ytlr-app').innerHTML = '<video></video><ytlr-engagement-panel-section-list-renderer></ytlr-engagement-panel-section-list-renderer>';
     const sent = [];
-    env.doc.addEventListener('keydown', (e) => { if (e.__ytafSynthetic) sent.push({ code: e.keyCode, which: e.which, bubbles: e.bubbles }); });
+    env.doc.addEventListener('keydown', (e) => { if (e.__foxtendedSynthetic) sent.push({ code: e.keyCode, which: e.which, bubbles: e.bubbles }); });
     await wait(30);
     press(env.win, 49, (type) => { const e = env.doc.createEvent('Event'); e.initEvent(type, true, true); return e; });
     await wait(30);
@@ -168,7 +168,7 @@ run(async () => {
     const env = boot({}, { launchParams: '{not json' });
     await wait(30);
     t(n('broken launchParams: a warning, and the bundle runs on'), env.warnings.some((w) => /Failed to parse launchParams/.test(w)) &&
-      !!env.win.ytaf_showOptionsPanel && env.errors.length === 0, env.warnings.join(' | ') + ' ' + env.errors.join(' | '));
+      !!env.win.foxtended_showOptionsPanel && env.errors.length === 0, env.warnings.join(' | ') + ' ' + env.errors.join(' | '));
   }
   {
     // A relaunch with a target goes to it; a plain one (the app icon) stays.
@@ -208,9 +208,9 @@ run(async () => {
     t(n('...and the hook hands a command it does not want back to the app'), r.seen.some((s) => /"item":"OTHER"/.test(JSON.stringify(s.command))), JSON.stringify(r.seen.map((s) => Object.keys(s.command))));
 
     env.logs.length = 0;
-    env.win.__ytaf_debug__ = true;
+    env.win.__foxtended_debug__ = true;
     resolve({ pingCommand: {} }, 'x');
-    env.win.__ytaf_debug__ = false;
+    env.win.__foxtended_debug__ = false;
     const commandLogged = env.logs.some((l) => l.level === 'debug' && l.args[0] && l.args[0].pingCommand);
     t(n('debug on: each command is logged, in a group'), env.logs.some((l) => l.level === 'group' && /Resolving/.test(String(l.args[0]))) &&
       commandLogged, JSON.stringify(env.logs.map((l) => l.level + ':' + String(l.args[0]))));

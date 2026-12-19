@@ -50,7 +50,7 @@ function boot(cfg, { copySize = 1000 } = {}) {
   let rafQ = [];
   win.requestAnimationFrame = (cb) => { rafQ.push(cb); return rafQ.length; };
   win.cancelAnimationFrame = () => {};
-  win.localStorage.setItem('ytaf-configuration', JSON.stringify(Object.assign({
+  win.localStorage.setItem('foxtended-configuration', JSON.stringify(Object.assign({
     enableAdBlock: true, enableLegacyEmojiFix: false, enableSponsorBlock: false,
     enableReturnYouTubeDislike: false, thumbnailQuality: 'off', enableAutoLogin: false,
     enableDeArrow: true, dearrowTitleFormatting: 'disable', dearrowThumbnailFallback: 'original'
@@ -165,7 +165,7 @@ run(async () => {
       `${shownTitle(el)} ${shownThumb(el).slice(0, 120)}`);
     const mark = el.querySelector('.badge span');
     t('a crowdsourced title: the badge in the response and its logo on the tile',
-      lineItems(itemsOf(r)[0]).length === 2 && mark.classList.contains('ytaf-dearrow-badge'), JSON.stringify(lineItems(itemsOf(r)[0])));
+      lineItems(itemsOf(r)[0]).length === 2 && mark.classList.contains('foxtended-dearrow-badge'), JSON.stringify(lineItems(itemsOf(r)[0])));
     const asked = fetched.length;
     toggle('dearrowShowBadge', false);
     await wait(400);

@@ -21,8 +21,8 @@
  */
 import { configRead, configAddChangeListener } from './config.js';
 
-const HIDDEN_CLASS = 'ytaf-hide-logo';
-const STYLE_ID = 'ytaf-logo-style';
+const HIDDEN_CLASS = 'foxtended-hide-logo';
+const STYLE_ID = 'foxtended-logo-style';
 
 const LOGO_VARIANTS = {
   default: {
@@ -37,7 +37,7 @@ const LOGO_VARIANTS = {
   }
 };
 
-const variantClass = (name) => `ytaf-logo-${name}`;
+const variantClass = (name) => `foxtended-logo-${name}`;
 
 function logoCss() {
   return Object.keys(LOGO_VARIANTS).map((name) => {

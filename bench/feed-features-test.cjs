@@ -43,7 +43,7 @@ function boot(cfg, opts = {}) {
     fetch: opts.fetch || (() => Promise.reject(new Error('offline')))
   });
   const parse = (obj) => win.JSON.parse(NS(obj));
-  const config = () => JSON.parse(win.localStorage.getItem('ytaf-configuration'));
+  const config = () => JSON.parse(win.localStorage.getItem('foxtended-configuration'));
   return { win, errors, parse, config, pump: frames.pump };
 }
 
@@ -615,7 +615,7 @@ run(async () => {
     state(1);
     state(0);
     await wait(50);
-    const toasts = win.document.querySelector('.ytaf-notification-container').textContent;
+    const toasts = win.document.querySelector('.foxtended-notification-container').textContent;
     t('queue: a video that will not play is reported', /Could not play: Broken/.test(toasts), toasts);
 
     // YouTube answers for a video it refuses in bursts, about half a second apart.
@@ -633,7 +633,7 @@ run(async () => {
     await wait(500);
     refuse();
     await wait(2300);
-    const refused = win.document.querySelector('.ytaf-notification-container').textContent;
+    const refused = win.document.querySelector('.foxtended-notification-container').textContent;
     t('queue: a video YouTube refuses is reported', /Could not play: Missing/.test(refused), refused);
     t('queue: the video behind it plays, once', count('afterit0001') === 1 && count('spare000001') === 0, played.join());
 
@@ -685,15 +685,15 @@ run(async () => {
     const rows = settingRows(win);
     const has = (key) => rows.some((r) => r.key === key);
     const keywords = setting(win, 'blockedKeywords');
-    const box = () => win.document.querySelector('.ytaf-text-input');
+    const box = () => win.document.querySelector('.foxtended-text-input');
     keywords.open();
     t('the words to hide have a text box, with the focus in it', !!box() && win.document.activeElement === box());
     const typed = key(win, 65, box());
     t('typing in the text box is not blocked by the settings', !typed.defaultPrevented);
     box().value = 'ab';
     box().setSelectionRange(1, 1);
-    key(win, RIGHT, box());
-    t('Right inside the text moves the cursor, not the focus', win.document.activeElement === box());
+    const right = key(win, RIGHT, box());
+    t('Right inside the text moves the cursor, not the focus', win.document.activeElement === box() && !right.defaultPrevented);
     box().value = '  Spoiler  ';
     key(win, ENTER, box());
     box().value = 'spoiler';
@@ -703,7 +703,7 @@ run(async () => {
     t('...and the row counts it', keywords.value === '1 word', keywords.value);
     keywords.open().find((line) => line.textContent === 'Spoiler').click();
     // Looked at before anything else draws the settings again.
-    t('the focus stays in the settings after a removal', win.document.querySelector('.ytaf-ui-container').contains(win.document.activeElement));
+    t('the focus stays in the settings after a removal', win.document.querySelector('.foxtended-ui-container').contains(win.document.activeElement));
     await wait(300);
     t('OK on the entry takes it out', JSON.stringify(config().blockedKeywords) === '[]');
 
@@ -775,7 +775,7 @@ run(async () => {
     setData('bare', tile('nolongpress').tileRenderer);
     const texts = (cmd) => (cmd && cmd.showMenuCommand ? cmd.showMenuCommand.menu.menuRenderer.items : [])
       .map((i) => i.menuServiceItemRenderer.text.runs[0].text).join('|');
-    const toasts = () => { const c = doc.querySelector('.ytaf-notification-container'); return c ? c.textContent : ''; };
+    const toasts = () => { const c = doc.querySelector('.foxtended-notification-container'); return c ? c.textContent : ''; };
     let press = 0;
     const pressKey = async () => { key(win, press++ % 2 ? 51 : 50); await wait(0); };
 

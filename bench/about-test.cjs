@@ -114,7 +114,7 @@ function boot(opts = {}) {
       enableAdBlock: false, enableSponsorBlock: false, enableReturnYouTubeDislike: false,
       enableDeArrow: false, thumbnailQuality: 'off', enableAutoLogin: false, showWhatsNew: false
     }, opts.cfg),
-    storage: Object.assign({ 'ytaf-seen-version': INSTALLED }, opts.storage),
+    storage: Object.assign({ 'foxtended-seen-version': INSTALLED }, opts.storage),
     setup(win) {
       // Set before the environment, which takes it away again in a legacy run.
       win.fetch = () => new Promise(() => {});
@@ -134,18 +134,18 @@ function boot(opts = {}) {
     trustedKey(win, code, doc.body, type);
   };
   const tap = (code) => { press(code, 'keydown'); press(code, 'keyup'); };
-  const dialogs = () => [...doc.querySelectorAll('.ytaf-dialog')];
+  const dialogs = () => [...doc.querySelectorAll('.foxtended-dialog')];
   const text = (sel, root = doc) => { const n = root.querySelector(sel); return n ? n.textContent : null; };
-  const buttons = () => [...doc.querySelectorAll('.ytaf-dialog-btn')].map((b) => b.textContent);
-  const focused = () => text('.ytaf-dialog-focused');
-  const versions = () => [...doc.querySelectorAll('.ytaf-dialog-reader .ytaf-cl-version')].map((v) => v.firstChild.textContent);
-  const reader = () => doc.querySelector('.ytaf-dialog-reader');
-  const note = () => doc.querySelector('.ytaf-dialog-note');
-  const status = () => doc.querySelector('.ytaf-dialog-status');
+  const buttons = () => [...doc.querySelectorAll('.foxtended-dialog-btn')].map((b) => b.textContent);
+  const focused = () => text('.foxtended-dialog-focused');
+  const versions = () => [...doc.querySelectorAll('.foxtended-dialog-reader .foxtended-cl-version')].map((v) => v.firstChild.textContent);
+  const reader = () => doc.querySelector('.foxtended-dialog-reader');
+  const note = () => doc.querySelector('.foxtended-dialog-note');
+  const status = () => doc.querySelector('.foxtended-dialog-status');
   const listings = () => requests.filter((u) => /repo(?:-webos22)?\.json$/.test(u));
   const changelogs = () => requests.filter((u) => u === CHANGELOG_URL);
-  const toasts = () => text('.ytaf-notification-container') || '';
-  const stored = () => JSON.parse(win.localStorage.getItem('ytaf-update-check'));
+  const toasts = () => text('.foxtended-notification-container') || '';
+  const stored = () => JSON.parse(win.localStorage.getItem('foxtended-update-check'));
   // The App version row of the settings: its value is what OK does, its text the version, the last answer
   // and how to install from a computer. The screen asks the TV about the Homebrew Channel as it is made:
   // async, so the answer is in before the row is read.
@@ -153,7 +153,7 @@ function boot(opts = {}) {
     // A window left open would take the keys.
     if (dialogs().length) press(KEY.BACK);
     const row = setting(win, '@update');
-    const first = !doc.querySelector('.ytaf-ui-container');
+    const first = !doc.querySelector('.foxtended-ui-container');
     if (row.exists && first) await sleep(50);
     return row;
   };
@@ -183,22 +183,22 @@ run(async () => {
     const s = env.stored() || {};
     t(n('the check is stored with the package'), s.latest === '99.0.0' && Date.now() - s.at < 5000 &&
       s.ipk && s.ipk.url === IPK && s.ipk.sha256 === SHA, JSON.stringify(s));
-    t(n('an Update available window opens'), env.text('.ytaf-dialog-title') === 'Update available' &&
-      env.text('.ytaf-dialog-subtitle') === `Version 99.0.0  ·  Current ${INSTALLED}`, env.text('.ytaf-dialog-subtitle'));
+    t(n('an Update available window opens'), env.text('.foxtended-dialog-title') === 'Update available' &&
+      env.text('.foxtended-dialog-subtitle') === `Version 99.0.0  ·  Current ${INSTALLED}`, env.text('.foxtended-dialog-subtitle'));
     t(n('...with Update and Skip, Update focused'), env.buttons().join() === 'Update,Skip' && env.focused() === 'Update',
       env.buttons().join() + ' / ' + env.focused());
     t(n('...and no install-from-a-computer note'), !visible(env.note()));
     t(n('the notes are those since the installed version, up to the listed one'),
       env.versions().join() === '99.0.0,98.0.0', env.versions().join());
-    const tags = [...env.doc.querySelectorAll('.ytaf-dialog-reader .ytaf-cl-tag')].map((x) => x.textContent);
+    const tags = [...env.doc.querySelectorAll('.foxtended-dialog-reader .foxtended-cl-tag')].map((x) => x.textContent);
     t(n('...each tagged newer'), tags.join() === 'newer,newer', tags.join());
-    const entry = env.doc.querySelector('.ytaf-dialog-reader .ytaf-cl-entry');
-    const item = entry.querySelector('.ytaf-cl-item');
-    t(n('...a heading, a point and a paragraph'), env.text('.ytaf-cl-heading', entry) === 'Added' &&
-      env.text('.ytaf-cl-text', entry) === 'A paragraph over two lines.', entry.textContent);
+    const entry = env.doc.querySelector('.foxtended-dialog-reader .foxtended-cl-entry');
+    const item = entry.querySelector('.foxtended-cl-item');
+    t(n('...a heading, a point and a paragraph'), env.text('.foxtended-cl-heading', entry) === 'Added' &&
+      env.text('.foxtended-cl-text', entry) === 'A paragraph over two lines.', entry.textContent);
     t(n('...bold, code and a link as its text'), !!item && env.text('b', item) === 'Bold' && env.text('code', item) === 'code' &&
       item.textContent === 'Bold news with code and a link. carried on the next line', item && item.innerHTML);
-    t(n('...with the date'), env.text('.ytaf-cl-date', entry) === '  2027-01-01');
+    t(n('...with the date'), env.text('.foxtended-cl-date', entry) === '  2027-01-01');
 
     env.pageKeys.length = 0;
     env.press(KEY.RIGHT);
@@ -246,7 +246,7 @@ run(async () => {
   // ---- Once a day, and once a day per version ----
   {
     const recent = { at: Date.now() - HOUR, latest: '99.0.0', ipk: { url: IPK }, notified: '99.0.0', notifiedAt: Date.now() - HOUR };
-    const env = boot({ storage: { 'ytaf-update-check': JSON.stringify(recent) } });
+    const env = boot({ storage: { 'foxtended-update-check': JSON.stringify(recent) } });
     await settle(env);
     t(n('a check an hour old: the listing is not read again'), env.listings().length === 0, env.listings().join());
     t(n('...and the version already offered today is not offered again'), env.dialogs().length === 0);
@@ -255,7 +255,7 @@ run(async () => {
   }
   {
     const old = { at: Date.now() - 21 * HOUR, latest: '99.0.0', notified: '99.0.0', notifiedAt: Date.now() - 21 * HOUR };
-    const env = boot({ storage: { 'ytaf-update-check': JSON.stringify(old) } });
+    const env = boot({ storage: { 'foxtended-update-check': JSON.stringify(old) } });
     await settle(env, () => env.dialogs().length === 1);
     t(n('a check 21 hours old: the listing is read again'), env.listings().length === 1);
     t(n('...and the version is offered again'), env.dialogs().length === 1);
@@ -365,7 +365,7 @@ run(async () => {
     const now = Date.now();
     const env = boot({
       holdHomebrew: true,
-      storage: { 'ytaf-update-check': JSON.stringify({ at: now, latest: '99.0.0', ipk: { url: IPK, sha256: SHA }, notified: '99.0.0', notifiedAt: now }) }
+      storage: { 'foxtended-update-check': JSON.stringify({ at: now, latest: '99.0.0', ipk: { url: IPK, sha256: SHA }, notified: '99.0.0', notifiedAt: now }) }
     });
     await sleep(500);
     const a = await env.about();
@@ -389,7 +389,7 @@ run(async () => {
     const now = Date.now();
     const env = boot({
       holdHomebrew: true,
-      storage: { 'ytaf-update-check': JSON.stringify({ at: now, latest: '99.0.0', ipk: { url: IPK, sha256: SHA }, notified: '99.0.0', notifiedAt: now }) }
+      storage: { 'foxtended-update-check': JSON.stringify({ at: now, latest: '99.0.0', ipk: { url: IPK, sha256: SHA }, notified: '99.0.0', notifiedAt: now }) }
     });
     await sleep(500);
     const a = await env.about();
@@ -478,20 +478,20 @@ run(async () => {
   {
     const env = boot({
       cfg: { showWhatsNew: true }, changelog: { status: 500 },
-      storage: { 'ytaf-seen-version': '0.9.1' }
+      storage: { 'foxtended-seen-version': '0.9.1' }
     });
     await settle(env, () => env.dialogs().length === 1 && !/Loading/.test(env.reader().textContent));
-    t(n('What\'s New first, its notes failing'), /^What's new in /.test(env.text('.ytaf-dialog-title')) &&
+    t(n('What\'s New first, its notes failing'), /^What's new in /.test(env.text('.foxtended-dialog-title')) &&
       env.reader().textContent === 'The release notes could not be loaded (no connection to GitHub).', env.reader().textContent);
     // The update offer comes while What's New is open: it waits.
     await waitFor(() => env.listings().length === 1);
     await sleep(150);
     t(n('...the Update window waiting for it to close'), env.dialogs().length === 1 &&
-      /^What's new in /.test(env.text('.ytaf-dialog-title')));
+      /^What's new in /.test(env.text('.foxtended-dialog-title')));
     env.routes[CHANGELOG_URL] = CHANGELOG;
     env.press(KEY.ENTER);
     await waitFor(() => env.dialogs().length === 1 && env.versions().length > 0);
-    t(n('the Update window after it reads the notes again'), env.text('.ytaf-dialog-title') === 'Update available' &&
+    t(n('the Update window after it reads the notes again'), env.text('.foxtended-dialog-title') === 'Update available' &&
       env.changelogs().length === 2 && env.versions().join() === '99.0.0,98.0.0', env.changelogs().length + ' ' + env.versions().join());
   }
   {
@@ -508,13 +508,13 @@ run(async () => {
 
   // ---- What's New: the installed version's notes ----
   {
-    const env = boot({ cfg: { showWhatsNew: true }, listing: listing(INSTALLED), storage: { 'ytaf-seen-version': '0.9.1' } });
+    const env = boot({ cfg: { showWhatsNew: true }, listing: listing(INSTALLED), storage: { 'foxtended-seen-version': '0.9.1' } });
     await settle(env, () => env.dialogs().length === 1 && env.versions().length > 0);
-    t(n('What\'s New: title and the version updated from'), env.text('.ytaf-dialog-title') === `What's new in ${INSTALLED}` &&
-      env.text('.ytaf-dialog-subtitle') === 'Updated from 0.9.1', env.text('.ytaf-dialog-subtitle'));
+    t(n('What\'s New: title and the version updated from'), env.text('.foxtended-dialog-title') === `What's new in ${INSTALLED}` &&
+      env.text('.foxtended-dialog-subtitle') === 'Updated from 0.9.1', env.text('.foxtended-dialog-subtitle'));
     t(n('What\'s New: the installed version\'s notes only, tagged installed'), env.versions().join() === INSTALLED &&
-      !!env.doc.querySelector('.ytaf-dialog-reader .ytaf-cl-entry.ytaf-cl-installed') &&
-      env.text('.ytaf-dialog-reader .ytaf-cl-tag') === 'installed', env.versions().join());
+      !!env.doc.querySelector('.foxtended-dialog-reader .foxtended-cl-entry.foxtended-cl-installed') &&
+      env.text('.foxtended-dialog-reader .foxtended-cl-tag') === 'installed', env.versions().join());
     t(n('What\'s New: OK alone'), env.buttons().join() === 'OK');
     env.pageKeys.length = 0;
     env.tap(KEY.ENTER);
@@ -524,9 +524,9 @@ run(async () => {
   {
     // Settings of its own but no seen version: an update from before 0.9.
     const env = boot({ cfg: { showWhatsNew: true }, listing: listing(INSTALLED), changelog: '## [0.0.1]\n\n+ x\n',
-      storage: { 'ytaf-seen-version': '' } });
+      storage: { 'foxtended-seen-version': '' } });
     await settle(env, () => env.dialogs().length === 1 && !/Loading/.test(env.reader().textContent));
-    t(n('What\'s New: no version updated from'), env.dialogs().length === 1 && !env.doc.querySelector('.ytaf-dialog-subtitle'));
+    t(n('What\'s New: no version updated from'), env.dialogs().length === 1 && !env.doc.querySelector('.foxtended-dialog-subtitle'));
     t(n('What\'s New: no notes for this version'), env.reader().textContent === `No release notes for ${INSTALLED}.`,
       env.reader().textContent);
   }

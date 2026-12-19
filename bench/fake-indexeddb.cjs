@@ -32,7 +32,7 @@
  * name fails, so a renamed database (whose users would lose their copy) does
  * not pass the restore tests.
  */
-const DB_NAME = 'ytaf-settings-backup';
+const DB_NAME = 'foxtended-settings-backup';
 function fakeIndexedDB(data, log, opts = {}) {
   const later = (fn) => setTimeout(fn, 1);
   if (!data.stores) data.stores = new Set();

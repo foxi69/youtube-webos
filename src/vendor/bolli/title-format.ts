@@ -1,5 +1,5 @@
 /**
- * [ytaf] DeArrow's title formatter without \p{...} regular expressions, for
+ * [foxtended] DeArrow's title formatter without \p{...} regular expressions, for
  * webOS 3 to 5, which cannot run src/vendor/dearrow's.
  *
  * From Bolli YouTube (github.com/aktiwers/bolli-youtube, GPL-3.0-only),
@@ -604,5 +604,5 @@ function isSelector(s: string, i: number): number {
     return 0;
 }
 
-// [ytaf] The steps on their own: Remove Emojis and Fancy Text is a setting of its own here.
+// [foxtended] The steps on their own: Remove Emojis and Fancy Text is a setting of its own here.
 export { toTitleCase, cleanEmojis, cleanFancyText };

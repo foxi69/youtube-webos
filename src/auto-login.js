@@ -11,7 +11,7 @@ const TARGET_ACTIONS = [
   'startup-screen-signed-out-welcome-back'
 ];
 
-const BYPASS_BODY_CLASS = 'ytaf-bypassing-login';
+const BYPASS_BODY_CLASS = 'foxtended-bypassing-login';
 // The selector is bypassed on its own only this long after the start, or after
 // a relaunch; later, opening it is the viewer's choice.
 const BYPASS_WINDOW_MS = 15000;
@@ -179,7 +179,7 @@ function disablePromoUpsell(enable = true) {
 const INLINE_PLAYBACK_KEY = 'yt.leanback.default::inline-playback-enabled';
 // YouTube's own record as it was before Video Previews first forced it
 // ({ value: the raw record, or null for none}), put back on Default.
-const INLINE_PLAYBACK_SAVED_KEY = 'ytaf-inline-playback-saved';
+const INLINE_PLAYBACK_SAVED_KEY = 'foxtended-inline-playback-saved';
 
 function restoreInlinePlayback() {
   try {
@@ -231,7 +231,7 @@ export function initPreviews() {
   }, 2500);
 }
 
-// CSS rules live in auto-login.css and are scoped by body.ytaf-bypassing-login,
+// CSS rules live in auto-login.css and are scoped by body.foxtended-bypassing-login,
 // so toggling the body class activates/deactivates the page-hide instantly with
 // no <style> element churn.
 function injectBypassCSS() {
@@ -268,12 +268,12 @@ function selectorLeft(force) {
 // while it is off (Quick Start+) drops the mark on its return from the
 // background (askAfterBackground); the hour stays for a TV that does not
 // report the app hidden.
-const SESSION_KEY = 'ytaf-account-chosen';
+const SESSION_KEY = 'foxtended-account-chosen';
 const CHOSEN_FOR_MS = 60 * 60 * 1000;
 // A video the app was started with while no account was chosen yet: held
 // back, so it does not play behind the selector (on the last account), and
 // opened once an account is chosen.
-const PENDING_VIDEO_KEY = 'ytaf-pending-video';
+const PENDING_VIDEO_KEY = 'foxtended-pending-video';
 
 function chosenWithinHour() {
   try {
@@ -478,7 +478,7 @@ export function resetActiveBypass() {
 
 function setupActiveBypassListener() {
     if (pageObserverAttached) return;
-    window.addEventListener('ytaf-page-update', (evt) => {
+    window.addEventListener('foxtended-page-update', (evt) => {
         if (evt.detail && evt.detail.isAccountSelector) {
             attemptActiveBypass();
         }

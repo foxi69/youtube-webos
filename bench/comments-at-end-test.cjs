@@ -68,7 +68,7 @@ async function boot(cfg = {}, opts = {}) {
   doc.querySelector('ytlr-app').appendChild(actions);
   const state = (s, id = VIDEO_ID) =>
     win.dispatchEvent(new win.CustomEvent('yt-player-state-change', { detail: { state: s, videoId: id } }));
-  const toasts = () => (doc.querySelector('.ytaf-notification-container') || {}).textContent || '';
+  const toasts = () => (doc.querySelector('.foxtended-notification-container') || {}).textContent || '';
   const env = { win, doc, errors, clicks, state, toasts };
   envs.push(env);
   return env;

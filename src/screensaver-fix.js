@@ -81,7 +81,7 @@ const playerCtrlObs = new MutationObserver((mutations) => {
     DEBUG && console.warn('[ScreensaverFix] Video element gone, disconnecting observer');
     playerCtrlObs.disconnect();
     // The page may still be the watch page with a new <video>: look again.
-    // (ytaf-page-update fires on a page-type change only.)
+    // (foxtended-page-update fires on a page-type change only.)
     setTimeout(updateState, 0);
     return;
   }
@@ -287,7 +287,7 @@ const updateState = async () => {
   else unbindVideo();
 };
 
-window.addEventListener('ytaf-page-update', updateState);
+window.addEventListener('foxtended-page-update', updateState);
 // A video-to-video navigation keeps the page type and may replace the <video>.
 window.addEventListener('hashchange', updateState);
 
@@ -311,19 +311,19 @@ let lastStallNudge = 0;
 // Each pause and play of a <video> starts a new generation; a check scheduled
 // for an older one is dropped, so it cannot seek after a later pause or play.
 function nextStallGeneration(video) {
-  video._ytafStallGen = (video._ytafStallGen || 0) + 1;
-  return video._ytafStallGen;
+  video._foxtendedStallGen = (video._foxtendedStallGen || 0) + 1;
+  return video._foxtendedStallGen;
 }
 
 function onPause(evt) {
   const video = evt.target;
   if (!(video instanceof HTMLVideoElement)) return;
-  video._ytafPausedAt = Date.now();
+  video._foxtendedPausedAt = Date.now();
   nextStallGeneration(video);
 }
 
 function checkStall(video, generation, startTime) {
-  if (video._ytafStallGen !== generation || !video.isConnected) return;
+  if (video._foxtendedStallGen !== generation || !video.isConnected) return;
   // Real buffering lowers readyState and fires 'waiting'; this is "ready,
   // playing, yet the clock never moved".
   if (video.paused || video.seeking || video.readyState < 3) return;
@@ -342,8 +342,8 @@ function checkStall(video, generation, startTime) {
 function onPlaying(evt) {
   const video = evt.target;
   if (!(video instanceof HTMLVideoElement)) return;
-  const pausedAt = video._ytafPausedAt;
-  video._ytafPausedAt = 0;
+  const pausedAt = video._foxtendedPausedAt;
+  video._foxtendedPausedAt = 0;
   const generation = nextStallGeneration(video);
   if (!pausedAt || Date.now() - pausedAt < MIN_PAUSE_MS) return;
   const startTime = video.currentTime;
@@ -360,7 +360,7 @@ else document.addEventListener('DOMContentLoaded', updateState);
 
 window.addEventListener('beforeunload', () => {
   playerCtrlObs.disconnect();
-  window.removeEventListener('ytaf-page-update', updateState);
+  window.removeEventListener('foxtended-page-update', updateState);
   window.removeEventListener('hashchange', updateState);
   document.removeEventListener('pause', onPause, true);
   document.removeEventListener('playing', onPlaying, true);

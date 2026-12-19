@@ -95,7 +95,7 @@ const setPage = async (win, cls) => { win.document.body.className = cls; await w
 run(async () => {
   const { win, errors } = boot();
   await wait(100);
-  const speed = win.ytafSpeed;
+  const speed = win.foxtendedSpeed;
   t('precondition: the speed control is installed and supported', !!speed && speed.isSupported());
 
   // ---- getSpeed by page ----
@@ -189,8 +189,10 @@ run(async () => {
   t('...and the speed is 1x after it', speed.getSpeed() === 1, String(speed.getSpeed()));
   await wait(AFTER_PAGE_MS);
   await setPage(win, 'WEB_PAGE_TYPE_BROWSE');
+  const loadsOnHome = player.loads.length;
   speed.setSpeed(1.5);
   await wait(1000);
+  t('turned on on Home: no reload there', player.loads.length === loadsOnHome, player.loads.slice(loadsOnHome).join());
 
   // ---- The player between two videos: getVideoData throws ----
   speed.releaseAudioSink();

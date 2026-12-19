@@ -21,7 +21,7 @@ const { createReporter, flavorFromArgs, readBundle, bootPage, wait } = require('
 // with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
-const BADGE = 'data-ytaf-ai-badge';
+const BADGE = 'data-foxtended-ai-badge';
 
 const { t, run } = createReporter();
 

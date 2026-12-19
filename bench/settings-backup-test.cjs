@@ -8,7 +8,7 @@
  */
 const { createReporter, bootPage, wait, until, UA, setting } = require('./harness.cjs');
 
-const KEY = 'ytaf-configuration';
+const KEY = 'foxtended-configuration';
 
 const { fakeIndexedDB, savedCopy, hashString } = require('./fake-indexeddb.cjs');
 
@@ -61,7 +61,7 @@ run(async () => {
     // cursor gives the old pair, never the old shared record with the new profile.
     const copy = savedCopy([[KEY, 'old shared'], [PROFILE_KEY, 'old profile']]);
     const idb = fakeIndexedDB(copy, []);
-    const req = idb.open('ytaf-settings-backup', 1);
+    const req = idb.open('foxtended-settings-backup', 1);
     const conn = await new Promise((resolve, reject) => {
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(new Error('fixture: opening the backup database failed'));
@@ -365,14 +365,14 @@ run(async () => {
     // Two owners in the journal: the change with no account loaded, and the account's.
     const journal = await until(() => {
       try {
-        const j = JSON.parse(page.win.localStorage.getItem('ytaf-settings-changed'));
+        const j = JSON.parse(page.win.localStorage.getItem('foxtended-settings-changed'));
         const owners = Object.keys(j.own);
         return owners.indexOf('') !== -1 && j.own[''].values.removeUpscaledFormats === false &&
           owners.some((o) => o && j.own[o].values.minVideoLength !== undefined);
       } catch { return false; }
     }, 2000);
     t('precondition (two owners): the journal has both owners, each with its change', journal,
-      String(page.win.localStorage.getItem('ytaf-settings-changed')));
+      String(page.win.localStorage.getItem('foxtended-settings-changed')));
     await wait(300);
     t('...precondition: the copy\'s value is not there before the read', (stored(page.win) || {}).sbSkipCount !== 7,
       JSON.stringify(stored(page.win)));
@@ -412,8 +412,8 @@ run(async () => {
     upscaled.click();
     await until(() => !!stored(page.win, PROFILE_KEY) && stored(page.win, PROFILE_KEY).removeUpscaledFormats === false);
     page.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId: 'xyz' } }));
-    page.win.dispatchEvent(new page.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: true } }));
-    page.win.dispatchEvent(new page.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: false } }));
+    page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+    page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
     await wait(300);
     release();
     let switched = false;
@@ -554,10 +554,10 @@ run(async () => {
       row.value);
     await until(() => (stored(page.win, PROFILE_KEY) || {}).forceQuality === 'max', 2000);
     release();
-    const journal = () => JSON.parse(page.win.localStorage.getItem('ytaf-settings-changed') || 'null');
+    const journal = () => JSON.parse(page.win.localStorage.getItem('foxtended-settings-changed') || 'null');
     const kept = await until(() => (stored(page.win, PROFILE_KEY) || {}).minVideoLength === '20' && !!journal(), 3000);
     t('kept journal: precondition: the copy was read, the shared record refused, the journal kept',
-      kept && refuseShared.refused > 0 && page.win.localStorage.getItem('ytaf-settings-recovering') === '1' &&
+      kept && refuseShared.refused > 0 && page.win.localStorage.getItem('foxtended-settings-recovering') === '1' &&
       Object.keys(journal().own).some((owner) => journal().own[owner].values.forceQuality === 'max'),
       `${kept} ${refuseShared.refused} ${JSON.stringify(journal())}`);
     await wait(250);
@@ -574,7 +574,7 @@ run(async () => {
     }
     const next = boot({ data: backup, log: [], storage: left });
     const back = await until(() => !!stored(next.win) && stored(next.win).minVideoLength === '5' &&
-      next.win.localStorage.getItem('ytaf-settings-recovering') === null, 3000);
+      next.win.localStorage.getItem('foxtended-settings-recovering') === null, 3000);
     t('kept journal: precondition: the next start read the copy', back, JSON.stringify(stored(next.win)));
     t('kept journal: the next start keeps the later value, not the journal’s older one',
       (stored(next.win, PROFILE_KEY) || {}).forceQuality === 'up2160', JSON.stringify(stored(next.win, PROFILE_KEY)));
@@ -623,8 +623,8 @@ run(async () => {
     await until(() => stored(page.win, PROFILE_KEY).removeUpscaledFormats === false);
     const identity = (id) => {
       page.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId: id } }));
-      page.win.dispatchEvent(new page.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: true } }));
-      page.win.dispatchEvent(new page.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: false } }));
+      page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+      page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
     };
     identity('xyz');
     // The other account's own value (on) shows: the switch away happened.
@@ -693,8 +693,8 @@ run(async () => {
       other.refused > 0 && page.win.localStorage.getItem(OTHER_KEY) === null, String(other.refused));
     // "Who's watching" picks the other account.
     page.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId: 'def' } }));
-    page.win.dispatchEvent(new page.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: true } }));
-    page.win.dispatchEvent(new page.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: false } }));
+    page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+    page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
     await wait(600);
     t('quota, another account later: it gets its restored settings, not the shared ones',
       setting(page.win, 'minVideoLength').value === '10 min', setting(page.win, 'minVideoLength').value);
@@ -720,8 +720,8 @@ run(async () => {
     await wait(400);
     const switchTo = async (accountId) => {
       page.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId } }));
-      page.win.dispatchEvent(new page.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: true } }));
-      page.win.dispatchEvent(new page.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: false } }));
+      page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+      page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
       await wait(300);
     };
     const box = () => setting(page.win, 'removeUpscaledFormats');
@@ -786,14 +786,14 @@ run(async () => {
       const k = first.win.localStorage.key(i);
       left[k] = first.win.localStorage.getItem(k);
     }
-    t('a failed read leaves the mark for the next start', left['ytaf-settings-recovering'] === '1' && !!left[KEY],
+    t('a failed read leaves the mark for the next start', left['foxtended-settings-recovering'] === '1' && !!left[KEY],
       JSON.stringify(Object.keys(left)));
     const second = boot({ data: backup, log: [], storage: left });
     await wait(1800);
     t('the next start reads the copy again and takes its settings', !!stored(second.win) && stored(second.win).minVideoLength === '5',
       JSON.stringify(stored(second.win)));
     t('...the copy is not replaced by the defaults of the failed run', JSON.parse(backup.get(KEY)).minVideoLength === '5', backup.get(KEY));
-    t('...and the mark is gone', second.win.localStorage.getItem('ytaf-settings-recovering') === null);
+    t('...and the mark is gone', second.win.localStorage.getItem('foxtended-settings-recovering') === null);
   }
 
   // ---- A failed read, then a start whose localStorage refuses the restored shared record, then the next ----
@@ -811,7 +811,7 @@ run(async () => {
     await wait(700);
     const left = snapshot(first.win);
     t('precondition (refused restore): the failed run left its defaults and the mark',
-      left['ytaf-settings-recovering'] === '1' && !!left[KEY] && JSON.parse(left[KEY]).minVideoLength === '0', JSON.stringify(left));
+      left['foxtended-settings-recovering'] === '1' && !!left[KEY] && JSON.parse(left[KEY]).minVideoLength === '0', JSON.stringify(left));
     // The shared record refused, by setItem (the restore) and by assignment (a later write).
     const refuseShared = { on: true, refused: 0 };
     const second = boot({
@@ -824,20 +824,20 @@ run(async () => {
     t('...precondition: the copy was read, its settings in use from memory',
       setting(second.win, 'minVideoLength').value === '5 min', setting(second.win, 'minVideoLength').value);
     const left2 = snapshot(second.win);
-    t('refused restore: the mark stays', left2['ytaf-settings-recovering'] === '1', JSON.stringify(Object.keys(left2)));
+    t('refused restore: the mark stays', left2['foxtended-settings-recovering'] === '1', JSON.stringify(Object.keys(left2)));
     const third = boot({ data: backup, log: [], storage: left2 });
     await wait(1800);
     t('...the next start does not copy the defaults left in localStorage over the copy',
       JSON.parse(backup.get(KEY)).minVideoLength === '5', backup.get(KEY));
     t('...it reads the copy again and stores its settings, and the mark is gone',
-      !!stored(third.win) && stored(third.win).minVideoLength === '5' && third.win.localStorage.getItem('ytaf-settings-recovering') === null,
-      `${JSON.stringify(stored(third.win))} ${third.win.localStorage.getItem('ytaf-settings-recovering')}`);
+      !!stored(third.win) && stored(third.win).minVideoLength === '5' && third.win.localStorage.getItem('foxtended-settings-recovering') === null,
+      `${JSON.stringify(stored(third.win))} ${third.win.localStorage.getItem('foxtended-settings-recovering')}`);
     // In the refusing run, a write that does store the shared record ends the recovery.
     refuseShared.on = false;
     const input = setting(second.win, 'removeUpscaledFormats');
     t('...precondition: the switch is there to change', !!input);
     input.click();
-    const cleared = await until(() => second.win.localStorage.getItem('ytaf-settings-recovering') === null);
+    const cleared = await until(() => second.win.localStorage.getItem('foxtended-settings-recovering') === null);
     t('refused restore: a later write that stores the shared record removes the mark',
       cleared && JSON.parse(second.win.localStorage.getItem(KEY)).minVideoLength === '5', second.win.localStorage.getItem(KEY));
   }
@@ -854,7 +854,7 @@ run(async () => {
       left[k] = first.win.localStorage.getItem(k);
     }
     t('precondition (recovering): the failed run left its defaults and the mark',
-      left['ytaf-settings-recovering'] === '1' && !!left[KEY] && JSON.parse(left[KEY]).minVideoLength === '0',
+      left['foxtended-settings-recovering'] === '1' && !!left[KEY] && JSON.parse(left[KEY]).minVideoLength === '0',
       JSON.stringify(left));
     let release;
     const gate = new Promise((r) => { release = r; });
@@ -903,7 +903,7 @@ run(async () => {
       left[k] = first.win.localStorage.getItem(k);
     }
     t('...precondition: the change was stored, and the read failed (the mark stays)',
-      written && left['ytaf-settings-recovering'] === '1' && JSON.parse(left[KEY]).removeUpscaledFormats === false, JSON.stringify(left));
+      written && left['foxtended-settings-recovering'] === '1' && JSON.parse(left[KEY]).removeUpscaledFormats === false, JSON.stringify(left));
     const log = [];
     const page = boot({ data: backup, log, storage: left });
     const restored = await until(() => stored(page.win).minVideoLength === '5');
@@ -914,7 +914,7 @@ run(async () => {
     const copied = await until(() => JSON.parse(backup.get(KEY)).removeUpscaledFormats === false);
     t('...the copy gets it, with its other settings', copied && JSON.parse(backup.get(KEY)).minVideoLength === '5', backup.get(KEY));
     t('...and once read, nothing of it is left to replay',
-      page.win.localStorage.getItem('ytaf-settings-changed') === null && page.win.localStorage.getItem('ytaf-settings-recovering') === null);
+      page.win.localStorage.getItem('foxtended-settings-changed') === null && page.win.localStorage.getItem('foxtended-settings-recovering') === null);
   }
 
   // ---- An account with no record anywhere, given a change before the copy was read ----
@@ -1150,8 +1150,8 @@ run(async () => {
     t('read aborted at its end: precondition: the read was aborted', await until(() => (idb.readsAborted || 0) > 0, 3000));
     await wait(100);
     t('read aborted at its end: the copy is not taken as read, the mark stays',
-      (stored(page.win) || {}).minVideoLength !== '5' && page.win.localStorage.getItem('ytaf-settings-recovering') === '1',
-      `${JSON.stringify(stored(page.win))} ${page.win.localStorage.getItem('ytaf-settings-recovering')}`);
+      (stored(page.win) || {}).minVideoLength !== '5' && page.win.localStorage.getItem('foxtended-settings-recovering') === '1',
+      `${JSON.stringify(stored(page.win))} ${page.win.localStorage.getItem('foxtended-settings-recovering')}`);
     const next = boot({ data: backup, log: [], storage: Object.fromEntries(Object.keys(page.win.localStorage).map((k) => [k, page.win.localStorage.getItem(k)])) });
     const back = await until(() => (stored(next.win) || {}).minVideoLength === '5', 3000);
     t('read aborted at its end: the next start, with a read that works, restores the copy', back, JSON.stringify(stored(next.win)));
@@ -1164,7 +1164,7 @@ run(async () => {
     // not after the read's 10 s timeout.
     const PROFILE_B = KEY + '::' + hashString('accountId=xyz');
     const storage = Object.assign({}, IDENTITY, {
-      'ytaf-settings-recovering': '1',
+      'foxtended-settings-recovering': '1',
       [KEY]: JSON.stringify({ perAccountSettings: true, foxThemeApplied: true }),
       [PROFILE_KEY]: JSON.stringify({ minVideoLength: '20' }),
       [PROFILE_B]: JSON.stringify({ minVideoLength: '5' })
@@ -1174,10 +1174,10 @@ run(async () => {
     const page = boot({ data: backup, log: [], storage, idb });
     t('read aborted, account switch: precondition: the read was aborted', await until(() => (idb.readsAborted || 0) > 0, 3000));
     const changes = [];
-    page.win.addEventListener('ytaf-profile-change', (e) => changes.push(e.detail.to));
+    page.win.addEventListener('foxtended-profile-change', (e) => changes.push(e.detail.to));
     page.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId: 'xyz' } }));
-    page.win.dispatchEvent(new page.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: true } }));
-    page.win.dispatchEvent(new page.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: false } }));
+    page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+    page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
     const switched = await until(() => changes.indexOf(hashString('accountId=xyz')) !== -1, 1000);
     t('read aborted, account switch: the failed read is handled, the switch goes through at once', switched,
       JSON.stringify(changes));
@@ -1191,9 +1191,9 @@ run(async () => {
     const backup = savedCopy([[KEY, JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4, minVideoLength: '5', foxThemeApplied: true })]]);
     const refused = { n: 0 };
     const first = boot({ data: backup, log: [], setup: (w) => refuseKeys(w, (key) => key === KEY && ++refused.n > 0) });
-    const read = await until(() => first.win.localStorage.getItem('ytaf-settings-changed') !== null, 3000);
+    const read = await until(() => first.win.localStorage.getItem('foxtended-settings-changed') !== null, 3000);
     t('reset, shared record refused: precondition: the copy was read, its shared record refused, the mark kept',
-      read && refused.n > 0 && first.win.localStorage.getItem('ytaf-settings-recovering') === '1', String(refused.n));
+      read && refused.n > 0 && first.win.localStorage.getItem('foxtended-settings-recovering') === '1', String(refused.n));
     const button = setting(first.win, '@saved');
     t('reset, shared record refused: precondition: the row that resets is there', button.exists);
     button.click();
@@ -1205,7 +1205,7 @@ run(async () => {
     }
     const next = boot({ data: backup, log: [], storage: left });
     const back = await until(() => !!stored(next.win) && stored(next.win).minVideoLength === '5' &&
-      next.win.localStorage.getItem('ytaf-settings-recovering') === null, 3000);
+      next.win.localStorage.getItem('foxtended-settings-recovering') === null, 3000);
     t('reset, shared record refused: precondition: the next start read the copy', back, JSON.stringify(stored(next.win)));
     t('reset, shared record refused: the next start keeps the Reset, not the copy’s totals',
       stored(next.win).sbTimeSaved === 0 && stored(next.win).sbSkipCount === 0,
@@ -1228,13 +1228,13 @@ run(async () => {
     const first = boot({
       data: backup, log: [], idb: failingJ,
       storage: { [CAPTION]: JSON.stringify({ data: 'A', expiration: now + 200 * 86400000, creation: now }) },
-      setup: (w) => refuseKeys(w, (key) => key === 'ytaf-settings-changed' && full.on && ++full.refused > 0)
+      setup: (w) => refuseKeys(w, (key) => key === 'foxtended-settings-changed' && full.on && ++full.refused > 0)
     });
     await wait(1000);
     setting(first.win, 'minVideoLength').step();
     const changed = await until(() => (stored(first.win) || {}).minVideoLength === '1', 2000);
     t('refused journal: precondition: 1 min chosen before the read, its journal refused',
-      changed && full.refused > 0 && first.win.localStorage.getItem('ytaf-settings-changed') === null,
+      changed && full.refused > 0 && first.win.localStorage.getItem('foxtended-settings-changed') === null,
       `${JSON.stringify(stored(first.win))} ${full.refused}`);
     full.on = false;
     first.win.localStorage.setItem(CAPTION, JSON.stringify({ data: 'B', expiration: now + 200 * 86400000, creation: now }));
@@ -1243,7 +1243,7 @@ run(async () => {
     t('refused journal: precondition: the app record was written', ((stored(first.win) || {}).captionStyleBackup || {})[CAPTION] === 'B',
       JSON.stringify(stored(first.win)));
     t('refused journal: the app record’s write stores the journal it refused',
-      !!first.win.localStorage.getItem('ytaf-settings-changed'), String(first.win.localStorage.getItem('ytaf-settings-changed')));
+      !!first.win.localStorage.getItem('foxtended-settings-changed'), String(first.win.localStorage.getItem('foxtended-settings-changed')));
     release();
     t('refused journal: precondition: the read failed before the snapshot', await until(() => (failingJ.cursorFailed || 0) > 0, 3000));
     await wait(50);
@@ -1254,7 +1254,7 @@ run(async () => {
     }
     const next = boot({ data: backup, log: [], storage: left });
     const read = await until(() => !!stored(next.win) && stored(next.win).foxThemeApplied === true &&
-      next.win.localStorage.getItem('ytaf-settings-recovering') === null, 3000);
+      next.win.localStorage.getItem('foxtended-settings-recovering') === null, 3000);
     t('refused journal: precondition: the next start read the copy', read, JSON.stringify(stored(next.win)));
     t('refused journal: the next start keeps 1 min, not the copy’s 5 min', (stored(next.win) || {}).minVideoLength === '1',
       JSON.stringify(stored(next.win)));
@@ -1305,7 +1305,7 @@ run(async () => {
       left[k] = first.win.localStorage.getItem(k);
     }
     t('precondition (seeded, failed read): the account record from the defaults is left, with the mark',
-      seeded && left['ytaf-settings-recovering'] === '1' && JSON.parse(left[PROFILE_KEY]).minVideoLength === '0',
+      seeded && left['foxtended-settings-recovering'] === '1' && JSON.parse(left[PROFILE_KEY]).minVideoLength === '0',
       JSON.stringify(left));
     const page = boot({ data: backup, log: [], storage: left });
     let restored = false;
@@ -1316,8 +1316,8 @@ run(async () => {
     t('the next start still takes the copy over the record written from the defaults',
       restored && stored(page.win, PROFILE_KEY).minVideoLength === '20', JSON.stringify(stored(page.win, PROFILE_KEY)));
     t('...the copy is not overwritten with the defaults', JSON.parse(backup.get(PROFILE_KEY)).minVideoLength === '20', backup.get(PROFILE_KEY));
-    t('...and once read, no mark is left', page.win.localStorage.getItem('ytaf-settings-seeded') === null &&
-      page.win.localStorage.getItem('ytaf-settings-recovering') === null);
+    t('...and once read, no mark is left', page.win.localStorage.getItem('foxtended-settings-seeded') === null &&
+      page.win.localStorage.getItem('foxtended-settings-recovering') === null);
   }
 
   // ---- A database that fails to open once: the next write tries again ----
@@ -1384,7 +1384,7 @@ run(async () => {
     // separate settings on, and a database that never answers the read.
     const PROFILE_B = KEY + '::' + hashString('accountId=xyz');
     const storage = Object.assign({}, IDENTITY, {
-      'ytaf-settings-recovering': '1',
+      'foxtended-settings-recovering': '1',
       [KEY]: JSON.stringify({ perAccountSettings: true, foxThemeApplied: true }),
       [PROFILE_KEY]: JSON.stringify({ minVideoLength: '20' }),
       [PROFILE_B]: JSON.stringify({ minVideoLength: '5' })
@@ -1413,8 +1413,8 @@ run(async () => {
     t('no answer: precondition: the read has its timeout set', !!timeout);
     page.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId: 'xyz' } }));
     holdLooks = true;
-    page.win.dispatchEvent(new page.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: true } }));
-    page.win.dispatchEvent(new page.win.CustomEvent('ytaf-page-update', { detail: { isAccountSelector: false } }));
+    page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+    page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
     holdLooks = false;
     t('no answer: precondition: leaving the selector set its two later looks',
       looks.map((l) => l.ms).join(',') === '1500,5000', looks.map((l) => l.ms).join(','));
@@ -1431,7 +1431,7 @@ run(async () => {
       if (!switched) await wait(50);
     }
     t('no answer: the read gives up, and a switch of account loads that account', switched);
-    t('...the mark stays for the next start', page.win.localStorage.getItem('ytaf-settings-recovering') === '1');
+    t('...the mark stays for the next start', page.win.localStorage.getItem('foxtended-settings-recovering') === '1');
   }
 
   // ---- The stand-in itself: another database name never opens, blocked first or not ----
@@ -1449,7 +1449,7 @@ run(async () => {
   {
     // Its control: the app's own name opens, blocked first or not.
     const idb = fakeIndexedDB(savedCopy([[KEY, '{}']]), [], { blockFirst: true });
-    const req = idb.open('ytaf-settings-backup', 1);
+    const req = idb.open('foxtended-settings-backup', 1);
     const outcome = await new Promise((resolve) => {
       req.onsuccess = () => resolve('success');
       req.onerror = () => resolve('error');
@@ -1607,7 +1607,7 @@ run(async () => {
       const k = first.win.localStorage.key(i);
       left[k] = first.win.localStorage.getItem(k);
     }
-    t('a database that does not open is no empty copy: the mark stays', left['ytaf-settings-recovering'] === '1',
+    t('a database that does not open is no empty copy: the mark stays', left['foxtended-settings-recovering'] === '1',
       JSON.stringify(Object.keys(left)));
     const second = boot({ data: backup, log: [], storage: left });
     await wait(1800);
@@ -1626,6 +1626,6 @@ run(async () => {
   t('...precondition: the start wrote its settings', !!stored(noneEmpty.win) && stored(noneEmpty.win).foxThemeApplied === true,
     JSON.stringify(stored(noneEmpty.win)));
   // No IndexedDB is no failed read: nothing is left for the next start to recover.
-  t('...and the recovery mark is gone, as after an empty copy', noneEmpty.win.localStorage.getItem('ytaf-settings-recovering') === null,
-    noneEmpty.win.localStorage.getItem('ytaf-settings-recovering'));
+  t('...and the recovery mark is gone, as after an empty copy', noneEmpty.win.localStorage.getItem('foxtended-settings-recovering') === null,
+    noneEmpty.win.localStorage.getItem('foxtended-settings-recovering'));
 });

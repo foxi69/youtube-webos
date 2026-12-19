@@ -2,7 +2,7 @@
    metadata badges, the pill "4K" sits in, around a fisheye mark; the mark is
    hidden and the logo (an inline background image) drawn in its place, one
    text height tall. */
-.ytaf-dearrow-badge {
+.foxtended-dearrow-badge {
   color: transparent !important;
   background-repeat: no-repeat !important;
   background-position: center !important;
@@ -13,7 +13,7 @@
    in front of its last line until YouTube draws the tile again with its own.
    Sized like YouTube's badge pill (24px text: 32 x 33px, 6px corners and gap);
    the logo URL comes in a rule sweep.js adds. */
-[data-ytaf-dearrow-badge]::before {
+[data-foxtended-dearrow-badge]::before {
   content: '';
   display: inline-block;
   vertical-align: top;

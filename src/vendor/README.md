@@ -2,7 +2,7 @@
 
 Code written outside this project, kept as its authors wrote it so it can be
 compared with (and updated from) the original. Changes made here are marked
-`[ytaf]` in the files.
+`[foxtended]` in the files.
 
 | Folder | What | From | License |
 | --- | --- | --- | --- |

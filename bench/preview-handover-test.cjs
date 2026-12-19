@@ -23,7 +23,7 @@ const ALL_OFF = {
   subtitlesAtStart: 'youtube', forceOriginalAudio: false, extendLongPressMenu: false,
   enableDeArrow: false, hiddenSidebarEntries: []
 };
-const LEARNT = { 'ytaf-sidebar-entries': JSON.stringify([{ id: 'FEtopics_music', title: 'Music' }]) };
+const LEARNT = { 'foxtended-sidebar-entries': JSON.stringify([{ id: 'FEtopics_music', title: 'Music' }]) };
 
 // `tectonic`: YouTube's player config as the page had it before the bundle ran.
 function boot(cfg, storage = {}, tectonic) {
@@ -130,7 +130,7 @@ run(async () => {
       t('switched on in the panel: cleared from the next response', on.every((f) => f === false), JSON.stringify(on));
       // The write to storage is debounced.
       await wait(400);
-      t('and stored', JSON.parse(win.localStorage.getItem('ytaf-configuration')).continuePreviews === true);
+      t('and stored', JSON.parse(win.localStorage.getItem('foxtended-configuration')).continuePreviews === true);
       box.click();
       const off = flags(win.JSON.parse(JSON.stringify(browse(true))));
       t('switched off again: the flag stays', off.every((f) => f === true), JSON.stringify(off));

@@ -98,7 +98,7 @@ function boot({ on = true, bar = BAR, video = A, answers = {} } = {}) {
   win.Element.prototype.getBoundingClientRect = function () { return boxes.get(this) || rect.call(this); };
 
   evaluate();
-  const rule =() => { const el = doc.getElementById('ytaf-most-replayed'); return el ? el.textContent : ''; };
+  const rule =() => { const el = doc.getElementById('foxtended-most-replayed'); return el ? el.textContent : ''; };
   return { win, doc, errors, lookups, answer, state, box, rule };
 }
 
@@ -132,7 +132,7 @@ run(async () => {
     t(n('the heatmap is asked for the playing video'), lookups.length === 1 && lookups[0].videoId === A &&
       lookups[0].method === 'POST', lookups.map((x) => x.videoId).join(' '));
     const r1 = rule();
-    const el = doc.getElementById('ytaf-most-replayed');
+    const el = doc.getElementById('foxtended-most-replayed');
     t(n('a <style> in the head draws it'), !!el && el.parentNode === doc.head && r1.length > 0);
     // 27 px high: 3.5 % of jsdom's 768 px window; 4 px above the track.
     t(n('...as an ::after on the bar, right above its track'),
@@ -328,9 +328,9 @@ run(async () => {
     env.box(host.querySelector('[idomkey="progress-bar"]'), 160, 950, 1600, 6);
     await wait(TICK * 2);
     // It fails 8 seconds later, and the minute counts from there.
-    const { now } = env.win.Date;
+    const start = env.win.Date.now();
     let later = 8000;
-    env.win.Date.now = () => now() + later;
+    env.win.Date.now = () => start + later;
     env.lookups[0].onerror();
     await wait(TICK * 2);
     t(n('a failed lookup: nothing drawn, not asked again at once'), env.rule() === '' && env.lookups.length === 1);
@@ -360,7 +360,7 @@ run(async () => {
     env.box(host, 100, 900, 1720, 80);
     env.box(host.querySelector('[idomkey="progress-bar"]'), 160, 950, 1600, 6);
     await wait(TICK * 2);
-    t(n('setting off: no lookup and no stylesheet'), env.lookups.length === 0 && !env.doc.getElementById('ytaf-most-replayed'));
+    t(n('setting off: no lookup and no stylesheet'), env.lookups.length === 0 && !env.doc.getElementById('foxtended-most-replayed'));
     t(n('setting off: no console.error / jsdomError'), env.errors.length === 0, env.errors.slice(0, 3).join(' || '));
     env.win.close();
   }

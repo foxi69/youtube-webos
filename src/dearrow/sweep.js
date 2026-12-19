@@ -15,9 +15,9 @@ import { currentOriginalThumb } from './tiles.js';
 // The URL inside a CSS background-image value.
 const BACKGROUND_URL_RE = /url\("?([^")]+)"?\)/;
 const VIDEO_CONTENT_RE = /^[\w-]{11}$/;
-const BADGE_CLASS = 'ytaf-dearrow-badge';
+const BADGE_CLASS = 'foxtended-dearrow-badge';
 // The last line of a tile drawn before its answer came (dearrow.css).
-const LINE_ATTR = 'data-ytaf-dearrow-badge';
+const LINE_ATTR = 'data-foxtended-dearrow-badge';
 let lineLogoStyle = null;
 
 /**

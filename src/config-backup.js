@@ -11,7 +11,7 @@
  * quota error leaves the settings as they would be without the copy.
  */
 
-const DB_NAME = 'ytaf-settings-backup';
+const DB_NAME = 'foxtended-settings-backup';
 const STORE = 'kv';
 
 let dbPromise = null;

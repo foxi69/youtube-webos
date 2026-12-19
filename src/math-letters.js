@@ -43,7 +43,7 @@ function fixSubtree(root) {
  * True while the legacy emoji fix (webOS 3/4) styles text with Noto Sans
  * Math, which draws these characters as intended - nothing to replace then.
  */
-const mathFontActive = () => document.documentElement.classList.contains('ytaf-legacy-emoji');
+const mathFontActive = () => document.documentElement.classList.contains('foxtended-legacy-emoji');
 
 function onMutations(records) {
   if (mathFontActive()) return;

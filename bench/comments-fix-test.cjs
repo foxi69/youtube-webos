@@ -46,7 +46,7 @@ function boot(css, opts = {}) {
     fetch: 'pending',
     beforeEval: opts.before
   });
-  const fix = () => doc.getElementById('ytaf-comments-close-fix');
+  const fix = () => doc.getElementById('foxtended-comments-close-fix');
   const fixText = () => (fix() || {}).textContent || '';
   // Focus landing on `el`, as the remote moves it there.
   const focus = (el) => el.dispatchEvent(new win.FocusEvent('focusin', { bubbles: true }));
@@ -236,7 +236,7 @@ run(async () => {
     h.focus(h.doc.querySelector('ytlr-engagement-panel-section-list-renderer .row'));
     t(n('the next panel focus finds the rule at once'), h.fixText().indexOf(OVERLAY_SEL + ' {') === 0, h.fixText());
     t(n('...in the same <style>, not a second one'),
-      h.doc.querySelectorAll('#ytaf-comments-close-fix').length === 1);
+      h.doc.querySelectorAll('#foxtended-comments-close-fix').length === 1);
     t(n('...and the panel keeps its size'), h.box().height === 'auto' && h.box().visibility === 'hidden', h.box().height);
     const before = h.infos.length;
     h.focus(h.doc.querySelector('.row'));

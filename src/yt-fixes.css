@@ -82,25 +82,25 @@ html .html5-video-info-panel {
  * background, shadow and images (img, canvas, svg) while the preview plays,
  * so nothing covers the punched-through video.
  */
-html.ytaf-pfix-clear .ytaf-pfix-cleared {
+html.foxtended-pfix-clear .foxtended-pfix-cleared {
   background-color: transparent !important;
   background-image: none !important;
 }
 
 /* webOS 22 and newer: the shadow stays (the focused tile's ring can be one). */
-html.ytaf-pfix-clear:not(.ytaf-pfix-modern) .ytaf-pfix-cleared {
+html.foxtended-pfix-clear:not(.foxtended-pfix-modern) .foxtended-pfix-cleared {
   box-shadow: none !important;
 }
 
-html.ytaf-pfix-clear img.ytaf-pfix-cleared,
-html.ytaf-pfix-clear canvas.ytaf-pfix-cleared,
-html.ytaf-pfix-clear svg.ytaf-pfix-cleared {
+html.foxtended-pfix-clear img.foxtended-pfix-cleared,
+html.foxtended-pfix-clear canvas.foxtended-pfix-cleared,
+html.foxtended-pfix-clear svg.foxtended-pfix-cleared {
   opacity: 0 !important;
 }
 
 /* Video Zoom, Fill (video-zoom.js): the picture crops to fill the screen.
    Not on Shorts, whose upright picture it would blow up. */
-html.ytaf-video-fill body:not(.WEB_PAGE_TYPE_SHORTS) .html5-video-player video.html5-main-video {
+html.foxtended-video-fill body:not(.WEB_PAGE_TYPE_SHORTS) .html5-video-player video.html5-main-video {
   object-fit: cover !important;
 }
 
@@ -111,8 +111,8 @@ html.ytaf-video-fill body:not(.WEB_PAGE_TYPE_SHORTS) .html5-video-player video.h
  * had it (.app-quality-root .Vdm04.YW4uOd::before { background: none }, in
  * YouTube's CSS of 2026-12). Without it the playlist page was black.
  */
-html.ytaf-quality-stripped .Vdm04.YW4uOd::before,
-html.ytaf-quality-stripped .Vdm04.K0BWPd::before {
+html.foxtended-quality-stripped .Vdm04.YW4uOd::before,
+html.foxtended-quality-stripped .Vdm04.K0BWPd::before {
   background: none;
 }
 
@@ -124,8 +124,8 @@ html.ytaf-quality-stripped .Vdm04.K0BWPd::before {
  * of the playing video in the row under the player has its own overlay, made
  * see-through the same way (.app-quality-root .P21kJ, 2026-12).
  */
-html.ytaf-quality-stripped ytlr-now-playing-overlay,
-html.ytaf-quality-stripped ytlr-thumbnail-overlay-now-playing-renderer {
+html.foxtended-quality-stripped ytlr-now-playing-overlay,
+html.foxtended-quality-stripped ytlr-thumbnail-overlay-now-playing-renderer {
   background-color: transparent;
 }
 

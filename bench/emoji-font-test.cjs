@@ -84,7 +84,7 @@ async function legacyCases() {
   // ---- At start ----
   {
     const h = boot({ html: `<span id="pre">Hi ${W(GRIN)} there</span>` });
-    t(n('the legacy font rules are switched on (html.ytaf-legacy-emoji)'), h.doc.documentElement.classList.contains('ytaf-legacy-emoji'));
+    t(n('the legacy font rules are switched on (html.foxtended-legacy-emoji)'), h.doc.documentElement.classList.contains('foxtended-legacy-emoji'));
     const link = h.doc.querySelector('link[rel=stylesheet][href^="https://fonts.googleapis.com/"]');
     t(n('the Noto fonts are linked in <head>'), !!link && link.parentNode === h.doc.head &&
       /Noto\+Sans\+Arabic/.test(link.href) && /Noto\+Sans\+Math/.test(link.href), link && link.href);
@@ -249,7 +249,7 @@ async function legacyCases() {
     await h.frame();
     const late = h.title(W(GRIN));
     await h.frame();
-    t(n('webOS 5: no legacy font rules, no font link'), !h.doc.documentElement.classList.contains('ytaf-legacy-emoji') &&
+    t(n('webOS 5: no legacy font rules, no font link'), !h.doc.documentElement.classList.contains('foxtended-legacy-emoji') &&
       !h.doc.querySelector('link[href^="https://fonts.googleapis.com/"]'));
     t(n('webOS 5: nothing drawn'), h.doc.querySelector('emoji-render') === null && late.textContent === W(GRIN));
     t(n('webOS 5: no page errors'), h.errors.length === 0, h.errors.join(' | '));
@@ -262,7 +262,7 @@ async function modernCases() {
   await h.frame();
   const late = h.title(W(GRIN));
   await h.frame();
-  t(n('no legacy font rules, no font link'), !h.doc.documentElement.classList.contains('ytaf-legacy-emoji') &&
+  t(n('no legacy font rules, no font link'), !h.doc.documentElement.classList.contains('foxtended-legacy-emoji') &&
     !h.doc.querySelector('link[href^="https://fonts.googleapis.com/"]'));
   t(n('wrapped emoji are left as text'), h.doc.querySelector('emoji-render') === null && late.textContent === W(GRIN));
   t(n('no page errors'), h.errors.length === 0, h.errors.join(' | '));

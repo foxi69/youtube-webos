@@ -95,7 +95,7 @@ function boot(cfg, opts = {}) {
   let NS;
   const writeConfig = (win) => {
     NS = win.JSON.stringify;
-    win.localStorage.setItem('ytaf-configuration', NS(Object.assign({
+    win.localStorage.setItem('foxtended-configuration', NS(Object.assign({
       enableAdBlock: true, enableLegacyEmojiFix: false, enableSponsorBlock: false,
       enableReturnYouTubeDislike: false, thumbnailQuality: 'off', enableAutoLogin: false,
       enableDeArrow: true, dearrowTitleFormatting: 'disable', dearrowThumbnailFallback: 'original'
@@ -186,7 +186,7 @@ function boot(cfg, opts = {}) {
     onError: (text) => errors.push(text.replace(/^jsdomError: /, ''))
   });
   const parse = (obj) => win.JSON.parse(NS(obj));
-  const config = () => JSON.parse(win.localStorage.getItem('ytaf-configuration'));
+  const config = () => JSON.parse(win.localStorage.getItem('foxtended-configuration'));
   const pump = () => { frames.pump(); };
   return { win, errors, fetched, images, parse, config, pump, pendingBranding, pendingImages, pendingHeads };
 }
@@ -287,7 +287,7 @@ run(async () => {
     // Drawn before the answer, so without YouTube's badge: the logo goes in front of its last line.
     const lines = el.querySelectorAll('ytlr-line');
     t('a tile drawn before the answer shows the logo on its last line',
-      lines[1].hasAttribute('data-ytaf-dearrow-badge') && !lines[0].hasAttribute('data-ytaf-dearrow-badge'));
+      lines[1].hasAttribute('data-foxtended-dearrow-badge') && !lines[0].hasAttribute('data-foxtended-dearrow-badge'));
 
     // A known video: rewritten inside the parse, no request.
     const asked = fetched.length;
@@ -959,6 +959,6 @@ run(async () => {
     const p = boot({ dearrowTitleFormatting: 'disable' });
     const seen = setting(p.win, 'dearrowTitleFormatting').list().map((c) => c.name);
     t(modern ? 'the row offers all six choices' : 'on webOS 3 the row offers As written and Title Case only',
-      modern ? seen.length === 6 : seen.join('|') === 'As written|Title Case', seen.join(' | '));
+      seen.join('|') === (modern ? 'As written|Title Case|Sentence case|lower case|First letter|Every Word' : 'As written|Title Case'), seen.join(' | '));
   }
 });

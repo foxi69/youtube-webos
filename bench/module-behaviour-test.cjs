@@ -173,7 +173,7 @@ run(async () => {
       const e = { isTrusted: true, keyCode: code,
                   key: code === 40 ? 'ArrowDown' : code === 38 ? 'ArrowUp' : 'Enter',
                   preventDefault() {}, stopPropagation() {} };
-      if (synthetic) e.__ytafSynthetic = true;
+      if (synthetic) e.__foxtendedSynthetic = true;
       ryd.handleNavigation(e);
       return e;
     };
@@ -193,7 +193,7 @@ run(async () => {
 
     const de = new win.KeyboardEvent('keydown', { bubbles: true, cancelable: true });
     Object.defineProperty(de, 'keyCode', { get: () => 40, configurable: true });
-    de.__ytafSynthetic = true;
+    de.__foxtendedSynthetic = true;
     d.activeElement.dispatchEvent(de);
     await tick();
     t('mod-synthesised ArrowDown ignored through real dispatch',

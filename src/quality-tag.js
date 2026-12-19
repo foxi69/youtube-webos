@@ -31,7 +31,7 @@ function write(next) {
   if (!styleEl || !styleEl.isConnected) {
     if (!next) return;
     styleEl = document.createElement('style');
-    styleEl.id = 'ytaf-quality-tag';
+    styleEl.id = 'foxtended-quality-tag';
     (document.head || document.documentElement).appendChild(styleEl);
   }
   styleEl.textContent = next;
@@ -55,7 +55,7 @@ function onResize(evt) {
 }
 
 window.addEventListener('yt-player-state-change', update);
-window.addEventListener('ytaf-page-update', update);
+window.addEventListener('foxtended-page-update', update);
 // A <video> fires 'resize' when its picture size changes; media events do
 // not bubble, so it is caught on the way down.
 document.addEventListener('resize', onResize, true);

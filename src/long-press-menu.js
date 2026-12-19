@@ -15,8 +15,8 @@ import { addToQueue, clearQueue, queuedVideos } from './video-queue.js';
 
 // Marks our own menu entries, so a tile seen twice does not get them twice,
 // and our commands, so the resolveCommand hook knows them from YouTube's.
-const MARKER = 'ytafMenuEntry';
-const ACTION_KEY = 'ytafAction';
+const MARKER = 'foxtendedMenuEntry';
+const ACTION_KEY = 'foxtendedAction';
 
 function textOf(value) {
   if (!value) return '';

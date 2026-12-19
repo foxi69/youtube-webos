@@ -14,7 +14,7 @@
 const { createReporter, bootPage, wait, UA, setting } = require('./harness.cjs');
 
 const CLS = 'app-quality-root';
-const STRIPPED = 'ytaf-quality-stripped';
+const STRIPPED = 'foxtended-quality-stripped';
 
 function boot(cfg) {
   const { win, errors } = bootPage({

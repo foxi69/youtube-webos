@@ -35,7 +35,7 @@ win.document.createElement = function (t) { created++; return realCreate(t); };
 const realCreateNS = win.document.createElementNS.bind(win.document);
 win.document.createElementNS = function (ns, t) { created++; return realCreateNS(ns, t); };
 
-win.localStorage.setItem('ytaf-configuration', win.JSON.stringify({
+win.localStorage.setItem('foxtended-configuration', win.JSON.stringify({
   enableAdBlock: true, enableLegacyEmojiFix: true, enableSponsorBlock: true,
   enableReturnYouTubeDislike: true, thumbnailQuality: 'off', enableAutoLogin: true
 }));
@@ -54,7 +54,7 @@ setTimeout(async () => {
   const openMs = Number(process.hrtime.bigint() - t0) / 1e6;
   const openCreated = created - before;
 
-  const panel = win.document.querySelector('.ytaf-ui-container');
+  const panel = win.document.querySelector('.foxtended-ui-container');
   const visible = !!panel && panel.style.display === 'block';
   console.log(`=== ${label} ===`);
   console.log(`panel visible after the keypress : ${visible}`);

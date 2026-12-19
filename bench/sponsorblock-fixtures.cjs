@@ -169,7 +169,7 @@ async function bootSponsorBlock(cfg, segments, opts = {}) {
   if (!net.asked.length) throw new Error('SponsorBlock fixture: the segments were never asked for');
   await wait(150);
 
-  const toasts = () => (doc.querySelector('.ytaf-notification-container') || {}).textContent || '';
+  const toasts = () => (doc.querySelector('.foxtended-notification-container') || {}).textContent || '';
   const overlay = () => doc.getElementById('previewbar');
   const marks = () => {
     const o = overlay();
@@ -189,7 +189,7 @@ async function bootSponsorBlock(cfg, segments, opts = {}) {
 
   // The settings, on screen.
   const openPanel = async () => {
-    win.ytaf_showOptionsPanel(true);
+    win.foxtended_showOptionsPanel(true);
     await wait(30);
   };
   /** One step of a setting with choices, or one back; resolves to its new value. */

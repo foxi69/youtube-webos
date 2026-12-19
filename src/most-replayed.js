@@ -44,7 +44,7 @@ function write(next) {
   if (!styleEl || !styleEl.isConnected) {
     if (!next) return;
     styleEl = document.createElement('style');
-    styleEl.id = 'ytaf-most-replayed';
+    styleEl.id = 'foxtended-most-replayed';
     (document.head || document.documentElement).appendChild(styleEl);
   }
   styleEl.textContent = next;
@@ -195,7 +195,7 @@ function sync() {
   }
 }
 
-window.addEventListener('ytaf-page-update', sync);
+window.addEventListener('foxtended-page-update', sync);
 // A backgrounded TV app needs no layout polling; resume immediately on return.
 document.addEventListener('visibilitychange', sync);
 configAddChangeListener('showMostReplayed', sync);

@@ -17,7 +17,7 @@
  *   seen version, counts as an update when there are settings already.
  * - Install: when a newer release is listed, its package (the listing's
  *   ipkUrl and sha256) can be handed to the Homebrew Channel's installer
- *   service, which installs a package from any address (this fork is not in
+ *   service, which installs a package from any address (this app is not in
  *   the Homebrew Channel's own list), with its progress shown; the app closes
  *   when it is installed. A TV without the Homebrew Channel (an install from
  *   a computer, in Developer Mode) cannot install from the app at all: the
@@ -37,8 +37,8 @@ import { VERSION_LABEL } from './version.js';
 import { REMOTE_KEYS, isPointerOk } from './utils.js';
 import { lunaCall } from './webos-utils.js';
 
-/* global __YTAF_UPDATE_LISTING__ */
-const LISTING = typeof __YTAF_UPDATE_LISTING__ === 'string' && __YTAF_UPDATE_LISTING__ ? __YTAF_UPDATE_LISTING__ : null;
+/* global __FOXTENDED_UPDATE_LISTING__ */
+const LISTING = typeof __FOXTENDED_UPDATE_LISTING__ === 'string' && __FOXTENDED_UPDATE_LISTING__ ? __FOXTENDED_UPDATE_LISTING__ : null;
 
 const RAW = 'https://raw.githubusercontent.com/foxi69/youtube-webos/main/';
 const CHANGELOG_URL = RAW + 'CHANGELOG.md';
@@ -54,8 +54,8 @@ const REQUEST_TIMEOUT_MS = 10000;
 const WHATS_NEW_WAIT_MS = 60000;
 // How long an update window waits for a browse page (a long video, say).
 const OFFER_WAIT_MS = 3 * 60 * 60 * 1000;
-const CHECK_KEY = 'ytaf-update-check';
-const SEEN_KEY = 'ytaf-seen-version';
+const CHECK_KEY = 'foxtended-update-check';
+const SEEN_KEY = 'foxtended-seen-version';
 
 /** The installed version, without the build commit ("0.9.1"); '' in a dev build. */
 export const INSTALLED = (VERSION_LABEL.match(/^\d+(?:\.\d+)*/) || [''])[0];
@@ -316,26 +316,26 @@ function appendInline(el, text) {
 
 function renderEntry(entry) {
   const box = document.createElement('div');
-  box.className = 'ytaf-cl-entry';
+  box.className = 'foxtended-cl-entry';
   const head = document.createElement('div');
-  head.className = 'ytaf-cl-version';
+  head.className = 'foxtended-cl-version';
   head.textContent = entry.version;
   const date = document.createElement('span');
-  date.className = 'ytaf-cl-date';
+  date.className = 'foxtended-cl-date';
   date.textContent = entry.date ? '  ' + entry.date : '';
   head.appendChild(date);
   if (INSTALLED && entry.version === INSTALLED) {
-    box.classList.add('ytaf-cl-installed');
-    head.appendChild(Object.assign(document.createElement('span'), { className: 'ytaf-cl-tag', textContent: 'installed' }));
+    box.classList.add('foxtended-cl-installed');
+    head.appendChild(Object.assign(document.createElement('span'), { className: 'foxtended-cl-tag', textContent: 'installed' }));
   } else if (isNewer(entry.version)) {
-    head.appendChild(Object.assign(document.createElement('span'), { className: 'ytaf-cl-tag', textContent: 'newer' }));
+    head.appendChild(Object.assign(document.createElement('span'), { className: 'foxtended-cl-tag', textContent: 'newer' }));
   }
   box.appendChild(head);
   for (let i = 0; i < entry.blocks.length; i++) {
     const block = entry.blocks[i];
     if (block.type === 'gap') continue;
     const el = document.createElement('div');
-    el.className = block.type === 'h' ? 'ytaf-cl-heading' : block.type === 'li' ? 'ytaf-cl-item' : 'ytaf-cl-text';
+    el.className = block.type === 'h' ? 'foxtended-cl-heading' : block.type === 'li' ? 'foxtended-cl-item' : 'foxtended-cl-text';
     appendInline(el, block.text);
     box.appendChild(el);
   }
@@ -376,8 +376,8 @@ function focusButton(index) {
   const buttons = dialog.buttons.filter((b) => b.style.display !== 'none');
   if (!buttons.length) return;
   dialog.focus = (index + buttons.length) % buttons.length;
-  for (let i = 0; i < dialog.buttons.length; i++) dialog.buttons[i].classList.remove('ytaf-dialog-focused');
-  buttons[dialog.focus].classList.add('ytaf-dialog-focused');
+  for (let i = 0; i < dialog.buttons.length; i++) dialog.buttons[i].classList.remove('foxtended-dialog-focused');
+  buttons[dialog.focus].classList.add('foxtended-dialog-focused');
 }
 
 function onDialogKey(evt) {
@@ -442,20 +442,20 @@ function el(tag, className, text) {
  * Returns { setStatus(text) }.
  */
 function openDialog({ title, subtitle, notes, extra, buttons, emptyText }) {
-  const root = el('div', 'ytaf-dialog-backdrop');
-  const box = el('div', 'ytaf-dialog theme-' + (configRead('uiTheme') || 'default'));
+  const root = el('div', 'foxtended-dialog-backdrop');
+  const box = el('div', 'foxtended-dialog theme-' + (configRead('uiTheme') || 'default'));
   root.appendChild(box);
-  box.appendChild(el('div', 'ytaf-dialog-title', title));
-  if (subtitle) box.appendChild(el('div', 'ytaf-dialog-subtitle', subtitle));
-  const reader = el('div', 'ytaf-reader ytaf-dialog-reader', 'Loading the release notes...');
+  box.appendChild(el('div', 'foxtended-dialog-title', title));
+  if (subtitle) box.appendChild(el('div', 'foxtended-dialog-subtitle', subtitle));
+  const reader = el('div', 'foxtended-reader foxtended-dialog-reader', 'Loading the release notes...');
   box.appendChild(reader);
-  const status = el('div', 'ytaf-dialog-status');
+  const status = el('div', 'foxtended-dialog-status');
   status.style.display = 'none';
   box.appendChild(status);
   if (extra) box.appendChild(extra);
-  const row = el('div', 'ytaf-dialog-buttons');
+  const row = el('div', 'foxtended-dialog-buttons');
   const made = buttons.map((spec) => {
-    const b = el('button', 'ytaf-dialog-btn', spec.text);
+    const b = el('button', 'foxtended-dialog-btn', spec.text);
     b.tabIndex = -1;
     b.addEventListener('click', () => {
       if (spec.action) spec.action();
@@ -491,7 +491,7 @@ function whenIdle(maxWaitMs, fn) {
   const start = Date.now();
   const tick = () => {
     if (Date.now() - start > maxWaitMs) return;
-    const panel = document.querySelector('.ytaf-ui-container');
+    const panel = document.querySelector('.foxtended-ui-container');
     const panelOpen = panel && panel.style.display !== 'none';
     const browsing = document.body && document.body.classList.contains('WEB_PAGE_TYPE_BROWSE');
     if (!browsing || panelOpen) {
@@ -509,7 +509,7 @@ function whenIdle(maxWaitMs, fn) {
 
 /** The computer-install note with the release page's address, for a TV without the Homebrew Channel. */
 function computerNote(latest, homebrew) {
-  return el('div', 'ytaf-dialog-note', computerInstallText(latest, homebrew));
+  return el('div', 'foxtended-dialog-note', computerInstallText(latest, homebrew));
 }
 
 function openUpdateDialog(latest, ipk, homebrew) {

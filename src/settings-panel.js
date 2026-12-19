@@ -49,7 +49,7 @@ function loadFonts() {
       const raw = atob(url.slice(url.indexOf(',') + 1));
       const bytes = new Uint8Array(raw.length);
       for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-      const face = new FontFace('ytaf-barlow', bytes.buffer, { weight });
+      const face = new FontFace('foxtended-barlow', bytes.buffer, { weight });
       document.fonts.add(face);
       face.load().catch(() => { /* the TV's own font stays */ });
     } catch { /* the TV's own font stays */ }
@@ -93,7 +93,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  */
 export function createSettingsPanel(app) {
   const el = document.createElement('div');
-  el.className = 'ytaf-ui-container';
+  el.className = 'foxtended-ui-container';
   el.style.display = 'none';
   el.tabIndex = 0;
   fillWith(el, FRAME);
@@ -226,7 +226,7 @@ export function createSettingsPanel(app) {
       if (option.swatch) {
         palette += `<button tabindex="-1" aria-label="Colour ${esc(option.swatch)}" data-opt="${i}"${option.swatch === configRead(colourKey) ? ' class="cur"' : ''}><i style="background:${esc(option.swatch)}"></i></button>`;
       } else if (option.box) {
-        h += `<div class="opt" data-opt="${i}"><input class="ytaf-text-input" type="text" placeholder="${PLACEHOLDER[key] || 'Channel name, then OK'}"/><button tabindex="-1" class="add" data-do="add">Add</button></div>`;
+        h += `<div class="opt" data-opt="${i}"><input class="foxtended-text-input" type="text" placeholder="${PLACEHOLDER[key] || 'Channel name, then OK'}"/><button tabindex="-1" class="add" data-do="add">Add</button></div>`;
       } else {
         if (option.index === 0) h += '<div class="grp">OK takes one out</div>';
         const current = 'value' in option && option.value === configRead(key);
@@ -248,7 +248,7 @@ export function createSettingsPanel(app) {
   }
 
   function addName(key) {
-    const input = ref.rail.querySelector('.ytaf-text-input');
+    const input = ref.rail.querySelector('.foxtended-text-input');
     const name = input.value.trim();
     input.value = '';
     if (!name) return;
@@ -408,7 +408,7 @@ export function createSettingsPanel(app) {
     place(chosen, opts ? 'o' + now.key : 't' + topic, opts ? Math.max(0, optAt) / Math.max(1, lines.length - 1) : all.indexOf(now) / Math.max(1, all.length - 1), pointing);
 
     // The keys belong to the screen, but for the text box while it is the chosen line.
-    const box = over === -1 && opts && line && line.box ? ref.rail.querySelector('.ytaf-text-input') : null;
+    const box = over === -1 && opts && line && line.box ? ref.rail.querySelector('.foxtended-text-input') : null;
     if (document.activeElement !== (box || el)) (box || el).focus();
     ref.list.scrollTop = 0;
   }
@@ -738,7 +738,7 @@ export function createSettingsPanel(app) {
   window.addEventListener('resize', () => { if (isOpen()) fit(); });
 
   el.show = (visible) => {
-    document.documentElement.classList.toggle('ytaf-settings-open', visible);  // the clock would stick out (watch.css)
+    document.documentElement.classList.toggle('foxtended-settings-open', visible);  // the clock would stick out (watch.css)
     if (visible) {
       el.style.display = 'block';
       fit();
@@ -760,7 +760,7 @@ export function createSettingsPanel(app) {
     if (key.charAt(0) !== '@') { tell(key); tell(colourKeyOf(key)); }
   }); });
   tell('sbTimeSaved');
-  window.addEventListener('ytaf-profile-change', () => { calm(); refresh(); });  // a Reset half done was for the other account
+  window.addEventListener('foxtended-profile-change', () => { calm(); refresh(); });  // a Reset half done was for the other account
   window.addEventListener(SIDEBAR_ENTRIES_EVENT, entriesChanged);
   onMarkedParts(refresh);
   return el;

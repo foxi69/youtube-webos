@@ -43,7 +43,7 @@ run(async () => {
     fetch: 'pending'
   });
   await wait(20);
-  win.ytaf_showOptionsPanel(true);
+  win.foxtended_showOptionsPanel(true);
 
   for (const [first, says, keys] of NEEDS) {
     const parent = setting(win, first);
@@ -77,7 +77,7 @@ run(async () => {
   setting(win, 'removeMixes').click();
   await wait(300);
   const rows = settingRows(win).map((r) => r.key);
-  const kept = Object.keys(JSON.parse(win.localStorage.getItem('ytaf-configuration')));
+  const kept = Object.keys(JSON.parse(win.localStorage.getItem('foxtended-configuration')));
   const missing = kept.filter((key) => rows.indexOf(key) === -1 && NO_ROW.indexOf(key) === -1 && NOT_HERE.indexOf(key) === -1 && !/Color$/.test(key) || key === 'subtitleTextColor' && rows.indexOf(key) === -1);
   t(n('every setting has a row, or is known to have none'), kept.length > 100 && missing.length === 0, kept.length + ' kept, without a row: ' + missing.join(', '));
   const twice = rows.filter((key, i) => rows.indexOf(key) !== i);

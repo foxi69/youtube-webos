@@ -202,7 +202,7 @@ function app(key) {
   const code = CODES[key];
   return '<div class="rem" style="display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:25px;font-weight:600">' +
     (code ? `<img alt="" style="width:238px;height:238px;border-radius:10px;background:#fff;margin-bottom:16px" src="${code[0]}"/><span>${code[1]}</span>` :
-      `<img alt="" style="width:176px;height:176px" src="${look.logo}"/><span class="ytaf-about-version">YouTube Foxtended ${escapeText(VERSION_LABEL)}</span>`) + '</div>';
+      `<img alt="" style="width:176px;height:176px" src="${look.logo}"/><span class="foxtended-about-version">YouTube Foxtended ${escapeText(VERSION_LABEL)}</span>`) + '</div>';
 }
 
 // In a topic without a drawing beside its rows: the settings whose choices can be seen in one.

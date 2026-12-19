@@ -122,7 +122,7 @@ function boot(cfg, { player = true, events = true, record, ua, quality = 'hd720'
   evaluate();
   if (typeof player === 'number') setTimeout(mount, player);
 
-  const toasts = () => Array.from(win.document.querySelectorAll('.ytaf-notification-container .message')).map((m) => m.textContent);
+  const toasts = () => Array.from(win.document.querySelectorAll('.foxtended-notification-container .message')).map((m) => m.textContent);
   const emit = (next) => { s.state = next; if (onStateChange) onStateChange(next); };
   const stored = () => { try { const r = JSON.parse(win.localStorage.getItem(KEY)); return r && { ...r, data: JSON.parse(r.data) }; } catch { return null; } };
   const toggle = (on) => setting(win, 'forceQuality').pick(on ? 'Max' : 'Off');
@@ -312,7 +312,7 @@ run(async () => {
   ]) {
     const { win, log, stored, toggle } = boot({ forceQuality: 'up720' }, { quality: 'hd1080', state: 3 });
     await wait(50);
-    const own = JSON.parse(win.localStorage.getItem('ytaf-force-record') || 'null');
+    const own = JSON.parse(win.localStorage.getItem('foxtended-force-record') || 'null');
     t(`Up to 720p, ${name}: precondition: the range was set and noted`,
       log.calls.includes('range:hd720') && own?.level === 'hd720' && typeof own?.at === 'number',
       `${log.calls.join()} ${JSON.stringify(own)}`);
@@ -325,8 +325,8 @@ run(async () => {
     toggle(false);
     t(`Up to 720p, ${name}: ${kept ? 'kept' : 'removed'} when switched off`,
       kept ? stored()?.data?.quality === quality : win.localStorage.getItem(KEY) === null, win.localStorage.getItem(KEY));
-    t(`Up to 720p, ${name}: the note goes too`, win.localStorage.getItem('ytaf-force-record') === null,
-      win.localStorage.getItem('ytaf-force-record'));
+    t(`Up to 720p, ${name}: the note goes too`, win.localStorage.getItem('foxtended-force-record') === null,
+      win.localStorage.getItem('foxtended-force-record'));
   }
   // A 720p record 100 ms after the range: a key press before it (480p, then
   // 720p picked in the menu) makes it the viewer's; one after it, or a key the
@@ -341,7 +341,7 @@ run(async () => {
   ]) {
     const { win, log, stored, toggle } = boot({ forceQuality: 'up720' }, { quality: 'hd1080', state: 3 });
     await wait(50);
-    const own = JSON.parse(win.localStorage.getItem('ytaf-force-record') || 'null');
+    const own = JSON.parse(win.localStorage.getItem('foxtended-force-record') || 'null');
     t(`Same level, ${name}: precondition: the range was set and noted`,
       log.calls.includes('range:hd720') && own?.level === 'hd720', `${log.calls.join()} ${JSON.stringify(own)}`);
     if (!own) continue;
@@ -479,7 +479,7 @@ run(async () => {
     {
       const { win, log, applyTimers } = boot({ forceQuality: 'up720' }, { quality: 'hd1080', state: 3, holdApply: true });
       await wait(50);
-      const own = JSON.parse(win.localStorage.getItem('ytaf-force-record') || 'null');
+      const own = JSON.parse(win.localStorage.getItem('foxtended-force-record') || 'null');
       t('Force’s record at 1x: precondition: noted', own?.level === 'hd720', JSON.stringify(own));
       writeRecord(win, 720, 1080, own.at);
       log.calls.length = 0;
@@ -537,7 +537,7 @@ run(async () => {
   for (const [quality, kept] of [[2160, false], [4320, true], [1080, true]]) {
     const { win, log, stored, toggle } = boot({}, { quality: 'hd720', state: 3 });
     await wait(50);
-    const own = JSON.parse(win.localStorage.getItem('ytaf-force-record') || 'null');
+    const own = JSON.parse(win.localStorage.getItem('foxtended-force-record') || 'null');
     t(`Max, a ${quality}p record: precondition: the range was set and noted`,
       log.calls.includes('range:hd2160') && own?.level === 'hd2160', `${log.calls.join()} ${JSON.stringify(own)}`);
     if (!own) continue;
@@ -839,11 +839,11 @@ run(async () => {
     const { win, toggle } = boot({});
     await wait(50);
     toggle(false);
-    const before = JSON.parse(win.localStorage.getItem('ytaf-configuration') || '{}');
+    const before = JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}');
     t('hidden: the change is still waiting before the app is hidden', before.forceQuality === 'max', String(before.forceQuality));
     Object.defineProperty(win.document, 'hidden', { configurable: true, get: () => true });
     win.document.dispatchEvent(new win.Event('visibilitychange'));
-    const saved = JSON.parse(win.localStorage.getItem('ytaf-configuration') || '{}');
+    const saved = JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}');
     t('hidden: a change still waiting is written at once', saved.forceQuality === 'off', String(saved.forceQuality));
   }
 

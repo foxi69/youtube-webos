@@ -147,9 +147,9 @@ run(async () => {
     sb.finish();
 
     ms.readyState = 'closed';
-    const stats = globalThis.__ytafBufferStats();
+    const stats = globalThis.__foxtendedBufferStats();
     g.tick();
-    t('trim: a closed globalThis.MediaSource is let go', globalThis.__ytafBufferStats().buffers.length === 0 && stats.buffers.length === 1 &&
+    t('trim: a closed globalThis.MediaSource is let go', globalThis.__foxtendedBufferStats().buffers.length === 0 && stats.buffers.length === 1 &&
       stats.appendPatched === true, JSON.stringify(stats));
   }
 

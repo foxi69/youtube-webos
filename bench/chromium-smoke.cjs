@@ -103,7 +103,7 @@ const t = (name, ok, extra) => {
 
   // The bundle's stylesheet, applied by the engine.
   const css = await page.evaluate(() => {
-    const sheet = [...document.querySelectorAll('style')].find((s) => s.textContent.indexOf('.ytaf-notification-container') !== -1);
+    const sheet = [...document.querySelectorAll('style')].find((s) => s.textContent.indexOf('.foxtended-notification-container') !== -1);
     return { found: !!sheet, rules: sheet && sheet.sheet ? sheet.sheet.cssRules.length : 0 };
   });
   t(n('the stylesheet is parsed by the engine'), css.found && css.rules > 50, JSON.stringify(css));
@@ -118,13 +118,13 @@ const t = (name, ok, extra) => {
     box.appendChild(v);
     document.body.appendChild(box);
     const fit = getComputedStyle(v).objectFit;
-    document.documentElement.classList.add('ytaf-video-fill');
+    document.documentElement.classList.add('foxtended-video-fill');
     const fill = getComputedStyle(v).objectFit;
     const page = document.body.className;
     document.body.className = 'WEB_PAGE_TYPE_SHORTS';
     const shorts = getComputedStyle(v).objectFit;
     document.body.className = page;
-    document.documentElement.classList.remove('ytaf-video-fill');
+    document.documentElement.classList.remove('foxtended-video-fill');
     box.remove();
     return { fit, fill, shorts };
   });
@@ -143,7 +143,7 @@ const t = (name, ok, extra) => {
     document.body.appendChild(label);
     const before = () => getComputedStyle(duration, '::before').content;
     const none = before();
-    duration.setAttribute('data-ytaf-remaining', '-41:58 · ends 21:45');
+    duration.setAttribute('data-foxtended-remaining', '-41:58 · ends 21:45');
     const shown = before();
     label.remove();
     return { none, shown };
@@ -163,8 +163,8 @@ const t = (name, ok, extra) => {
     document.body.appendChild(section);
     try {
       const before = getComputedStyle(list).zoom;
-      root.classList.add('ytaf-tile-size');
-      root.style.setProperty('--ytaf-thumb-scale', '0.6');
+      root.classList.add('foxtended-tile-size');
+      root.style.setProperty('--foxtended-thumb-scale', '0.6');
       const cs = getComputedStyle(list);
       // As on a signed-in Home or the Library (webOS 26): the list starts at
       // the top of the screen and YouTube makes it the screen's height. The
@@ -174,8 +174,8 @@ const t = (name, ok, extra) => {
       const bottom = list.getBoundingClientRect().bottom;
       return { before, zoom: cs.zoom, width: parseFloat(cs.width), vw: window.innerWidth, bottom, vh: window.innerHeight };
     } finally {
-      root.classList.remove('ytaf-tile-size');
-      root.style.removeProperty('--ytaf-thumb-scale');
+      root.classList.remove('foxtended-tile-size');
+      root.style.removeProperty('--foxtended-thumb-scale');
       document.body.classList.remove('WEB_PAGE_TYPE_BROWSE');
       section.remove();
     }
@@ -202,19 +202,19 @@ const t = (name, ok, extra) => {
       .appendChild(document.createElement('yt-lockup-metadata-view-model'));
     document.body.appendChild(section);
     try {
-      root.classList.add('ytaf-tile-size');
-      root.style.setProperty('--ytaf-thumb-scale', '0.8');
+      root.classList.add('foxtended-tile-size');
+      root.style.setProperty('--foxtended-thumb-scale', '0.8');
       const scaled = getComputedStyle(meta).zoom;
-      root.classList.add('ytaf-tile-text-full');
+      root.classList.add('foxtended-tile-text-full');
       const full = getComputedStyle(meta).zoom;
-      root.style.setProperty('--ytaf-thumb-scale', '0.6');
+      root.style.setProperty('--foxtended-thumb-scale', '0.6');
       const below = -parseFloat(getComputedStyle(meta.parentElement).clipPath.split(' ')[2]) / parseFloat(getComputedStyle(root).fontSize);
-      root.style.setProperty('--ytaf-thumb-scale', '0.8');
+      root.style.setProperty('--foxtended-thumb-scale', '0.8');
       return { scaled, full, below, cluster: getComputedStyle(inCluster).zoom,
         over: lockup.getBoundingClientRect().width - tile.getBoundingClientRect().width };
     } finally {
-      root.classList.remove('ytaf-tile-size', 'ytaf-tile-text-full');
-      root.style.removeProperty('--ytaf-thumb-scale');
+      root.classList.remove('foxtended-tile-size', 'foxtended-tile-text-full');
+      root.style.removeProperty('--foxtended-thumb-scale');
       document.body.classList.remove('WEB_PAGE_TYPE_BROWSE');
       section.remove();
     }
@@ -245,14 +245,14 @@ const t = (name, ok, extra) => {
     const last = make('div', 'position:absolute;bottom:0;left:0;width:5rem;height:1rem', meta);
     document.body.appendChild(section);
     try {
-      root.classList.add('ytaf-tile-size', 'ytaf-tile-text-full');
-      root.style.setProperty('--ytaf-thumb-scale', '0.6');
+      root.classList.add('foxtended-tile-size', 'foxtended-tile-text-full');
+      root.style.setProperty('--foxtended-thumb-scale', '0.6');
       // The picture at 60% (6rem), then the text at 100%: 0.6rem and 7.125rem.
       const el = document.elementFromPoint(8 * rem, (6 + 0.6 + 7.125 - 0.2) * rem);
       return { seen: el === last, hit: el && el.tagName };
     } finally {
-      root.classList.remove('ytaf-tile-size', 'ytaf-tile-text-full');
-      root.style.removeProperty('--ytaf-thumb-scale');
+      root.classList.remove('foxtended-tile-size', 'foxtended-tile-text-full');
+      root.style.removeProperty('--foxtended-thumb-scale');
       document.body.classList.remove('WEB_PAGE_TYPE_BROWSE');
       section.remove();
     }
@@ -290,12 +290,12 @@ const t = (name, ok, extra) => {
     section.appendChild(box);
     document.body.appendChild(section);
     try {
-      root.classList.add('ytaf-tile-size');
-      root.style.setProperty('--ytaf-thumb-scale', '0.6');
+      root.classList.add('foxtended-tile-size');
+      root.style.setProperty('--foxtended-thumb-scale', '0.6');
       return getComputedStyle(box).zoom;
     } finally {
-      root.classList.remove('ytaf-tile-size');
-      root.style.removeProperty('--ytaf-thumb-scale');
+      root.classList.remove('foxtended-tile-size');
+      root.style.removeProperty('--foxtended-thumb-scale');
       document.body.classList.remove('WEB_PAGE_TYPE_SEARCH');
       section.remove();
     }
@@ -314,10 +314,10 @@ const t = (name, ok, extra) => {
     document.documentElement.classList.add('oled-theme-active');
     out.oled = getComputedStyle(el).backgroundColor;
     document.documentElement.classList.remove('oled-theme-active');
-    el.classList.add('ytaf-clock-faint');
+    el.classList.add('foxtended-clock-faint');
     out.faint = getComputedStyle(el).backgroundColor;
-    el.classList.remove('ytaf-clock-faint');
-    el.classList.add('ytaf-clock-left');
+    el.classList.remove('foxtended-clock-faint');
+    el.classList.add('foxtended-clock-left');
     out.left = getComputedStyle(el).left;
     out.right = getComputedStyle(el).right;
     el.remove();
@@ -355,7 +355,7 @@ const t = (name, ok, extra) => {
     const listen = (e) => seen.push(e.target.id);
     document.addEventListener('wheel', listen);
     const panel = document.createElement('div');
-    panel.className = 'ytaf-ui-container';
+    panel.className = 'foxtended-ui-container';
     panel.innerHTML = '<div id="in-panel"></div>';
     const outside = document.createElement('div');
     outside.id = 'outside';
@@ -424,10 +424,10 @@ const t = (name, ok, extra) => {
     // Control: without the mark on <html> (the setting off), YouTube's layer
     // is there, so the rule above is ours and keyed to the mark.
     const root = document.documentElement;
-    const marked = root.classList.contains('ytaf-quality-stripped');
-    root.classList.remove('ytaf-quality-stripped');
+    const marked = root.classList.contains('foxtended-quality-stripped');
+    root.classList.remove('foxtended-quality-stripped');
     out.unmarked = pages.map(bgOf);
-    if (marked) root.classList.add('ytaf-quality-stripped');
+    if (marked) root.classList.add('foxtended-quality-stripped');
     pages.forEach((el) => { el.remove(); });
     yt.remove();
     return out;
@@ -488,20 +488,20 @@ const t = (name, ok, extra) => {
     root.style.fontSize = '24px';
     const yt = document.createElement('style');
     yt.textContent = [1, 2, 3].map((i) => '@keyframes yt-equalizer-bar' + i + '-scale { from { transform: scaleY(0.4); } to { transform: scaleY(1); } }').join('') +
-      '.ytaf-eq-test { position: fixed; left: 100px; top: 100px; z-index: 2147483647; background: rgb(40, 40, 40); }' +
+      '.foxtended-eq-test { position: fixed; left: 100px; top: 100px; z-index: 2147483647; background: rgb(40, 40, 40); }' +
       '.FKJMbd { display: block; width: 1.5rem; height: 1.5rem; position: relative; }' +
       '.GtfJae { position: absolute; bottom: 0.3125rem; width: 0.125rem; background-color: rgb(241, 241, 241); transform-origin: center bottom; }' +
       '.Me2yUe { height: 0.291375rem; left: 0.3125rem; } .HV5sy { height: 0.762125rem; left: 0.6875rem; } .fI4Iac { height: 0.4375rem; left: 1.0625rem; }';
     document.head.appendChild(yt);
     const host = document.createElement('ytlr-equalizer');
-    host.className = 'WqyNac FKJMbd ytaf-eq-test';
+    host.className = 'WqyNac FKJMbd foxtended-eq-test';
     for (const c of ['Me2yUe', 'HV5sy', 'fI4Iac']) {
       const bar = document.createElement('div');
       bar.className = 'GtfJae ' + c;
       host.appendChild(bar);
     }
     document.body.appendChild(host);
-    window.__ytafEqTest = { yt, host, oldSize };
+    window.__foxtendedEqTest = { yt, host, oldSize };
     return host.getBoundingClientRect().toJSON();
   });
   const eqBottoms = [];
@@ -526,11 +526,11 @@ const t = (name, ok, extra) => {
     await page.waitForTimeout(97);
   }
   await page.evaluate(() => {
-    const s = window.__ytafEqTest;
+    const s = window.__foxtendedEqTest;
     s.host.remove();
     s.yt.remove();
     document.documentElement.style.fontSize = s.oldSize;
-    delete window.__ytafEqTest;
+    delete window.__foxtendedEqTest;
   });
   t(n('the playlist equalizer bars end on one row'),
     eqBottoms.every((b) => b[0] > 0 && b[0] === b[1] && b[1] === b[2]), JSON.stringify(eqBottoms));
@@ -546,7 +546,7 @@ const t = (name, ok, extra) => {
   await remoteKey(404, 'ColorF1Green');
   await page.waitForTimeout(300);
   const panel = await page.evaluate(() => {
-    const el = document.querySelector('.ytaf-ui-container');
+    const el = document.querySelector('.foxtended-ui-container');
     if (!el) return null;
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
@@ -564,7 +564,7 @@ const t = (name, ok, extra) => {
     // Real arrow key presses: down the topics, then down the rows of a long one. The list moves by
     // itself (a transform), as YouTube resets the scroll position of what it did not scroll.
     const seen = () => page.evaluate(() => {
-      const el = document.querySelector('.ytaf-ui-container');
+      const el = document.querySelector('.foxtended-ui-container');
       const list = el.querySelector('[data-ref="list"]').getBoundingClientRect();
       const lit = el.querySelector('.focus');
       const r = lit.getBoundingClientRect();
@@ -575,12 +575,12 @@ const t = (name, ok, extra) => {
     // The Skip button of a part is not to be pressed through the settings, which have the whole screen.
     const overSkip = await page.evaluate(() => {
       const skip = document.createElement('div');
-      skip.className = 'ytaf-sb-skip-button';
+      skip.className = 'foxtended-sb-skip-button';
       skip.textContent = 'Skip';
       document.body.appendChild(skip);
       const r = skip.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      const on = { width: r.width, hit: !!hit && !!hit.closest('.ytaf-ui-container') };
+      const on = { width: r.width, hit: !!hit && !!hit.closest('.foxtended-ui-container') };
       skip.className = 'webOs-watch';
       on.clock = getComputedStyle(skip).visibility;
       skip.remove();
@@ -600,7 +600,7 @@ const t = (name, ok, extra) => {
       deep.overflow && deep.text !== first.text && /translateY\(-[1-9]/.test(deep.moved) && deep.inView && deep.inside, JSON.stringify(deep));
     // Another topic is there at once: its list does not glide in from where the last one stood.
     const off = await page.evaluate(() => {
-      const el = document.querySelector('.ytaf-ui-container');
+      const el = document.querySelector('.foxtended-ui-container');
       const top = (name) => el.querySelector(`[data-ref="${name}"]`).getBoundingClientRect().top;
       const topics = [...el.querySelectorAll('.cat')];
       topics[topics.findIndex((c) => c.classList.contains('on')) + 1].click();
@@ -628,7 +628,7 @@ const t = (name, ok, extra) => {
   // Chromium applies the selector specificity that decides which fill wins.
   const previewFill = await page.evaluate(() => {
     const root = document.documentElement;
-    const classes = ['oled-theme-active', 'ytaf-pfix-clear'];
+    const classes = ['oled-theme-active', 'foxtended-pfix-clear'];
     const added = classes.filter((cls) => !root.classList.contains(cls));
     root.classList.add(...added);
     const thumbnail = document.createElement('ytlr-thumbnail-details');
@@ -636,9 +636,9 @@ const t = (name, ok, extra) => {
     document.querySelector('ytlr-app').appendChild(thumbnail);
     const background = () => getComputedStyle(thumbnail).backgroundColor;
     const before = background();
-    thumbnail.classList.add('ytaf-pfix-cleared');
+    thumbnail.classList.add('foxtended-pfix-cleared');
     const during = background();
-    thumbnail.classList.remove('ytaf-pfix-cleared');
+    thumbnail.classList.remove('foxtended-pfix-cleared');
     const after = background();
     thumbnail.remove();
     root.classList.remove(...added);
@@ -699,7 +699,7 @@ const t = (name, ok, extra) => {
   // engine, moves up inside its box, while the box and the channel line
   // below stay where they are.
   const switched = await page.evaluate(() => {
-    const el = document.querySelector('.ytaf-ui-container');
+    const el = document.querySelector('.foxtended-ui-container');
     const row = () => el.querySelector('.row[data-key="scrollLongTitles"]');
     for (let i = 0; i < el.querySelectorAll('.cat').length && !row(); i++) el.querySelectorAll('.cat')[i].click();
     const on = () => !!row() && row().querySelector('.tip').textContent === 'On';
@@ -708,7 +708,7 @@ const t = (name, ok, extra) => {
   });
   // The settings, still open from above, closed: they hold the focus.
   const panelOpen = await page.evaluate(() => {
-    const el = document.querySelector('.ytaf-ui-container');
+    const el = document.querySelector('.foxtended-ui-container');
     return !!el && el.contains(document.activeElement);
   });
   if (panelOpen) {
@@ -771,12 +771,12 @@ const t = (name, ok, extra) => {
 
   // Last, as the setting stays in the storage the pages share.
   const small = await context.newPage();
-  await small.addInitScript(() => { localStorage['ytaf-configuration'] = JSON.stringify({ thumbnailSize: '60' }); });
+  await small.addInitScript(() => { localStorage['foxtended-configuration'] = JSON.stringify({ thumbnailSize: '60' }); });
   await small.goto('https://www.youtube.com/tv');
   await small.addScriptTag({ content: fs.readFileSync(bundlePath, 'utf8') });
   await small.waitForTimeout(1000);
   const applied = await small.evaluate(() => document.documentElement.className);
-  t(n('Thumbnail Size: applied at start in an engine whose zoom scales rem sizes'), /\bytaf-tile-size\b/.test(applied), applied);
+  t(n('Thumbnail Size: applied at start in an engine whose zoom scales rem sizes'), /\bfoxtended-tile-size\b/.test(applied), applied);
 
   // A channel page starts its rows at 4rem: the first tile is still there on
   // the screen, not cut. Hit-tested, as engines differ in how they report the
@@ -799,7 +799,7 @@ const t = (name, ok, extra) => {
     await new Promise((r) => setTimeout(r, 300));
     const start = 4 * parseFloat(getComputedStyle(document.documentElement).fontSize);
     const hit = (x) => document.elementFromPoint(x, 20) === tile;
-    const seen = { start, inset: shelf.parentElement.getAttribute('data-ytaf-inset'), before: hit(start - 2), after: hit(start + 2) };
+    const seen = { start, inset: shelf.parentElement.getAttribute('data-foxtended-inset'), before: hit(start - 2), after: hit(start + 2) };
     section.remove();
     return seen;
   }, [trackCss, tileCss]);

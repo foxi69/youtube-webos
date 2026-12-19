@@ -110,7 +110,7 @@ document.addEventListener('seeking', (evt) => {
   video.currentTime = 0;
 }, true);
 
-window.addEventListener('ytaf-page-update', (evt) => {
+window.addEventListener('foxtended-page-update', (evt) => {
   if (!evt.detail || !evt.detail.isWatch) repeatId = null;
 });
 // Another video ends it at once, whether or not that video ever played: back

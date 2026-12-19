@@ -287,7 +287,7 @@ run(async () => {
     env.video.currentTime = 20;
     await wait(40);
     await env.playTo(30.5);
-    t(n('...the segment is offered, not skipped'), env.state.time === 30.5 && !!env.doc.querySelector('.ytaf-sb-skip-button'),
+    t(n('...the segment is offered, not skipped'), env.state.time === 30.5 && !!env.doc.querySelector('.foxtended-sb-skip-button'),
       env.toasts());
     const before = env.overlay();
     await env.pickColor('sbMode_selfpromo', '#e5383b');

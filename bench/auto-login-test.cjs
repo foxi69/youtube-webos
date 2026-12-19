@@ -105,7 +105,7 @@ async function boot(cfg, opts = {}) {
   // The keys the bundle sends itself (sendKey marks them).
   const keys = [];
   win.document.addEventListener('keydown', (e) => {
-    if (e.__ytafSynthetic && (e.keyCode === 13 || e.keyCode === 40)) keys.push({ code: e.keyCode, at: Date.now() });
+    if (e.__foxtendedSynthetic && (e.keyCode === 13 || e.keyCode === 40)) keys.push({ code: e.keyCode, at: Date.now() });
   }, true);
   const read = (k) => { const v = store.getItem(k); return v === null ? null : JSON.parse(v); };
   const lastFired = (k) => read(RECURRING).data.data[k].lastFired;
@@ -117,7 +117,7 @@ async function boot(cfg, opts = {}) {
   };
   const alwaysAsk = () => intervals.filter((e) => e.ms === 60000 && e.live);
   const body = win.document.body;
-  const bypassing = () => body.classList.contains('ytaf-bypassing-login');
+  const bypassing = () => body.classList.contains('foxtended-bypassing-login');
   const openSelector = () => { body.className = 'WEB_PAGE_TYPE_ACCOUNT_SELECTOR'; };
   const pressGreen = () => {
     trustedKey(win, GREEN, body);
@@ -385,7 +385,7 @@ run(async () => {
     // the next Default puts the record back.
     const own = { data: false, expiration: 9e12, creation: 7 };
     const env = await boot({ enableAutoLogin: false, videoPreviews: 'default' },
-      { holdMs: 2500, storage: { [INLINE]: { data: true }, 'ytaf-inline-playback-saved': { value: JSON.stringify(own) } } });
+      { holdMs: 2500, storage: { [INLINE]: { data: true }, 'foxtended-inline-playback-saved': { value: JSON.stringify(own) } } });
     const proto = env.win.Storage.prototype;
     const realSet = proto.setItem;
     proto.setItem = function setItem(k, v) {
@@ -393,11 +393,11 @@ run(async () => {
       return realSet.call(this, k, v);
     };
     env.held.forEach((fn) => { fn(); });
-    const kept = env.read('ytaf-inline-playback-saved') !== null;
+    const kept = env.read('foxtended-inline-playback-saved') !== null;
     proto.setItem = realSet;
     env.held.forEach((fn) => { fn(); });
     t(n('previews Default, the write refused: the backup is kept, and given back next time'),
-      kept && JSON.stringify(env.read(INLINE)) === JSON.stringify(own) && env.read('ytaf-inline-playback-saved') === null,
+      kept && JSON.stringify(env.read(INLINE)) === JSON.stringify(own) && env.read('foxtended-inline-playback-saved') === null,
       `${kept} ${env.store.getItem(INLINE)}`);
     env.win.close();
   }
@@ -406,10 +406,10 @@ run(async () => {
     // setting, say): YouTube's own record is given back at start-up.
     const own = { data: false, expiration: 9e12, creation: 7 };
     const env = await boot({ enableAutoLogin: false, videoPreviews: 'default' },
-      { storage: { [INLINE]: { data: true }, 'ytaf-inline-playback-saved': { value: JSON.stringify(own) } } });
+      { storage: { [INLINE]: { data: true }, 'foxtended-inline-playback-saved': { value: JSON.stringify(own) } } });
     await pageMs(3000);
     t(n('previews Default at a cold start over a forced record: YouTube\'s own given back'),
-      JSON.stringify(env.read(INLINE)) === JSON.stringify(own) && env.read('ytaf-inline-playback-saved') === null,
+      JSON.stringify(env.read(INLINE)) === JSON.stringify(own) && env.read('foxtended-inline-playback-saved') === null,
       env.store.getItem(INLINE));
     env.win.close();
   }

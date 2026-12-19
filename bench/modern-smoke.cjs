@@ -36,7 +36,7 @@ setTimeout(() => {
   let keyThrew = null;
   try { trustedKey(win, 404); } catch (e) { keyThrew = e; }
   t('green key opens the settings panel without throwing',
-    !keyThrew && !!win.document.querySelector('.ytaf-ui-container'), keyThrew && keyThrew.message);
+    !keyThrew && !!win.document.querySelector('.foxtended-ui-container'), keyThrew && keyThrew.message);
   t('no error while opening the panel', errors.length === 0, errors[0]);
 
   const src = readBundle();

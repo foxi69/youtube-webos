@@ -11,7 +11,7 @@
  * Cookies set by YouTube's servers (HttpOnly) and its IndexedDB databases are
  * left: a page cannot clear the first, and webOS 3 cannot list the second.
  */
-const PENDING_KEY = 'ytaf-clear-player-data';
+const PENDING_KEY = 'foxtended-clear-player-data';
 
 export const PLAYER_DATA_KEYS = [
   // The player's bandwidth estimate: a low one starts videos at a low quality.

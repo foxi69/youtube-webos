@@ -29,8 +29,8 @@ const code = readBundle();
 
 const UA_WEBOS6 = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) ' +
   'Chrome/79.0.3945.79 Safari/537.36 WebAppManager webOS.TV-2021';
-const CLEARED = 'ytaf-pfix-cleared';
-const ON = 'ytaf-pfix-clear';
+const CLEARED = 'foxtended-pfix-cleared';
+const ON = 'foxtended-pfix-clear';
 const TICK = 1150;   // one of the module's 1 s re-checks, and a little more
 
 const { t, run } = createReporter();
@@ -240,7 +240,7 @@ run(async () => {
     // The settings panel open over the playing preview: it keeps its background.
     const panel = env.doc.createElement('div');
     panel.id = 'panelbox';
-    panel.className = 'ytaf-ui-container';
+    panel.className = 'foxtended-ui-container';
     panel.setAttribute('style', 'background-color: rgb(0, 0, 0)');
     env.doc.body.appendChild(panel);
     RECTS.panelbox = FULL;
@@ -256,11 +256,11 @@ run(async () => {
     // backdrop and box keep their background too.
     const backdrop = env.doc.createElement('div');
     backdrop.id = 'dlgbackdrop';
-    backdrop.className = 'ytaf-dialog-backdrop';
+    backdrop.className = 'foxtended-dialog-backdrop';
     backdrop.setAttribute('style', 'background-color: rgba(0, 0, 0, 0.6)');
     const dialog = env.doc.createElement('div');
     dialog.id = 'dlgbox';
-    dialog.className = 'ytaf-dialog';
+    dialog.className = 'foxtended-dialog';
     dialog.setAttribute('style', BLACK);
     backdrop.appendChild(dialog);
     env.doc.body.appendChild(backdrop);
@@ -279,7 +279,7 @@ run(async () => {
     env.doc.querySelector = function querySelector(sel) { return sel === 'ytlr-app' ? null : realQuery.call(this, sel); };
     const panel2 = env.doc.createElement('div');
     panel2.id = 'panelbox';
-    panel2.className = 'ytaf-ui-container';
+    panel2.className = 'foxtended-ui-container';
     panel2.setAttribute('style', BLACK);
     env.doc.body.appendChild(panel2);
     RECTS.panelbox = FULL;

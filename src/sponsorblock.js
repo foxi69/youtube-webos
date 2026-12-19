@@ -1327,7 +1327,7 @@ class SponsorBlockHandler {
         // switched away from that profile, the skip is not the new one's to take
         // back. Loaded from none (the restore of the copy loading the account in
         // use), the skip's totals went to that account, so it stays.
-        if (this.boundProfileChange) window.removeEventListener('ytaf-profile-change', this.boundProfileChange);
+        if (this.boundProfileChange) window.removeEventListener('foxtended-profile-change', this.boundProfileChange);
         // A skip counted with no account loaded can be undone in the account
         // that took those counters: the one the restore loads (its merge), or
         // one started from the shared settings; any other never had them.
@@ -1335,7 +1335,7 @@ class SponsorBlockHandler {
             const detail = evt && evt.detail ? evt.detail : {};
             if (!(detail.from === null && (detail.restored || detail.seeded))) this.lastAutoSkip = null;
         };
-        window.addEventListener('ytaf-profile-change', this.boundProfileChange);
+        window.addEventListener('foxtended-profile-change', this.boundProfileChange);
 
         // Resize forces an immediate overlay re-sync (bypassing the timeupdate throttle).
         if (this.boundResize) window.removeEventListener('resize', this.boundResize);
@@ -2477,7 +2477,7 @@ class SponsorBlockHandler {
         }
 
         if (this.boundProfileChange) {
-            window.removeEventListener('ytaf-profile-change', this.boundProfileChange);
+            window.removeEventListener('foxtended-profile-change', this.boundProfileChange);
             this.boundProfileChange = null;
         }
 
@@ -2556,9 +2556,9 @@ class SponsorBlockHandler {
 }
 
 if (typeof window !== 'undefined') {
-    if (window.__ytaf_sb_init) {
-        window.removeEventListener('hashchange', window.__ytaf_sb_init);
-        configRemoveChangeListener('enableSponsorBlock', window.__ytaf_sb_init);
+    if (window.__foxtended_sb_init) {
+        window.removeEventListener('hashchange', window.__foxtended_sb_init);
+        configRemoveChangeListener('enableSponsorBlock', window.__foxtended_sb_init);
     }
 
     window.sponsorblock = null;
@@ -2590,7 +2590,7 @@ if (typeof window !== 'undefined') {
         initTimeout = setTimeout(run, 10);
     };
 
-    window.__ytaf_sb_init = initSB;
+    window.__foxtended_sb_init = initSB;
     window.addEventListener('hashchange', initSB);
     // The switch applies at once, not from the next video.
     configAddChangeListener('enableSponsorBlock', initSB);

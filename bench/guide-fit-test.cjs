@@ -65,7 +65,7 @@ run(async () => {
     const { win, guide, observers } = boot({ fitPageBesideGuide: false }, 400);
     await wait(500);
     t('off: the guide is never measured', guide.measured === 0, guide.measured + ' measurements');
-    t('off: the page is left alone', !win.document.documentElement.hasAttribute('data-ytaf-guide-open'));
+    t('off: the page is left alone', !win.document.documentElement.hasAttribute('data-foxtended-guide-open'));
     // YouTube makes the guide again.
     guide.parentNode.removeChild(guide);
     win.document.querySelector('ytlr-app').appendChild(guideEl(win, 156));
@@ -76,7 +76,7 @@ run(async () => {
   {
     const { win, errors } = boot({ fitPageBesideGuide: true }, 400);
     await wait(300);
-    t('on: an open guide fits the page beside it', win.document.documentElement.hasAttribute('data-ytaf-guide-open'));
+    t('on: an open guide fits the page beside it', win.document.documentElement.hasAttribute('data-foxtended-guide-open'));
     t('no jsdomError', errors.length === 0, errors[0]);
   }
   {
@@ -90,7 +90,7 @@ run(async () => {
     const n = guide.measured;
     await wait(300);
     t('a removed guide: its observer is disconnected', observers.every((o) => !o.live), observers.map((o) => o.live).join());
-    t('a removed guide: the page is let out, one resize', !win.document.documentElement.hasAttribute('data-ytaf-guide-open') && resized === 1, String(resized));
+    t('a removed guide: the page is let out, one resize', !win.document.documentElement.hasAttribute('data-foxtended-guide-open') && resized === 1, String(resized));
     t('a removed guide: no longer measured', guide.measured === n, `${n} -> ${guide.measured}`);
     // The checks every 2 s after it ran without an error (one that threw would measure nothing either).
     t('a removed guide: no page error on the checks after it', errors.length === 0, errors[0]);
@@ -107,7 +107,7 @@ run(async () => {
     } else {
       t(name + ': the switch is left out of the settings', !shown);
       t(name + ': the guide is never measured, the page is left alone', guide.measured === 0 &&
-        !win.document.documentElement.hasAttribute('data-ytaf-guide-open'), guide.measured + ' measurements');
+        !win.document.documentElement.hasAttribute('data-foxtended-guide-open'), guide.measured + ' measurements');
     }
     t(name + ': no page error', errors.length === 0, errors[0]);
   }

@@ -132,13 +132,13 @@ const makeConfig = (env) => {
         new AssertNoBareRequirePlugin(),
         // The version the settings panel shows in its heading (src/version.js).
         // A release build sets package.json's version before it builds, and
-        // YTAF_BUILD to its commit: a refreshed pre-release keeps its version,
+        // FOXTENDED_BUILD to its commit: a refreshed pre-release keeps its version,
         // so the commit is what tells one build of it from the next.
         new webpack.DefinePlugin({
-          __YTAF_VERSION__: JSON.stringify(pkgJson.version + (process.env.YTAF_BUILD ? ` (${process.env.YTAF_BUILD})` : '')),
+          __FOXTENDED_VERSION__: JSON.stringify(pkgJson.version + (process.env.FOXTENDED_BUILD ? ` (${process.env.FOXTENDED_BUILD})` : '')),
           // A test build can read another listing (a folder with repo.json);
           // release builds leave it empty.
-          __YTAF_UPDATE_LISTING__: JSON.stringify(process.env.YTAF_UPDATE_LISTING || '')
+          __FOXTENDED_UPDATE_LISTING__: JSON.stringify(process.env.FOXTENDED_UPDATE_LISTING || '')
         }),
         new CopyPlugin({
           patterns: [

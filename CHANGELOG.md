@@ -24,7 +24,7 @@ The settings are a new screen too: every setting of the old one is there, under 
 
 ## Changed
 
-+ The app id is `io.github.foxi69.foxtended` (before: `youtube.leanback.v4`, which YouTube's own app and YouTube AdFree have too), as webosbrew's repository asks. The TV's app list shows it as YouTube Foxtended.
++ The app id is `io.github.foxi69.foxtended` (before: `youtube.leanback.v4`, which YouTube's own app has too), as webosbrew's repository asks. The TV's app list shows it as YouTube Foxtended. It stores its settings under names of its own, so the old app's settings are not carried over, and neither app changes the other's.
 + One package for webOS 3 and newer in place of the two (webOS 22+ and webOS 3-6). Both repository links, `repo.json` and `repo-webos22.json`, give it.
 + The Homebrew Channel lists the app with an icon of its own, a fox that is a TV. On the TV's home screen the icon stays as it was.
 + DeArrow: every Title style (Title Formatting before) works on webOS 6 too, not only Title Case.

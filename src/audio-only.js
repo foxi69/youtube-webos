@@ -20,7 +20,7 @@ import { showNotification } from './notifications.js';
 import { SELECTORS } from './utils.js';
 import { readCaptions, keepCaptions } from './speed/player-state.js';
 
-const CLASS = 'ytaf-audio-only';
+const CLASS = 'foxtended-audio-only';
 // The music video type of YouTube's own audio-only playback on TVs.
 const AUDIO_ONLY_TYPE = 'MUSIC_VIDEO_TYPE_ATV';
 
@@ -40,7 +40,7 @@ let stopKeepingCaptions = null;
 // its picture hidden, the sound alone again back at 1x.
 function atNormalSpeed() {
   try {
-    const speed = typeof window !== 'undefined' && window.ytafSpeed;
+    const speed = typeof window !== 'undefined' && window.foxtendedSpeed;
     return !speed || typeof speed.getSpeed !== 'function' || speed.getSpeed() === 1;
   } catch {
     return true;
@@ -123,7 +123,7 @@ export function toggleAudioOnly() {
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('ytaf-page-update', (e) => {
+  window.addEventListener('foxtended-page-update', (e) => {
     if (!e.detail || e.detail.isWatch || e.detail.isShorts) return;
     document.documentElement.classList.remove(CLASS);
     // The next video opened loads with its picture.

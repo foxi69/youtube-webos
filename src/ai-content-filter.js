@@ -10,7 +10,7 @@ import { BADGE as TIME_BADGE } from './preview-countdown.js';
  * badged and learned here; removal of learned IDs before render lives in adblock.js.
  */
 
-const BADGE_ATTR = 'data-ytaf-ai-badge';
+const BADGE_ATTR = 'data-foxtended-ai-badge';
 // Custom elements of YouTube's TV client that render one video card; each
 // carries its data in `element.__instance.props.data`:
 //  - ytlr-tile-renderer: the older tile (data: tileRenderer);

@@ -92,10 +92,10 @@ function boot(cfg, { head = () => big, image = () => ({ width: 1280 }), stored, 
   win.requestAnimationFrame = (cb) => { rafQ.push(cb); return rafQ.length; };
   win.cancelAnimationFrame = () => {};
   if (stored) {
-    if (stored.cache !== undefined) win.localStorage.setItem('ytaf-thumb-quality', stored.cache);
-    if (stored.cap !== undefined) win.localStorage.setItem('ytaf-thumb-quality-cap', stored.cap);
+    if (stored.cache !== undefined) win.localStorage.setItem('foxtended-thumb-quality', stored.cache);
+    if (stored.cap !== undefined) win.localStorage.setItem('foxtended-thumb-quality-cap', stored.cap);
   }
-  win.localStorage.setItem('ytaf-configuration', JSON.stringify(Object.assign({
+  win.localStorage.setItem('foxtended-configuration', JSON.stringify(Object.assign({
     enableAdBlock: true, enableLegacyEmojiFix: false, enableSponsorBlock: false,
     enableReturnYouTubeDislike: false, enableAutoLogin: false, enableDeArrow: false,
     thumbnailQuality: 'eager'
@@ -306,10 +306,10 @@ run(async () => {
     // Backgrounded: the answers are saved at once (webOS gives no pagehide).
     Object.defineProperty(win.document, 'hidden', { configurable: true, get: () => true });
     win.document.dispatchEvent(new win.Event('visibilitychange'));
-    const saved = win.localStorage.getItem('ytaf-thumb-quality') || '';
+    const saved = win.localStorage.getItem('foxtended-thumb-quality') || '';
     t('backgrounded: the answers are saved', saved.split(',').sort().join() === 'hasmaxres01:5,nomaxres001:2', saved);
-    t('with the ladder they were measured against', win.localStorage.getItem('ytaf-thumb-quality-cap') === '5r2',
-      win.localStorage.getItem('ytaf-thumb-quality-cap'));
+    t('with the ladder they were measured against', win.localStorage.getItem('foxtended-thumb-quality-cap') === '5r2',
+      win.localStorage.getItem('foxtended-thumb-quality-cap'));
   }
   {
     // A 404, an error, a timeout, a HEAD that cannot tell (no size): the image is asked then.
@@ -477,7 +477,7 @@ run(async () => {
     const r = parse(home([shelf([tile('oldrevision')])]));
     await wait(SETTLE_MS);
     t('a cache of an older revision is dropped', tileUrl(homeItems(r)[0]) === MAX('oldrevision') && heads.includes(MAX('oldrevision')) &&
-      win.localStorage.getItem('ytaf-thumb-quality-cap') === '5r2', `${tileUrl(homeItems(r)[0])}, ${heads.join(' ')}`);
+      win.localStorage.getItem('foxtended-thumb-quality-cap') === '5r2', `${tileUrl(homeItems(r)[0])}, ${heads.join(' ')}`);
   }
 
   // ---- The panel ----
@@ -491,8 +491,8 @@ run(async () => {
     const sd = parse(home([shelf([tile('strategy001')])]));
     t('switched to Smooth (SD): the answers of the other ladder are dropped, sddefault drawn',
       tileUrl(homeItems(sd)[0]) === url('strategy001', 'sddefault'), tileUrl(homeItems(sd)[0]));
-    t('and its stored cache with them', !win.localStorage.getItem('ytaf-thumb-quality') &&
-      win.localStorage.getItem('ytaf-thumb-quality-cap') === '3r2', win.localStorage.getItem('ytaf-thumb-quality-cap'));
+    t('and its stored cache with them', !win.localStorage.getItem('foxtended-thumb-quality') &&
+      win.localStorage.getItem('foxtended-thumb-quality-cap') === '3r2', win.localStorage.getItem('foxtended-thumb-quality-cap'));
     await wait(SETTLE_MS);
     t('the video is probed again on the new ladder', heads.includes(url('strategy001', 'sddefault')), heads.join(' '));
     // Off and back keeps what Smooth (SD) learned: nothing is probed again.
@@ -502,7 +502,7 @@ run(async () => {
     parse(home([shelf([tile('strategy001')])]));
     await wait(SETTLE_MS);
     t('off and back to Smooth (SD): what it learned is kept, nothing probed again',
-      heads.length === headsBefore && win.localStorage.getItem('ytaf-thumb-quality-cap') === '3r2', heads.slice(headsBefore).join(' '));
+      heads.length === headsBefore && win.localStorage.getItem('foxtended-thumb-quality-cap') === '3r2', heads.slice(headsBefore).join(' '));
     // Fast and Original measure the same rung: nothing is dropped between them.
     quality('eager');
     quality('safe');

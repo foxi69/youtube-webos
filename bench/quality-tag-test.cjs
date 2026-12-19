@@ -30,7 +30,7 @@ const { win, doc, errors } = bootPage({
 
 /** One step of the Show the quality setting; its value after it. */
 const step = () => setting(win, 'showVideoQuality').step();
-const rule = () => (doc.getElementById('ytaf-quality-tag') || {}).textContent || '';
+const rule = () => (doc.getElementById('foxtended-quality-tag') || {}).textContent || '';
 const video = doc.querySelector('video');
 let size = [0, 0];
 Object.defineProperty(video, 'videoWidth', { get: () => size[0] });

@@ -75,7 +75,7 @@ function boot(cfg, start, hold = false) {
   const toggle = (key) => setting(win, key).click();
   const cycleClock = () => setting(win, 'clockMode').step();
   const stateChange = (state) => win.dispatchEvent(new win.CustomEvent('yt-player-state-change', { detail: { state } }));
-  return { win, doc, errors, clock, release, now, el, text, shown, hidden, toggle, cycleClock, stateChange, stored: () => JSON.parse(win.localStorage.getItem('ytaf-configuration')) };
+  return { win, doc, errors, clock, release, now, el, text, shown, hidden, toggle, cycleClock, stateChange, stored: () => JSON.parse(win.localStorage.getItem('foxtended-configuration')) };
 }
 
 run(async () => {
@@ -179,7 +179,7 @@ run(async () => {
   {
     const env = boot({ clockMode: 'time' }, MID);
     await sleep(100);
-    const faint = () => env.doc.querySelector('.webOs-watch').classList.contains('ytaf-clock-faint');
+    const faint = () => env.doc.querySelector('.webOs-watch').classList.contains('foxtended-clock-faint');
     t(n('Clock Background: Glass by default'), !faint());
     const bg = setting(env.win, 'clockBackground');
     const v = bg.step();
@@ -206,7 +206,7 @@ run(async () => {
   {
     const env = boot({ clockMode: 'time' }, MID);
     await sleep(100);
-    const left = () => env.doc.querySelector('.webOs-watch').classList.contains('ytaf-clock-left');
+    const left = () => env.doc.querySelector('.webOs-watch').classList.contains('foxtended-clock-left');
     t(n('the clock is not on the left on Home'), !left());
     for (const [hash, want] of [['#/browse?c=VLWL', true], ['#/browse?c=FEtopics', false], ['#/browse?c=VLPLabc&list=x', true], ['#/watch?v=abc&list=PLabc', false]]) {
       env.win.location.hash = hash;

@@ -66,7 +66,7 @@ document.addEventListener('playing', (evt) => {
 }, true);
 // A new source on the element: whatever plays next was loaded, not carried over.
 document.addEventListener('emptied', () => { carriedOver = false; }, true);
-window.addEventListener('ytaf-page-update', ({ detail }) => {
+window.addEventListener('foxtended-page-update', ({ detail }) => {
   const video = detail && detail.isWatch ? getVideo() : null;
   carriedOver = !!(video && !video.paused && previewSrc && video.currentSrc === previewSrc);
 });
@@ -243,7 +243,7 @@ function setLocalStorageQuality() {
 // starts. One written later than this is not ours, nor one written after the
 // viewer's first key press since the range (keyAt): a pick in YouTube's menu,
 // even of the same level.
-const FORCED_RECORD_KEY = 'ytaf-force-record';
+const FORCED_RECORD_KEY = 'foxtended-force-record';
 const FORCED_RECORD_MS = 5000;
 // Until when a key press still counts for the note (no storage read per key after that).
 let forcedNoteOpenUntil = 0;
@@ -940,13 +940,13 @@ function setupListeners() {
     document.addEventListener('resize', onVideoResize, true);
 
     // YouTube's TV app does not send yt-navigate-finish (none came on a webOS
-    // 25 TV over a video opened and left, 2026-11-28; ytaf-page-update below
+    // 25 TV over a video opened and left, 2026-11-28; foxtended-page-update below
     // is what catches its navigation). The tests send it to drive one.
     window.addEventListener('yt-navigate-finish', handleNavigation);
 
     // Passed directly: handleNavigation falls back to isWatchPage() when the
-    // event carries no pageType, and ytaf-page-update never does.
-    window.addEventListener('ytaf-page-update', handleNavigation);
+    // event carries no pageType, and foxtended-page-update never does.
+    window.addEventListener('foxtended-page-update', handleNavigation);
     
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => handleNavigation());

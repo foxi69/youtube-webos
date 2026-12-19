@@ -141,7 +141,7 @@ run(async () => {
 
     // The modules for webOS 4 and older only.
     const oldTv = flavor === 'legacy' && v <= 4;
-    const emojiClass = win.document.documentElement.classList.contains('ytaf-legacy-emoji');
+    const emojiClass = win.document.documentElement.classList.contains('foxtended-legacy-emoji');
     t(n + (oldTv ? 'the legacy emoji fix is on' : 'no legacy emoji fix'), emojiClass === oldTv);
     const bufferLimit = info.some((l) => /Initiating buffer limit/.test(l));
     t(n + (oldTv ? 'the buffer limit is on' : 'no buffer limit'), bufferLimit === oldTv);
@@ -152,7 +152,7 @@ run(async () => {
     if (keys) {
       t(n + `settings: Block LG's own casting ${blocks ? 'offered' : 'not offered'}`, keys.includes('blockWebosCast') === blocks);
       // From webOS 25 on, the TV does not pass a keyboard's letters to an app.
-      t(n + `settings: Type with a keyboard ${v >= 25 ? 'not offered' : 'offered'}`, keys.includes('keyboardSearch') === v < 25);
+      t(n + `settings: Type with a keyboard ${v >= 25 ? 'not offered' : 'offered'}`, keys.includes('keyboardSearch') === (v < 25));
       t(n + 'settings: Fix black previews offered', keys.includes('fixBlackPreviews'));
     }
     t(n + 'no console.error / jsdomError', errors.length === 0, errors.slice(0, 2).join(' || '));

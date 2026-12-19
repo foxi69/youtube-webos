@@ -197,7 +197,7 @@ in the [settings](#%EF%B8%8F-settings).
   <img src="screenshots/fork-trail.svg" alt="Fox paw prints walking through the last three releases" width="100%">
 </p>
 
-What changed in each release, with credits for every change ported from another fork: [CHANGELOG.md](CHANGELOG.md)
+What changed in each release, with credits for every change ported from a fork: [CHANGELOG.md](CHANGELOG.md)
 and the [Releases](https://github.com/foxi69/youtube-webos/releases) page.
 
 ## 🎮 Remote control
@@ -661,7 +661,7 @@ draft; with neither, a new draft starts one patch above the highest published re
 build writes its version into `package.json` and `appinfo.json` on the runner only; `main` takes it when the release
 is published as a full release (step 4). Drafts of other versions are deleted.
 
-### New work on other forks
+### New work in related forks
 
 The [Fork watch](.github/workflows/fork-watch.yml) workflow runs every day. It checks the fork tree of
 FriedChickenButt, webosbrew and NicholasBly (forks of forks included, as deep as they go), and the pull requests and
@@ -671,19 +671,6 @@ no code (only documentation, pictures or the Homebrew listing), private forks an
 repositories. Commits left out for changing no code are still listed, folded, at the end of the next issue, if
 one opens within 30 days of the commit; on their own they open none.
 </details>
-
-## 🌳 History
-
-```
-FriedChickenButt/youtube-webos       the original project (inactive since 2024)
-  └─ webosbrew/youtube-webos           the community-maintained continuation
-       └─ NicholasBly/youtube-webos      a rewrite with many features
-            └─ foxi69/youtube-webos        YouTube Foxtended
-```
-
-YouTube Foxtended started as a fork of NicholasBly's rewrite and has grown into an app of its own. Good work on the
-other forks of the project still finds its way in: the daily [fork watch](#new-work-on-other-forks) reports it, and
-what is ported is credited in [CHANGELOG.md](CHANGELOG.md).
 
 ## ☕ Support
 

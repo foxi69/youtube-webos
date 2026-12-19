@@ -1,8 +1,8 @@
 /**
  * Per-account settings (perAccountSettings).
  *
- * Each account's own settings live in `ytaf-configuration::<profile>`; the
- * device settings stay in `ytaf-configuration`. Checks a new account starts
+ * Each account's own settings live in `foxtended-configuration::<profile>`; the
+ * device settings stay in `foxtended-configuration`. Checks a new account starts
  * from the shared settings, a token refresh keeps the profile, switching
  * account on the selector swaps the settings live, an unrecognised identity
  * falls back to the shared settings and reports only field names, and that
@@ -13,7 +13,7 @@
 const { createReporter, bootPage, trustedKey: key, wait, setting } = require('./harness.cjs');
 
 const GREEN = 404;
-const CONFIG_KEY = 'ytaf-configuration';
+const CONFIG_KEY = 'foxtended-configuration';
 const IDENTITY_KEY = 'yt.leanback.default::last-identity-used';
 
 function boot(shared, identity, extraStorage = {}) {
@@ -200,7 +200,7 @@ run(async () => {
       return held.map((h) => h.ms).sort((a, b) => a - b).join();
     };
     let profileChanges = 0;
-    win.addEventListener('ytaf-profile-change', () => { profileChanges++; });
+    win.addEventListener('foxtended-profile-change', () => { profileChanges++; });
     holdRechecks.on = true;
     await chooseAccount(win, GUEST);
     t('guest chosen again: at once, the session keeps its change and no profile change is told',
@@ -295,9 +295,9 @@ run(async () => {
     await wait(50);
     // The notice is revealed two frames after it is added (notifications.js).
     pump();
-    const panel = () => win.document.querySelector('.ytaf-ui-container');
+    const panel = () => win.document.querySelector('.foxtended-ui-container');
     const shown = () => !!panel() && win.getComputedStyle(panel()).display !== 'none';
-    const notice = Array.from(win.document.querySelectorAll('.ytaf-notification-container .message'))
+    const notice = Array.from(win.document.querySelectorAll('.foxtended-notification-container .message'))
       .find((m) => /Choose an account first/.test(m.textContent));
     if (perAccount) {
       t(name + ': Green opens no panel', !shown());

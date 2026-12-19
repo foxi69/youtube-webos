@@ -36,7 +36,7 @@ const page = bootPage({
   webOS: true,
   xhr: failingXHR(),
   errorStacks: true,
-  setup(win) { win.__ytaf_debug__ = false; },
+  setup(win) { win.__foxtended_debug__ = false; },
   restoreRemove: false,
   catchThrow: true,
   evaluate: false
@@ -56,10 +56,10 @@ const done = () => {
   // The bundle's stylesheets (src/styles.js) in one <style>: the app's own
   // (ui.css), SponsorBlock's and the clock's (watch.css) rules together.
   const styleTags = Array.prototype.slice.call(win.document.querySelectorAll('style'));
-  const bundleSheets = styleTags.filter((s) => s.textContent.indexOf('.ytaf-notification-container') !== -1 ||
+  const bundleSheets = styleTags.filter((s) => s.textContent.indexOf('.foxtended-notification-container') !== -1 ||
     s.textContent.indexOf('#previewbar') !== -1 || s.textContent.indexOf('.webOs-watch{') !== -1);
   push('CSS injected as one <style>', bundleSheets.length === 1 &&
-       bundleSheets[0].textContent.indexOf('.ytaf-notification-container') !== -1 &&
+       bundleSheets[0].textContent.indexOf('.foxtended-notification-container') !== -1 &&
        bundleSheets[0].textContent.indexOf('#previewbar') !== -1 &&
        bundleSheets[0].textContent.indexOf('.webOs-watch{') !== -1,
        'style tags holding bundle CSS: ' + bundleSheets.length);

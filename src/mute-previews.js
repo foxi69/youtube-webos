@@ -41,5 +41,5 @@ document.addEventListener('play', onPlay, true);
 document.addEventListener('playing', onPlay, true);
 document.addEventListener('volumechange', onPlay, true);
 
-window.addEventListener('ytaf-page-update', () => update(getVideo()));
+window.addEventListener('foxtended-page-update', () => update(getVideo()));
 configAddChangeListener('videoPreviews', () => update(isPreview() ? getVideo() : null));

@@ -10,7 +10,7 @@
  */
 const { createReporter, bootPage, wait: sleep, UA, setting } = require('./harness.cjs');
 
-const PROFILE_PREFIX = 'ytaf-configuration::';
+const PROFILE_PREFIX = 'foxtended-configuration::';
 const IDENTITY = JSON.stringify({ data: { identityType: 'SIGNED_IN', obfuscatedGaiaId: '1111', accessToken: 'tok' } });
 
 function boot(cfg, storage = {}) {
@@ -26,7 +26,7 @@ function boot(cfg, storage = {}) {
     // to the harness.
     restoreRemove: false
   });
-  return { win, errors, button: setting(win, '@reset'), stored: () => JSON.parse(win.localStorage.getItem('ytaf-configuration')) };
+  return { win, errors, button: setting(win, '@reset'), stored: () => JSON.parse(win.localStorage.getItem('foxtended-configuration')) };
 }
 
 const { t, run } = createReporter();
@@ -54,7 +54,7 @@ run(async () => {
     button.click();
     await sleep(300);
     t('a press after leaving counts as the first', stored().enableAdBlock === false, String(stored().enableAdBlock));
-    win.dispatchEvent(new win.CustomEvent('ytaf-profile-change', { detail: {} }));
+    win.dispatchEvent(new win.CustomEvent('foxtended-profile-change', { detail: {} }));
     button.click();
     await sleep(300);
     t('a press before another account came counts as the first', stored().enableAdBlock === false, String(stored().enableAdBlock));

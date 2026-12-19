@@ -109,7 +109,7 @@ reporter.run(async () => {
     t(`[logo:${style}] left repositioned`, s.left === expectLeft, s.left);
     t(`[logo:${style}] width matches the asset`, s.width === expectWidth, s.width);
     t(`[logo:${style}] not hidden`,
-      !win.document.documentElement.classList.contains('ytaf-hide-logo'));
+      !win.document.documentElement.classList.contains('foxtended-hide-logo'));
     t(`[logo:${style}] YouTube's element is not written`,
       win.document.querySelector('ytlr-thumbnail-details').style.backgroundImage.indexOf(expectUrl) === -1);
   }
@@ -117,8 +117,8 @@ reporter.run(async () => {
     const { win } = boot({ logoStyle: 'hidden' }, LOGO_HTML);
     await wait(50);
     const cl = win.document.documentElement.classList;
-    t('[logo:hidden] hide class applied', cl.contains('ytaf-hide-logo'));
-    t('[logo:hidden] no wordmark class', !cl.contains('ytaf-logo-default') && !cl.contains('ytaf-logo-premium'));
+    t('[logo:hidden] hide class applied', cl.contains('foxtended-hide-logo'));
+    t('[logo:hidden] no wordmark class', !cl.contains('foxtended-logo-default') && !cl.contains('foxtended-logo-premium'));
     t('[logo:hidden] logo rendered hidden',
       win.getComputedStyle(win.document.querySelector('ytlr-logo-entity')).visibility === 'hidden');
   }
@@ -128,7 +128,7 @@ reporter.run(async () => {
     const { win } = boot({ logoStyle: 'toString' }, LOGO_HTML);
     await wait(50);
     t('[logo] unknown value shows the Default wordmark', shown(win).url.indexOf(DEFAULT_URL) !== -1 &&
-      win.document.documentElement.classList.contains('ytaf-logo-default'), shown(win).url);
+      win.document.documentElement.classList.contains('foxtended-logo-default'), shown(win).url);
   }
   {
     // Header not painted yet at startup, and painted again later with
@@ -153,8 +153,8 @@ reporter.run(async () => {
     await wait(50);
     const cl = win.document.documentElement.classList;
     t('[logo] one wordmark class at a time',
-      cl.contains('ytaf-logo-premium') && !cl.contains('ytaf-logo-default'));
-    t('[logo] stylesheet injected once', win.document.querySelectorAll('#ytaf-logo-style').length === 1);
+      cl.contains('foxtended-logo-premium') && !cl.contains('foxtended-logo-default'));
+    t('[logo] stylesheet injected once', win.document.querySelectorAll('#foxtended-logo-style').length === 1);
   }
 
   // ---------- 2. Live filter ----------
@@ -297,7 +297,7 @@ reporter.run(async () => {
     t('[sidebar] nothing hidden by default', JSON.stringify(sideTitles(out)) ===
       JSON.stringify([['Search', 'Home', 'Subscriptions'], ['Some Channel'], ['Music', 'Gaming']]),
       JSON.stringify(sideTitles(out)));
-    const stored = win.localStorage.getItem('ytaf-sidebar-entries');
+    const stored = win.localStorage.getItem('foxtended-sidebar-entries');
     t('[sidebar] the entries are learnt for the panel, without Home and the channels',
       stored === LEARNT, stored);
     win.close();
@@ -306,11 +306,11 @@ reporter.run(async () => {
     // webOS 25's Home is FEtopics: never listed, so it cannot be hidden; a
     // list saved by an older version, with Home switched off, loses it.
     const { win, NS } = boot({ enableAdBlock: false, hiddenSidebarEntries: ['FEtopics'] }, '', {
-      'ytaf-sidebar-entries': JSON.stringify([{ id: 'FEtopics', title: 'Home' }, { id: 'FEtopics_music', title: 'Music' }]) });
+      'foxtended-sidebar-entries': JSON.stringify([{ id: 'FEtopics', title: 'Home' }, { id: 'FEtopics_music', title: 'Music' }]) });
     await wait(300);
     const out = win.JSON.parse(NS({ responseContext: { _pad: pad }, items: [{ guideSectionRenderer: { items: [
       navEntry('Home', browseTo('FEtopics')), navEntry('Music', browseTo('FEtopics_music'))] } }] }));
-    const stored = win.localStorage.getItem('ytaf-sidebar-entries');
+    const stored = win.localStorage.getItem('foxtended-sidebar-entries');
     t('[sidebar] webOS 25 Home (FEtopics) stays and is not listed, also from an older saved list',
       JSON.stringify(sideTitles(out)) === '[["Home","Music"]]' &&
       stored === JSON.stringify([{ id: 'FEtopics_music', title: 'Music' }]), JSON.stringify(sideTitles(out)) + ' ' + stored);
@@ -325,7 +325,7 @@ reporter.run(async () => {
       JSON.stringify(sideTitles(out)) === JSON.stringify([['Home', 'Subscriptions'], ['Some Channel']]),
       JSON.stringify(sideTitles(out)));
     t('[sidebar] the hidden ones stay listed for the panel',
-      win.localStorage.getItem('ytaf-sidebar-entries') === LEARNT, win.localStorage.getItem('ytaf-sidebar-entries'));
+      win.localStorage.getItem('foxtended-sidebar-entries') === LEARNT, win.localStorage.getItem('foxtended-sidebar-entries'));
     // A flat list of entries, the shape the Shorts tests use.
     const flat = win.JSON.parse(NS({ responseContext: { _pad: pad }, items: [
       navEntry('Home', browseTo('FEwhat_to_watch')), navEntry('Music', browseTo('FEtopics_music'))] }));
@@ -339,7 +339,7 @@ reporter.run(async () => {
   }
   {
     // The settings list the learnt entries; OK on one hides it from the next guide on.
-    const { win, NS } = boot({ enableAdBlock: false }, '', { 'ytaf-sidebar-entries': LEARNT });
+    const { win, NS } = boot({ enableAdBlock: false }, '', { 'foxtended-sidebar-entries': LEARNT });
     await wait(300);
     const menu = setting(win, 'hiddenSidebarEntries');
     const before = menu.list().map((e) => e.name + ' ' + e.note);
@@ -347,7 +347,7 @@ reporter.run(async () => {
       JSON.stringify(before) === JSON.stringify(['Search Shown', 'Subscriptions Shown', 'Music Shown', 'Gaming Shown']), JSON.stringify(before));
     menu.pick('Music');
     await wait(300);
-    const saved = JSON.parse(win.localStorage.getItem('ytaf-configuration'));
+    const saved = JSON.parse(win.localStorage.getItem('foxtended-configuration'));
     t('[sidebar] OK on an entry saves it as hidden',
       JSON.stringify(saved.hiddenSidebarEntries) === JSON.stringify(['FEtopics_music']), JSON.stringify(saved.hiddenSidebarEntries));
     const out = win.JSON.parse(NS(sideGuide()));
@@ -360,7 +360,7 @@ reporter.run(async () => {
     // A Hungarian TV's menu (as stored on a webOS 25 TV): the switches are in English all the same.
     const HU = JSON.stringify([{ id: 'search', title: 'Keresés' }, { id: 'FEsubscriptions', title: 'Feliratkozások' },
       { id: 'FElibrary', title: 'Könyvtár' }, { id: 'FEtopics_podcasts', title: 'Podcastok' }]);
-    const { win } = boot({ enableAdBlock: false }, '', { 'ytaf-sidebar-entries': HU });
+    const { win } = boot({ enableAdBlock: false }, '', { 'foxtended-sidebar-entries': HU });
     await wait(300);
     const names = setting(win, 'hiddenSidebarEntries').list().map((e) => e.name);
     t('[sidebar] the switches are named in English whatever language the menu came in',
@@ -370,11 +370,11 @@ reporter.run(async () => {
   {
     // A smaller menu (fewer entries) keeps a hidden entry listed, so it can be shown again.
     const { win, NS } = boot({ enableAdBlock: false, hiddenSidebarEntries: ['FEtopics_music'] }, '',
-      { 'ytaf-sidebar-entries': LEARNT });
+      { 'foxtended-sidebar-entries': LEARNT });
     await wait(300);
     win.JSON.parse(NS({ responseContext: { _pad: pad }, items: [{ guideSectionRenderer: { items: [
       navEntry('Search', { searchEndpoint: {} }), navEntry('Subscriptions', browseTo('FEsubscriptions'))] } }] }));
-    const list = JSON.parse(win.localStorage.getItem('ytaf-sidebar-entries')).map((e) => e.id).join(',');
+    const list = JSON.parse(win.localStorage.getItem('foxtended-sidebar-entries')).map((e) => e.id).join(',');
     t('[sidebar] a smaller menu keeps the hidden entry listed, and drops the others',
       list === 'search,FEsubscriptions,FEtopics_music', list);
     win.close();
@@ -382,7 +382,7 @@ reporter.run(async () => {
   {
     // A stored value that is not a list counts as nothing hidden; the switches still work.
     const { win, NS } = boot({ enableAdBlock: false, hiddenSidebarEntries: 'oops' }, '',
-      { 'ytaf-sidebar-entries': LEARNT });
+      { 'foxtended-sidebar-entries': LEARNT });
     await wait(300);
     const picked = setting(win, 'hiddenSidebarEntries').pick('Music');
     t('[sidebar] with a broken stored value the entries are still listed', picked === '1 hidden', picked);
@@ -396,7 +396,7 @@ reporter.run(async () => {
     // while an entry is hidden or none is learnt yet.
     const bare = { enableAdBlock: false, enableAutoLogin: false };
     const a = boot(Object.assign({ hiddenSidebarEntries: ['FEtopics_music'] }, bare), '',
-      { 'ytaf-sidebar-entries': LEARNT });
+      { 'foxtended-sidebar-entries': LEARNT });
     await wait(300);
     const out = a.win.JSON.parse(a.NS(sideGuide()));
     t('[sidebar] a hidden entry keeps the hook in with nothing else on',
@@ -406,7 +406,7 @@ reporter.run(async () => {
     await wait(300);
     b.win.JSON.parse(b.NS(sideGuide()));
     t('[sidebar] and so does an empty list to learn',
-      b.win.localStorage.getItem('ytaf-sidebar-entries') === LEARNT);
+      b.win.localStorage.getItem('foxtended-sidebar-entries') === LEARNT);
     b.win.close();
   }
   {
@@ -422,7 +422,7 @@ reporter.run(async () => {
     const names = () => Array.from(win.document.querySelectorAll('.opt span:not([class])'), (x) => x.textContent).join();
     t('[sidebar] and lists the entries once it has', names() === 'Search,Subscriptions,Music,Gaming', names());
     const chosen = () => (win.document.querySelector('.opt.focus span') || {}).textContent;
-    for (let i = 0; i < 2; i++) win.document.querySelector('.ytaf-ui-container').dispatchEvent(trustedKey(win, 40));
+    for (let i = 0; i < 2; i++) win.document.querySelector('.foxtended-ui-container').dispatchEvent(trustedKey(win, 40));
     const was = chosen();
     const turned = sideGuide();
     turned.items[2].guideSectionRenderer.items.reverse();
@@ -433,11 +433,11 @@ reporter.run(async () => {
     turned.items[2].guideSectionRenderer.items.pop();
     win.JSON.parse(win.JSON.stringify(turned));
     await wait(50);
-    const ok = () => win.document.querySelector('.ytaf-ui-container').dispatchEvent(trustedKey(win, 13));
+    const ok = () => win.document.querySelector('.foxtended-ui-container').dispatchEvent(trustedKey(win, 13));
     ok();
     t('[sidebar] with the chosen entry gone none is chosen, and OK hides no other one',
       names() === 'Search,Subscriptions,Gaming' && chosen() === undefined, `${names()}; ${chosen()}`);
-    win.document.querySelector('.ytaf-ui-container').dispatchEvent(trustedKey(win, 40));
+    win.document.querySelector('.foxtended-ui-container').dispatchEvent(trustedKey(win, 40));
     t('[sidebar] and an arrow in the same list picks one again', chosen() === 'Search' && menu.value === 'All shown', chosen() + '; ' + menu.value);
     win.close();
   }
@@ -471,7 +471,7 @@ reporter.run(async () => {
     row.step();
     await wait(300);
     t('[settings] ...then Hidden', row.value === 'Hidden', row.value);
-    const saved = JSON.parse(h.win.localStorage.getItem('ytaf-configuration'));
+    const saved = JSON.parse(h.win.localStorage.getItem('foxtended-configuration'));
     t('[settings] the choice persists as one setting', saved.aiVideos === 'remove' && !('markAiVideos' in saved) && !('removeAiVideos' in saved), JSON.stringify([saved.aiVideos, saved.markAiVideos, saved.removeAiVideos]));
     h.win.close();
     const h2 = boot(saved);

@@ -67,7 +67,7 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
         }));
         if (oldOwn) {
           const at = Date.now() - 60000 - (oldOwn === true ? 500 : oldOwn);
-          win.localStorage.setItem('ytaf-speed-own-range', JSON.stringify({ level: 'hd' + oldRecord, from: at, last: at }));
+          win.localStorage.setItem('foxtended-speed-own-range', JSON.stringify({ level: 'hd' + oldRecord, from: at, last: at }));
         }
       }
     }
@@ -120,7 +120,7 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
     }
   });
   return {
-    win, p, log, errors, speed: win.ytafSpeed, pump,
+    win, p, log, errors, speed: win.foxtendedSpeed, pump,
     emit(next) { state = next; if (onStateChange) onStateChange(next); },
     // YouTube's own choice, with no record written (no range call).
     setQuality(q) { quality = q; }
@@ -422,8 +422,8 @@ run(async () => {
       // Polled: on a slow run (coverage) the change is applied later than 1 s.
       // On a failure, what the pick test reads (the detail is the evidence).
       const state = () => JSON.stringify({ ranges: log.ranges, now: win.Date.now(),
-        quality: win.localStorage.getItem('yt-player-quality'), forced: win.localStorage.getItem('ytaf-force-record'),
-        speedRange: win.localStorage.getItem('ytaf-speed-own-range'), force: JSON.parse(win.localStorage.getItem('ytaf-configuration') || '{}').forceQuality });
+        quality: win.localStorage.getItem('yt-player-quality'), forced: win.localStorage.getItem('foxtended-force-record'),
+        speedRange: win.localStorage.getItem('foxtended-speed-own-range'), force: JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}').forceQuality });
       t('no pick, limit moved: the new limit applies', await until(() => log.ranges.includes('hd1080'), 3000), state());
     }
     win.close();
@@ -528,7 +528,7 @@ run(async () => {
       await sleep(900);
       const errorsBefore = errors.length;
       // A range never set must not be remembered as the controller's own.
-      const ownBefore = win.localStorage.getItem('ytaf-speed-own-range');
+      const ownBefore = win.localStorage.getItem('foxtended-speed-own-range');
       t('no range setter: precondition: the 1080p cap is noted as its own',
         !!ownBefore && JSON.parse(ownBefore).level === 'hd1080', String(ownBefore));
       p.setPlaybackQualityRange = undefined;
@@ -539,8 +539,8 @@ run(async () => {
       await sleep(900);
       t('no range setter: no page error, no range', errors.length === errorsBefore && log.ranges.length === 0,
         errors.slice(errorsBefore).join(' | ') + ' ' + log.ranges.join());
-      t('no range setter: its own range note is unchanged', win.localStorage.getItem('ytaf-speed-own-range') === ownBefore,
-        String(win.localStorage.getItem('ytaf-speed-own-range')));
+      t('no range setter: its own range note is unchanged', win.localStorage.getItem('foxtended-speed-own-range') === ownBefore,
+        String(win.localStorage.getItem('foxtended-speed-own-range')));
     }
     win.close();
   }
@@ -639,7 +639,7 @@ run(async () => {
       await sleep(900);
       t(name + ': the subtitles come back', p.track === EN, JSON.stringify(p.track));
       if (at === 1 && !variant) {
-        const note = JSON.parse(win.localStorage.getItem('ytaf-force-record') || 'null');
+        const note = JSON.parse(win.localStorage.getItem('foxtended-force-record') || 'null');
         t(name + ': the record of this range is noted as Force\'s', !!note && note.level === level, JSON.stringify(note));
       }
       win.close();
@@ -984,7 +984,7 @@ run(async () => {
     t('720p picked in an earlier session: the cap above 1x is 720p', log.ranges.join() === 'hd720,hd720',
       log.ranges.join());
     t('the kept 720p is not stored as the speed\'s own cap for the next run',
-      !/hd720/.test(win.localStorage.getItem('ytaf-speed-own-range') || ''), win.localStorage.getItem('ytaf-speed-own-range'));
+      !/hd720/.test(win.localStorage.getItem('foxtended-speed-own-range') || ''), win.localStorage.getItem('foxtended-speed-own-range'));
     log.ranges.length = 0;
     speed.setSpeed(1, { immediate: true });
     t('and back at 1x it is kept', log.ranges.join() === 'hd720', log.ranges.join());

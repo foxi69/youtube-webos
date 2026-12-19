@@ -7,7 +7,7 @@
  */
 const { createReporter, bootPage, wait: sleep, UA, setting } = require('./harness.cjs');
 
-const PENDING = 'ytaf-clear-player-data';
+const PENDING = 'foxtended-clear-player-data';
 const CLEARED = [
   'yt-player-bandwidth',
   'yt-player-performance-cap-active-set',
@@ -100,7 +100,7 @@ run(async () => {
     t('the player and device keys are gone', left.length === 0, left.join(', '));
     const changed = KEPT.filter((k) => win.localStorage.getItem(k) !== valueOf(k));
     t('accounts and paired devices stay as they were', changed.length === 0, changed.join(', '));
-    const cfg = JSON.parse(win.localStorage.getItem('ytaf-configuration') || '{}');
+    const cfg = JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}');
     t('this app\'s settings stay', cfg.enableAdBlock === false && cfg.seekStep === '10', JSON.stringify(cfg).slice(0, 80));
     t('the mark is gone', win.localStorage.getItem(PENDING) === null);
     t('no page errors', errors.length === 0, errors.join(' | '));
