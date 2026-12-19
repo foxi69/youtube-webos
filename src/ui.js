@@ -22,6 +22,7 @@ import { createSettingsPanel } from './settings-panel.js';
 import { clearQueue, playNextInQueue } from './video-queue.js';
 import { toggleRepeat } from './repeat-video.js';
 import { onWebClientRefused } from './web-client.js';
+import { ResolveCommandRegistry } from './app_api/index';
 
 // YouTube puts every element that scrolls back to its top (a capture "scroll"
 // listener on window), which pinned the settings pages there: the remote moved
@@ -194,6 +195,8 @@ const ACTION_SCOPES = {
     video_zoom: 'VIDEO',
     repeat_video: 'VIDEO',
     jump_to_live: 'VIDEO',
+    next_video: 'VIDEO',
+    toggle_stats: 'VIDEO',
     speed_up: 'VIDEO',
     speed_down: 'VIDEO',
     speed_reset: 'VIDEO',
@@ -1304,6 +1307,31 @@ function playPauseLogic(video) {
     }
 }
 
+// --- Next video ---
+// The command of YouTube's own Next button: the next one of the playlist, or
+// the one autoplay would go on with. The player's nextVideo() does nothing
+// outside a playlist.
+function nextVideoLogic() {
+    ResolveCommandRegistry.getInstance()
+        .then((registry) => registry.dispatchCommand({ signalAction: { signal: 'PLAYER_PLAY_NEXT' } }))
+        .catch((err) => {
+            console.warn('[Shortcut] Next video failed:', err);
+            showNotification('Next video not available');
+        });
+}
+
+// --- Stats for nerds ---
+function toggleStatsLogic() {
+    const player = document.getElementById(SELECTORS.PLAYER_ID);
+    try {
+        if (player.isVideoInfoVisible()) player.hideVideoInfo();
+        else player.showVideoInfo();
+    } catch (err) {
+        console.warn('[Shortcut] Stats for nerds failed:', err);
+        showNotification('Stats for nerds not available');
+    }
+}
+
 // --- Jump to Live ---
 // On a live stream that was paused or rewound, back to the live edge
 // (NicholasBly/youtube-webos#148). The player's own seekToLiveHead keeps its
@@ -1461,6 +1489,12 @@ function handleShortcutAction(action) {
         break;
     case 'jump_to_live':
         jumpToLiveLogic(video);
+        break;
+    case 'next_video':
+        nextVideoLogic();
+        break;
+    case 'toggle_stats':
+        toggleStatsLogic();
         break;
 
     case 'speed_up':

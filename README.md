@@ -222,7 +222,7 @@ and the [Releases](https://github.com/foxi69/youtube-webos/releases) page.
 
 Every colour button and number key can do any of these; pick it under **Remote** in the settings:
 
-- **Playback:** Play or pause, Fast forward, Rewind, Next chapter, Previous chapter,
+- **Playback:** Play or pause, **Next video** (as the player's own Next button), Fast forward, Rewind, Next chapter, Previous chapter,
   **Show chapters** (a list of the video's chapters with their start times, the one playing marked: Up/Down
   or the wheel to move, OK or a click to jump to one, Back to close; on a video with none, the ones SponsorBlock's viewers made, with
   *Viewers' chapters* on), **Jump to live** (back to the live edge of a live stream), Speed up, Speed down, Speed back to 1x,
@@ -234,7 +234,7 @@ Every colour button and number key can do any of these; pick it under **Remote**
   **Never skip on this channel** (the channel playing goes on the list, or off it)
 - **YouTube's menus:** Subtitles, Comments, Description, Save or Watch later, **Like** (the
   thumbs-up under the player; pressed again, the like is taken back)
-- **Screen:** Black screen, **Zoom** (Fit or Fill), **Sound only** (hides the picture and keeps the sound; ends
+- **Screen:** Black screen, **Stats for nerds** (on and off), **Zoom** (Fit or Fill), **Sound only** (hides the picture and keeps the sound; ends
   when you leave the video), **Sleep timer** (each press steps 15/30/60/90/120 min, then off; pauses the video
   when it runs out)
 - **App:** Open settings, Reload the page, Next in queue, Clear the queue, **Long-press menu** (the
@@ -513,6 +513,7 @@ The actions are listed under [Remote control](#-remote-control).
 | **YouTube logo** | The logo at the top of every page. *As in YouTube, Premium, Hidden* | As in YouTube |
 | **Clock** | Shows the time in the corner. *Off, Time, Date and time, Short day, date, time, Full day, date, time* | Off |
 | **Also during a video** | Keeps the clock on the screen while a video plays. Needs the clock. | Off |
+| **Not in the menus** | Hides the clock on Home, Search and the other pages. It shows only with a video. Needs the clock. | Off |
 | **Time watched** | Beside the clock: how long videos have played since the app started. Needs the clock. | Off |
 | **Clock background** | The box behind the clock. *Glass, Faint* | Glass |
 </details>

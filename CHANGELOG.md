@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## Added
+
++ Two more things a button can do: **Next video**, as the player's own Next button, and **Stats for nerds**, on and off.
++ **Not in the menus** for the clock (*Settings, Appearance*): it stays away from Home, Search and the other pages, and shows only with a video.
+
+## Changed
+
++ "Back to the last skipped part": a second press within 3 seconds goes one part further back, as with "Previous chapter". It was 2 seconds.
+
 ## [1.0.0] - 2026/12/19
 
 ⚠️ **Breaking change: your settings are not carried over from 0.12 or older.** This version stores its settings under new names and does not read the old ones, so every setting starts at its default. Note what you changed before you uninstall the old app.

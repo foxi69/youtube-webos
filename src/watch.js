@@ -1,5 +1,5 @@
 import { configRead, configAddChangeListener, configRemoveChangeListener } from './config';
-import { debounce } from './utils';
+import { debounce, isShortsPage, isWatchPage } from './utils';
 import { watchTimeMs, formatWatchTime } from './watch-time.js';
 import './watch.css';
 
@@ -43,6 +43,8 @@ class Watch {
     this.setupGlobalListeners();
     
     configAddChangeListener('clockDuringPlayback', this.updateVisibility);
+    configAddChangeListener('clockHiddenInMenus', this.updateVisibility);
+    window.addEventListener('foxtended-page-update', this.updateVisibility);
     this.refreshText = this.refreshText.bind(this);
     configAddChangeListener('showWatchTime', this.refreshText);
     this.setBackground = this.setBackground.bind(this);
@@ -106,6 +108,11 @@ class Watch {
 
   updateVisibility() {
     if (!this._watch) return;
+
+    if (configRead('clockHiddenInMenus') && !isWatchPage() && !isShortsPage()) {
+      this._watch.style.display = 'none';
+      return;
+    }
 
     // Keep the Clock On During Playback: shown over the video too. The OLED
     // black overlay and Hide Controls still cover it (ui.css, ui.js).
@@ -173,6 +180,8 @@ class Watch {
     // A debounced visibility check still pending runs once more: harmless.
 
     configRemoveChangeListener('clockDuringPlayback', this.updateVisibility);
+    configRemoveChangeListener('clockHiddenInMenus', this.updateVisibility);
+    window.removeEventListener('foxtended-page-update', this.updateVisibility);
     configRemoveChangeListener('showWatchTime', this.refreshText);
     configRemoveChangeListener('clockBackground', this.setBackground);
     window.removeEventListener('hashchange', this.placeByPage);

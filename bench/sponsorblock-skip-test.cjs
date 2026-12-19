@@ -240,6 +240,21 @@ run(async () => {
     await wait(40);
     t(n('...and pressed again at its start, the first one'), env.state.time === 30, String(env.state.time));
   }
+  // The limit for a second press: 3 s into the part, as with Previous chapter.
+  for (const [into, to] of [[2.9, 30], [3.1, 100]]) {
+    const env = await boot({}, [seg('sponsor', 30, 60), seg('selfpromo', 100, 130)]);
+    await env.playTo(10);
+    await env.playTo(30.2);
+    await env.playTo(100.2);
+    env.sb().skipToPreviousSegment();
+    await wait(40);
+    const back = env.state.time;
+    await env.playTo(100 + into);
+    env.sb().skipToPreviousSegment();
+    await wait(40);
+    t(n(`skip to previous, pressed again ${into} s into the part: to ${to === 30 ? 'the one before' : 'its start'}`),
+      back === 100 && env.state.time === to, `${back} ${env.state.time}`);
+  }
   {
     // Too short to be skipped, but under the end of one that is: it plays all the same.
     const env = await boot({ sbMinSegmentLength: '5' }, [seg('sponsor', 30, 60), seg('selfpromo', 58, 62)]);

@@ -182,6 +182,7 @@ export const TOPICS = [
     'Clock',
     ['clockMode', 'Shows the time in the corner.'],
     ['clockDuringPlayback', 'Keeps the clock on the screen while a video plays.'],
+    ['clockHiddenInMenus', 'Hides the clock on Home, Search and the other pages. It shows only with a video.'],
     ['showWatchTime', 'Beside the clock: how long videos have played since the app started.'],
     ['clockBackground', 'The box behind the clock.']
   ] },
@@ -308,7 +309,7 @@ export function needOf(row) {
   if (scene === 'sponsor' && key !== 'enableSponsorBlock' && key.charAt(0) !== '@' && !configRead('enableSponsorBlock')) return 'Turn on SponsorBlock first.';
   if (scene === 'dearrow' && key !== 'enableDeArrow' && !configRead('enableDeArrow')) return 'Turn on DeArrow first.';
   if (key === 'dearrowThumbnailFallback' && !configRead('dearrowCrowdThumbnails')) return 'Turn on Better pictures first.';
-  if (['clockDuringPlayback', 'showWatchTime', 'clockBackground'].indexOf(key) !== -1 && configRead('clockMode') === 'off') return 'Turn on the clock first.';
+  if (['clockDuringPlayback', 'clockHiddenInMenus', 'showWatchTime', 'clockBackground'].indexOf(key) !== -1 && configRead('clockMode') === 'off') return 'Turn on the clock first.';
   if (key === 'rememberPlaybackSpeed' && !configRead('enablePlaybackSpeed')) return 'Turn on the speed menu first.';
   if (key === 'autoSelectAccount' && !configRead('enableAutoLogin')) return 'Turn on Skip the questions first.';
   if (key === 'videoShelfOpacity' && !configRead('enableOledCareMode')) return 'Turn on OLED care first.';
