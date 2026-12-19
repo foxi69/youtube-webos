@@ -133,10 +133,11 @@ function onScreen(tile) {
  * `restoreAll`, puts back every original this feature replaced (DeArrow off).
  * Returns, in screen order, the videos with a tile on screen (`onScreen`: to
  * look up first) and those of the other rendered tiles that were decided under
- * old settings (`stale`: to decide again in the background).
+ * old settings (`stale`: to decide again in the background); and every video
+ * with a rendered tile (`rendered`).
  */
 export function sweepTiles(restoreAll) {
-  const found = { onScreen: [], stale: [] };
+  const found = { onScreen: [], stale: [], rendered: [] };
   if (videos.size === 0) return found;
   const tiles = document.querySelectorAll(SELECTORS.TILE);
   const hideBadges = restoreAll || !configRead('dearrowShowBadge');
@@ -149,7 +150,9 @@ export function sweepTiles(restoreAll) {
     const video = tileVideo(tiles[i], thumbEl);
     thumbEls.push(thumbEl);
     tileVideos.push(video);
-    if (!video || restoreAll) continue;
+    if (!video) continue;
+    found.rendered.push(video);
+    if (restoreAll) continue;
     if (onScreen(tiles[i])) found.onScreen.push(video.id);
     else if (video.stale) found.stale.push(video.id);
   }

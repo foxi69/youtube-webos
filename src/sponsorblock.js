@@ -827,7 +827,7 @@ class SponsorBlockHandler {
 
         const refreshToggled = (evt) => {
             if (evt.detail.newValue) this.scheduleRefresh();
-            else this.clearRefresh();
+            else if (!this.unanswered) this.clearRefresh();
         };
         configAddChangeListener('sbPeriodicRefresh', refreshToggled);
         this.configListeners.push({ key: 'sbPeriodicRefresh', callback: refreshToggled });
@@ -1155,7 +1155,10 @@ class SponsorBlockHandler {
             if (data === null) this.consecutiveFailures++;
 
             if (segments.length === 0) {
-                if (configGetAll().sbPeriodicRefresh) {
+                // Neither server has answered yet: asked again even with the
+                // refresh off, until one does.
+                this.unanswered = data === null;
+                if (this.unanswered || configGetAll().sbPeriodicRefresh) {
                     // Stay alive with nothing to skip: segments submitted
                     // while this video plays are picked up by the refresh.
                     this.log('debug', 'No SponsorBlock segments yet, will check again');
@@ -2320,7 +2323,7 @@ class SponsorBlockHandler {
 
     scheduleRefresh() {
         this.clearRefresh();
-        if (this.isDestroyed || !configGetAll().sbPeriodicRefresh) return;
+        if (this.isDestroyed || !(this.unanswered || configGetAll().sbPeriodicRefresh)) return;
         let delay;
         if (this.consecutiveFailures > 0) {
             delay = REFRESH_BACKOFF_MS[Math.min(this.consecutiveFailures, REFRESH_BACKOFF_MS.length) - 1];
@@ -2355,6 +2358,7 @@ class SponsorBlockHandler {
                 return;
             }
             this.consecutiveFailures = 0;
+            this.unanswered = false;
             const videoData = Array.isArray(data) ? data.find(x => x && x.videoID === videoID) : data;
             const segments = videoData && Array.isArray(videoData.segments) ? normalizeSegments(videoData.segments) : [];
             if (segments.length === 0) {

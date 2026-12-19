@@ -1337,15 +1337,16 @@ export function cleanup(keepCache = true) {
  * that produced it: 'sd' records sddefault as a video's answer, the other modes
  * record maxres or the floor. A cached answer is never re-probed, so crossing
  * that line would freeze every known video at the old mode's ceiling. Starting
- * over costs one re-probe per video, spread over normal use.
+ * over costs one re-probe per video, spread over normal use. `keepStored`
+ * leaves the stored answers to loadCache(), which drops those of another ladder.
  */
-function resetVerification() {
+function resetVerification(keepStored) {
   probeGeneration++;
   cleanup(false);
   qualityCache.clear();
   settledRanks.clear();
   unconfirmed.clear();
-  dropStoredCache();
+  if (!keepStored) dropStoredCache();
 }
 
 if (enabled) loadCache();
@@ -1360,11 +1361,12 @@ configAddChangeListener('thumbnailQuality', (evt) => {
   const next = (value || 'off') !== 'off';
   // Off keeps the mode it had, so switching off and back on keeps what was
   // learned for it (Smooth (SD) measures another rung than the other two).
+  // After a restart on Off the mode it had is not known, only the stored one.
   if (next) {
     const previousUseful = usefulRank;
     qualityMode = value;
     usefulRank = usefulRankFor(qualityMode);
-    if (usefulRank !== previousUseful) resetVerification();
+    if (usefulRank !== previousUseful) resetVerification(!enabled);
   }
   if (next === enabled) return;
   enabled = next;

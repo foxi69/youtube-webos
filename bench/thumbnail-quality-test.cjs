@@ -481,6 +481,16 @@ run(async () => {
   }
 
   // ---- The panel ----
+  // The app started on Off, with answers stored on Smooth (SD): kept for Smooth, dropped for another ladder.
+  for (const [mode, kept] of [['sd', true], ['eager', false]]) {
+    const { quality, win, parse, heads } = boot({ thumbnailQuality: 'off' }, { stored: { cache: 'storedsd001:3', cap: '3r2' } });
+    quality(mode);
+    parse(home([shelf([tile('storedsd001')])]));
+    await wait(SETTLE_MS);
+    t(`started on Off, then ${mode}: the answers stored on Smooth are ${kept ? 'kept' : 'dropped'}`,
+      kept === (win.localStorage.getItem('foxtended-thumb-quality') === 'storedsd001:3') && kept === !heads.some((u) => u.includes('storedsd001')),
+      `${win.localStorage.getItem('foxtended-thumb-quality')} ${heads.join(' ')}`);
+  }
   {
     const { parse, quality, heads, win } = boot({}, { head: () => grey });
     parse(home([shelf([tile('strategy001')])]));

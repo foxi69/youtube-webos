@@ -20,7 +20,7 @@ import { configAddChangeListener } from '../config.js';
 import { CACHE_LIMIT, DEARROW_CONFIG_KEYS, SWEEP_DELAY } from './constants.js';
 import { videos, nextGeneration, deArrowOn, titlesActive } from './state.js';
 import { forgetThumbs, thumbsFull, prioritizeThumbs } from './thumbs.js';
-import { patchResponseTiles, unpatchResponses, applyToVideo } from './tiles.js';
+import { patchResponseTiles, unpatchResponses, applyToVideo, newVideo } from './tiles.js';
 import { sweepTiles } from './sweep.js';
 import { queueLookups, lookUpOnScreen, clearQueue, setChangeHandler, wantsLookup } from './lookup.js';
 
@@ -53,21 +53,28 @@ function scheduleSweep() {
 /** Puts YouTube's own titles and thumbnails back on screen; a pending sweep would undo it. */
 function restoreTiles() {
   cancelSweep();
-  sweepTiles(true);
+  return sweepTiles(true).rendered;
 }
 
 /**
  * Forgets everything (too many videos remembered): originals back on screen
  * and in the stored responses while they are still known, then the videos,
- * the queue and the thumbnails.
+ * the queue and the thumbnails. The videos of the tiles still drawn are looked
+ * up anew: no later response names them again.
  */
 function wipe() {
-  restoreTiles();
+  const rendered = restoreTiles();
   unpatchResponses();
   nextGeneration();
   clearQueue();
   videos.clear();
   forgetThumbs();
+  rendered.forEach((old) => {
+    const video = newVideo(old.id, old);
+    video.tiles = old.tiles;
+    videos.set(old.id, video);
+  });
+  queueLookups(rendered.map((old) => old.id));
 }
 
 /**

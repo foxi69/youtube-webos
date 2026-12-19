@@ -339,6 +339,35 @@ try:
     check('request: a failed POST is not sent again', False, 'no error')
 except urllib.error.HTTPError:
     check('request: a failed POST is not sent again', st['n'] == 1, st)
+opener, st = urlopen_failing(1, 502)
+fw.urllib.request.urlopen = opener
+fw.request('PATCH', '/repos/me/youtube-webos/issues/1', {'body': 'b'})
+check('request: a failed PATCH (the state) is sent again', st['n'] == 2, st)
+
+
+def blocked(code, headers):
+    def urlopen(req, timeout=None):
+        raise urllib.error.HTTPError('https://api.github.com/x', code, 'error', headers, io.BytesIO(b'{}'))
+    return urlopen
+
+
+for code in (403, 451):
+    fw.urllib.request.urlopen = blocked(code, {'X-RateLimit-Remaining': '4000'})
+    check(f'request: a fork GitHub blocked ({code}) is skipped', fw.get('/x') is None)
+    try:
+        fw.request('PATCH', '/x', {})
+        check(f'request: a write refused with {code} still raises', False, 'no error')
+    except urllib.error.HTTPError as err:
+        check(f'request: a write refused with {code} still raises', err.code == code, err.code)
+for code, headers in ((403, {'X-RateLimit-Remaining': '0'}), (403, {'Retry-After': '60'}), (429, {})):
+    fw.urllib.request.urlopen = blocked(code, headers)
+    try:
+        fw.get('/x')
+        check(f'request: the rate limit ({code} {headers}) stops the run', False, 'no error')
+    except urllib.error.HTTPError as err:
+        check(f'request: the rate limit ({code} {headers}) stops the run', err.code == code, err.code)
+
+
 def urlopen_cut_off(times):
     state = {'n': 0}
 

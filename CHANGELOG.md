@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## Fixed
+
++ DeArrow, after a long time of use: titles and thumbnails still on the screen no longer go back to the original ones for good once about 1000 videos have been seen.
++ DeArrow: a thumbnail the viewers chose that did not load is asked for again, twice.
++ SponsorBlock: with *Look for new parts* off, a video no longer goes without skips when both servers fail at its start. They are asked again until one answers.
++ Sharper thumbnails: what Smooth learned is no longer thrown away when the app was started on Off.
+
 ## [1.0.0] - 2026/12/19
 
 ⚠️ **Breaking change: your settings are not carried over from 0.12 or older.** This version stores its settings under new names and does not read the old ones, so every setting starts at its default. Note what you changed before you uninstall the old app.

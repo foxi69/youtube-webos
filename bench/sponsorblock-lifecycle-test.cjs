@@ -161,6 +161,18 @@ run(async () => {
     t(n('...which finds the segments'), env.lefts() === '5' && /1 new segment/.test(env.toasts()), env.lefts());
   }
 
+  {
+    // Look for new parts off: that is for later parts, the first answer is still waited for.
+    const env = await boot({ sbPeriodicRefresh: false }, [], { status: 500, fastRetry: true });
+    t(n('both servers failing with the refresh off: asked again in 5 minutes'), env.refreshes().join() === '5' &&
+      !env.sb().isDestroyed, JSON.stringify(env.refreshes()));
+    env.net.status = 200;
+    env.net.segments = [seg('sponsor', 30, 60)];
+    await env.fireRefresh();
+    t(n('...which finds the segments, and is the last one'), env.lefts() === '5' && env.refreshes().length === 0,
+      env.lefts() + ' ' + JSON.stringify(env.refreshes()));
+  }
+
   // ---- Paused: nothing fetched until playback goes on ----
   {
     const env = await boot({}, [seg('sponsor', 30, 60)]);

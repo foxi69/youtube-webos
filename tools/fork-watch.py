@@ -105,6 +105,12 @@ FAILED = set()
 SKIPPED = []
 
 
+def rate_limited(err):
+    """Whether a 403 is GitHub's rate limit, not a repository it keeps closed."""
+    headers = err.headers or {}
+    return headers.get('X-RateLimit-Remaining') == '0' or bool(headers.get('Retry-After'))
+
+
 def request(method, path, body=None, params=None):
     url = path if path.startswith('http') else API + path
     if params:
@@ -118,8 +124,10 @@ def request(method, path, body=None, params=None):
     if data is not None:
         req.add_header('Content-Type', 'application/json')
     # A read that meets a server or network error (a compare that took too
-    # long, a hiccup) is asked again twice before it fails. Writes are not: a
-    # write that failed may still have been made.
+    # long, a hiccup) is asked again twice before it fails, and so is a PATCH,
+    # the same made twice (the state: unsaved after the report was posted, the
+    # next run would post it again). A POST is not: one that failed may still
+    # have been made.
     for attempt in range(3):
         try:
             with urllib.request.urlopen(req, timeout=30) as res:
@@ -128,16 +136,17 @@ def request(method, path, body=None, params=None):
                 return (json.loads(text) if text else None), link
         except urllib.error.HTTPError as err:
             # 404 (deleted fork/branch), 409 (empty repo), 410 (issues turned
-            # off) and 422 (unrelated histories) are normal in a fork network:
-            # skip, don't fail the run. Reads only: a write that fails (the
+            # off), 422 (unrelated histories) and 403 or 451 (a fork GitHub
+            # blocked) are normal in a fork network: skip, don't fail the run.
+            # Not the rate limit, a 403 or 429 too: that stops it. Reads only: a write that fails (the
             # report issue, the state) must stop the run, or the state moves on
             # and the findings are never reported.
-            if method == 'GET' and err.code in (404, 409, 410, 422):
+            if method == 'GET' and (err.code in (404, 409, 410, 422, 451) or err.code == 403 and not rate_limited(err)):
                 return None, ''
-            if method != 'GET' or err.code < 500 or attempt == 2:
+            if method == 'POST' or err.code < 500 or attempt == 2:
                 raise
         except NET_ERRORS:
-            if method != 'GET' or attempt == 2:
+            if method == 'POST' or attempt == 2:
                 raise
         time.sleep(RETRY_DELAY_S * (attempt + 1))
 
