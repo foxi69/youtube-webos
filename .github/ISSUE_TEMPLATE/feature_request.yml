@@ -26,7 +26,7 @@ body:
     id: elsewhere
     attributes:
       label: Seen it somewhere else?
-      description: A fork, an upstream issue or another app that already does it (a link is perfect).
+      description: Another app or project that already does it (a link is perfect).
       placeholder: "https://github.com/..."
 
   - type: dropdown

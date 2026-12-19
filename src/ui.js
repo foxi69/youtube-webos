@@ -1371,7 +1371,7 @@ function handleShortcutAction(action) {
   
   if (action === 'oled_toggle') {
       if (endOledBlackout()) {
-          showNotification('OLED Black Overlay Off');
+          showNotification('Black screen off');
       } else {
           // Above SponsorBlock's popup (9999) and Skip button (1200), both on
           // the body, so the screen stays black (its seek-bar marks stay in
@@ -1393,7 +1393,7 @@ function handleShortcutAction(action) {
             sendKey(REMOTE_KEYS.UP);
             setTimeout(() => sendKey(REMOTE_KEYS.UP), 250);
           }, 30 * 60 * 1000);
-          showNotification('OLED Black Overlay On');
+          showNotification('Black screen on');
       }
       return;
   }
@@ -1531,7 +1531,7 @@ function handleShortcutAction(action) {
     case 'video_zoom': {
         const fill = configRead('videoZoom') !== 'fill';
         configWrite('videoZoom', fill ? 'fill' : 'fit');
-        showNotification('Video Zoom: ' + (fill ? 'Fill' : 'Fit'));
+        showNotification('Zoom: ' + (fill ? 'Fill' : 'Fit'));
         break;
     }
     case 'sb_manual_skip':

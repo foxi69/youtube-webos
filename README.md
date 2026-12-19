@@ -565,7 +565,7 @@ To start the app automatically, run this via SSH or Telnet:
 luna-send-pub -n 1 'luna://com.webos.service.eim/addDevice' '{"appId":"io.github.foxi69.foxtended","pigImage":"","mvpdIcon":""}'
 ```
 
-"YouTube" then appears as an input next to HDMI and Live TV. If it was the last selected input, it starts when the
+"YouTube Foxtended" then appears as an input next to HDMI and Live TV. If it was the last selected input, it starts when the
 TV is turned on. It also starts much faster, because it keeps running in the background; the cost is somewhat
 higher idle memory use, which is barely noticeable in practice. If the TV is not online yet when the app starts,
 the app waits and opens YouTube by itself once the network is up.

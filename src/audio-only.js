@@ -118,7 +118,7 @@ export function toggleAudioOnly() {
   // No video to load again now (none playing, or the player names none for a
   // moment): the stream changes with the next video, and the notice says so.
   const reloaded = streamsAudioOnly() === before || reloadCurrentVideo();
-  showNotification(`Audio-Only Mode ${on ? 'Enabled' : 'Disabled'}${reloaded ? '' : ' from the next video'}`);
+  showNotification(`Sound only ${on ? 'on' : 'off'}${reloaded ? '' : ' from the next video'}`);
   return on;
 }
 

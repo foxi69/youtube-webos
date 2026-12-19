@@ -2,7 +2,7 @@
 /**
  * Brings main up to a published release, so the repository always names the
  * latest one: the version in package.json, package-lock.json and
- * assets/appinfo.json (what a local build and its About tab show), and the
+ * assets/appinfo.json (what a local build and its settings show), and the
  * three version flags of screenshots/fork-trail.svg (the last three releases,
  * oldest first). Run by .github/workflows/build_repo.yml on a full release.
  *
