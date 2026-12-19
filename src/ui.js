@@ -1311,9 +1311,13 @@ function playPauseLogic(video) {
 // The command of YouTube's own Next button: the next one of the playlist, or
 // the one autoplay would go on with. The player's nextVideo() does nothing
 // outside a playlist.
-function nextVideoLogic() {
+function nextVideoLogic(video) {
+    // The lookup can take a while: another video opened meanwhile is not skipped.
+    const isCurrent = capturePlaybackContext(video);
     ResolveCommandRegistry.getInstance()
-        .then((registry) => registry.dispatchCommand({ signalAction: { signal: 'PLAYER_PLAY_NEXT' } }))
+        .then((registry) => {
+            if (isCurrent()) registry.dispatchCommand({ signalAction: { signal: 'PLAYER_PLAY_NEXT' } });
+        })
         .catch((err) => {
             console.warn('[Shortcut] Next video failed:', err);
             showNotification('Next video not available');
@@ -1491,7 +1495,7 @@ function handleShortcutAction(action) {
         jumpToLiveLogic(video);
         break;
     case 'next_video':
-        nextVideoLogic();
+        nextVideoLogic(video);
         break;
     case 'toggle_stats':
         toggleStatsLogic();

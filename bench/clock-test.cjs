@@ -278,7 +278,8 @@ run(async () => {
     t(n('switched off: hidden again over the video'), await waitFor(env.hidden, 1000), env.el().style.display);
 
     // Not in the menus: with a video as before, and gone on the other pages.
-    const page = async (cls) => { doc.body.className = cls; await sleep(150); };
+    // What a focus move or a setting still has waiting comes first: after it only the page change is left to act.
+    const page = async (cls) => { await sleep(150); doc.body.className = cls; await sleep(150); };
     overlay.remove();
     control.focus();
     env.toggle('clockHiddenInMenus');

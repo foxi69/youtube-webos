@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Changed
 
-+ "Back to the last skipped part": a second press within 3 seconds goes one part further back, as with "Previous chapter". It was 2 seconds.
++ "Back to the last skipped part": pressed again in the first 3 seconds of that part, it goes one part further back, as with "Previous chapter". It was 2 seconds.
 
 ## Fixed
 

@@ -740,6 +740,19 @@ run(async () => {
         : sent.length === 1 && sent[0].signalAction.signal === 'PLAYER_PLAY_NEXT' && !/Next video/.test(env.toasts()), JSON.stringify(sent) + env.toasts());
   }
 
+  // Pressed while YouTube's resolver is still looked for.
+  for (const moved of [false, true]) {
+    const env = await boot({ shortcut_key_5: 'next_video' });
+    const sent = [];
+    await env.press(D(5));
+    if (moved) env.win.location.hash = '#/watch?v=anothervid1';
+    const resolveCommand = (cmd) => { sent.push(cmd); return true; };
+    env.win._yttv = { resolver: Object.assign(function Resolver() {}, { instance: { resolveCommand } }) };
+    await until(() => sent.length, 2500);
+    t(n(moved ? 'next video: another video opened before the command could go out is not skipped'
+      : 'next video: the command waits for YouTube\'s resolver'), sent.length === (moved ? 0 : 1), JSON.stringify(sent));
+  }
+
   // ---- Stats for nerds ----
   {
     const env = await boot({ shortcut_key_5: 'toggle_stats' });
