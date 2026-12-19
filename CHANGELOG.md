@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Fixed
 
++ *Colours* works with *OLED care* on too: Blue and Red stayed orange there. The background stays black.
 + A preview with sound over a black or still tile after going back from a video: the video plays on in its tile, and *Fix black previews* now takes care of that one too.
 
 ## [1.0.0] - 2026/12/19
