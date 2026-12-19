@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.0.0] - 2026/12/19
 
+⚠️ **Breaking change: your settings are not carried over from 0.12 or older.** This version stores its settings under new names and does not read the old ones, so every setting starts at its default. Note what you changed before you uninstall the old app.
+
 YouTube Foxtended is an app of its own now, with one package for every TV. **It installs beside the old app, not over it:** uninstall the old one first, then sign in to the new one and set it up again. In this order, as uninstalling the old app clears the sign-in and settings of both. The old app offers 1.0.0 as an update too; its Update button also puts the new app beside the old one, and the offer stays until the old app is gone.
 
 The settings are a new screen too: every setting of the old one is there, under a shorter name and with a line on what it does.
