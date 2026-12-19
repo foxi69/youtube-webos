@@ -144,6 +144,19 @@ function boot(webos, cfg = {}) {
 
 run(async () => {
   if (modern) {
+    // ---- webOS 23: Back from a video that plays on in its tile, no new 'playing' event ----
+    {
+      const back = boot(23);
+      await wait(50);
+      back.play();
+      await back.page('WATCH');
+      const open = back.cleared();
+      await back.page('BROWSE');
+      t('webOS 23: back from a video that plays on in its tile: cleared at once', open === '' && back.cleared() !== '',
+        `${open} / ${back.cleared()}`);
+      back.win.close();
+    }
+
     // ---- webOS 23: on by default, as on webOS 3-6 ----
     {
       const dflt = boot(23);
@@ -408,7 +421,11 @@ run(async () => {
       await wait(TICK);
       t('webOS 3: on the watch page a playing video clears nothing', env.cleared() === '', env.cleared());
       await env.page('BROWSE');
-      t('webOS 3: back on the browse page, nothing cleared until a preview plays', env.cleared() === '', env.cleared());
+      t('webOS 3: back from a video that plays on in its tile: cleared at once', env.cleared() === 'browse', env.cleared());
+      await env.page('WATCH');
+      env.pause();
+      await env.page('BROWSE');
+      t('webOS 3: back from a paused video: nothing cleared until a preview plays', env.cleared() === '', env.cleared());
       env.play();
       t('webOS 3: ...and a preview there is cleared again', env.cleared() === 'browse', env.cleared());
       await env.page('SHORTS');

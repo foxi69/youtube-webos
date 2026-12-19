@@ -286,18 +286,15 @@ function onStopped(evt) {
   tick();
 }
 
+// The setting switched, or another page. A preview already playing is fixed
+// now rather than from the next one: the setting turned on meanwhile, or Back
+// from a video, which plays on in its tile with no new 'playing' event. Also
+// while it is already being fixed: OLED-Care turned on paints the page black,
+// looked up again at once (start() keeps a running timer).
 function sync() {
   document.documentElement.classList.toggle(ON_CLASS, enabled());
   if (!enabled() || !isPreviewPage()) stop();
-}
-
-// The setting switched: turned on while a preview plays, that preview is
-// fixed now rather than from the next one. Also while it is already being
-// fixed: OLED-Care turned on paints the page black, looked up again at once
-// (start() keeps a running timer).
-function onSettingChange() {
-  sync();
-  if (enabled() && isPreviewPage() && playingVideo()) start();
+  else if (playingVideo()) start();
 }
 
 export function initPreviewFix() {
@@ -315,7 +312,7 @@ export function initPreviewFix() {
   document.addEventListener('emptied', onStopped, true);
   document.addEventListener('error', onStopped, true);
   window.addEventListener('foxtended-page-update', sync);
-  configAddChangeListener('fixBlackPreviews', onSettingChange);
-  configAddChangeListener('enableOledCareMode', onSettingChange);
+  configAddChangeListener('fixBlackPreviews', sync);
+  configAddChangeListener('enableOledCareMode', sync);
   sync();
 }

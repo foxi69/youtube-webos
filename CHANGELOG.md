@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 + "Back to the last skipped part": a second press within 3 seconds goes one part further back, as with "Previous chapter". It was 2 seconds.
 
+## Fixed
+
++ A preview with sound over a black or still tile after going back from a video: the video plays on in its tile, and *Fix black previews* now takes care of that one too.
+
 ## [1.0.0] - 2026/12/19
 
 ⚠️ **Breaking change: your settings are not carried over from 0.12 or older.** This version stores its settings under new names and does not read the old ones, so every setting starts at its default. Note what you changed before you uninstall the old app.
