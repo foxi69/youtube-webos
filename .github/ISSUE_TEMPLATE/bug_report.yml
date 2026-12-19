@@ -77,5 +77,5 @@ body:
     attributes:
       label: Checks
       options:
-        - label: The settings panel opens with the 🟩 Green button.
+        - label: The settings open with the 🟩 Green button (or the one you set for it).
         - label: It still happens after closing the app fully and starting it again.
