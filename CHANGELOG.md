@@ -6,10 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-## Fixed
-
-+ webosbrew's package check passes for webOS 3 too. It took a property named `class` in the app's script for newer JavaScript than those TVs know, though it is valid in the older one too.
-
 ## [1.0.0] - 2026/12/19
 
 ⚠️ **Breaking change: your settings are not carried over from 0.12 or older.** This version stores its settings under new names and does not read the old ones, so every setting starts at its default. Note what you changed before you uninstall the old app.
@@ -57,6 +53,7 @@ The settings are a new screen too: every setting of the old one is there, under 
 + DeArrow: a mix or a playlist that shows the thumbnail of one of its videos keeps its own title and picture.
 + Dislike count on webOS 4: the description panel notices again that it is on the screen.
 + Recommended videos hidden, and the only video of your queue opened: no empty part is left under the player.
++ webosbrew's package check passes for webOS 3 too. It took a property named `class` in the app's script for newer JavaScript than those TVs know, though it is valid in the older one too.
 
 ## Build
 
