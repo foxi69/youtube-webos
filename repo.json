@@ -24,7 +24,7 @@
         "rootRequired": false,
         "ipkUrl": "https://github.com/foxi69/youtube-webos/releases/download/v1.0.0/io.github.foxi69.foxtended_1.0.0_all.ipk",
         "ipkHash": {
-          "sha256": "11488076f8b6da9b5018391f5d48b0cc1c8289dc20dd7373f195c3da468f4ad7"
+          "sha256": "5ddda3d88c32b2a3dc43f8860572ba905b8cc48605bd4cdfeaa9c633a409b48e"
         }
       }
     }
