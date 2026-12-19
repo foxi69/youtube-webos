@@ -181,10 +181,24 @@ const INLINE_PLAYBACK_KEY = 'yt.leanback.default::inline-playback-enabled';
 // ({ value: the raw record, or null for none}), put back on Default.
 const INLINE_PLAYBACK_SAVED_KEY = 'foxtended-inline-playback-saved';
 
+// The record as last forced here. Another one there since is YouTube's own,
+// loaded after ours or set in its settings: newer than the saved one.
+let forcedRecord = null;
+
+function youTubeWroteSince() {
+  const record = localStorage.getItem(INLINE_PLAYBACK_KEY);
+  return forcedRecord !== null && record !== null && record !== forcedRecord;
+}
+
 function restoreInlinePlayback() {
   try {
     const saved = localStorage.getItem(INLINE_PLAYBACK_SAVED_KEY);
     if (saved === null) return;
+    if (youTubeWroteSince()) {
+      localStorage.removeItem(INLINE_PLAYBACK_SAVED_KEY);
+      forcedRecord = null;
+      return;
+    }
     let value = null;
     try {
       value = JSON.parse(saved).value;
@@ -196,6 +210,7 @@ function restoreInlinePlayback() {
     // Only once YouTube's record is back: a refused write keeps the backup
     // for the next Default.
     localStorage.removeItem(INLINE_PLAYBACK_SAVED_KEY);
+    forcedRecord = null;
     console.info('[Auto Login] Inline playback (previews) given back to YouTube\'s own setting');
   } catch (error) {
     console.error('[Auto Login] Failed to restore inline playback setting:', error);
@@ -211,10 +226,12 @@ export function setInlinePlayback(mode) {
 
   const isEnabled = mode !== 'off';
   try {
-    if (localStorage.getItem(INLINE_PLAYBACK_SAVED_KEY) === null) {
+    if (localStorage.getItem(INLINE_PLAYBACK_SAVED_KEY) === null || youTubeWroteSince()) {
       localStorage.setItem(INLINE_PLAYBACK_SAVED_KEY, JSON.stringify({ value: localStorage.getItem(INLINE_PLAYBACK_KEY) }));
     }
-    localStorage.setItem(INLINE_PLAYBACK_KEY, JSON.stringify({ data: isEnabled }));
+    const record = JSON.stringify({ data: isEnabled });
+    localStorage.setItem(INLINE_PLAYBACK_KEY, record);
+    forcedRecord = record;
     console.info(`[Auto Login] Inline playback (previews) forced to: ${isEnabled}`);
   } catch (error) {
     console.error('[Auto Login] Failed to update inline playback setting:', error);
@@ -227,18 +244,7 @@ export function initPreviews() {
   // Default is applied too: a record forced earlier (another account's
   // setting, say) is given back to YouTube at startup, not only on a change.
   setTimeout(() => {
-    const mode = configRead('videoPreviews');
-    if (mode === 'off') {
-      // Off was written as the app started (below): another record there now is
-      // one YouTube loaded since, its own, and the one Default gives back.
-      const own = localStorage.getItem(INLINE_PLAYBACK_KEY);
-      if (own !== JSON.stringify({ data: false })) {
-        try {
-          localStorage.setItem(INLINE_PLAYBACK_SAVED_KEY, JSON.stringify({ value: own }));
-        } catch { /* the older backup stays */ }
-      }
-    }
-    setInlinePlayback(mode);
+    setInlinePlayback(configRead('videoPreviews'));
   }, 2500);
 }
 

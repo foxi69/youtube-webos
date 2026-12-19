@@ -390,6 +390,24 @@ run(async () => {
     }
   }
   {
+    // Off as the app starts, a record YouTube loads, then Default before the
+    // delayed start-up write: YouTube's record stays, also after that write.
+    const loaded = { data: true, expiration: 9e12, creation: 7 };
+    for (const storage of [{}, { [INLINE]: { data: true, expiration: 8e12, creation: 6 } }]) {
+      const env = await boot({ enableAutoLogin: false, videoPreviews: 'off' }, { holdMs: 2500, storage });
+      env.store.setItem(INLINE, JSON.stringify(loaded));
+      env.pressGreen();
+      await wait(20);
+      const back = env.cycle('videoPreviews', true);
+      const kept = env.store.getItem(INLINE);
+      env.held.forEach((fn) => { fn(); });
+      t(n(`previews off, Default before the start-up write, ${storage[INLINE] ? 'a record' : 'none'} before: the one YouTube loaded stays`),
+        back === 'As in YouTube' && kept === JSON.stringify(loaded) && env.store.getItem(INLINE) === kept &&
+        env.read('foxtended-inline-playback-saved') === null, `${back} ${kept} ${env.store.getItem(INLINE)}`);
+      env.win.close();
+    }
+  }
+  {
     // Set back to Default before the delayed start-up write: that write must
     // not force the old mode. The write is held until Default is set, so the
     // order cannot come about by the machine's timing.
