@@ -261,7 +261,6 @@ const createElement = (tag, props = {}, ...children) => {
               el.style[styleKey] = styleVal;
           }
       }
-      else if (key === 'class') el.className = val;
       else if (key === 'events' && typeof val === 'object') {
           for (const [evt, handler] of Object.entries(val)) {
               el.addEventListener(evt, handler);
@@ -704,16 +703,16 @@ function openChapterList(video, items) {
   const current = currentChapterIndex(items, video.currentTime);
   const theme = configRead('uiTheme');
   const rows = items.map((item, i) => createElement('div', {
-    class: 'foxtended-chapter-row' + (i === current ? ' current' : ''),
+    className: 'foxtended-chapter-row' + (i === current ? ' current' : ''),
     events: { click: () => { if (chapterList) pickChapter(i); } }
-  }, createElement('span', { class: 'foxtended-chapter-time', text: formatTime(item.start) }),
-     createElement('span', { class: 'foxtended-chapter-name', text: item.name || `Chapter ${i + 1}` })));
+  }, createElement('span', { className: 'foxtended-chapter-time', text: formatTime(item.start) }),
+     createElement('span', { className: 'foxtended-chapter-name', text: item.name || `Chapter ${i + 1}` })));
   const box = createElement('div', {
-    class: 'foxtended-chapter-list' +
+    className: 'foxtended-chapter-list' +
       (configRead('enableOledCareMode') ? ' oled-care' : '') +
       (theme === 'classic-red' || theme === 'fox' ? ` theme-${theme}` : '')
-  }, createElement('div', { class: 'foxtended-chapter-title', text: 'Chapters' }),
-     createElement('div', { class: 'foxtended-chapter-rows' }, ...rows));
+  }, createElement('div', { className: 'foxtended-chapter-title', text: 'Chapters' }),
+     createElement('div', { className: 'foxtended-chapter-rows' }, ...rows));
   document.body.appendChild(box);
   // The mark follows the playback while the list is open; the selection stays.
   let marked = current;
