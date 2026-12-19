@@ -7,24 +7,24 @@
   },
   "packages": [
     {
-      "id": "youtube.leanback.v4",
-      "title": "YouTube Foxtended (webOS 22+)",
-      "description": "Ad-free YouTube for webOS 22 and newer, with SponsorBlock, Return YouTube Dislike and DeArrow. The lighter build for newer TVs.",
-      "shortDescription": "Ad-free YouTube for webOS 22 and newer, with SponsorBlock, Return YouTube Dislike and DeArrow. The lighter build for newer TVs.",
-      "fullDescriptionUrl": "https://raw.githubusercontent.com/foxi69/youtube-webos/main/homebrew/description-webos22.html",
-      "iconUri": "https://raw.githubusercontent.com/foxi69/youtube-webos/main/assets/icon.png",
+      "id": "io.github.foxi69.foxtended",
+      "title": "YouTube Foxtended",
+      "description": "Ad-free YouTube for webOS 3 and newer, with SponsorBlock, Return YouTube Dislike and DeArrow.",
+      "shortDescription": "Ad-free YouTube for webOS 3 and newer, with SponsorBlock, Return YouTube Dislike and DeArrow.",
+      "fullDescriptionUrl": "https://raw.githubusercontent.com/foxi69/youtube-webos/main/homebrew/description.html",
+      "iconUri": "https://raw.githubusercontent.com/foxi69/youtube-webos/main/homebrew/icon.png",
       "manifest": {
-        "id": "youtube.leanback.v4",
-        "version": "0.12.0",
+        "id": "io.github.foxi69.foxtended",
+        "version": "1.0.0",
         "type": "web",
-        "title": "YouTube Foxtended (webOS 22+)",
-        "appDescription": "Ad-free YouTube for webOS 22 and newer, with SponsorBlock, Return YouTube Dislike and DeArrow. The lighter build for newer TVs.",
-        "iconUri": "https://raw.githubusercontent.com/foxi69/youtube-webos/main/assets/icon.png",
+        "title": "YouTube Foxtended",
+        "appDescription": "Ad-free YouTube for webOS 3 and newer, with SponsorBlock, Return YouTube Dislike and DeArrow.",
+        "iconUri": "https://raw.githubusercontent.com/foxi69/youtube-webos/main/homebrew/icon.png",
         "sourceUrl": "https://github.com/foxi69/youtube-webos",
         "rootRequired": false,
-        "ipkUrl": "https://github.com/foxi69/youtube-webos/releases/download/v0.12.0/youtube.leanback.v4_0.12.0_all_webOS22%2B.ipk",
+        "ipkUrl": "https://github.com/foxi69/youtube-webos/releases/download/v1.0.0/io.github.foxi69.foxtended_1.0.0_all.ipk",
         "ipkHash": {
-          "sha256": "e23777280c0ef19ccd1c2146af7b685d536bdbacf1f6a2d99c259b11cad604c4"
+          "sha256": "11488076f8b6da9b5018391f5d48b0cc1c8289dc20dd7373f195c3da468f4ad7"
         }
       }
     }
