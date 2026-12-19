@@ -277,8 +277,28 @@ run(async () => {
     env.toggle('clockDuringPlayback');
     t(n('switched off: hidden again over the video'), await waitFor(env.hidden, 1000), env.el().style.display);
 
-    // The video closed: no player, the clock back.
+    // Not in the menus: with a video as before, and gone on the other pages.
+    // What a focus move or a setting still has waiting comes first: after it only the page change is left to act.
+    const page = async (cls) => { await sleep(150); doc.body.className = cls; await sleep(150); };
     overlay.remove();
+    control.focus();
+    env.toggle('clockHiddenInMenus');
+    t(n('Not in the menus: still shown with the player controls'), await waitFor(env.shown, 1000), env.el().style.display);
+    player.remove();
+    await page('WEB_PAGE_TYPE_BROWSE');
+    t(n('...gone on a browse page, with no key pressed'), env.hidden(), env.el().style.display);
+    env.toggle('clockDuringPlayback');
+    t(n('...also with Also during a video on'), env.hidden(), env.el().style.display);
+    await page('WEB_PAGE_TYPE_SHORTS');
+    t(n('...and shown on Shorts with it'), env.shown(), env.el().style.display);
+    env.toggle('clockDuringPlayback');
+    await page('WEB_PAGE_TYPE_BROWSE');
+    env.toggle('clockHiddenInMenus');
+    t(n('...switched off: back on the browse page at once'), env.shown(), env.el().style.display);
+    doc.querySelector('ytlr-app').appendChild(player);
+    await page('WEB_PAGE_TYPE_WATCH');
+
+    // The video closed: no player, the clock back.
     player.remove();
     doc.body.className = 'WEB_PAGE_TYPE_BROWSE';
     env.stateChange(-1);
