@@ -123,6 +123,18 @@ run(async () => {
     tile.focus();
     t(n('a preview playing through a size change goes onto the focused tile\'s thumbnail'),
       player.style.transform === 'translateX(434px) translateY(229px) scaleX(0.25) scaleY(0.25)', player.style.transform);
+
+    // #350: YouTube places the next preview by a rect measured as if the list
+    // had no zoom (jsdom has no currentCSSZoom, as Chrome before 128).
+    const real = win.getComputedStyle;
+    win.getComputedStyle = (el, ...rest) => (el === tile ? { zoom: '0.5' } : real.call(win, el, ...rest));
+    const placed = async (transform) => { player.style.transform = transform; await sleep(60); return player.style.transform; };
+    let got = await placed('translateX(434px) translateY(229px) scaleX(0.3) scaleY(0.3)');
+    t(n('a preview starting on a smaller tile is put on it'),
+      got === 'translateX(217px) translateY(114.5px) scaleX(0.125) scaleY(0.125)', got);
+    const full = 'translateX(0px) translateY(0px) scaleX(1) scaleY(1)';
+    got = await placed(full);
+    t(n('the player at full size is left alone'), got === full, got);
   }
 
   {
