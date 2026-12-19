@@ -10,7 +10,7 @@
  * user agent. The page comes from the harness; the checks are listed and
  * printed here ("PASS  name", "N/N checks passed"), as they always were.
  */
-const { flavorFromArgs, bootPage, failingXHR } = require('./harness.cjs');
+const { flavorFromArgs, bootPage, failingXHR, readBundle } = require('./harness.cjs');
 
 const legacyMode = !flavorFromArgs().modern;
 
@@ -53,7 +53,7 @@ const done = () => {
   push('no exception during evaluation', !threw, threw && (threw.stack || String(threw)).split('\n').slice(0, 4).join(' | '));
   // Fine in ES5, but webosbrew's package check takes the word for an ES2015 class
   // and fails the app on webOS 3.
-  push('no property named class', !/[{,]class:/.test(require('fs').readFileSync(process.argv[2], 'utf8')));
+  push('no property named class', !/[{,]class:/.test(readBundle()));
   push('JSON.parse was hooked', win.JSON.parse.toString().indexOf('native code') === -1);
   push('JSON.stringify was hooked', win.JSON.stringify.toString().indexOf('native code') === -1);
   // The bundle's stylesheets (src/styles.js) in one <style>: the app's own
