@@ -131,6 +131,19 @@ async function legacyCases() {
     t(n('...drawn into the same element, not a second one'), holder.querySelectorAll('emoji-render').length === 1,
       holder.innerHTML);
 
+    // The next title has none, or had text before its emoji: nothing of the last one stays.
+    textNode.nodeValue = 'Plain';
+    await h.frame();
+    t(n('a title changed in place to one without emoji: the image goes'), h.shown(holder) === 'Plain', JSON.stringify(h.shown(holder)));
+    const reused = h.title(`Lofi ${W(GRIN)} beats ${W(FIRE)}!`);
+    await h.frame();
+    reused.firstChild.nodeValue = `Jazz ${W(FIRE)} live`;
+    await h.frame();
+    t(n('...with text around them: only the new title is left'), h.shown(reused) === 'Jazz [1f525] live', JSON.stringify(h.shown(reused)));
+    reused.firstChild.nodeValue = 'Plain';
+    await h.frame();
+    t(n('...and then one without emoji'), h.shown(reused) === 'Plain' && reused.childNodes.length === 1 && h.pending() === 0, reused.innerHTML);
+
     // Heart on fire without the presentation selector: twemoji draws it in parts.
     const heart = h.title(`I ${W(HEART_ON_FIRE)} it`);
     await h.frame();
@@ -143,6 +156,14 @@ async function legacyCases() {
     await h.frame();
     t(n('a wrapped symbol twemoji has no image for stays text'),
       copy.querySelector('emoji-render') === null && copy.textContent === `Song ${W('\u00A9')} 2026`, JSON.stringify(copy.textContent));
+
+    // The same at the start of a title: our own change of it comes back as a mutation.
+    const first = h.title(`${W('\u00A9')} 2026`);
+    for (let i = 0; i < 3; i++) await h.frame();
+    t(n('...and at the start of a title what follows it stays'), first.textContent === `${W('\u00A9')} 2026`, JSON.stringify(first.textContent));
+    first.firstChild.nodeValue = 'Plain';
+    await h.frame();
+    t(n('...until YouTube writes another title'), first.textContent === 'Plain', JSON.stringify(first.textContent));
 
     // Where an image cannot show: the search box.
     const box = h.doc.createElement('textarea');

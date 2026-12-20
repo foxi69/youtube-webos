@@ -12,7 +12,8 @@ them since the last run that are still open (feature requests and bug
 reports worth a look). When anything is new, one
 issue (label "fork-watch") is opened with the findings, so it arrives as a
 GitHub notification. While an earlier report is still open, the findings go
-there as a comment instead (it notifies too; an edited body would not).
+there as a comment instead (it notifies too; an edited body would not),
+and the issue's title becomes that comment's.
 Nothing is merged or pushed - porting stays a decision.
 
 A branch with no commit in common with our main (a fork that rewrote its
@@ -92,6 +93,7 @@ DOCS_RE = re.compile(
 # change more than was read, so it is not judged by them.
 MAX_COMMIT_FILES = 300
 DRY_RUN = os.environ.get('DRY_RUN') == '1'
+NEWEST = ' (newest comment)'  # after a report's title once it has comments
 LABEL = 'fork-watch'
 STATE_TITLE = 'Fork watch state'
 MARKER_RE = re.compile(r'<!-- fork-watch-last-run: (\S+) -->')
@@ -223,6 +225,19 @@ def open_report():
     issues = get_all(f'/repos/{REPO}/issues', {'labels': LABEL, 'state': 'open'}, required=True)
     return next((i for i in issues if i['title'].startswith('Fork watch ')
                  and i['title'] != STATE_TITLE and 'pull_request' not in i), None)
+
+
+def retitle(report):
+    """Gives an open report the title of its newest comment, when the run that posted it could not."""
+    if not report or DRY_RUN:
+        return
+    path = f"/repos/{REPO}/issues/{report['number']}"
+    # Only the watcher's own comments: anyone can write one that looks the same.
+    heads = [c['body'].split('\n')[0][2:].strip() for c in get_all(path + '/comments', limit=sys.maxsize)
+             if c['user']['login'] == report['user']['login'] and c['body'].startswith('# Fork watch ')]
+    if heads and report['title'] != heads[-1] + NEWEST:
+        request('PATCH', path, {'title': heads[-1] + NEWEST})
+        print(f"Set the title of #{report['number']}:", heads[-1])
 
 
 def last_run_time(state):
@@ -470,6 +485,8 @@ def esc(text):
     table cell break, no HTML, no link brackets or code spans broken, and no
     @mention (it would notify that user) or #123 reference (it would link to
     our own issue of that number, and put the report on its timeline)."""
+    # First, before our own entities: a title's &#64;name would come out as @name.
+    text = text.replace('&', '&amp;')
     text = text.replace('\\', '\\\\')
     for ch in '|[]`':
         text = text.replace(ch, '\\' + ch)
@@ -612,6 +629,7 @@ def main():
         # next run, so a later report still lists them.
         print(f'Nothing new ({len(SKIPPED)} commit(s) left out, kept for the next report).')
         save_state(now, state, known, FAILED | {c['fork'] for c in SKIPPED})
+        retitle(open_report())
         return
 
     title = f"Fork watch {now.strftime('%Y-%m-%d')}: {sum(len(c) for _, c in forks)} commit(s) on {len(forks)} fork(s), {len(pulls)} PR(s), {len(issues)} issue(s)"
@@ -641,6 +659,10 @@ def main():
         else:
             pending.add(c['fork'])
     save_state(now, state, known, FAILED | pending)
+    # Last: if it fails, the comment above is already marked as posted, and the
+    # next run sets the title (retitle).
+    if report:
+        request('PATCH', f"/repos/{REPO}/issues/{report['number']}", {'title': title + NEWEST})
 
 
 if __name__ == '__main__':
