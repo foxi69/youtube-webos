@@ -73,8 +73,11 @@ class Api:
         return answer, ''
 
 
-def http_error(code):
-    return urllib.error.HTTPError('https://api.github.com/x', code, 'error', {}, io.BytesIO(b'{}'))
+def http_error(code, headers=None):
+    return urllib.error.HTTPError('https://api.github.com/x', code, 'error', headers or {}, io.BytesIO(b'{}'))
+
+
+RATE_LIMIT = {'X-RateLimit-Remaining': '0'}
 
 
 # --- esc(): nothing in a fork's text pings anyone or links to our issues ---
@@ -238,7 +241,8 @@ fw.request = Api({
         {'filename': 'docs/new.md', 'previous_filename': 'docs/old.md', 'status': 'renamed'}]},
     '/repos/dev/youtube-webos/commits/offline': urllib.error.URLError('network down'),
     '/repos/dev/youtube-webos/commits/timeout': TimeoutError('timed out'),
-    '/repos/dev/youtube-webos/commits/forbidden': http_error(403),
+    '/repos/dev/youtube-webos/commits/forbidden': http_error(403, RATE_LIMIT),
+    '/repos/dev/youtube-webos/commits/blocked': http_error(451),
     '/repos/dev/youtube-webos/commits/cutoff': fw.http.client.IncompleteRead(b'{"fi', 100),
 })
 check('is_docs_only: code renamed into docs/ is still code', fw.is_docs_only(FORK, 'moved-out') is False)
@@ -247,6 +251,7 @@ check('is_docs_only: the network down: the commit is reported, the run goes on',
       fw.is_docs_only(FORK, 'offline') is False and fw.is_docs_only(FORK, 'timeout') is False)
 check('is_docs_only: an answer cut off while read (IncompleteRead): reported, the run goes on',
       fw.is_docs_only(FORK, 'cutoff') is False)
+check('is_docs_only: a fork GitHub blocked meanwhile: the commit is reported', fw.is_docs_only(FORK, 'blocked') is False)
 try:
     fw.is_docs_only(FORK, 'forbidden')
     check('is_docs_only: a 403 (the rate limit) still stops the run', False, 'no error raised')
@@ -288,6 +293,53 @@ check('watched_forks: a fork to retry is watched though not pushed since',
       sorted(names) == ['dev/youtube-webos', 'new/youtube-webos'], names)
 names = [f['full_name'] for f in fw.watched_forks(NOW - dt.timedelta(hours=1))]
 check('watched_forks: without a retry, only the forks pushed since', names == ['new/youtube-webos'], names)
+
+# --- a repository GitHub blocked: skipped and kept for a retry; a root's lists stop the run ---
+UP = {'full_name': 'up/youtube-webos', 'forks_count': 2, 'pushed_at': None}
+OLD_CHILD = dict(FORK, full_name='child/youtube-webos', owner={'login': 'child'})
+NEW_FORK = dict(FORK, full_name='new/youtube-webos', owner={'login': 'new'}, pushed_at='2026-11-11T11:30:00Z')
+tree = {
+    '/repos/up/youtube-webos': UP,
+    '/repos/up/youtube-webos/forks': [dict(FORK, forks_count=1), NEW_FORK],
+    '/repos/dev/youtube-webos/forks': http_error(403),
+}
+fw.FAILED.clear()
+fw.request = Api(tree)
+names = [f['full_name'] for f in fw.watched_forks(NOW - dt.timedelta(hours=1))]
+check('watched_forks: a blocked fork is skipped, the others are still watched', names == ['new/youtube-webos'], names)
+check('watched_forks: ...and it is kept for a retry', fw.FAILED == {'dev/youtube-webos'}, fw.FAILED)
+fw.request = Api(dict(tree, **{'/repos/dev/youtube-webos/forks': [OLD_CHILD]}))
+names = [f['full_name'] for f in fw.watched_forks(NOW - dt.timedelta(hours=1), {'dev/youtube-webos'})]
+check('watched_forks: readable again, its own forks are watched too, though not pushed since',
+      sorted(names) == ['child/youtube-webos', 'dev/youtube-webos', 'new/youtube-webos'], names)
+
+for what, routes in (
+        ('branches', {'/repos/dev/youtube-webos/branches': http_error(451)}),
+        ('compare', {'/repos/dev/youtube-webos/branches': [{'name': 'main'}],
+                     '/repos/me/youtube-webos/compare/main...dev:main': http_error(403)}),
+):
+    fw.FAILED.clear()
+    fw.request = Api(routes)
+    found = fw.new_commits(FORK, NOW - dt.timedelta(days=30), set(), {}, '2026-11-11', set())
+    check(f'new_commits: a fork blocked at its {what} is skipped and kept for a retry',
+          found == [] and fw.FAILED == {'dev/youtube-webos'}, (found, fw.FAILED))
+fw.FAILED.clear()
+
+
+def raises(code, fn):
+    try:
+        fn()
+    except urllib.error.HTTPError as err:
+        return err.code == code
+    return False
+
+
+fw.request = Api(dict(tree, **{'/repos/up/youtube-webos/forks': http_error(403)}))
+check('watched_forks: the forks of a root that cannot be read stop the run',
+      raises(403, lambda: fw.watched_forks(NOW - dt.timedelta(hours=1))))
+fw.request = Api(dict(tree, **{'/repos/dev/youtube-webos/forks': http_error(403, RATE_LIMIT)}))
+check('watched_forks: the rate limit at a fork stops the run',
+      raises(403, lambda: fw.watched_forks(NOW - dt.timedelta(hours=1))))
 
 # --- request(): reads are asked again on a server error, writes are not ---
 real_urlopen = fw.urllib.request.urlopen
@@ -339,6 +391,44 @@ try:
     check('request: a failed POST is not sent again', False, 'no error')
 except urllib.error.HTTPError:
     check('request: a failed POST is not sent again', st['n'] == 1, st)
+opener, st = urlopen_failing(1, 502)
+fw.urllib.request.urlopen = opener
+fw.request('PATCH', '/repos/me/youtube-webos/issues/1', {'body': 'b'})
+check('request: a failed PATCH (the state) is sent again', st['n'] == 2, st)
+
+
+def blocked(code, headers, body=b'{"message": "Repository access blocked"}'):
+    def urlopen(req, timeout=None):
+        raise urllib.error.HTTPError('https://api.github.com/x', code, 'error', headers, io.BytesIO(body))
+    return urlopen
+
+
+for code in (403, 451):
+    fw.urllib.request.urlopen = blocked(code, {'X-RateLimit-Remaining': '4000'})
+    check(f'request: a read GitHub blocked ({code}) raises: its caller decides',
+          raises(code, lambda: fw.get('/x')))
+    try:
+        fw.request('PATCH', '/x', {})
+        check(f'request: a write refused with {code} still raises', False, 'no error')
+    except urllib.error.HTTPError as err:
+        check(f'request: a write refused with {code} still raises', err.code == code, err.code)
+for code, headers in ((403, {'X-RateLimit-Remaining': '0'}), (403, {'Retry-After': '60'}), (429, {})):
+    fw.urllib.request.urlopen = blocked(code, headers)
+    try:
+        fw.get('/x')
+        check(f'request: the rate limit ({code} {headers}) stops the run', False, 'no error')
+    except urllib.error.HTTPError as err:
+        check(f'request: the rate limit ({code} {headers}) stops the run', err.code == code, err.code)
+fw.urllib.request.urlopen = blocked(403, {'X-RateLimit-Remaining': '4000'},
+                                    b'{"message": "You have exceeded a secondary rate limit."}')
+try:
+    fw.get('/x')
+    check('request: the secondary limit, told only by its message, stops the run', False, 'no error')
+except urllib.error.HTTPError as err:
+    check('request: the secondary limit, told only by its message, stops the run',
+          err.code == 403 and b'secondary rate limit' in err.read(), err.code)
+
+
 def urlopen_cut_off(times):
     state = {'n': 0}
 

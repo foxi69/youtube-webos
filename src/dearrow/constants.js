@@ -47,8 +47,9 @@ export const DATA_URL_BUDGET = 4 * 1024 * 1024;
 // of answers is one pass over the page.
 export const SWEEP_DELAY = 300;
 // The thumbnail server answers 204 until it has rendered a random frame, which
-// takes well over 5 s: the frame is asked for again after these delays.
-export const RANDOM_FRAME_RETRIES_MS = [10000, 30000];
+// takes well over 5 s, and a picture the viewers chose can fail or time out:
+// asked for again after these delays.
+export const THUMB_RETRIES_MS = [10000, 30000];
 // The tiles of stored responses remembered per video (tiles.js): the last
 // ones; an older cached page may keep a DeArrow title until YouTube asks again.
 export const TILES_PER_VIDEO = 8;

@@ -5,13 +5,13 @@ contact_links:
     about: Ask a question, share an idea or tell us how the app works on your TV. Bugs go in an issue.
   - name: 📦 Download and install
     url: https://github.com/foxi69/youtube-webos#-installation
-    about: Which package fits your TV, and the Homebrew Channel repository links.
+    about: One package for every TV, and the Homebrew Channel repository link.
   - name: 🩺 Troubleshooting
     url: https://github.com/foxi69/youtube-webos#-troubleshooting
     about: Common problems and what to do about them.
   - name: ⚙️ Every setting and its default
     url: https://github.com/foxi69/youtube-webos#%EF%B8%8F-settings
-    about: What each option of the settings panel does.
+    about: What each setting does.
   - name: 🍺 webOS Homebrew Channel
     url: https://github.com/webosbrew/webos-homebrew-channel
     about: Installing Homebrew Channel, and rooting or developer mode on the TV.

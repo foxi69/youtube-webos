@@ -21,6 +21,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Colours* works with *OLED care* on too: Blue and Red stayed orange there. The background stays black.
 + *Thumbnail size* on webOS 22 to 25: a preview plays at the size of the smaller thumbnail and on it, not bigger behind it.
 + A preview with sound over a black or still tile after going back from a video: the video plays on in its tile, and *Fix black previews* now takes care of that one too.
++ DeArrow, after a long time of use: titles and thumbnails still on the screen no longer go back to the original ones for good once about 1000 videos have been seen.
++ DeArrow: a thumbnail the viewers chose that did not load is asked for again, twice.
++ SponsorBlock: with *Look for new parts* off, a video no longer goes without skips when both servers fail at its start. They are asked again until one answers.
++ Sharper thumbnails: what Smooth learned is no longer thrown away when the app was started on Off.
 
 ## [1.0.0] - 2026/12/19
 
