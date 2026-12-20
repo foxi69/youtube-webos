@@ -157,6 +157,14 @@ async function legacyCases() {
     t(n('a wrapped symbol twemoji has no image for stays text'),
       copy.querySelector('emoji-render') === null && copy.textContent === `Song ${W('\u00A9')} 2026`, JSON.stringify(copy.textContent));
 
+    // The same at the start of a title: our own change of it comes back as a mutation.
+    const first = h.title(`${W('\u00A9')} 2026`);
+    for (let i = 0; i < 3; i++) await h.frame();
+    t(n('...and at the start of a title what follows it stays'), first.textContent === `${W('\u00A9')} 2026`, JSON.stringify(first.textContent));
+    first.firstChild.nodeValue = 'Plain';
+    await h.frame();
+    t(n('...until YouTube writes another title'), first.textContent === 'Plain', JSON.stringify(first.textContent));
+
     // Where an image cannot show: the search box.
     const box = h.doc.createElement('textarea');
     h.app.appendChild(box);

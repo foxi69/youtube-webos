@@ -106,7 +106,8 @@ function boot(cfg, opts = {}) {
     fetched.push(url);
     const byId = /[?&]videoID=([\w-]{11})/.exec(url);
     if (byId) {
-      if (opts.failById-- > 0) return Promise.reject(new Error('offline'));
+      // The last of them an error answer, the ones before it no answer at all.
+      if (opts.failById > 0) return --opts.failById ? Promise.reject(new Error('offline')) : Promise.resolve({ ok: false, status: 503, json: () => Promise.reject(new Error('no JSON')) });
       const body = BRANDING[byId[1]] || NOSUBMIT[byId[1]] || { titles: [], thumbnails: [], randomTime: 0.5, videoDuration: 60 };
       const none = !BRANDING[byId[1]];
       return Promise.resolve({ ok: !none, status: none ? 404 : 200, json: () => Promise.resolve(JSON.parse(JSON.stringify(body))) });
@@ -433,17 +434,24 @@ run(async () => {
 
   // ---- Its random time could not be asked: asked again, not given up ----
   {
-    const { win, images, parse } = boot({ dearrowThumbnailFallback: 'random' }, { failById: 1 });
-    const r = parse(browse([tile('nosubmit001', 'Nothing submitted')]));
+    const { win, fetched, images, parse } = boot({ dearrowThumbnailFallback: 'random' }, { failById: 2 });
+    const start = win.Date.now();
+    const showAt = (ms) => { win.Date.now = () => start + ms; return parse(browse([tile('nosubmit001', 'Nothing submitted')])); };
+    const asks = () => fetched.filter((u) => u.indexOf('videoID=nosubmit001') !== -1).length;
+    const framed = () => images.some((u) => u.indexOf('videoID=nosubmit001&time=30') !== -1);
+    const r = showAt(0);
     await waitFor(() => tileThumb(itemsOf(r)[0]).indexOf('/vi/nosubmit001/hq1.jpg') !== -1, 2000);
-    const asked = () => images.some((u) => u.indexOf('videoID=nosubmit001&time=30') !== -1);
-    t('the random time not answered: the start frame', !asked() && tileThumb(itemsOf(r)[0]).indexOf('/vi/nosubmit001/hq1.jpg') !== -1, images.join(' '));
-    // Shown again a minute later.
-    const { now } = win.Date;
-    win.Date.now = () => now() + 61000;
-    parse(browse([tile('nosubmit001', 'Nothing submitted')]));
-    await waitFor(asked, 2000);
-    t('...shown again a minute later: the random time is asked again, and its frame', asked(), images.join(' '));
+    t('the random time not answered: the start frame', asks() === 1 && !framed() && tileThumb(itemsOf(r)[0]).indexOf('/vi/nosubmit001/hq1.jpg') !== -1, images.join(' '));
+    showAt(59999);
+    await wait(300);
+    t('...shown again within a minute: not asked again', asks() === 1, String(asks()));
+    showAt(60000);
+    await waitFor(() => asks() === 2, 2000);
+    await wait(100);
+    t('...a minute later: asked again, now with an error for an answer', asks() === 2 && !framed(), String(asks()));
+    showAt(120000);
+    await waitFor(framed, 2000);
+    t('...a minute after that: asked again, and its frame', asks() === 3 && framed(), asks() + ' ' + images.join(' '));
   }
 
   // ---- A frame YouTube does not have (a live stream) keeps YouTube's thumbnail ----

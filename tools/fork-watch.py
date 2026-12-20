@@ -630,6 +630,9 @@ def main():
     posted = cut(body)
     report = open_report()
     if report:
+        # The title first: if either call fails, nothing is marked as posted
+        # yet and the next run does both again.
+        request('PATCH', f"/repos/{REPO}/issues/{report['number']}", {'title': f'{title} (newest comment)'})
         request('POST', f"/repos/{REPO}/issues/{report['number']}/comments", {'body': f'# {title}\n\n{posted}'})
         print(f"Commented on #{report['number']}:", title)
     else:
@@ -644,9 +647,6 @@ def main():
         else:
             pending.add(c['fork'])
     save_state(now, state, known, FAILED | pending)
-    # Last: if it fails, the comment above is already marked as posted.
-    if report:
-        request('PATCH', f"/repos/{REPO}/issues/{report['number']}", {'title': f'{title} (newest comment)'})
 
 
 if __name__ == '__main__':

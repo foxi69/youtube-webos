@@ -1309,6 +1309,12 @@ export {};
 
   function registerObserver(rec) {
     rec.id = ++observerSeq;
+    return listObserver(rec);
+  }
+
+  // Also when it observes (again): it may have made room for others meanwhile.
+  function listObserver(rec) {
+    if (STATS.observers.indexOf(rec) !== -1) return rec;
     STATS.observers.push(rec);
     // A long session: the oldest one no longer observing makes room.
     for (var i = 0; STATS.observers.length > 500 && i < STATS.observers.length - 1; i++) {
@@ -1372,6 +1378,7 @@ export {};
             rec.options = describeOptions(options);
             rec.connected = true;
             rec.observedAt = now();
+            listObserver(rec);
           }, 'mo.observe');
           return nObserve.call(this, target, options);
         };
@@ -1414,6 +1421,7 @@ export {};
         inst.observe = function (target) {
           safe(function () {
             rec.connected = true;
+            listObserver(rec);
             rec.observedCount = (rec.observedCount || 0) + 1;
             var d = describeTarget(target);
             if (rec.targets.length < 4 && rec.targets.indexOf(d) === -1) rec.targets.push(d);

@@ -173,7 +173,11 @@ async function randomFrameTime(videoId, video) {
         FETCH_TIMEOUT_MS,
         { bodyOn: [404] }
       ).then(
-        (res) => (res.data && typeof res.data === 'object' ? res.data : null),
+        (res) => {
+          if (!res.ok && res.status !== 404) throw new Error('HTTP ' + res.status);
+          return res.data && typeof res.data === 'object' ? res.data : null;
+        }
+      ).catch(
         // Failed, not answered: asked again once due (randomDue).
         () => {
           video.randomInfo = null;

@@ -91,8 +91,8 @@ function isGenerated(el) {
 function queueTextNode(node) {
   const val = node.nodeValue;
   const before = drawn.get(node);
-  const rewritten = !!before && before.text !== val;
-  if (!rewritten && (!val || !HAS_WRAPPED_EMOJI_RE.test(val))) return;
+  // Drawn and not rewritten: our own change of it, a symbol left as text included.
+  if (before ? before.text === val : !val || !HAS_WRAPPED_EMOJI_RE.test(val)) return;
 
   const parent = node.parentElement;
   if (!parent || isGenerated(parent) || !ALLOWED_EMOJI_TAGS.has(parent.tagName)) return;

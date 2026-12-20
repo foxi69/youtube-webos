@@ -120,11 +120,15 @@ run(async () => {
 
   // The worst long task of the window, not of the whole session.
   const stats = win.__PERF.stats;
+  const blocked = () => win.__PERF.bottlenecks().some((b) => b.id === 'main-thread-blocked');
   stats.longTasks.push({ duration: 5000, at: Date.now() - 60000 });
   stats.longTaskMeter.add(60);
-  stats.recentLongTasks.push({ at: Date.now(), duration: 60 });
-  t('an old long task raises no alarm now', !win.__PERF.bottlenecks().some((b) => b.id === 'main-thread-blocked'));
+  stats.recentLongTasks.push({ at: Date.now() - 60000, duration: 5000 }, { at: Date.now(), duration: 60 });
+  t('an old long task raises no alarm now', !blocked());
+  stats.recentLongTasks.push({ at: Date.now(), duration: 5000 });
+  t('...a new one does', blocked());
   stats.longTasks.length = 0;
+  stats.recentLongTasks.length = 0;
 
   // An interval cleared with clearTimeout, which clears either kind.
   const interval = win.setInterval(() => {}, 100000);
@@ -138,6 +142,13 @@ run(async () => {
   for (let i = 0; i < 1200; i++) new win.MutationObserver(() => {});
   t('the list of observers stays bounded, with the live ones in it',
     stats.observers.length <= 500 && stats.observers.indexOf(kept.__perfRec) !== -1, String(stats.observers.length));
+  kept.disconnect();
+  for (let i = 0; i < 600; i++) new win.MutationObserver(() => {});
+  const dropped = stats.observers.indexOf(kept.__perfRec) === -1;
+  kept.observe(win.document.body, { childList: true });
+  kept.observe(win.document.head, { childList: true });
+  t('...one that made room and observes again is listed again, once',
+    dropped && stats.observers.filter((rec) => rec === kept.__perfRec).length === 1, 'dropped=' + dropped);
   kept.disconnect();
 
   // Max Thumbnail Quality: the module rewrites the URLs in the responses, so

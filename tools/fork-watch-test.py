@@ -547,7 +547,7 @@ if posts:
           (len(summary), summary[:80]))
 
 # --- main(): commits left out are listed in a report, and alone open none ---
-def run_main(commits, files_of, cut=None, open_issues=(), comments=None, renamed=None):
+def run_main(commits, files_of, cut=None, open_issues=(), comments=None, renamed=None, answers=None):
     spec.loader.exec_module(fw)
     fw.time.sleep = lambda s: None
     if cut:
@@ -566,6 +566,7 @@ def run_main(commits, files_of, cut=None, open_issues=(), comments=None, renamed
     }
     for c in commits:
         routes['/repos/dev/youtube-webos/commits/' + c['sha']] = files(*files_of[c['sha']])
+    routes.update(answers or {})
     api = Api(routes)
 
     def route(method, path, body=None, params=None):
@@ -621,8 +622,18 @@ check('main: ...the comment has the title and the commit, which is marked as rep
       comments and comments[0][1].startswith('# Fork watch 2026-11-11: 1 commit(s)') and
       'A real fix' in comments[0][1] and code_c['sha'][:12] in known, (comments, known))
 check('main: ...the issue takes the title of that comment, and is still found as the open report',
-      len(renamed) == 1 and renamed[0][0] == '/repos/me/youtube-webos/issues/6' and
-      renamed[0][1].startswith('Fork watch 2026-11-11: 1 commit(s)') and renamed[0][1].endswith('(newest comment)'), renamed)
+      renamed == [('/repos/me/youtube-webos/issues/6', comments[0][1].split('\n')[0][2:] + ' (newest comment)')] and
+      renamed[0][1].startswith('Fork watch '), renamed)
+posted, stopped = [], False
+try:
+    run_main([code_c], {code_c['sha']: ['src/ui.js']}, open_issues=[{'number': 6, 'title': 'Fork watch 2026-11-10: 1 commit(s)'}],
+             answers={('PATCH', '/repos/me/youtube-webos/issues/6'): http_error(502),
+                      ('POST', '/repos/me/youtube-webos/issues/6/comments'): lambda p: posted.append(1),
+                      ('POST', '/repos/me/youtube-webos/issues'): lambda p: posted.append(1)})
+except urllib.error.HTTPError:
+    stopped = True
+check('main: ...a title that cannot be set stops the run before the comment: the next run does both',
+      stopped and not posted, (stopped, posted))
 comments = []
 reports, known, retry = run_main([code_c], {code_c['sha']: ['src/ui.js']}, comments=comments,
                                  open_issues=[{'number': 9, 'title': fw.STATE_TITLE}])
