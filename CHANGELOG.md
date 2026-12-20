@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## Added
 
 + Two more things a button can do: **Next video**, as the player's own Next button, and **Stats for nerds**, on and off.
++ **Search over the video** (*Settings, Player*, off by default): Yellow opens the search and the video plays on behind it. Yellow again returns to the video.
 + **Not in the menus** for the clock (*Settings, Appearance*): it stays away from Home, Search and the other pages, and shows only with a video.
 
 ## Changed
@@ -17,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Fixed
 
++ *Colours* works with *OLED care* on too: Blue and Red stayed orange there. The background stays black.
++ *Thumbnail size* on webOS 22 to 25: a preview plays at the size of the smaller thumbnail and on it, not bigger behind it.
 + A preview with sound over a black or still tile after going back from a video: the video plays on in its tile, and *Fix black previews* now takes care of that one too.
 + DeArrow, after a long time of use: titles and thumbnails still on the screen no longer go back to the original ones for good once about 1000 videos have been seen.
 + DeArrow: a thumbnail the viewers chose that did not load is asked for again, twice.

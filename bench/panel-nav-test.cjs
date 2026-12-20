@@ -323,6 +323,20 @@ run(async () => {
   press(KEY.OK);
   t(n('OK counts both from zero'), tip() === '0 s' && /\b0 skips so far/.test(besideRow()), tip() + ' ' + besideRow());
 
+  // ---- The colours, on black too ----
+  const ACCENT = { Fox: '#ff7a1a', Blue: '#00d4ff', Red: '#ff6259' };
+  const sheets = () => Array.from(d.querySelectorAll('style')).map((s) => s.textContent).filter((s) => s.includes('.foxtended-ui-container')).join('');
+  const colours = setting(win, 'uiTheme');
+  const oled = setting(win, 'enableOledCareMode');
+  for (const black of [true, false]) {
+    oled.set(black);
+    for (const name of ['Blue', 'Red', 'Fox']) {
+      colours.pick(name);
+      const used = Object.keys(ACCENT).filter((k) => sheets().includes(ACCENT[k])).join();
+      t(n(`${name}${black ? ' with OLED care' : ''}: its own accent on the screen`), used === name, used);
+    }
+  }
+
   // ---- What the viewer typed, and the drawings ----
   const keywords = setting(win, 'blockedKeywords');
   keywords.open();

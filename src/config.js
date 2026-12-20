@@ -488,6 +488,8 @@ const configOptions = new Map([
   ['videoZoom', { default: 'fit', desc: 'Zoom' }],
   // YouTube's own "squeezeback" beside a side menu (player-animation.js).
   ['shrinkVideoBesideMenus', { default: false, desc: 'Shrink beside menus' }],
+  // search-over-video.js
+  ['searchOverVideo', { default: false, desc: 'Search over the video' }],
   ['subtitlePosition', { default: 'default', desc: 'Position' }],
   // caption-style.js: the subtitles' times moved (subtitleDelayModes).
   ['subtitleDelay', { default: 'off', desc: 'Delay' }],

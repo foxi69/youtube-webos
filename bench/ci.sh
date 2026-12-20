@@ -179,6 +179,7 @@ run panel-nav-test "$B" legacy
 run fetch-hook-test "$B" legacy
 run most-replayed-bundle-test "$B" legacy
 run preview-fix-test "$B" legacy
+run search-over-video-test "$B" legacy
 run screensaver-cases-test "$B" legacy
 run subtitle-translate-test "$B" legacy
 run auto-login-test "$B" legacy
@@ -230,7 +231,7 @@ for t in smoke adblock-test panel-test module-behaviour-test upstream-fixes-test
   whats-new-test guide-fit-test keyboard-search-test screensaver-test quality-tag-test \
   watch-time-test search-filter-test low-memory-style-test review-fixes-test \
   search-font-test scroll-titles-test preview-autoopen-test preview-countdown-test preview-history-test sponsorblock-skip-test \
-  panel-nav-test fetch-hook-test most-replayed-bundle-test preview-fix-test \
+  panel-nav-test fetch-hook-test most-replayed-bundle-test preview-fix-test search-over-video-test \
   screensaver-cases-test subtitle-translate-test auto-login-test about-test \
   launch-params-test clock-test tile-size-test sponsorblock-bar-test sponsorblock-lifecycle-test \
   dislike-panel-test keyboard-search-cases-test adblock-cases-test shortcut-actions-test \

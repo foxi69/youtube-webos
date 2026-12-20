@@ -37,6 +37,12 @@ const SKINS = {
   red: { '--win': '#1d1314', '--side': '#170f10', '--row': '#291b1c', '--line': '#48302f', '--soft': '#c3aaa8', '--foc': '#472020', '--raise': '#352324', '--off': '#5e4644', '--glow': 'rgba(255,60,50,.14)', '--fox': '#ff6259', '--foxink': '#1d0605', '--t': '40,13,13', '--lit': 'rgba(184,40,34,.72)' },
   oled: { '--win': '#000', '--side': '#000', '--row': '#0c0c0c', '--line': '#2c2c2c', '--soft': '#a8a8a8', '--foc': '#2c1d10', '--raise': '#1b1b1b', '--off': '#505050', '--glow': 'transparent', '--t': '0,0,0', '--lit': '#2c1d10' }
 };
+// On black only the accent follows the chosen colour.
+const OLED_ACCENT = {
+  fox: {},
+  blue: { '--fox': '#00d4ff', '--foxink': '#04141f', '--foc': '#08242f', '--lit': '#08242f' },
+  red: { '--fox': '#ff6259', '--foxink': '#1d0605', '--foc': '#2e1514', '--lit': '#2e1514' }
+};
 const GLASS = { '--off': 'rgba(255,255,255,.24)', '--row': 'rgba(255,255,255,.07)', '--line': 'rgba(255,255,255,.14)', '--win': 'rgba(0,0,0,.16)', '--side': 'transparent' };
 const GLASS_SOFT = { fox: '#ecd9ca', blue: '#cfe4f1', red: '#f0d3d0' };
 const SKIN_OF = { fox: 'fox', 'blue-force-field': 'blue', 'classic-red': 'red' };
@@ -303,11 +309,12 @@ export function createSettingsPanel(app) {
   }
 
   function dress() {
-    const name = get('enableOledCareMode') ? 'oled' : SKIN_OF[get('uiTheme')] || 'fox';
-    const glass = name !== 'oled' && !!get('removeBlackBorders');
-    if (skin !== name + glass) {
-      skin = name + glass;
-      vars = Object.assign({}, DARK, SKINS[name], glass ? GLASS : {}, glass ? { '--soft': GLASS_SOFT[name] } : {});
+    const name = SKIN_OF[get('uiTheme')] || 'fox';
+    const oled = !!get('enableOledCareMode');
+    const glass = !oled && !!get('removeBlackBorders');
+    if (skin !== name + oled + glass) {
+      skin = name + oled + glass;
+      vars = Object.assign({}, DARK, SKINS[oled ? 'oled' : name], oled ? OLED_ACCENT[name] : {}, glass ? GLASS : {}, glass ? { '--soft': GLASS_SOFT[name] } : {});
       sheet.textContent = fill(css);
       el.classList.toggle('glass', glass);
       was = {};

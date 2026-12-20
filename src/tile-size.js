@@ -38,6 +38,35 @@ const MAX_PAGE_FAILURES = 300;
 let frame = 0;
 const observer = new MutationObserver(() => schedule());
 
+// Chrome before 128 (webOS 22 to 25) measures what is inside a zoomed element as
+// if it had no zoom. YouTube puts a preview's player where its tile measures:
+// bigger than the small tile and beside it. Each time, it is put right.
+const measuresWithoutZoom = !('currentCSSZoom' in Element.prototype);
+const playerObserver = new MutationObserver(() => realignPreview());
+// Between previews the player is not displayed and has no size to go by: one
+// placed before it is shown is put right as it gets its size.
+let playerSize = null;
+let watchedPlayer = null;
+
+function zoomOf(el) {
+  let zoom = 1;
+  for (let e = el; e; e = e.parentElement) zoom *= parseFloat(getComputedStyle(e).zoom) || 1;
+  return zoom;
+}
+
+function watchPlayer() {
+  const player = measuresWithoutZoom && thumb !== 1 ? document.querySelector('ytlr-player#player-container') : null;
+  if (player === watchedPlayer) return;
+  playerObserver.disconnect();
+  if (playerSize) playerSize.disconnect();
+  watchedPlayer = player;
+  if (!player) return;
+  playerObserver.observe(player, { attributes: true, attributeFilter: ['style'] });
+  if (!window.ResizeObserver) return;
+  if (!playerSize) playerSize = new ResizeObserver(() => realignPreview());
+  playerSize.observe(player);
+}
+
 /** The virtual list's redraw: `A` in YouTube's build of 2026-12. */
 function listRedraw(instance) {
   return typeof instance?.A === 'function' ? () => instance.A() : null;
@@ -191,6 +220,7 @@ function stretchRows(instance, props, redraw) {
 
 function resizeLists() {
   frame = 0;
+  watchPlayer();
   const lists = document.querySelectorAll(
     '.WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer yt-virtual-list, ' +
     '.WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer yt-virtual-list'
@@ -257,21 +287,23 @@ function giveUpText(reason, err) {
 }
 
 /**
- * A preview playing when the size changes stays where YouTube put it for the
- * old tile (its player sits outside the zoomed list, placed once as the
- * preview starts; seen on the TV bigger than the tile). When the focus comes
- * back to a tile (the panel closes), the player is put on its thumbnail.
- * True once a tile has the focus.
+ * Puts a preview's player on the focused tile's thumbnail. It sits outside the
+ * zoomed list, and YouTube places it once, as the preview starts: one playing
+ * when the size changes would stay where the old tile was, so it is moved when
+ * the focus comes back to a tile (the panel closes). At scale 1 the player
+ * fills the screen: no preview. True once a tile has the focus.
  */
 function realignPreview() {
   const tile = document.activeElement?.closest('ytlr-tile-renderer, yt-lockup-view-model');
   if (!tile) return false;
   const player = document.querySelector('ytlr-player#player-container');
   const pic = tile.querySelector('ytlr-thumbnail-details, thumbnail');
-  if (player && pic && /scale/.test(player.style.transform) && player.offsetWidth && player.offsetHeight) {
+  if (player && pic && /scaleX\((?!1\))/.test(player.style.transform) && player.offsetWidth && player.offsetHeight) {
     const r = pic.getBoundingClientRect();
-    player.style.transform = `translateX(${r.left}px) translateY(${r.top}px) ` +
-      `scaleX(${r.width / player.offsetWidth}) scaleY(${r.height / player.offsetHeight})`;
+    const zoom = measuresWithoutZoom ? zoomOf(pic) : 1;
+    player.style.transform = `translateX(${r.left * zoom}px) translateY(${r.top * zoom}px) ` +
+      `scaleX(${r.width * zoom / player.offsetWidth}) scaleY(${r.height * zoom / player.offsetHeight})`;
+    playerObserver.takeRecords(); // our own change
   }
   return true;
 }

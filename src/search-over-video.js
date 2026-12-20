@@ -1,0 +1,161 @@
+import { configRead, configAddChangeListener } from './config.js';
+import { getVideo, isWatchPage, SELECTORS } from './utils.js';
+import { holdPreviewsOff } from './auto-login.js';
+import { ResolveCommandRegistry } from './app_api/index';
+import './search-over-video.css';
+
+/**
+ * Search Over the Video (#349): Yellow on a playing video opens YouTube's
+ * search, which pauses the video and hides the player. With this the video
+ * plays on, seen behind the search page and its results. Back goes on with it
+ * without a break, and so does Yellow again (YouTube's own second Yellow starts
+ * the voice search); opening a result plays that one.
+ *
+ * Previews stay off meanwhile: YouTube plays them in the same player, and the
+ * one of a focused result took the video's place (webOS 26, 2026-12-19).
+ */
+const ACTIVE_CLASS = 'foxtended-search-over-video';
+// YouTube pauses the video just before the page changes, and the event of it comes
+// after; a pause longer ago, or later, is the viewer's.
+const OWN_PAUSE_MS = 500;
+// The keys YouTube pauses or stops the video on: Pause, Stop, Play/Pause.
+const PAUSE_KEYS = [19, 178, 179];
+
+let wasWatch = isWatchPage();
+let pausedAt = 0; // 0: no pause since it last played
+let pausedAtKey = false; // already paused as the last key went down: by the viewer, not for the search
+let startedAt = 0;
+let active = false;
+let heldPlayer = null;
+let watchPageGone = false; // Back would not lead to the video
+let closedAt = 0;
+let closeTurn = 0; // moved on by each search and each close: only the newest close counts
+// The last Yellow press closed the search: its repeats are used up here.
+let closedByPress = false;
+// When YouTube was asked to go back: a second request before its page changes would go back twice.
+let sentAt = 0;
+const SENT_WAIT_MS = 3000;
+
+/** Whether the video playing outside its own page is the one left for the search, not a preview. */
+export const isSearchOverVideo = () => active;
+
+function play(video) {
+  const started = video.play();
+  if (started && started.catch) started.catch(() => { /* paused again meanwhile */ });
+}
+
+/**
+ * On a video opened from the search, YouTube stops the player as the next
+ * search opens, which unloads the video: that one stop is left out. The watch
+ * page is gone from YouTube's history then.
+ */
+function holdPlayer() {
+  const yttv = window._yttv;
+  for (const key in yttv) {
+    let player;
+    try { player = yttv[key]; } catch { continue; }
+    if (!player || typeof player.stopVideo !== 'function') continue;
+    if (player === heldPlayer) return;
+    heldPlayer = player;
+    const stopVideo = player.stopVideo;
+    player.stopVideo = function (...args) {
+      if (active && Date.now() - startedAt < OWN_PAUSE_MS) {
+        watchPageGone = true;
+        return undefined;
+      }
+      return stopVideo.apply(this, args);
+    };
+    return;
+  }
+}
+
+function start() {
+  const video = getVideo();
+  // Not started yet, or behind a sign-in screen: nothing to leave playing.
+  if (!video || !video.currentTime || video.ended || pausedAtKey || (pausedAt && Date.now() - pausedAt > OWN_PAUSE_MS)) return;
+  // A preview would take the video's place: then the search stays as in YouTube.
+  if (!holdPreviewsOff(true)) {
+    holdPreviewsOff(false);
+    return;
+  }
+  active = true;
+  startedAt = Date.now();
+  closeTurn++;
+  sentAt = 0;
+  watchPageGone = false;
+  holdPlayer();
+  document.documentElement.classList.add(ACTIVE_CLASS);
+  play(video);
+}
+
+function stop() {
+  if (!active) return;
+  active = false;
+  document.documentElement.classList.remove(ACTIVE_CLASS);
+  holdPreviewsOff(false);
+}
+
+/** Yellow during the search: back to the video. True when the press is used up here. */
+export function closeSearchOverVideo(repeat) {
+  const now = Date.now();
+  if (repeat && closedByPress) return true;
+  // The second code of the press that closed it: YouTube would open the search again.
+  if (now - closedAt < OWN_PAUSE_MS) return true;
+  closedByPress = false;
+  if (!active) return false;
+  // Still the press that opened it: held, or its second code.
+  if (repeat || now - startedAt < OWN_PAUSE_MS) return true;
+  closedByPress = true;
+  if (now - sentAt < SENT_WAIT_MS) return true;
+  closedAt = now;
+  const turn = ++closeTurn;
+  ResolveCommandRegistry.getInstance().then((registry) => {
+    // Left meanwhile, also when another search is open by now, or pressed again.
+    if (!active || turn !== closeTurn) return;
+    // shortcut: a playlist is not carried along, add its id when someone misses it.
+    const command = watchPageGone
+      ? { watchEndpoint: {
+        videoId: document.getElementById(SELECTORS.PLAYER_ID).getVideoData().video_id,
+        startTimeSeconds: Math.floor(getVideo().currentTime)
+      } }
+      : { signalAction: { signal: 'HISTORY_BACK' } };
+    sentAt = Date.now();
+    registry.dispatchCommand(command);
+  }).catch((err) => console.warn('[SearchOverVideo] Could not go back to the video:', err));
+  return true;
+}
+
+// Left for a page without the player: paused, as YouTube had it.
+function stopAndPause() {
+  if (!active) return;
+  stop();
+  const video = getVideo();
+  if (video) video.pause();
+}
+
+window.addEventListener('foxtended-page-update', ({ detail }) => {
+  if (detail.isSearch) {
+    if (wasWatch && configRead('searchOverVideo')) start();
+  } else if (detail.isWatch || detail.isShorts) stop();
+  else stopAndPause();
+  wasWatch = detail.isWatch;
+});
+
+// Capture: media events do not bubble.
+document.addEventListener('pause', (evt) => {
+  const video = evt.target;
+  if (video !== getVideo() || video.ended || !video.paused) return;
+  pausedAt = Date.now();
+  if (active && pausedAt - startedAt < OWN_PAUSE_MS) play(video);
+}, true);
+document.addEventListener('play', () => { pausedAt = 0; pausedAtKey = false; }, true);
+window.addEventListener('keydown', (evt) => {
+  const video = getVideo();
+  // A held key repeats after YouTube's own pause.
+  if (!evt.repeat) pausedAtKey = !!video && video.paused;
+  // What stops the video from here on is the viewer's.
+  if (PAUSE_KEYS.includes(evt.keyCode)) startedAt = 0;
+}, true);
+document.addEventListener('ended', stop, true);
+
+configAddChangeListener('searchOverVideo', ({ detail }) => { if (!detail.newValue) stopAndPause(); });
