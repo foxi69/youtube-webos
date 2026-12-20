@@ -42,7 +42,7 @@ const observer = new MutationObserver(() => schedule());
 // if it had no zoom. YouTube puts a preview's player where its tile measures:
 // bigger than the small tile and beside it. Each time, it is put right.
 const measuresWithoutZoom = !('currentCSSZoom' in Element.prototype);
-const playerObserver = new MutationObserver(() => realignPreview());
+const playerObserver = new MutationObserver(() => realignSoon());
 // Between previews the player is not displayed and has no size to go by: one
 // placed before it is shown is put right as it gets its size.
 let playerSize = null;
@@ -63,7 +63,7 @@ function watchPlayer() {
   if (!player) return;
   playerObserver.observe(player, { attributes: true, attributeFilter: ['style'] });
   if (!window.ResizeObserver) return;
-  if (!playerSize) playerSize = new ResizeObserver(() => realignPreview());
+  if (!playerSize) playerSize = new ResizeObserver(() => realignSoon());
   playerSize.observe(player);
 }
 
@@ -306,6 +306,12 @@ function realignPreview() {
     playerObserver.takeRecords(); // our own change
   }
   return true;
+}
+
+// Back from a video that plays on in its tile, the player is placed before the
+// tile has the focus again (webOS 23, #350).
+function realignSoon() {
+  if (!realignPreview()) document.addEventListener('focusin', onFocusBack);
 }
 
 function onFocusBack() {

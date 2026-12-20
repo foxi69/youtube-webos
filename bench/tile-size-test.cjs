@@ -140,6 +140,12 @@ run(async () => {
     let got = await placed('translateX(434px) translateY(229px) scaleX(0.3) scaleY(0.3)');
     t(n('a preview starting on a smaller tile is put on it'),
       got === 'translateX(217px) translateY(114.5px) scaleX(0.125) scaleY(0.125)', got);
+    // Back from a video that plays on in its tile: placed first, then the tile gets the focus.
+    tile.blur();
+    got = await placed('translateX(434px) translateY(229px) scaleX(0.3) scaleY(0.3)');
+    tile.focus();
+    t(n('...also when the tile gets the focus only after it was placed'),
+      player.style.transform === 'translateX(217px) translateY(114.5px) scaleX(0.125) scaleY(0.125)', `${got} -> ${player.style.transform}`);
     // Between two previews the player is not displayed: placed first, shown
     // after. Only webOS 22 to 25 needs it; the legacy page has no ResizeObserver.
     if (modern) {
