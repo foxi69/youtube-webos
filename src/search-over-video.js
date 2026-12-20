@@ -1,6 +1,6 @@
 import { configRead, configAddChangeListener } from './config.js';
 import { getVideo } from './utils.js';
-import { setInlinePlayback } from './auto-login.js';
+import { holdPreviewsOff } from './auto-login.js';
 import './search-over-video.css';
 
 /**
@@ -19,8 +19,10 @@ const OWN_PAUSE_MS = 500;
 
 let wasWatch = false;
 let pausedAt = 0; // 0: no pause since it last played
+let pausedAtKey = false; // already paused as the last key went down: by the viewer, not for the search
 let startedAt = 0;
 let active = false;
+let heldPlayer = null;
 
 /** Whether the video playing outside its own page is the one left for the search, not a preview. */
 export const isSearchOverVideo = () => active;
@@ -30,13 +32,35 @@ function play(video) {
   if (started && started.catch) started.catch(() => { /* paused again meanwhile */ });
 }
 
+/**
+ * On a video opened from the search, YouTube stops the player as the next
+ * search opens, which unloads the video: that one stop is left out.
+ */
+function holdPlayer() {
+  const yttv = window._yttv;
+  for (const key in yttv) {
+    let player;
+    try { player = yttv[key]; } catch { continue; }
+    if (!player || typeof player.stopVideo !== 'function') continue;
+    if (player === heldPlayer) return;
+    heldPlayer = player;
+    const stopVideo = player.stopVideo;
+    player.stopVideo = function (...args) {
+      if (active && Date.now() - startedAt < OWN_PAUSE_MS) return undefined;
+      return stopVideo.apply(this, args);
+    };
+    return;
+  }
+}
+
 function start() {
   const video = getVideo();
   // Not started yet, or behind a sign-in screen: nothing to leave playing.
-  if (!video || !video.currentTime || video.ended || (pausedAt && Date.now() - pausedAt > OWN_PAUSE_MS)) return;
+  if (!video || !video.currentTime || video.ended || pausedAtKey || (pausedAt && Date.now() - pausedAt > OWN_PAUSE_MS)) return;
   active = true;
   startedAt = Date.now();
-  setInlinePlayback('off');
+  holdPlayer();
+  holdPreviewsOff(true);
   document.documentElement.classList.add(ACTIVE_CLASS);
   play(video);
 }
@@ -45,7 +69,7 @@ function stop() {
   if (!active) return;
   active = false;
   document.documentElement.classList.remove(ACTIVE_CLASS);
-  setInlinePlayback(configRead('videoPreviews'));
+  holdPreviewsOff(false);
 }
 
 // Left for a page without the player: paused, as YouTube had it.
@@ -71,7 +95,12 @@ document.addEventListener('pause', (evt) => {
   pausedAt = Date.now();
   if (active && pausedAt - startedAt < OWN_PAUSE_MS) play(video);
 }, true);
-document.addEventListener('play', () => { pausedAt = 0; }, true);
+document.addEventListener('play', () => { pausedAt = 0; pausedAtKey = false; }, true);
+window.addEventListener('keydown', (evt) => {
+  const video = getVideo();
+  // A held key repeats after YouTube's own pause.
+  if (!evt.repeat) pausedAtKey = !!video && video.paused;
+}, true);
 document.addEventListener('ended', stop, true);
 
 configAddChangeListener('searchOverVideo', ({ detail }) => { if (!detail.newValue) stopAndPause(); });

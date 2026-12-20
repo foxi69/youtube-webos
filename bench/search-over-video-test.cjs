@@ -7,7 +7,8 @@
  *   node bench/search-over-video-test.cjs <bundle> [legacy|modern]
  *
  * jsdom plays nothing: play() and pause() only set `paused`, and send the event
- * a moment later, as a browser does.
+ * a moment later, as a browser does. The page's clock stands still unless a
+ * case moves it, so a slow run changes nothing.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = require('./harness.cjs');
 
@@ -19,6 +20,7 @@ const PREVIEWS = 'yt.leanback.default::inline-playback-enabled';
 const OWN = '{"data":true,"creation":1}';
 
 async function boot(config = {}) {
+  let clock = Date.now();
   const { win, doc, errors } = bootPage({
     code,
     html: `<!doctype html><html><head></head><body class="WEB_PAGE_TYPE_BROWSE"><ytlr-app><ytlr-player>
@@ -30,6 +32,9 @@ async function boot(config = {}) {
     }, config),
     setup(w) {
       w.fetch = () => new Promise(() => {});
+      w.Date.now = () => clock;
+      // YouTube's player: a stop unloads the video.
+      w._yttv = { Gn: { stopVideo() { const v = w.document.querySelector('video'); v.pause(); v.__at = 0; } } };
       w.localStorage.setItem(PREVIEWS, OWN);
       const M = w.HTMLMediaElement.prototype;
       const state = new WeakMap();
@@ -53,6 +58,9 @@ async function boot(config = {}) {
   await wait(30);
   return {
     win, doc, errors, video, page,
+    later: (ms) => { clock += ms; },
+    key: (keyCode) => video.dispatchEvent(Object.assign(new win.Event('keydown', { bubbles: true }), { keyCode })),
+    stopVideo: () => win._yttv.Gn.stopVideo(),
     shown: () => doc.documentElement.classList.contains(CLASS),
     previews: () => win.localStorage.getItem(PREVIEWS)
   };
@@ -87,15 +95,60 @@ run(async () => {
   {
     const env = await boot();
     env.video.pause();
-    await wait(600);
+    await wait(30);
+    env.later(600);
     await env.page('SEARCH');
     t(n('a video the viewer had paused stays paused'), env.video.paused && !env.shown());
   }
 
   {
     const env = await boot();
+    env.video.pause();
+    env.later(200);
+    env.key(405);
     await env.page('SEARCH');
-    await wait(600);
+    t(n('...also when Yellow comes right after the pause'), env.video.paused && !env.shown());
+    env.video.play();
+    await env.page('WATCH');
+    env.key(405);
+    env.video.pause();
+    await env.page('SEARCH');
+    t(n('played again: the next search leaves it playing'), !env.video.paused && env.shown());
+  }
+
+  {
+    const env = await boot();
+    env.key(405);
+    await env.page('SEARCH');
+    env.stopVideo();
+    await wait(30);
+    t(n('YouTube stops the player as the search opens: the video stays loaded and plays on'),
+      !env.video.paused && env.video.currentTime === 10 && env.shown());
+    env.later(600);
+    env.stopVideo();
+    t(n('...a later stop goes through'), env.video.paused && env.video.currentTime === 0);
+  }
+
+  {
+    const env = await boot({ searchOverVideo: false });
+    await env.page('SEARCH');
+    env.stopVideo();
+    t(n('off: YouTube stops the player as it likes'), env.video.paused && env.video.currentTime === 0);
+  }
+
+  {
+    const env = await boot();
+    await env.page('SEARCH');
+    setting(env.win, 'videoPreviews').pick('Without sound');
+    t(n('Video previews changed during the search: still off'), env.previews() === '{"data":false}', env.previews());
+    await env.page('WATCH');
+    t(n('...and as set once the search is left'), env.previews() === '{"data":true}', env.previews());
+  }
+
+  {
+    const env = await boot();
+    await env.page('SEARCH');
+    env.later(600);
     env.video.pause();
     await wait(30);
     t(n('paused by the viewer during the search: stays paused, in view'), env.video.paused && env.shown());
