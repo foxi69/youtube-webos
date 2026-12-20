@@ -43,6 +43,9 @@ const observer = new MutationObserver(() => schedule());
 // bigger than the small tile and beside it. Each time, it is put right.
 const measuresWithoutZoom = !('currentCSSZoom' in Element.prototype);
 const playerObserver = new MutationObserver(() => realignPreview());
+// Between previews the player is not displayed and has no size to go by: one
+// placed before it is shown is put right as it gets its size.
+let playerSize = null;
 let watchedPlayer = null;
 
 function zoomOf(el) {
@@ -55,8 +58,13 @@ function watchPlayer() {
   const player = measuresWithoutZoom && thumb !== 1 ? document.querySelector('ytlr-player#player-container') : null;
   if (player === watchedPlayer) return;
   playerObserver.disconnect();
+  if (playerSize) playerSize.disconnect();
   watchedPlayer = player;
-  if (player) playerObserver.observe(player, { attributes: true, attributeFilter: ['style'] });
+  if (!player) return;
+  playerObserver.observe(player, { attributes: true, attributeFilter: ['style'] });
+  if (!window.ResizeObserver) return;
+  if (!playerSize) playerSize = new ResizeObserver(() => realignPreview());
+  playerSize.observe(player);
 }
 
 /** The virtual list's redraw: `A` in YouTube's build of 2026-12. */
