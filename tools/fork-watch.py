@@ -233,7 +233,7 @@ def retitle(report):
         return
     path = f"/repos/{REPO}/issues/{report['number']}"
     # Only the watcher's own comments: anyone can write one that looks the same.
-    heads = [c['body'].split('\n')[0][2:].strip() for c in get_all(path + '/comments')
+    heads = [c['body'].split('\n')[0][2:].strip() for c in get_all(path + '/comments', limit=sys.maxsize)
              if c['user']['login'] == report['user']['login'] and c['body'].startswith('# Fork watch ')]
     if heads and report['title'] != heads[-1] + NEWEST:
         request('PATCH', path, {'title': heads[-1] + NEWEST})

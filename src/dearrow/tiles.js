@@ -299,6 +299,7 @@ export function newVideo(id, own) {
     looking: false,
     retryAt: 0,
     randomInfo: null,
+    randomRetryAt: 0,
     title: null,
     thumb: null,
     resolved: false,

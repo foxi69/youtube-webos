@@ -167,7 +167,8 @@ function settlePrefix(prefix, answer) {
 async function randomFrameTime(videoId, video) {
   let info = video.raw && video.raw.randomTime != null ? video.raw : null;
   if (!info) {
-    if (!video.randomInfo && !video.randomRetryAt) {
+    if (!video.randomInfo && Date.now() >= video.randomRetryAt) {
+      video.randomRetryAt = 0;
       video.randomInfo = fetchJsonWithTimeout(
         `${BRANDING_API}?videoID=${videoId}`,
         FETCH_TIMEOUT_MS,

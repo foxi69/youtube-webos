@@ -104,6 +104,7 @@ function boot(cfg, opts = {}) {
   const fakeFetch = (url) => {
     url = String(url);
     fetched.push(url);
+    if (url.indexOf('/oembed?') !== -1 && opts.onOembed) opts.onOembed();
     if (url.indexOf('/oembed?') !== -1 && opts.failOembed-- > 0) return Promise.reject(new Error('offline'));
     const byId = /[?&]videoID=([\w-]{11})/.exec(url);
     if (byId) {
@@ -457,7 +458,7 @@ run(async () => {
   }
 
   // ---- The original title is due again before the random time is ----
-  {
+  for (const passes of [false, true]) {
     let clock = 0;
     const opts = { failOembed: 1 };
     opts.slowById = () => new Promise((resolve) => setTimeout(() => {
@@ -474,9 +475,17 @@ run(async () => {
     await waitFor(() => clock === 5000, 2000);
     await wait(100);
     clock = 60000;
+    if (passes) opts.onOembed = () => { clock = 65000; };
     show();
     await waitFor(() => asks('/oembed?') === 2, 2000);
     await wait(100);
+    if (passes) {
+      t('the minute of the random time ends while the original title is asked: it is asked in the same lookup', asks('videoID=nosubmit001') === 2, String(asks('videoID=nosubmit001')));
+      show();
+      await wait(100);
+      t('...once', asks('videoID=nosubmit001') === 2 && asks('/oembed?') === 2, `${asks('videoID=nosubmit001')} ${asks('/oembed?')}`);
+      continue;
+    }
     t('the original title asked again after its minute: the random time waits for its own', asks('/oembed?') === 2 && asks('videoID=nosubmit001') === 1,
       `${asks('/oembed?')} ${asks('videoID=nosubmit001')}`);
     clock = 65000;
