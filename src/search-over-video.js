@@ -112,14 +112,15 @@ export function closeSearchOverVideo(repeat) {
   ResolveCommandRegistry.getInstance().then((registry) => {
     // Left meanwhile, also when another search is open by now, or pressed again.
     if (!active || turn !== closeTurn) return;
-    sentAt = Date.now();
     // shortcut: a playlist is not carried along, add its id when someone misses it.
-    registry.dispatchCommand(watchPageGone
+    const command = watchPageGone
       ? { watchEndpoint: {
         videoId: document.getElementById(SELECTORS.PLAYER_ID).getVideoData().video_id,
         startTimeSeconds: Math.floor(getVideo().currentTime)
       } }
-      : { signalAction: { signal: 'HISTORY_BACK' } });
+      : { signalAction: { signal: 'HISTORY_BACK' } };
+    sentAt = Date.now();
+    registry.dispatchCommand(command);
   }).catch((err) => console.warn('[SearchOverVideo] Could not go back to the video:', err));
   return true;
 }

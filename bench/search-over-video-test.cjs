@@ -195,6 +195,22 @@ run(async () => {
     t(n('...its own Yellow closes it'), env.sent.length === 1, JSON.stringify(env.sent));
   }
 
+  {
+    const env = await boot();
+    const player = env.doc.getElementById('ytlr-player__player-container-player');
+    await env.page('SEARCH');
+    env.stopVideo();
+    player.getVideoData = () => { throw new Error('not ready'); };
+    env.later(600);
+    env.key(405);
+    await wait(30);
+    player.getVideoData = () => ({ video_id: 'abc' });
+    env.later(600);
+    env.key(405);
+    await wait(30);
+    t(n('the way back could not be put together: the next Yellow tries again at once'), env.sent.length === 1, JSON.stringify(env.sent));
+  }
+
   for (const then of [19, 405]) {
     const env = await boot({}, true);
     await env.page('SEARCH');
