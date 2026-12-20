@@ -167,7 +167,7 @@ function settlePrefix(prefix, answer) {
 async function randomFrameTime(videoId, video) {
   let info = video.raw && video.raw.randomTime != null ? video.raw : null;
   if (!info) {
-    if (!video.randomInfo) {
+    if (!video.randomInfo && !video.randomRetryAt) {
       video.randomInfo = fetchJsonWithTimeout(
         `${BRANDING_API}?videoID=${videoId}`,
         FETCH_TIMEOUT_MS,
@@ -371,7 +371,8 @@ async function lookup(videoId, prefetch) {
   // Decided since it was queued (a tile asked again meanwhile).
   if (video.fetched && video.resolved && !video.stale && !retryDue(video)) return;
   video.looking = true;
-  video.randomRetryAt = 0;
+  // Kept until it is due: a lookup for the original title may come sooner.
+  if (Date.now() >= video.randomRetryAt) video.randomRetryAt = 0;
   try {
     if (!video.fetched && titlesOnly()) {
       // The original titles alone: DeArrow is not asked. Marked, so it is

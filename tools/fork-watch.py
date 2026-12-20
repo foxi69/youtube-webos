@@ -93,6 +93,7 @@ DOCS_RE = re.compile(
 # change more than was read, so it is not judged by them.
 MAX_COMMIT_FILES = 300
 DRY_RUN = os.environ.get('DRY_RUN') == '1'
+NEWEST = ' (newest comment)'  # after a report's title once it has comments
 LABEL = 'fork-watch'
 STATE_TITLE = 'Fork watch state'
 MARKER_RE = re.compile(r'<!-- fork-watch-last-run: (\S+) -->')
@@ -224,6 +225,19 @@ def open_report():
     issues = get_all(f'/repos/{REPO}/issues', {'labels': LABEL, 'state': 'open'}, required=True)
     return next((i for i in issues if i['title'].startswith('Fork watch ')
                  and i['title'] != STATE_TITLE and 'pull_request' not in i), None)
+
+
+def retitle(report):
+    """Gives an open report the title of its newest comment, when the run that posted it could not."""
+    if not report or DRY_RUN:
+        return
+    path = f"/repos/{REPO}/issues/{report['number']}"
+    # Only the watcher's own comments: anyone can write one that looks the same.
+    heads = [c['body'].split('\n')[0][2:].strip() for c in get_all(path + '/comments')
+             if c['user']['login'] == report['user']['login'] and c['body'].startswith('# Fork watch ')]
+    if heads and report['title'] != heads[-1] + NEWEST:
+        request('PATCH', path, {'title': heads[-1] + NEWEST})
+        print(f"Set the title of #{report['number']}:", heads[-1])
 
 
 def last_run_time(state):
@@ -615,6 +629,7 @@ def main():
         # next run, so a later report still lists them.
         print(f'Nothing new ({len(SKIPPED)} commit(s) left out, kept for the next report).')
         save_state(now, state, known, FAILED | {c['fork'] for c in SKIPPED})
+        retitle(open_report())
         return
 
     title = f"Fork watch {now.strftime('%Y-%m-%d')}: {sum(len(c) for _, c in forks)} commit(s) on {len(forks)} fork(s), {len(pulls)} PR(s), {len(issues)} issue(s)"
@@ -630,9 +645,6 @@ def main():
     posted = cut(body)
     report = open_report()
     if report:
-        # The title first: if either call fails, nothing is marked as posted
-        # yet and the next run does both again.
-        request('PATCH', f"/repos/{REPO}/issues/{report['number']}", {'title': f'{title} (newest comment)'})
         request('POST', f"/repos/{REPO}/issues/{report['number']}/comments", {'body': f'# {title}\n\n{posted}'})
         print(f"Commented on #{report['number']}:", title)
     else:
@@ -647,6 +659,10 @@ def main():
         else:
             pending.add(c['fork'])
     save_state(now, state, known, FAILED | pending)
+    # Last: if it fails, the comment above is already marked as posted, and the
+    # next run sets the title (retitle).
+    if report:
+        request('PATCH', f"/repos/{REPO}/issues/{report['number']}", {'title': title + NEWEST})
 
 
 if __name__ == '__main__':

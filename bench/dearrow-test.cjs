@@ -104,8 +104,10 @@ function boot(cfg, opts = {}) {
   const fakeFetch = (url) => {
     url = String(url);
     fetched.push(url);
+    if (url.indexOf('/oembed?') !== -1 && opts.failOembed-- > 0) return Promise.reject(new Error('offline'));
     const byId = /[?&]videoID=([\w-]{11})/.exec(url);
     if (byId) {
+      if (opts.slowById) return opts.slowById();
       // The last of them an error answer, the ones before it no answer at all.
       if (opts.failById > 0) return --opts.failById ? Promise.reject(new Error('offline')) : Promise.resolve({ ok: false, status: 503, json: () => Promise.reject(new Error('no JSON')) });
       const body = BRANDING[byId[1]] || NOSUBMIT[byId[1]] || { titles: [], thumbnails: [], randomTime: 0.5, videoDuration: 60 };
@@ -452,6 +454,35 @@ run(async () => {
     showAt(120000);
     await waitFor(framed, 2000);
     t('...a minute after that: asked again, and its frame', asks() === 3 && framed(), asks() + ' ' + images.join(' '));
+  }
+
+  // ---- The original title is due again before the random time is ----
+  {
+    let clock = 0;
+    const opts = { failOembed: 1 };
+    opts.slowById = () => new Promise((resolve) => setTimeout(() => {
+      clock += 5000;
+      opts.slowById = null;
+      resolve({ ok: false, status: 503, json: () => Promise.reject(new Error('no JSON')) });
+    }, 150));
+    const { win, fetched, parse } = boot({ dearrowThumbnailFallback: 'random', dearrowUntranslatedTitles: true }, opts);
+    const start = win.Date.now();
+    win.Date.now = () => start + clock;
+    const asks = (what) => fetched.filter((u) => u.indexOf(what) !== -1).length;
+    const show = () => parse(browse([tile('nosubmit001', 'Nothing submitted')]));
+    show();
+    await waitFor(() => clock === 5000, 2000);
+    await wait(100);
+    clock = 60000;
+    show();
+    await waitFor(() => asks('/oembed?') === 2, 2000);
+    await wait(100);
+    t('the original title asked again after its minute: the random time waits for its own', asks('/oembed?') === 2 && asks('videoID=nosubmit001') === 1,
+      `${asks('/oembed?')} ${asks('videoID=nosubmit001')}`);
+    clock = 65000;
+    show();
+    await waitFor(() => asks('videoID=nosubmit001') === 2, 2000);
+    t('...and is asked then', asks('videoID=nosubmit001') >= 2, String(asks('videoID=nosubmit001')));
   }
 
   // ---- A frame YouTube does not have (a live stream) keeps YouTube's thumbnail ----

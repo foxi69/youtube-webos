@@ -547,7 +547,7 @@ if posts:
           (len(summary), summary[:80]))
 
 # --- main(): commits left out are listed in a report, and alone open none ---
-def run_main(commits, files_of, cut=None, open_issues=(), comments=None, renamed=None, answers=None):
+def run_main(commits, files_of, cut=None, open_issues=(), comments=None, renamed=None, answers=None, calls=None):
     spec.loader.exec_module(fw)
     fw.time.sleep = lambda s: None
     if cut:
@@ -566,16 +566,13 @@ def run_main(commits, files_of, cut=None, open_issues=(), comments=None, renamed
     }
     for c in commits:
         routes['/repos/dev/youtube-webos/commits/' + c['sha']] = files(*files_of[c['sha']])
+    routes[('POST', '/repos/me/youtube-webos/issues')] = {'number': 7}
     routes.update(answers or {})
     api = Api(routes)
-
-    def route(method, path, body=None, params=None):
-        if method == 'POST' and path == '/repos/me/youtube-webos/issues':
-            api.calls.append((method, path, body, params))
-            return {'number': 7}, ''
-        return api(method, path, body, params)
-    fw.request = route
-    fw.get = lambda path, params=None: route('GET', path, params=params)[0]
+    if calls is not None:
+        api.calls = calls
+    fw.request = api
+    fw.get = lambda path, params=None: api('GET', path, params=params)[0]
     fw.dt = type('dtmod', (), {'datetime': FixedNow, 'timedelta': dt.timedelta, 'timezone': dt.timezone})
     fw.main()
     posts = [c[2] for c in api.calls if c[0] == 'POST' and c[1] == '/repos/me/youtube-webos/issues']
@@ -624,16 +621,27 @@ check('main: ...the comment has the title and the commit, which is marked as rep
 check('main: ...the issue takes the title of that comment, and is still found as the open report',
       renamed == [('/repos/me/youtube-webos/issues/6', comments[0][1].split('\n')[0][2:] + ' (newest comment)')] and
       renamed[0][1].startswith('Fork watch '), renamed)
-posted, stopped = [], False
+calls, stopped = [], False
 try:
-    run_main([code_c], {code_c['sha']: ['src/ui.js']}, open_issues=[{'number': 6, 'title': 'Fork watch 2026-11-10: 1 commit(s)'}],
-             answers={('PATCH', '/repos/me/youtube-webos/issues/6'): http_error(502),
-                      ('POST', '/repos/me/youtube-webos/issues/6/comments'): lambda p: posted.append(1),
-                      ('POST', '/repos/me/youtube-webos/issues'): lambda p: posted.append(1)})
+    run_main([code_c], {code_c['sha']: ['src/ui.js']}, calls=calls, open_issues=[{'number': 6, 'title': 'Fork watch 2026-11-10: 1 commit(s)'}],
+             answers={('PATCH', '/repos/me/youtube-webos/issues/6'): http_error(502)})
 except urllib.error.HTTPError:
     stopped = True
-check('main: ...a title that cannot be set stops the run before the comment: the next run does both',
-      stopped and not posted, (stopped, posted))
+writes = [c[1].split('/issues')[1] for c in calls if c[0] != 'GET']
+check('main: ...a title that cannot be set loses nothing: the comment is posted and marked as posted before it',
+      stopped and writes == ['/6/comments', '', '/7', '/6'], (stopped, writes))
+bot, other = {'login': 'github-actions[bot]'}, {'login': 'someone'}
+old = {'number': 6, 'title': 'Fork watch 2026-11-10: 1 commit(s)', 'user': bot}
+said = [{'user': bot, 'body': '# Fork watch 2026-11-11: 2 commit(s)\n\nA'}, {'user': bot, 'body': '# Fork watch 2026-11-12: 3 commit(s)\n\nB'},
+        {'user': other, 'body': '# Fork watch 2026-11-13: not ours'}, {'user': bot, 'body': 'Thanks'}]
+new = 'Fork watch 2026-11-12: 3 commit(s) (newest comment)'
+for name, issue, comments_there, want in [
+        ('an older title is set to the newest comment of the watcher', old, said, [('/repos/me/youtube-webos/issues/6', new)]),
+        ('a title that is right is left alone', dict(old, title=new), said, []),
+        ('a report without comments keeps its title', old, said[2:], [])]:
+    renamed = []
+    run_main([], {}, renamed=renamed, open_issues=[issue], answers={'/repos/me/youtube-webos/issues/6/comments': comments_there})
+    check('main: nothing new: ' + name, renamed == want, renamed)
 comments = []
 reports, known, retry = run_main([code_c], {code_c['sha']: ['src/ui.js']}, comments=comments,
                                  open_issues=[{'number': 9, 'title': fw.STATE_TITLE}])
