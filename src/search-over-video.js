@@ -25,7 +25,7 @@ const PAUSE_KEYS = [19, 178, 179];
 
 let wasWatch = isWatchPage();
 let pausedAt = 0; // 0: no pause since it last played
-let pausedAtKey = false; // already paused as the last key went down: by the viewer, not for the search
+let pausedAtKey = false; // already paused as the last key or pointer button went down: by the viewer, not for the search
 let startedAt = 0;
 let active = false;
 let heldPlayer = null;
@@ -45,6 +45,14 @@ export const isSearchOverVideo = () => active;
 function play(video) {
   const started = video.play();
   if (started && started.catch) started.catch(() => { /* paused again meanwhile */ });
+}
+
+function playerHas(videoId) {
+  try {
+    return document.getElementById(SELECTORS.PLAYER_ID).getVideoData().video_id === videoId;
+  } catch {
+    return false; // not known: YouTube loads it then
+  }
 }
 
 /**
@@ -75,8 +83,7 @@ function holdPlayer() {
       const again = openedAgain && Date.now() - sentAt < SENT_WAIT_MS && vars && vars.video_id === openedAgain;
       openedAgain = '';
       const video = getVideo();
-      if (!again || !video || !video.currentTime || video.ended ||
-        document.getElementById(SELECTORS.PLAYER_ID)?.getVideoData?.()?.video_id !== vars.video_id) return load.call(this, vars, ...rest);
+      if (!again || !video || !video.currentTime || video.ended || !playerHas(vars.video_id)) return load.call(this, vars, ...rest);
       // The new page's button learns only from a change that the video plays.
       if (!video.paused) video.pause();
       play(video);
@@ -168,10 +175,14 @@ document.addEventListener('pause', (evt) => {
   if (active && pausedAt - startedAt < OWN_PAUSE_MS) play(video);
 }, true);
 document.addEventListener('play', () => { pausedAt = 0; pausedAtKey = false; }, true);
-window.addEventListener('keydown', (evt) => {
+function notePaused() {
   const video = getVideo();
+  pausedAtKey = !!video && video.paused;
+}
+window.addEventListener('mousedown', notePaused, true);
+window.addEventListener('keydown', (evt) => {
   // A held key repeats after YouTube's own pause.
-  if (!evt.repeat) pausedAtKey = !!video && video.paused;
+  if (!evt.repeat) notePaused();
   // What stops the video from here on is the viewer's.
   if (PAUSE_KEYS.includes(evt.keyCode)) startedAt = 0;
 }, true);

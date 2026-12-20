@@ -207,7 +207,7 @@ run(async () => {
     t(n('...on the video Yellow is YouTube\'s again'), env.key(405) && env.sent.length === 1);
   }
 
-  {
+  for (const how of [() => undefined, () => { throw new Error('not ready'); }]) {
     const env = await boot();
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     player.getVideoData = () => ({ video_id: 'abc' });
@@ -216,11 +216,22 @@ run(async () => {
     env.later(600);
     env.key(405);
     await wait(30);
-    player.getVideoData = () => undefined;
+    player.getVideoData = how;
     await env.page('WATCH');
     let loaded;
     try { loaded = env.load('abc'); } catch (e) { loaded = String(e); }
-    t(n('YouTube does not say which video the player has: the page loads its own'), env.sent.length === 1 && loaded === 'abc', loaded);
+    t(n(`YouTube does not say which video the player has (${how}): the page loads its own`), env.sent.length === 1 && loaded === 'abc', loaded);
+  }
+
+  {
+    const env = await boot();
+    const click = () => env.video.dispatchEvent(new env.win.MouseEvent('mousedown', { bubbles: true }));
+    click();
+    env.video.pause();
+    env.later(1000);
+    click();
+    await env.page('SEARCH');
+    t(n('paused with the pointer, then the search opened with it: stays paused'), env.video.paused && !env.shown());
   }
 
   {
