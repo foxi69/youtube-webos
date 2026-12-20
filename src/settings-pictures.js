@@ -64,7 +64,9 @@ function home(key) {
   }
   const bright = key === 'uiBrightness' ? look.get('uiBrightness') / 100 : 1;
   const logo = look.get('logoStyle');
-  const clock = key !== 'clockHiddenInMenus' ? look.get('clockMode') : on(key) ? 'off' : CLOCK[look.get('clockMode')] ? look.get('clockMode') : 'time';
+  // A row greyed out until something else is on is drawn as with that on: here, and for DeArrow and SponsorBlock.
+  const clock = key === 'clockHiddenInMenus' && on(key) ? 'off' :
+    !CLOCK[look.get('clockMode')] && /^(?:clockHiddenInMenus|showWatchTime|clockBackground)$/.test(key) ? 'time' : look.get('clockMode');
   const tiles = keep.slice(0, 6).map((x) => {
     const [kind, title, badge] = x.tile;
     return `<div class="t${x === hit ? ' hit' : ''}"><div class="p">${art(x.i)}${kind === 'hideWatchedVideos' ? '<span class="wb"></span>' : ''}` +
@@ -176,7 +178,7 @@ const PARTS = [['hook', 0, 2.4, 'Hook'], ['intro', 3.4, 6, 'Intro'], ['sponsor',
 
 function sponsor(key) {
   const part = PARTS.filter((p) => 'sbMode_' + p[0] === key)[0] || PARTS[2];
-  const sb = on('enableSponsorBlock');
+  const sb = key !== 'enableSponsorBlock' || on(key);
   const marks = !sb ? '' : PARTS.filter((p) => look.get('sbMode_' + p[0]) !== 'disable').map((p) =>
     `<i style="left:${p[1]}%;width:${p[2]}%;background:${look.colour('sbMode_' + p[0])}${p === part ? ';top:-8px;height:24px;border-radius:4px' : ''}"></i>`).join('');
   const skipKey = skipKeyName();
@@ -201,7 +203,7 @@ function sponsor(key) {
 const ARROW = (px, style) => `<svg viewBox="0 0 36 36" style="width:${px}px;height:${px}px;${style}"><circle cx="18" cy="18" r="18" fill="#1213bd"/><circle cx="18" cy="18" r="13" fill="#88c9f9"/><circle cx="18" cy="18" r="7" fill="#0a62a5"/></svg>`;
 
 function dearrow(key) {
-  const da = on('enableDeArrow');
+  const da = key !== 'enableDeArrow' || on(key);
   const kept = key === 'dearrowCasualMode' && on(key);
   const voted = da && on('dearrowCrowdTitles') && !kept;
   const spare = key === 'dearrowThumbnailFallback' ? look.get(key) : '';

@@ -392,6 +392,16 @@ run(async () => {
   t(n('every row and choice has a drawing'), walked > 60 && !bare.length, walked + ' ' + bare.join());
   t(n('...and it changes with the choice, but for what works unseen'), !still.length, still.join());
 
+  for (const [topic, main, key, seen] of [['Appearance', 'clockMode', 'clockBackground', /20:15/], ['DeArrow', 'enableDeArrow', 'dearrowCrowdTitles', /With DeArrow/], ['SponsorBlock', 'enableSponsorBlock', 'sbMode_sponsor', /skipped/]]) {
+    const other = setting(win, main);
+    const was = other.value;
+    if (main === 'clockMode') other.pick('Off'); else other.set(false);
+    goTo(topic, key);
+    await wait(250);
+    t(n(`${key}, greyed out: its drawing still shows what it does`), lit().classList.contains('dead') && seen.test(drawing()), drawing().slice(-300));
+    if (main === 'clockMode') other.pick(was); else other.set(/On/.test(was));
+  }
+
   // ---- The keys named on the screen ----
   setting(win, 'sbMode_intro').pick('Ask first');
   t(n('the drawing names the key that skips'), goTo('SponsorBlock', 'sbMode_intro') && (await wait(250), /Press Blue to skip/.test(drawing())), drawing().slice(-400));
