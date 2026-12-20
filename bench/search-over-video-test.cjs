@@ -208,6 +208,22 @@ run(async () => {
   }
 
   {
+    const env = await boot();
+    const player = env.doc.getElementById('ytlr-player__player-container-player');
+    player.getVideoData = () => ({ video_id: 'abc' });
+    await env.page('SEARCH');
+    env.stopVideo();
+    env.later(600);
+    env.key(405);
+    await wait(30);
+    player.getVideoData = () => undefined;
+    await env.page('WATCH');
+    let loaded;
+    try { loaded = env.load('abc'); } catch (e) { loaded = String(e); }
+    t(n('YouTube does not say which video the player has: the page loads its own'), env.sent.length === 1 && loaded === 'abc', loaded);
+  }
+
+  {
     const env = await boot({}, true);
     await env.page('SEARCH');
     env.later(600);

@@ -76,7 +76,7 @@ function holdPlayer() {
       openedAgain = '';
       const video = getVideo();
       if (!again || !video || !video.currentTime || video.ended ||
-        document.getElementById(SELECTORS.PLAYER_ID).getVideoData().video_id !== vars.video_id) return load.call(this, vars, ...rest);
+        document.getElementById(SELECTORS.PLAYER_ID)?.getVideoData?.()?.video_id !== vars.video_id) return load.call(this, vars, ...rest);
       // The new page's button learns only from a change that the video plays.
       if (!video.paused) video.pause();
       play(video);
