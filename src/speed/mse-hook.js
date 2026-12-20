@@ -162,7 +162,7 @@ function attachElementShim(el, timeMap, { onRateRequest }) {
 
 export function installMseHook(
   win,
-  { getSpeed, createAudioSink, onRateRequest, onError, onNativeAudio }
+  { getSpeed, createAudioSink, onRateRequest, onError, onNativeAudio, onSinkClosed }
 ) {
   const origAddSourceBuffer = win.MediaSource.prototype.addSourceBuffer;
   const origCreateObjectURL = win.URL.createObjectURL;
@@ -264,6 +264,9 @@ export function installMseHook(
       });
       const fakeSb = new FakeAudioSourceBuffer(win, mime, speed, sink, onError);
       session.audio = fakeSb;
+      // The player let the video go: its engine's timer and AudioContext end too.
+      // Not at a page change, the video can play on behind another page.
+      if (onSinkClosed) this.addEventListener('sourceclose', () => onSinkClosed(sink));
       return fakeSb;
     } else {
       return origAddSourceBuffer.call(this, mime);

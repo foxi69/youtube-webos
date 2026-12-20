@@ -9,7 +9,7 @@
  * No Chromium 38 downgrade here - the point is to exercise the code paths that
  * ONLY run on a modern engine (no polyfills, emoji font or buffer limit). It runs in a Chrome 87 environment, webOS 22's engine.
  */
-const { createReporter, readBundle, bootPage, trustedKey } = require('./harness.cjs');
+const { createReporter, readBundle, bootPage, trustedKey, settingsOpen } = require('./harness.cjs');
 
 // webOS 23 (the modern code paths) in Chrome 87, webOS 22's engine.
 const { win, errors, threw } = bootPage({
@@ -36,7 +36,7 @@ setTimeout(() => {
   let keyThrew = null;
   try { trustedKey(win, 404); } catch (e) { keyThrew = e; }
   t('green key opens the settings panel without throwing',
-    !keyThrew && !!win.document.querySelector('.foxtended-ui-container'), keyThrew && keyThrew.message);
+    !keyThrew && settingsOpen(win), keyThrew && keyThrew.message);
   t('no error while opening the panel', errors.length === 0, errors[0]);
 
   const src = readBundle();

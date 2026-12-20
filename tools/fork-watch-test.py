@@ -93,6 +93,8 @@ check('esc: GH-123 gets one invisible separator, nothing else',
       fw.esc('Fix GH-123') == 'Fix GH&#8203;-123', fw.esc('Fix GH-123'))
 check('esc: #12 and @bob get one separator each',
       fw.esc('#12 @bob') == '#&#8203;12 @&#8203;bob', fw.esc('#12 @bob'))
+check('esc: an entity in a title stays text, no @mention out of it',
+      fw.esc('&#64;bob') == '&amp;#&#8203;64;bob', fw.esc('&#64;bob'))
 check('esc: an issue address in a title goes through redirect.github.com',
       'https://github.com/' not in out and 'https://redirect.github.com/up/youtube-webos/issues/9' in out, out)
 check('code: a branch with a backtick stays one code span', fw.code('a`b') == '``a`b``', fw.code('a`b'))

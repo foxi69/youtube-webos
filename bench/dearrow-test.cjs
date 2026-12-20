@@ -106,6 +106,7 @@ function boot(cfg, opts = {}) {
     fetched.push(url);
     const byId = /[?&]videoID=([\w-]{11})/.exec(url);
     if (byId) {
+      if (opts.failById-- > 0) return Promise.reject(new Error('offline'));
       const body = BRANDING[byId[1]] || NOSUBMIT[byId[1]] || { titles: [], thumbnails: [], randomTime: 0.5, videoDuration: 60 };
       const none = !BRANDING[byId[1]];
       return Promise.resolve({ ok: !none, status: none ? 404 : 200, json: () => Promise.resolve(JSON.parse(JSON.stringify(body))) });
@@ -428,6 +429,21 @@ run(async () => {
     t('the random frame is asked for at randomTime x length', images.some((u) => u.indexOf('videoID=nosubmit001&time=30&generateNow=true') !== -1), images.join(' '));
     const thumb = decodeURIComponent(tileThumb(itemsOf(r)[0]));
     t('the start frame stands in while it renders', thumb.indexOf('i.ytimg.com/vi/nosubmit001/hq1.jpg') !== -1, thumb);
+  }
+
+  // ---- Its random time could not be asked: asked again, not given up ----
+  {
+    const { win, images, parse } = boot({ dearrowThumbnailFallback: 'random' }, { failById: 1 });
+    const r = parse(browse([tile('nosubmit001', 'Nothing submitted')]));
+    await waitFor(() => tileThumb(itemsOf(r)[0]).indexOf('/vi/nosubmit001/hq1.jpg') !== -1, 2000);
+    const asked = () => images.some((u) => u.indexOf('videoID=nosubmit001&time=30') !== -1);
+    t('the random time not answered: the start frame', !asked() && tileThumb(itemsOf(r)[0]).indexOf('/vi/nosubmit001/hq1.jpg') !== -1, images.join(' '));
+    // The video is decided again when it is shown after a change of the settings.
+    setting(win, 'dearrowCrowdTitles').set(false);
+    await wait(50);
+    parse(browse([tile('nosubmit001', 'Nothing submitted')]));
+    await waitFor(asked, 2000);
+    t('...decided again: the random time is asked again, and its frame', asked(), images.join(' '));
   }
 
   // ---- A frame YouTube does not have (a live stream) keeps YouTube's thumbnail ----

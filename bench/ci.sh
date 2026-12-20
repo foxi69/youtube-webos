@@ -106,6 +106,13 @@ fork_watch() {
 }
 
 fork_watch
+# perf_mon is a dev tool, not part of the app, and not measured. Before the
+# app's own build, so that dist/ is left with the app in it.
+if [ ${#env[@]} -eq 0 ]; then
+  build --env perf
+  run perfmon-test "$B" legacy
+  flush
+fi
 build
 run polyfill-conformance
 run luna-release-test
@@ -240,11 +247,5 @@ run speed-reload-state-test "$M" modern
 run handover-quality-test "$M"
 
 flush
-# perf_mon is a dev tool, not part of the app, and not measured.
-if [ ${#env[@]} -eq 0 ]; then
-  build --env perf
-  run perfmon-test "$B" legacy
-  flush
-fi
 
 echo "=== all tests passed"

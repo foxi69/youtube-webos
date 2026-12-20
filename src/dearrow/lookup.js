@@ -168,7 +168,8 @@ async function randomFrameTime(videoId, video) {
         { bodyOn: [404] }
       ).then(
         (res) => (res.data && typeof res.data === 'object' ? res.data : null),
-        () => null
+        // Failed, not answered: asked again the next time it is needed.
+        () => { video.randomInfo = null; return null; }
       );
     }
     info = await video.randomInfo;

@@ -470,6 +470,8 @@ def esc(text):
     table cell break, no HTML, no link brackets or code spans broken, and no
     @mention (it would notify that user) or #123 reference (it would link to
     our own issue of that number, and put the report on its timeline)."""
+    # First, before our own entities: a title's &#64;name would come out as @name.
+    text = text.replace('&', '&amp;')
     text = text.replace('\\', '\\\\')
     for ch in '|[]`':
         text = text.replace(ch, '\\' + ch)

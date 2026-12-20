@@ -59,6 +59,7 @@ function boot({ webCodecs = false } = {}) {
       win.MediaSource = class {
         constructor() { this.readyState = 'open'; }
         addSourceBuffer() { return realSb(); }
+        addEventListener() {}
         get sourceBuffers() { return { length: 0, item: () => undefined }; }
       };
       win.MediaSource.isTypeSupported = () => true;
