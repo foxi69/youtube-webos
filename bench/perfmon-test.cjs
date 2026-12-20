@@ -118,6 +118,28 @@ run(async () => {
   t('a long window is cut to what is kept', Math.round(longRate) === 156, 'rate(30000)=' + longRate);
   win.__PERF.stats.domNodes = 0;
 
+  // The worst long task of the window, not of the whole session.
+  const stats = win.__PERF.stats;
+  stats.longTasks.push({ duration: 5000, at: Date.now() - 60000 });
+  stats.longTaskMeter.add(60);
+  stats.recentLongTasks.push({ at: Date.now(), duration: 60 });
+  t('an old long task raises no alarm now', !win.__PERF.bottlenecks().some((b) => b.id === 'main-thread-blocked'));
+  stats.longTasks.length = 0;
+
+  // An interval cleared with clearTimeout, which clears either kind.
+  const interval = win.setInterval(() => {}, 100000);
+  const listed = !!stats.timers.active[interval];
+  win.clearTimeout(interval);
+  t('an interval cleared with clearTimeout is off the list', listed && !stats.timers.active[interval]);
+
+  // Observers let go make room; one still observing stays.
+  const kept = new win.MutationObserver(() => {});
+  kept.observe(win.document.body, { childList: true });
+  for (let i = 0; i < 1200; i++) new win.MutationObserver(() => {});
+  t('the list of observers stays bounded, with the live ones in it',
+    stats.observers.length <= 500 && stats.observers.indexOf(kept.__perfRec) !== -1, String(stats.observers.length));
+  kept.disconnect();
+
   // Max Thumbnail Quality: the module rewrites the URLs in the responses, so
   // an upgraded tile is a plain url() of a larger size.
   ['maxresdefault.jpg', 'hq720.jpg', 'hqdefault.jpg'].forEach((name, i) => {

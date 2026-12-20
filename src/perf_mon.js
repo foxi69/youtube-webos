@@ -709,6 +709,26 @@ export {};
     return m;
   }
 
+  // Time spent in any of our modules, each moment once: MOD LOAD.
+  var modLoadMeter = new Meter('mod load');
+
+  /**
+   * Adds to a module's time, once its call is off the context stack. A call made
+   * from inside the same module is in that one's time already, and one from
+   * another module of ours is in the mod's.
+   */
+  function chargeModule(origin, d) {
+    if (!origin.ours) return;
+    var inside = false;
+    for (var i = 0; i < contextStack.length; i++) {
+      if (!contextStack[i].ours) continue;
+      if (contextStack[i].module === origin.module) return;
+      inside = true;
+    }
+    moduleMeter(origin.module).add(d);
+    if (!inside) modLoadMeter.add(d);
+  }
+
   function currentContext() {
     return contextStack.length ? contextStack[contextStack.length - 1] : null;
   }
@@ -726,7 +746,7 @@ export {};
         var e = ledgerFor(origin);
         e.meter.add(d);
         e.lastSeen = now();
-        if (origin.ours) moduleMeter(origin.module).add(d);
+        chargeModule(origin, d);
       }, 'charge');
     }
   }
@@ -771,6 +791,7 @@ export {};
 
     longTasks: [],
     longTaskMeter: new Meter('longtask'),
+    recentLongTasks: [], // {at, duration} of the last 5 s
 
     json: {
       parseCount: 0,
@@ -781,8 +802,7 @@ export {};
       byType: {},
       stringifyNative: new Meter('json.stringify.native'),
       stringifyTotal: new Meter('json.stringify.total'),
-      stringifyHook: new Meter('json.stringify.hook'),
-      stringifyPatched: 0
+      stringifyHook: new Meter('json.stringify.hook')
     },
 
     net: {
@@ -909,6 +929,7 @@ export {};
   var nativeStringify = JSON.stringify;
   var innerParseRef = null;
   var outerParseRef = null;
+  var outerStringifyOn = false;
   var parseChainHooked = false;
   // Synthetic origins for the mod's own JSON hooks. The outer-minus-inner
   // delta IS the hook's self time, so charging it here puts adblock's real
@@ -935,7 +956,7 @@ export {};
     var e = ledgerFor(origin);
     e.meter.add(msSpent);
     e.lastSeen = now();
-    moduleMeter(origin.module).add(msSpent);
+    chargeModule(origin, msSpent);
   }
 
   function classifyResponse(text) {
@@ -1053,6 +1074,9 @@ export {};
     JSON.parse = outerParse;
     outerParseRef = outerParse;
 
+    // Re-arming is for JSON.parse: a second wrapper here would count each call twice.
+    if (outerStringifyOn) return parseChainHooked;
+    outerStringifyOn = true;
     JSON.stringify = function (value, replacer, space) {
       var t0 = now();
       var beforeNative = STATS.json.stringifyNative.total;
@@ -1066,11 +1090,6 @@ export {};
           var hookMs = total - nativeMs;
           STATS.json.stringifyHook.add(hookMs > 0 ? hookMs : 0);
           chargeHook(stringifyHookOrigin, hookMs);
-          // json-stringify.ts deep-clones only when it finds a playback
-          // context to flag. Two native passes in one call means it cloned.
-          if (nativeMs > 0 && total > nativeMs * 1.8 && total > 1) {
-            STATS.json.stringifyPatched++;
-          }
         }, 'json.stringify.outer');
       }
     };
@@ -1291,6 +1310,10 @@ export {};
   function registerObserver(rec) {
     rec.id = ++observerSeq;
     STATS.observers.push(rec);
+    // A long session: the oldest one no longer observing makes room.
+    for (var i = 0; STATS.observers.length > 500 && i < STATS.observers.length - 1; i++) {
+      if (!STATS.observers[i].connected) STATS.observers.splice(i, 1);
+    }
     return rec;
   }
 
@@ -1331,7 +1354,7 @@ export {};
               var e = ledgerFor(origin);
               e.meter.add(d);
               e.lastSeen = now();
-              if (origin.ours) moduleMeter(origin.module).add(d);
+              chargeModule(origin, d);
             }, 'mo.charge');
           }
         };
@@ -1415,6 +1438,7 @@ export {};
     var origSetTimeout = window.setTimeout;
     var origSetInterval = window.setInterval;
     var origClearInterval = window.clearInterval;
+    var origClearTimeout = window.clearTimeout;
 
     window.setTimeout = function patchedSetTimeout(fn, delay) {
       if (typeof fn !== 'function') return origSetTimeout.apply(window, arguments);
@@ -1472,6 +1496,11 @@ export {};
     window.clearInterval = function (id) {
       if (STATS.timers.active[id]) delete STATS.timers.active[id];
       return origClearInterval.apply(window, arguments);
+    };
+    // Either call clears either kind of timer.
+    window.clearTimeout = function (id) {
+      if (STATS.timers.active[id]) delete STATS.timers.active[id];
+      return origClearTimeout.apply(window, arguments);
     };
 
     if (OPTIONS.probeRaf && window.requestAnimationFrame) {
@@ -2046,7 +2075,8 @@ export {};
         account: 'Little to do here; the account selector carries no ad surfaces.'
       },
       probe: function () {
-        var hooked = JSON.parse !== nativeParse;
+        // Our own probes sit on JSON.parse too: only what is between them counts.
+        var hooked = OPTIONS.probeJson ? parseChainHooked : JSON.parse !== nativeParse;
         if (!hooked) {
           return { state: 'stalled', detail: 'JSON.parse is not hooked — nothing is filtering.' };
         }
@@ -2658,20 +2688,16 @@ export {};
       pages: ALL_PAGES,
       cost: 'medium',
       expect:
-        'Every JSON.stringify is inspected for a playback context; when found, the object is ' +
-        'deep-cloned and isInlinePlaybackNoAd is set before serialising.',
+        'Every JSON.stringify is inspected for a playback context; when found, the objects on ' +
+        'the way to it are copied and isInlinePlaybackNoAd is set before serialising.',
       fns: ['stringify'],
       probe: function () {
-        var clones = STATS.json.stringifyPatched;
-        var overhead = STATS.json.stringifyHook.window(5000).ms;
+        var recent = STATS.json.stringifyHook.window(5000);
         return {
-          state: clones > 0 ? 'firing' : 'armed',
+          state: recent.count > 0 ? 'firing' : 'armed',
           detail:
-            clones +
-            ' payloads cloned and flagged. ' +
-            fmtMs(overhead) +
-            ' of stringify overhead in the last 5s.',
-          data: { clones: clones }
+            recent.count + ' calls inspected, ' + fmtMs(recent.ms) + ' of stringify overhead in the last 5s.',
+          data: { calls5s: recent.count }
         };
       }
     },
@@ -2862,6 +2888,13 @@ export {};
     error: '\u2716'
   };
 
+  // The 1.2s sweep exists to show the transition, not to judge it. Let the
+  // settled sweep be the one that can raise an alarm, or the early pass will
+  // report every late-binding feature as broken on every navigation.
+  function isProvisional(sweep) {
+    return !!sweep.reason && sweep.reason.indexOf('navigation from') === 0;
+  }
+
   function logSweep(sweep) {
     var group = console.groupCollapsed || console.log;
     var problems = [];
@@ -2919,11 +2952,7 @@ export {};
       if (console.groupEnd) console.groupEnd();
     }, 'logSweep');
 
-    // The 1.2s sweep exists to show the transition, not to judge it. Let the
-    // settled sweep be the one that can raise an alarm, or the early pass will
-    // report every late-binding feature as broken on every navigation.
-    var provisional = sweep.reason && sweep.reason.indexOf('navigation from') === 0;
-    if (problems.length && OPTIONS.autoReport && !provisional) {
+    if (problems.length && OPTIONS.autoReport && !isProvisional(sweep)) {
       maybeEmitReport('sweep found ' + problems.length + ' issue(s)');
     }
   }
@@ -2939,7 +2968,11 @@ export {};
     function longTasks() {
       var w = STATS.longTaskMeter.window(5000);
       if (!w.count) return null;
-      var worst = STATS.longTasks.length ? STATS.longTasks[0].duration : 0;
+      var worst = 0;
+      for (var i = 0; i < STATS.recentLongTasks.length; i++) {
+        var task = STATS.recentLongTasks[i];
+        if (Date.now() - task.at <= 5000 && task.duration > worst) worst = task.duration;
+      }
       if (worst < THRESHOLDS.longTaskSevereMs && w.ms < 500) return null;
       return {
         id: 'main-thread-blocked',
@@ -3192,7 +3225,7 @@ export {};
     },
 
     function featureStalls() {
-      if (!lastSweep) return null;
+      if (!lastSweep || isProvisional(lastSweep)) return null;
       var stalled = [];
       for (var i = 0; i < lastSweep.features.length; i++) {
         var f = lastSweep.features[i];
@@ -3402,8 +3435,7 @@ export {};
         nativeMs: Math.round(STATS.json.nativeMeter.total),
         hookMs: Math.round(STATS.json.hookMeter.total),
         hookMsPerSec: Math.round(STATS.json.hookMeter.window(1000).ms),
-        byResponseType: parseTypes,
-        stringifyClones: STATS.json.stringifyPatched
+        byResponseType: parseTypes
       },
       network: { channels: channels, slowest: STATS.net.slow, inFlight: STATS.net.inFlight },
       dom: {
@@ -3552,6 +3584,8 @@ export {};
         for (var i = 0; i < entries.length; i++) {
           var e = entries[i];
           STATS.longTaskMeter.add(e.duration);
+          STATS.recentLongTasks.push({ at: Date.now(), duration: e.duration });
+          while (Date.now() - STATS.recentLongTasks[0].at > 5000) STATS.recentLongTasks.shift();
           var attribution = '';
           if (e.attribution && e.attribution.length) {
             attribution = e.attribution[0].name || e.attribution[0].containerType || '';
@@ -3570,7 +3604,12 @@ export {};
           if (STATS.longTasks.length > 8) STATS.longTasks.pop();
         }
       });
-      po.observe({ type: 'longtask', buffered: true });
+      try {
+        po.observe({ type: 'longtask', buffered: true });
+      } catch {
+        // Older Chromium (webOS 5) knows the list form only.
+        po.observe({ entryTypes: ['longtask'] });
+      }
     }, 'longtask');
 
     // ---- heap + DOM size, sampled
@@ -4158,12 +4197,7 @@ export {};
       ui.headEl.textContent = STATS.page.toUpperCase() + '  \u2022  ' + upt + 's  \u2022  nav ' + STATS.navCount;
 
       // --- gauges
-      var modLoad = 0;
-      for (var m in moduleMeters) {
-        if (Object.prototype.hasOwnProperty.call(moduleMeters, m)) {
-          modLoad += moduleMeters[m].window(2000).ms / 2;
-        }
-      }
+      var modLoad = modLoadMeter.window(2000).ms / 2;
       // Ignition self-test: slam every needle to full and let it fall back to
       // the real reading, the way a cluster does when you turn the key. It
       // also proves the render path works before you trust a number on it.
