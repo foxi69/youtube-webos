@@ -645,8 +645,7 @@ new = 'Fork watch 2026-11-12: 3 commit(s) (newest comment)'
 for name, issue, comments_there, want in [
         ('an older title is set to the newest comment of the watcher', old, said, [('/repos/me/youtube-webos/issues/6', new)]),
         ('a title that is right is left alone', dict(old, title=new), said, []),
-        ('...also after more than 1000 comments', dict(old, title=new), said[:1] * 1000 + said, []),
-        ('...the newest one on the last page', old, Pages([said[:1] * 100, said[:1] * 100, said]), [('/repos/me/youtube-webos/issues/6', new)]),
+        ('...the newest one after more than 1000, on the 11th page', old, Pages([said[:1] * 100] * 10 + [said]), [('/repos/me/youtube-webos/issues/6', new)]),
         ('a report without comments keeps its title', old, said[2:], [])]:
     renamed = []
     run_main([], {}, renamed=renamed, open_issues=[issue], answers={'/repos/me/youtube-webos/issues/6/comments': comments_there})
