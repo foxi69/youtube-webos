@@ -18,7 +18,9 @@ const code = readBundle();
 const { t, run } = createReporter();
 
 function boot(cfg, cssVars, remZoom = true) {
-  return bootPage({
+  const observers = [];
+  const resized = (el) => observers.forEach((o) => { if (o.targets.includes(el)) o.cb(); });
+  return Object.assign(bootPage({
     code,
     raf: 'timer',
     config: Object.assign({
@@ -30,9 +32,14 @@ function boot(cfg, cssVars, remZoom = true) {
       // from Chrome 49 on.
       win.CSS = { supports: (prop) => cssVars && String(prop).indexOf('--') === 0 };
       // Chrome 53 and 68 (webOS 4 and 5) keep a rem width as it is under zoom.
+      win.ResizeObserver = class {
+        constructor(cb) { this.cb = cb; this.targets = []; observers.push(this); }
+        observe(el) { this.targets.push(el); }
+        disconnect() { this.targets = []; }
+      };
       if (!remZoom) Object.defineProperty(win.HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 160 });
     }
-  });
+  }), { resized });
 }
 
 /** A browse page with one vertical list holding one horizontal row. */
@@ -105,13 +112,14 @@ run(async () => {
   {
     // A preview playing as the size changes keeps YouTube's place for the old
     // tile: when a tile has the focus back, the player goes onto its thumbnail.
-    const { win, doc } = boot({ thumbnailSize: '60' }, true);
+    const { win, doc, resized } = boot({ thumbnailSize: '60' }, true);
     page(win, doc);
     const player = doc.createElement('ytlr-player');
     player.id = 'player-container';
     player.style.transform = 'translateX(660px) translateY(261px) scaleX(0.275) scaleY(0.275)';
-    Object.defineProperty(player, 'offsetWidth', { value: 1920 });
-    Object.defineProperty(player, 'offsetHeight', { value: 1080 });
+    let shown = true;
+    Object.defineProperty(player, 'offsetWidth', { get: () => (shown ? 1920 : 0) });
+    Object.defineProperty(player, 'offsetHeight', { get: () => (shown ? 1080 : 0) });
     const tile = doc.createElement('ytlr-tile-renderer');
     tile.tabIndex = 0;
     const pic = doc.createElement('ytlr-thumbnail-details');
@@ -123,6 +131,29 @@ run(async () => {
     tile.focus();
     t(n('a preview playing through a size change goes onto the focused tile\'s thumbnail'),
       player.style.transform === 'translateX(434px) translateY(229px) scaleX(0.25) scaleY(0.25)', player.style.transform);
+
+    // #350: YouTube places the next preview by a rect measured as if the list
+    // had no zoom (jsdom has no currentCSSZoom, as Chrome before 128).
+    const real = win.getComputedStyle;
+    win.getComputedStyle = (el, ...rest) => (el === tile ? { zoom: '0.5' } : real.call(win, el, ...rest));
+    const placed = async (transform) => { player.style.transform = transform; await sleep(60); return player.style.transform; };
+    let got = await placed('translateX(434px) translateY(229px) scaleX(0.3) scaleY(0.3)');
+    t(n('a preview starting on a smaller tile is put on it'),
+      got === 'translateX(217px) translateY(114.5px) scaleX(0.125) scaleY(0.125)', got);
+    // Between two previews the player is not displayed: placed first, shown
+    // after. Only webOS 22 to 25 needs it; the legacy page has no ResizeObserver.
+    if (modern) {
+      shown = false;
+      await placed('translateX(434px) translateY(229px) scaleX(0.3) scaleY(0.3)');
+      shown = true;
+      resized(player);
+      got = player.style.transform;
+      t(n('...also when YouTube shows the player only after placing it'),
+        got === 'translateX(217px) translateY(114.5px) scaleX(0.125) scaleY(0.125)', got);
+    }
+    const full = 'translateX(0px) translateY(0px) scaleX(1) scaleY(1)';
+    got = await placed(full);
+    t(n('the player at full size is left alone'), got === full, got);
   }
 
   {

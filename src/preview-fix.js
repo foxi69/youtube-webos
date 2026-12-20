@@ -1,6 +1,7 @@
 import { configRead, configAddChangeListener } from './config.js';
 import { isWatchPage, isShortsPage } from './utils.js';
 import { isLegacyWebOS } from './webos-utils.js';
+import { isSearchOverVideo } from './search-over-video.js';
 
 /**
  * Fix Black Tile Previews (#67), on by default on every webOS.
@@ -75,7 +76,7 @@ let lastRect = '';
 let quiet = 0;
 let cleared = [];
 
-const isPreviewPage = () => !isWatchPage() && !isShortsPage();
+const isPreviewPage = () => !isWatchPage() && !isShortsPage() && !isSearchOverVideo();
 // OLED-Care Mode paints the browse page black (ui.js), over the preview on
 // every TV (NicholasBly/youtube-webos#231): with it the fix is always on.
 const enabled = () => !!configRead('fixBlackPreviews') || !!configRead('enableOledCareMode');

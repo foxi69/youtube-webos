@@ -23,6 +23,7 @@ import { clearQueue, playNextInQueue } from './video-queue.js';
 import { toggleRepeat } from './repeat-video.js';
 import { onWebClientRefused } from './web-client.js';
 import { ResolveCommandRegistry } from './app_api/index';
+import { closeSearchOverVideo } from './search-over-video.js';
 
 // YouTube puts every element that scrolls back to its top (a capture "scroll"
 // listener on window), which pinned the settings pages there: the remote moved
@@ -1689,7 +1690,12 @@ const eventHandler = (evt) => {
     evt.stopImmediatePropagation();
     return false;
   }
-  if (!action || action === 'none') return true;
+  if (!action || action === 'none') {
+    if (keyName !== 'yellow' || !closeSearchOverVideo(evt.repeat)) return true;
+    evt.preventDefault();
+    evt.stopImmediatePropagation();
+    return false;
+  }
 
   // Scope & Context Checking (O(1) Efficiency)
   const isVideoPage = isWatchPage() || isShortsPage();

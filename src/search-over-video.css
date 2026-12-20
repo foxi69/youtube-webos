@@ -1,0 +1,7 @@
+/* search-over-video.js: the player back under the search page, darkened so that the text can be read. */
+html.foxtended-search-over-video body.WEB_PAGE_TYPE_SEARCH ytlr-player {
+  display: block !important;
+}
+html.foxtended-search-over-video body.WEB_PAGE_TYPE_SEARCH ytlr-search-container {
+  background-color: rgba(0, 0, 0, 0.75) !important;
+}

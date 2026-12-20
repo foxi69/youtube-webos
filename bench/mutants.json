@@ -25,7 +25,7 @@
   {"id":"previews-off-late","file":"src/auto-login.js","from":"if (configRead('videoPreviews') === 'off') setInlinePlayback('off');","to":"","why":"previews Off is written only after YouTube has drawn Home"},
   {"id":"previews-off-plays","file":"src/mute-previews.js","from":"if (evt.type !== 'volumechange') pausePreview(evt.target);","to":"","why":"a preview YouTube starts with previews Off plays on"},
   {"id":"mute-unmuted","file":"src/mute-previews.js","from":"if (video && !video.muted) {","to":"if (video && video.muted) {","why":"an unmuted preview is not muted"},
-  {"id":"mute-shorts","file":"src/mute-previews.js","from":"return !isWatchPage() && !isShortsPage();","to":"return !isWatchPage();","why":"Shorts count as previews and are muted"},
+  {"id":"mute-shorts","file":"src/mute-previews.js","from":"return !isWatchPage() && !isShortsPage() && !isSearchOverVideo();","to":"return !isWatchPage() && !isSearchOverVideo();","why":"Shorts count as previews and are muted"},
   {"id":"replayed-live","file":"src/most-replayed.js","from":"if (!data || data.isLive) return '';","to":"if (!data) return '';","why":"a live stream gets a graph"},
   {"id":"replayed-static","file":"src/most-replayed.js","from":"if (hostStyle && hostStyle.position === 'static') host += 'position:relative!important;';","to":"","why":"the graph's host is not positioned"},
   {"id":"history-vis","file":"src/preview-history.js","from":"return !!ping && AUTOPLAY_RE.test(ping.search) && VIS_RE.test(ping.search);","to":"return !!ping && AUTOPLAY_RE.test(ping.search);","why":"a ping without the preview's visibility counts as a preview"},

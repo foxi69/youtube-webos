@@ -1,5 +1,6 @@
 import { configRead, configAddChangeListener } from './config.js';
 import { isWatchPage, isShortsPage, getVideo } from './utils.js';
+import { isSearchOverVideo } from './search-over-video.js';
 
 /**
  * Video Previews, Off: YouTube draws the first Home before it reads that they
@@ -22,7 +23,7 @@ import { isWatchPage, isShortsPage, getVideo } from './utils.js';
 let mutedByUs = null;
 
 function isPreview() {
-  return !isWatchPage() && !isShortsPage();
+  return !isWatchPage() && !isShortsPage() && !isSearchOverVideo();
 }
 
 function pausePreview(video) {
