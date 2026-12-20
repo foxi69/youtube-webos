@@ -15,7 +15,7 @@ import {
 } from './config.js';
 import { COLOURS, TOPICS, choicesOf, colourKeyOf, kindOf, needOf } from './settings-data.js';
 import { escapeText as esc, fillWith } from './markup.js';
-import { PICTURED, picture } from './settings-pictures.js';
+import { picture } from './settings-pictures.js';
 import { aboutRows } from './about.js';
 import { clearPlayerData } from './clear-player-data.js';
 import { blockChannel } from './long-press-menu.js';
@@ -372,19 +372,19 @@ export function createSettingsPanel(app) {
     const opts = zone === 'choices';
     const withPicture = !!TOPICS[topic].picture;
     lines = opts ? options(now) : [];
-    const pictured = withPicture || (opts && PICTURED.indexOf(now.key) !== -1);
+    const pictured = withPicture || opts;
     put('cats', TOPICS.map((t, i) => `<button tabindex="-1" class="cat" data-cat="${i}">${t.name}</button>`).join(''));
     put('title', esc(opts ? nameOf(now.key) : TOPICS[topic].name));
-    ref.main.className = 'main' + (withPicture || opts ? ' split' : '');
+    ref.main.className = 'main' + (pictured ? ' split' : '');
     put('rail', opts ? optionsMarkup(now, lines) : list.map((r, i) => (isRow(r) ? rowMarkup(r, i, withPicture) : `<div class="grp">${esc(r)}</div>`)).join(''));
 
     let words = '';
     let pic = '';
-    if (withPicture || opts) {
+    if (pictured) {
       const plain = kindOf(now.key) === 'choice' && changed(now.key) && !same(configRead(now.key), configGetDefault(now.key));
       const def = needOf(now) || (plain ? 'Default: ' + (choicesOf(now.key).filter((c) => c.value === configGetDefault(now.key))[0] || { text: '' }).text : '');
-      if (pictured) pic = `<div class="fr"><div class="shot">${fill(picture(now.key, now.scene, look))}</div></div>`;
-      words = `<p class="txt"${pictured ? '' : ' style="margin:0"'}>${esc(explain(now))}</p><p class="def">${esc(def)}</p>`;
+      pic = `<div class="fr"><div class="shot">${fill(picture(now.key, now.scene, look))}</div></div>`;
+      words = `<p class="txt">${esc(explain(now))}</p><p class="def">${esc(def)}</p>`;
     }
     put('words', words);
     // Moving down a list: the list glides first and the picture follows, so no frame is lost to drawing it.

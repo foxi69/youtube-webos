@@ -24,11 +24,10 @@ import { isWebOS25, simulatorMode } from './webos-utils.js';
  * applies (at once if left out)]. A key that starts with @ is no setting: the
  * row does something, or lists something (settings-panel.js and about.js).
  * `scene` picks the drawing (settings-pictures.js); with `picture` it stands
- * beside the rows, else it shows only beside the choices that can be seen in
- * it (PICTURED there).
+ * beside the rows, else it shows only beside the choices of one.
  */
 export const TOPICS = [
-  { name: 'Home feed', scene: 'feed', rows: [
+  { name: 'Home feed', scene: 'feed', picture: true, rows: [
     'Hide from the feed',
     ['enableAdBlock', 'Takes the ads out of Home, Search and Shorts, and stops them in videos.'],
     ['removeGlobalShorts', 'Takes out the Shorts rows and every Short, on all pages. One that opens all the same is closed.'],
@@ -48,7 +47,7 @@ export const TOPICS = [
     ['blockedChannels', 'Videos of these channels are taken out everywhere.'],
     ['blockedKeywords', 'Takes out videos with one of these words in the title.']
   ] },
-  { name: 'Browsing', scene: 'browse', rows: [
+  { name: 'Browsing', scene: 'browse', picture: true, rows: [
     'Start and menu',
     ['startPage', 'The page the app opens on.', 'next start'],
     ['hiddenSidebarEntries', 'Pick what the left menu shows. Home always stays.', 'next start'],
@@ -74,7 +73,7 @@ export const TOPICS = [
     ['searchFeature', 'Search shows only videos that have this.'],
     ['keyboardSearch', 'The letters of a USB or Bluetooth keyboard go into Search.']
   ] },
-  { name: 'Picture and sound', scene: 'video', rows: [
+  { name: 'Picture and sound', scene: 'video', picture: true, rows: [
     'Picture',
     ['forceQuality', 'Plays the best quality there is, up to this size. One you pick in the player still wins.'],
     ['removeUpscaledFormats', "Leaves out YouTube's Super resolution levels, made from a smaller video."],
@@ -171,7 +170,7 @@ export const TOPICS = [
     ['shortcut_key_9', 'One press in the app does this.'],
     ['shortcut_key_0', 'One press in the app does this.']
   ] },
-  { name: 'Appearance', scene: 'look', rows: [
+  { name: 'Appearance', scene: 'look', picture: true, rows: [
     'Colours and light',
     ['uiTheme', 'The colours of this settings screen.'],
     ['removeBlackBorders', "YouTube's buttons and this screen look like glass. With OLED care this screen stays black."],

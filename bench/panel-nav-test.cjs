@@ -349,17 +349,48 @@ run(async () => {
   const clocks = [0, 1, 2].map(() => { press(KEY.DOWN); return drawing(); });
   t(n('the choices of the clock are seen in a drawing'), clocks.every((x) => x && !/var\(--/.test(x)) && clocks[0] !== clocks[1], clocks.map((x) => x.length).join());
   press(KEY.BACK);
-  setting(win, 'searchType').open();
-  t(n('a choice no drawing shows has none'), drawing() === '');
-  press(KEY.BACK);
 
-  for (const key of ['enableScrollSeek', 'searchOverVideo', 'openCommentsAtEnd', 'removeLowMemoryStyle']) {
-    const was = setting(win, key).checked;
-    const seen = [];
-    for (const on of [true, false]) { setting(win, key).set(on); goTo('Player', key); await wait(250); seen.push(drawing()); }
-    setting(win, key).set(was);
-    t(n(`${key}: the drawing shows on and off`), seen[0] && seen[1] && seen[0] !== seen[1], seen.map((x) => x.length).join());
+  // Every row and every choice of it: a drawing, and another one for what looks different.
+  // These work in the background: there is nothing to see.
+  const UNSEEN = ['sbReportSkips', 'perAccountSettings', 'enableTrackingBlock', 'blockWebosCast', 'checkForUpdates'];
+  const bare = [];
+  const still = [];
+  let walked = 0;
+  const value = () => lit().querySelector('.tip').textContent;
+  for (const topic of ['Home feed', 'Browsing', 'Picture and sound', 'Subtitles', 'Player', 'SponsorBlock', 'DeArrow', 'Appearance', 'App']) {
+    goTo(topic, '');
+    press(KEY.UP, 50);
+    for (let last = ''; rowKey() && rowKey() !== last; press(KEY.DOWN)) {
+      const key = last = rowKey();
+      if (/^shortcut_/.test(key)) continue;
+      if (key.charAt(0) === '@' || lit().classList.contains('dead')) {
+        await wait(200); // on the way down the rows the drawing follows a little later, after OK at once
+        if (!drawing()) bare.push(key);
+        continue;
+      }
+      const before = value();
+      const seen = [];
+      press(KEY.OK);
+      if (rowKey() === key) {
+        seen.push(drawing());
+        press(KEY.OK);
+        seen.push(drawing());
+        if (value() !== before) still.push(key + ' not put back');
+      } else if (panel().querySelector('.opt') && !panel().querySelector('input')) {
+        const count = all('.opt').length;
+        for (let i = 0; i < count; i++) { seen.push(drawing()); press(KEY.DOWN); }
+        press(KEY.BACK);
+      } else {
+        press(KEY.BACK);
+        continue;
+      }
+      walked++;
+      if (seen.some((x) => !x)) bare.push(key);
+      if ((new Set(seen).size === 1) !== UNSEEN.includes(key)) still.push(key);
+    }
   }
+  t(n('every row and choice has a drawing'), walked > 60 && !bare.length, walked + ' ' + bare.join());
+  t(n('...and it changes with the choice, but for what works unseen'), !still.length, still.join());
 
   // ---- The keys named on the screen ----
   setting(win, 'sbMode_intro').pick('Ask first');
