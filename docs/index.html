@@ -100,6 +100,8 @@
       radial-gradient(640px 480px at 85% 35%, rgba(var(--rgb2), .14), transparent 70%); }
   .hero .wrap { position: relative; display: grid; grid-template-columns: 1fr 1.15fr; gap: 56px; align-items: center; }
   .hero h1 { font-size: clamp(44px, 6vw, 72px); font-weight: 900; margin: 14px 0 16px; }
+  .hero h1 { display: flex; align-items: center; gap: .3em; }
+  .hero h1 img { width: 1.5em; height: 1.5em; }
   .hero .tagline { font-size: 22px; font-weight: 700; color: var(--text); margin: 0 0 14px; }
   .hero .lead { margin: 0 0 30px; }
   .cta { display: flex; flex-wrap: wrap; gap: 14px; }
@@ -146,6 +148,8 @@
   /* install */
   .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 48px; counter-reset: s; }
   .step { counter-increment: s; }
+  .app-icon { border-radius: 22%; }
+  .step .app-icon { float: right; margin: 0 0 8px 14px; }
   .step::before { content: counter(s); display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
     font-weight: 900; color: var(--on); background: linear-gradient(90deg, var(--a1), var(--a3)); margin-bottom: 16px; }
   .code { display: flex; align-items: center; gap: 10px; margin-top: 10px; background: #0b0807; border: 1px solid rgba(255, 255, 255, .08);
@@ -271,7 +275,7 @@
 
 <header class="nav">
   <div class="wrap">
-    <a class="brand" href="#top"><img src="assets/logo.png" alt="" width="34" height="34"><span>YouTube Foxtended</span></a>
+    <a class="brand" href="#top"><img class="app-icon" src="assets/app-icon.png" alt="" width="34" height="34"><span>YouTube Foxtended</span></a>
     <nav class="links" aria-label="Sections">
       <a href="#features">Features</a>
       <a href="#tour">Settings</a>
@@ -291,7 +295,7 @@
     <div class="wrap">
       <div>
         <div class="eyebrow">For LG webOS TVs · webOS 3 → 26+</div>
-        <h1>YouTube <span class="grad">Foxtended</span></h1>
+        <h1><img class="app-icon" src="assets/app-icon.png" alt="" width="110" height="110"><span>YouTube <span class="grad">Foxtended</span></span></h1>
         <p class="tagline">The Ultimate Ad-Free YouTube App for LG TVs!</p>
         <p class="lead">YouTube on your LG TV without the ads, with SponsorBlock, Return YouTube Dislike, DeArrow, playback speed, a programmable remote and dozens of fixes to YouTube's TV app. Free and open source.</p>
         <div class="cta">
@@ -439,7 +443,7 @@
       </div>
       <div class="card step reveal">
         <h3>Install, then update in one press</h3>
-        <p>Install YouTube Foxtended from the Homebrew Channel. Each new release shows up there: press <b>Update</b> on its entry.</p>
+        <p><img class="app-icon" src="assets/app-icon.png" alt="The icon of YouTube Foxtended: an orange fox shaped like a TV" width="72" height="72" loading="lazy">Install YouTube Foxtended from the Homebrew Channel: look for this icon. Each new release shows up there: press <b>Update</b> on its entry.</p>
       </div>
     </div>
     <div class="wrap reveal">
@@ -495,7 +499,7 @@
 
   <section class="closing">
     <div class="wrap reveal">
-      <img class="logo" src="assets/logo.png" alt="" width="110" height="110">
+      <img class="logo app-icon" src="assets/app-icon.png" alt="" width="110" height="110">
       <h2>Ready for <span class="grad">ad-free</span> YouTube?</h2>
       <p class="lead" style="margin:16px auto 30px">Free, open source and updated often.</p>
       <div class="cta" style="justify-content:center">
