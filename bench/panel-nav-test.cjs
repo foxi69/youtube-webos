@@ -353,6 +353,8 @@ run(async () => {
   // Every row and every choice of it: a drawing, and another one for what looks different.
   // These work in the background: there is nothing to see.
   const UNSEEN = ['sbReportSkips', 'perAccountSettings', 'enableTrackingBlock', 'blockWebosCast', 'checkForUpdates'];
+  // How many drawings the choices share: the same picture is right for some, as Off and Max are both 2160p60 here.
+  const SHARED = { minVideoLength: 4, maxVideoAge: 2, forceQuality: 6, subtitlesAtStart: 2, subtitleTranslateLang: 6, subtitleTextColor: 8 };
   const bare = [];
   const still = [];
   let walked = 0;
@@ -394,12 +396,13 @@ run(async () => {
         for (let i = 0; i < count; i++) { seen.push(drawing()); press(KEY.DOWN); }
         press(KEY.BACK);
       } else {
+        if (!drawing()) bare.push(key + ' form');
         press(KEY.BACK);
         continue;
       }
       walked++;
       if (seen.some((x) => !x)) bare.push(key);
-      if ((new Set(seen).size === 1) !== UNSEEN.includes(key)) still.push(key);
+      if (new Set(seen).size !== (UNSEEN.includes(key) ? 1 : SHARED[key] || seen.length)) still.push(`${key} ${new Set(seen).size}/${seen.length}`);
     }
   }
   for (const row of mains) row.set(false);

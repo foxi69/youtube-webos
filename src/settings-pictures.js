@@ -55,7 +55,9 @@ const clockBox = (mode) => (CLOCK[mode] ? `<span style="font-size:18px;font-weig
   `${CLOCK[mode]}${on('showWatchTime') ? ' (1 h 5 min)' : ''}</span>` : '');
 
 function home(key) {
-  let keep = TILES.map((tile, i) => ({ tile, i })).filter((x) => !gone(x.tile[0]));
+  // Too short goes whatever its kind, but for the tile this row is about.
+  const short = (x) => x.tile[0] !== key && parseInt(x.tile[2], 10) < look.get('minVideoLength');
+  let keep = TILES.map((tile, i) => ({ tile, i })).filter((x) => !gone(x.tile[0]) && !short(x));
   // The kind this row is about comes to the front, so its tile is in the picture.
   const hit = keep.filter((x) => x.tile[0] === key)[0];
   if (hit) {
