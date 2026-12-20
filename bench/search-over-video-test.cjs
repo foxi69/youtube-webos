@@ -130,6 +130,16 @@ run(async () => {
   }
 
   {
+    const env = await boot();
+    env.key(405);
+    await env.page('SEARCH');
+    env.key(19);
+    env.video.pause();
+    await wait(30);
+    t(n('the pause key right after the search opens: stays paused, in view'), env.video.paused && env.shown());
+  }
+
+  {
     const env = await boot({ searchOverVideo: false });
     await env.page('SEARCH');
     env.stopVideo();

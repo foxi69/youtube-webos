@@ -16,6 +16,8 @@ const ACTIVE_CLASS = 'foxtended-search-over-video';
 // YouTube pauses the video just before the page changes, and the event of it comes
 // after; a pause longer ago, or later, is the viewer's.
 const OWN_PAUSE_MS = 500;
+// The keys YouTube pauses or stops the video on: Pause, Stop, Play/Pause.
+const PAUSE_KEYS = [19, 178, 179];
 
 let wasWatch = false;
 let pausedAt = 0; // 0: no pause since it last played
@@ -100,6 +102,8 @@ window.addEventListener('keydown', (evt) => {
   const video = getVideo();
   // A held key repeats after YouTube's own pause.
   if (!evt.repeat) pausedAtKey = !!video && video.paused;
+  // What stops the video from here on is the viewer's.
+  if (PAUSE_KEYS.includes(evt.keyCode)) startedAt = 0;
 }, true);
 document.addEventListener('ended', stop, true);
 
