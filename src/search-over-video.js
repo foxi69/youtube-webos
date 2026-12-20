@@ -1,13 +1,15 @@
 import { configRead, configAddChangeListener } from './config.js';
-import { getVideo } from './utils.js';
+import { getVideo, isWatchPage, SELECTORS } from './utils.js';
 import { holdPreviewsOff } from './auto-login.js';
+import { ResolveCommandRegistry } from './app_api/index';
 import './search-over-video.css';
 
 /**
  * Search Over the Video (#349): Yellow on a playing video opens YouTube's
  * search, which pauses the video and hides the player. With this the video
  * plays on, seen behind the search page and its results. Back goes on with it
- * without a break; opening a result plays that one.
+ * without a break, and so does Yellow again (YouTube's own second Yellow starts
+ * the voice search); opening a result plays that one.
  *
  * Previews stay off meanwhile: YouTube plays them in the same player, and the
  * one of a focused result took the video's place (webOS 26, 2026-12-19).
@@ -19,12 +21,14 @@ const OWN_PAUSE_MS = 500;
 // The keys YouTube pauses or stops the video on: Pause, Stop, Play/Pause.
 const PAUSE_KEYS = [19, 178, 179];
 
-let wasWatch = false;
+let wasWatch = isWatchPage();
 let pausedAt = 0; // 0: no pause since it last played
 let pausedAtKey = false; // already paused as the last key went down: by the viewer, not for the search
 let startedAt = 0;
 let active = false;
 let heldPlayer = null;
+let watchPageGone = false; // Back would not lead to the video
+let closedAt = 0;
 
 /** Whether the video playing outside its own page is the one left for the search, not a preview. */
 export const isSearchOverVideo = () => active;
@@ -36,7 +40,8 @@ function play(video) {
 
 /**
  * On a video opened from the search, YouTube stops the player as the next
- * search opens, which unloads the video: that one stop is left out.
+ * search opens, which unloads the video: that one stop is left out. The watch
+ * page is gone from YouTube's history then.
  */
 function holdPlayer() {
   const yttv = window._yttv;
@@ -48,7 +53,10 @@ function holdPlayer() {
     heldPlayer = player;
     const stopVideo = player.stopVideo;
     player.stopVideo = function (...args) {
-      if (active && Date.now() - startedAt < OWN_PAUSE_MS) return undefined;
+      if (active && Date.now() - startedAt < OWN_PAUSE_MS) {
+        watchPageGone = true;
+        return undefined;
+      }
       return stopVideo.apply(this, args);
     };
     return;
@@ -59,10 +67,15 @@ function start() {
   const video = getVideo();
   // Not started yet, or behind a sign-in screen: nothing to leave playing.
   if (!video || !video.currentTime || video.ended || pausedAtKey || (pausedAt && Date.now() - pausedAt > OWN_PAUSE_MS)) return;
+  // A preview would take the video's place: then the search stays as in YouTube.
+  if (!holdPreviewsOff(true)) {
+    holdPreviewsOff(false);
+    return;
+  }
   active = true;
   startedAt = Date.now();
+  watchPageGone = false;
   holdPlayer();
-  holdPreviewsOff(true);
   document.documentElement.classList.add(ACTIVE_CLASS);
   play(video);
 }
@@ -72,6 +85,28 @@ function stop() {
   active = false;
   document.documentElement.classList.remove(ACTIVE_CLASS);
   holdPreviewsOff(false);
+}
+
+/** Yellow during the search: back to the video. True when the press is used up here. */
+export function closeSearchOverVideo(repeat) {
+  const now = Date.now();
+  // The second code of the press that closed it: YouTube would open the search again.
+  if (now - closedAt < OWN_PAUSE_MS) return true;
+  if (!active) return false;
+  // Still the press that opened it: held, or its second code.
+  if (repeat || now - startedAt < OWN_PAUSE_MS) return true;
+  closedAt = now;
+  ResolveCommandRegistry.getInstance().then((registry) => {
+    if (!active) return;
+    // shortcut: a playlist is not carried along, add its id when someone misses it.
+    registry.dispatchCommand(watchPageGone
+      ? { watchEndpoint: {
+        videoId: document.getElementById(SELECTORS.PLAYER_ID).getVideoData().video_id,
+        startTimeSeconds: Math.floor(getVideo().currentTime)
+      } }
+      : { signalAction: { signal: 'HISTORY_BACK' } });
+  }).catch((err) => console.warn('[SearchOverVideo] Could not go back to the video:', err));
+  return true;
 }
 
 // Left for a page without the player: paused, as YouTube had it.

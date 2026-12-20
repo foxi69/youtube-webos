@@ -10,7 +10,7 @@
  * a moment later, as a browser does. The page's clock stands still unless a
  * case moves it, so a slow run changes nothing.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, setting } = require('./harness.cjs');
 
 const { modern } = flavorFromArgs();
 const code = readBundle();
@@ -21,6 +21,7 @@ const OWN = '{"data":true,"creation":1}';
 
 async function boot(config = {}) {
   let clock = Date.now();
+  const sent = [];
   const { win, doc, errors } = bootPage({
     code,
     html: `<!doctype html><html><head></head><body class="WEB_PAGE_TYPE_BROWSE"><ytlr-app><ytlr-player>
@@ -34,7 +35,10 @@ async function boot(config = {}) {
       w.fetch = () => new Promise(() => {});
       w.Date.now = () => clock;
       // YouTube's player: a stop unloads the video.
-      w._yttv = { Gn: { stopVideo() { const v = w.document.querySelector('video'); v.pause(); v.__at = 0; } } };
+      w._yttv = {
+        Gn: { stopVideo() { const v = w.document.querySelector('video'); v.pause(); v.__at = 0; } },
+        resolver: Object.assign(function Resolver() {}, { instance: { resolveCommand(cmd) { sent.push(cmd); return true; } } })
+      };
       w.localStorage.setItem(PREVIEWS, OWN);
       const M = w.HTMLMediaElement.prototype;
       const state = new WeakMap();
@@ -57,9 +61,10 @@ async function boot(config = {}) {
   video.play();
   await wait(30);
   return {
-    win, doc, errors, video, page,
+    win, doc, errors, video, page, sent,
     later: (ms) => { clock += ms; },
-    key: (keyCode) => video.dispatchEvent(Object.assign(new win.Event('keydown', { bubbles: true }), { keyCode })),
+    // True when the press is left to YouTube.
+    key: (keyCode, repeat = false) => !trustedKey(win, keyCode, video, 'keydown', { repeat }).defaultPrevented,
     stopVideo: () => win._yttv.Gn.stopVideo(),
     shown: () => doc.documentElement.classList.contains(CLASS),
     previews: () => win.localStorage.getItem(PREVIEWS)
@@ -137,6 +142,38 @@ run(async () => {
     env.video.pause();
     await wait(30);
     t(n('the pause key right after the search opens: stays paused, in view'), env.video.paused && env.shown());
+  }
+
+  for (const gone of [false, true]) {
+    const env = await boot();
+    const opened = env.key(405);
+    await env.page('SEARCH');
+    if (gone) env.stopVideo();
+    const second = env.key(170);
+    const held = env.key(405, true);
+    await wait(30);
+    t(n('Yellow opens the search: its second code and its repeats do not close it'), opened && !second && !held && env.sent.length === 0, JSON.stringify(env.sent));
+    env.doc.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ video_id: 'abc' });
+    env.later(600);
+    const closing = [env.key(405), env.key(170)];
+    await wait(30);
+    const want = gone ? { watchEndpoint: { videoId: 'abc', startTimeSeconds: 10 } } : { signalAction: { signal: 'HISTORY_BACK' } };
+    t(n(`Yellow again: ${gone ? 'the video opened from the search is opened where it is' : 'back to the video'}, once`),
+      closing.join() === 'false,false' && JSON.stringify(env.sent) === JSON.stringify([want]), JSON.stringify(env.sent));
+    await env.page('WATCH');
+    env.later(600);
+    t(n('...on the video Yellow is YouTube\'s again'), env.key(405) && env.sent.length === 1);
+  }
+
+  {
+    const env = await boot();
+    const proto = env.win.Storage.prototype;
+    const { setItem } = proto;
+    proto.setItem = function (key, value) { if (key === PREVIEWS) throw new Error('full'); return setItem.call(this, key, value); };
+    env.video.pause();
+    await env.page('SEARCH');
+    t(n('previews cannot be turned off: the search as in YouTube'), env.video.paused && !env.shown() && env.previews() === OWN, env.previews());
+    proto.setItem = setItem;
   }
 
   {

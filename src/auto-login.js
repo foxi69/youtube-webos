@@ -220,10 +220,15 @@ function restoreInlinePlayback() {
 // Search Over the Video keeps previews off, whatever Video Previews is set to meanwhile.
 let previewsHeldOff = false;
 
-/** Previews off until let go; then Video Previews as it is set by then. */
+/** Previews off until let go; then Video Previews as it is set by then. False when they could not be turned off. */
 export function holdPreviewsOff(held) {
   previewsHeldOff = held;
   setInlinePlayback(configRead('videoPreviews'));
+  try {
+    return !held || localStorage.getItem(INLINE_PLAYBACK_KEY) === JSON.stringify({ data: false });
+  } catch {
+    return false;
+  }
 }
 
 /** Video Previews' part in YouTube's own setting: Off forces it off, Without and With sound on. */

@@ -111,7 +111,7 @@ export const TOPICS = [
     ['hideEndcards', 'The video tiles that cover the picture in the last seconds.'],
     ['hidePromoButtons', "Three buttons in the player's row.", 'next video'],
     ['shrinkVideoBesideMenus', 'The video gets smaller and plays on next to the comments and menus, not behind them.'],
-    ['searchOverVideo', 'Yellow opens the search and the video plays on behind it. Back returns to the video.'],
+    ['searchOverVideo', 'Yellow opens the search and the video plays on behind it. Yellow again returns to the video.'],
     ['openCommentsAtEnd', 'Opens the comments when the video is over. Only with autoplay off.'],
     ['removeLowMemoryStyle', 'Takes away the boxes YouTube puts behind titles and times to save memory.']
   ] },

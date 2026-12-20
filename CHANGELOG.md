@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## Added
 
 + Two more things a button can do: **Next video**, as the player's own Next button, and **Stats for nerds**, on and off.
-+ **Search over the video** (*Settings, Player*, off by default): Yellow opens the search and the video plays on behind it. Back returns to the video.
++ **Search over the video** (*Settings, Player*, off by default): Yellow opens the search and the video plays on behind it. Yellow again returns to the video.
 + **Not in the menus** for the clock (*Settings, Appearance*): it stays away from Home, Search and the other pages, and shows only with a video.
 
 ## Changed
