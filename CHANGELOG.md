@@ -25,6 +25,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + DeArrow: a thumbnail the viewers chose that did not load is asked for again, twice.
 + SponsorBlock: with *Look for new parts* off, a video no longer goes without skips when both servers fail at its start. They are asked again until one answers.
 + Sharper thumbnails: what Smooth learned is no longer thrown away when the app was started on Off.
++ DeArrow, random frames: when the server could not be asked for a video's frame, it is asked again when the video is shown a minute or more later, not left on the start frame for good.
++ Playback speed: the app's own sound player is closed once the video is, and no longer runs on until the next one.
++ Emoji in titles on webOS 3 and 4: when a tile gets another video's title, the emoji and the text after it from the one before are gone.
 
 ## [1.0.0] - 2026/12/19
 

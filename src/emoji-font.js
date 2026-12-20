@@ -19,7 +19,10 @@ const parsedTextCache = new Map();
 const MAX_CACHE_SIZE = 500;
 
 const textNodesToProcess = new Set();
-const nodeToSpan = new WeakMap();
+// A title's text node -> what drawing its emoji left: its own text, and the
+// text nodes and images put after it. YouTube writes the next title into the
+// same text node, and knows nothing of those.
+const drawn = new WeakMap();
 
 let frameId = null;
 let isParsing = false;
@@ -87,7 +90,9 @@ function isGenerated(el) {
 
 function queueTextNode(node) {
   const val = node.nodeValue;
-  if (!val || !HAS_WRAPPED_EMOJI_RE.test(val)) return;
+  const before = drawn.get(node);
+  // Drawn and not rewritten: our own change of it, a symbol left as text included.
+  if (before ? before.text === val : !val || !HAS_WRAPPED_EMOJI_RE.test(val)) return;
 
   const parent = node.parentElement;
   if (!parent || isGenerated(parent) || !ALLOWED_EMOJI_TAGS.has(parent.tagName)) return;
@@ -111,6 +116,13 @@ function processTextNode(textNode) {
   const parent = textNode.parentNode;
   if (parent.nodeType === 1 && isGenerated(parent)) return;
 
+  const before = drawn.get(textNode);
+  if (before) {
+    for (const node of before.added) if (node.parentNode === parent) parent.removeChild(node);
+    drawn.delete(textNode);
+  }
+
+  const added = [];
   let currentNode = textNode;
   let match = WRAPPED_EMOJI_RE.exec(currentNode.nodeValue || '');
 
@@ -121,11 +133,13 @@ function processTextNode(textNode) {
 
     if (startIndex > 0) {
       currentNode = currentNode.splitText(startIndex);
+      added.push(currentNode);
     }
 
     let nextNode = null;
     if (currentNode.nodeValue.length > emojiLength) {
       nextNode = currentNode.splitText(emojiLength);
+      added.push(nextNode);
     }
     
     let tokens = parsedTextCache.get(cleanEmoji);
@@ -153,29 +167,24 @@ function processTextNode(textNode) {
     if (hasEmojiImg) {
       currentNode.nodeValue = '';
 
-      let existingSpan = nodeToSpan.get(currentNode);
+      const span = document.createElement('emoji-render');
+      span.className = 'twemoji-injected';
+      renderTokens(span, tokens);
 
-      if (existingSpan && existingSpan.parentNode === parent) {
-        renderTokens(existingSpan, tokens);
-        if (DEBUG_EMOJI_DOM) console.log('[Emoji-DOM-Debug] Replaced emoji in existing span.');
-      } else {
-        existingSpan = document.createElement('emoji-render');
-        existingSpan.className = 'twemoji-injected';
-        renderTokens(existingSpan, tokens);
-        
-        parent.insertBefore(existingSpan, currentNode.nextSibling);
-        nodeToSpan.set(currentNode, existingSpan);
-        if (DEBUG_EMOJI_DOM) console.log('[Emoji-DOM-Debug] Injected new emoji-render span for:', cleanEmoji);
-      }
+      parent.insertBefore(span, currentNode.nextSibling);
+      added.push(span);
+      if (DEBUG_EMOJI_DOM) console.log('[Emoji-DOM-Debug] Injected new emoji-render span for:', cleanEmoji);
     }
 
     if (nextNode && HAS_WRAPPED_EMOJI_RE.test(nextNode.nodeValue || '')) {
       currentNode = nextNode;
       match = WRAPPED_EMOJI_RE.exec(currentNode.nodeValue || '');
     } else {
-      break; 
+      break;
     }
   }
+
+  if (added.length) drawn.set(textNode, { text: textNode.nodeValue, added });
 }
 
 // Any added element is scanned, whatever its own tag: YouTube adds a tile

@@ -49,7 +49,8 @@ const OEMBED_TIMEOUT_MS = 8000;
  * From YouTube Anti Translate (zpix1).
  */
 async function fetchUntranslated(videoId, video) {
-  if (video.untranslatedAsked) return;
+  // Failed and not due yet: the lookup may be one for the random time.
+  if (video.untranslatedAsked || Date.now() < video.untranslatedRetryAt) return;
   video.untranslatedAsked = true;
   video.untranslatedRetryAt = 0;
   try {
@@ -76,6 +77,12 @@ function untranslatedFailed(video) {
 // lookup would bring another sweep of the tiles.
 const untranslatedDue = (video) => !!video.untranslatedRetryAt && Date.now() >= video.untranslatedRetryAt &&
   !!configRead('dearrowUntranslatedTitles') && uploadedTitleMatters(video);
+
+// The same for a random frame's time that could not be asked.
+const randomDue = (video) => !!video.randomRetryAt && Date.now() >= video.randomRetryAt &&
+  crowdThumbsOn() && configRead('dearrowThumbnailFallback') === 'random';
+
+const retryDue = (video) => untranslatedDue(video) || randomDue(video);
 
 // The videos waiting: the ones with a tile on screen first (`onScreen`, in
 // screen order), then the rest in response order (`queue`), on at most
@@ -110,7 +117,7 @@ const thumbnailUrl = (videoId, time) => `${THUMBNAIL_API}?videoID=${videoId}&tim
  * never answered and its last failure (if any) RETRY_AFTER_MS ago.
  */
 export const wantsLookup = (video) =>
-  !video.queued && !video.looking && (video.fetched ? video.stale || untranslatedDue(video) : Date.now() >= video.retryAt);
+  !video.queued && !video.looking && (video.fetched ? video.stale || retryDue(video) : Date.now() >= video.retryAt);
 
 /**
  * The branding of every video with a submission under `prefix`: an object by
@@ -161,14 +168,24 @@ function settlePrefix(prefix, answer) {
 async function randomFrameTime(videoId, video) {
   let info = video.raw && video.raw.randomTime != null ? video.raw : null;
   if (!info) {
-    if (!video.randomInfo) {
+    if (!video.randomInfo && Date.now() >= video.randomRetryAt) {
+      video.randomRetryAt = 0;
       video.randomInfo = fetchJsonWithTimeout(
         `${BRANDING_API}?videoID=${videoId}`,
         FETCH_TIMEOUT_MS,
         { bodyOn: [404] }
       ).then(
-        (res) => (res.data && typeof res.data === 'object' ? res.data : null),
-        () => null
+        (res) => {
+          if (!res.ok && res.status !== 404) throw new Error('HTTP ' + res.status);
+          return res.data && typeof res.data === 'object' ? res.data : null;
+        }
+      ).catch(
+        // Failed, not answered: asked again once due (randomDue).
+        () => {
+          video.randomInfo = null;
+          video.randomRetryAt = Date.now() + RETRY_AFTER_MS;
+          return null;
+        }
       );
     }
     info = await video.randomInfo;
@@ -354,8 +371,10 @@ async function lookup(videoId, prefetch) {
   if (!video) return;
   video.queued = false;
   // Decided since it was queued (a tile asked again meanwhile).
-  if (video.fetched && video.resolved && !video.stale && !untranslatedDue(video)) return;
+  if (video.fetched && video.resolved && !video.stale && !retryDue(video)) return;
   video.looking = true;
+  // Kept until it is due: a lookup for the original title may come sooner.
+  if (Date.now() >= video.randomRetryAt) video.randomRetryAt = 0;
   try {
     if (!video.fetched && titlesOnly()) {
       // The original titles alone: DeArrow is not asked. Marked, so it is

@@ -166,6 +166,7 @@ function refresh() {
   }
   videos.forEach((video) => {
     video.stale = true;
+    video.untranslatedRetryAt = 0; // switched on again: asked at once
     // Seen with DeArrow off, so never asked: DeArrow on now, it is asked.
     if (video.brandingSkipped && deArrowOn()) {
       video.brandingSkipped = false;

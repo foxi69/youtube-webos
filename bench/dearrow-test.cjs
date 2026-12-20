@@ -104,8 +104,13 @@ function boot(cfg, opts = {}) {
   const fakeFetch = (url) => {
     url = String(url);
     fetched.push(url);
+    if (url.indexOf('/oembed?') !== -1 && opts.onOembed) opts.onOembed();
+    if (url.indexOf('/oembed?') !== -1 && opts.failOembed-- > 0) return Promise.reject(new Error('offline'));
     const byId = /[?&]videoID=([\w-]{11})/.exec(url);
     if (byId) {
+      if (opts.slowById) return opts.slowById();
+      // The last of them an error answer, the ones before it no answer at all.
+      if (opts.failById > 0) return --opts.failById ? Promise.reject(new Error('offline')) : Promise.resolve({ ok: false, status: 503, json: () => Promise.reject(new Error('no JSON')) });
       const body = BRANDING[byId[1]] || NOSUBMIT[byId[1]] || { titles: [], thumbnails: [], randomTime: 0.5, videoDuration: 60 };
       const none = !BRANDING[byId[1]];
       return Promise.resolve({ ok: !none, status: none ? 404 : 200, json: () => Promise.resolve(JSON.parse(JSON.stringify(body))) });
@@ -428,6 +433,95 @@ run(async () => {
     t('the random frame is asked for at randomTime x length', images.some((u) => u.indexOf('videoID=nosubmit001&time=30&generateNow=true') !== -1), images.join(' '));
     const thumb = decodeURIComponent(tileThumb(itemsOf(r)[0]));
     t('the start frame stands in while it renders', thumb.indexOf('i.ytimg.com/vi/nosubmit001/hq1.jpg') !== -1, thumb);
+  }
+
+  // ---- Its random time could not be asked: asked again, not given up ----
+  {
+    const { win, fetched, images, parse } = boot({ dearrowThumbnailFallback: 'random' }, { failById: 2 });
+    const start = win.Date.now();
+    const showAt = (ms) => { win.Date.now = () => start + ms; return parse(browse([tile('nosubmit001', 'Nothing submitted')])); };
+    const asks = () => fetched.filter((u) => u.indexOf('videoID=nosubmit001') !== -1).length;
+    const framed = () => images.some((u) => u.indexOf('videoID=nosubmit001&time=30') !== -1);
+    const r = showAt(0);
+    await waitFor(() => tileThumb(itemsOf(r)[0]).indexOf('/vi/nosubmit001/hq1.jpg') !== -1, 2000);
+    t('the random time not answered: the start frame', asks() === 1 && !framed() && tileThumb(itemsOf(r)[0]).indexOf('/vi/nosubmit001/hq1.jpg') !== -1, images.join(' '));
+    showAt(59999);
+    await wait(300);
+    t('...shown again within a minute: not asked again', asks() === 1, String(asks()));
+    showAt(60000);
+    await waitFor(() => asks() === 2, 2000);
+    await wait(100);
+    t('...a minute later: asked again, now with an error for an answer', asks() === 2 && !framed(), String(asks()));
+    showAt(120000);
+    await waitFor(framed, 2000);
+    t('...a minute after that: asked again, and its frame', asks() === 3 && framed(), asks() + ' ' + images.join(' '));
+  }
+
+  // ---- The original title is due again before the random time is ----
+  for (const passes of [false, true]) {
+    let clock = 0;
+    const opts = { failOembed: 1 };
+    opts.slowById = () => new Promise((resolve) => setTimeout(() => {
+      clock += 5000;
+      opts.slowById = null;
+      resolve({ ok: false, status: 503, json: () => Promise.reject(new Error('no JSON')) });
+    }, 150));
+    const { win, fetched, parse } = boot({ dearrowThumbnailFallback: 'random', dearrowUntranslatedTitles: true }, opts);
+    const start = win.Date.now();
+    win.Date.now = () => start + clock;
+    const asks = (what) => fetched.filter((u) => u.indexOf(what) !== -1).length;
+    const show = () => parse(browse([tile('nosubmit001', 'Nothing submitted')]));
+    show();
+    await waitFor(() => clock === 5000, 2000);
+    await wait(100);
+    clock = 60000;
+    if (passes) opts.onOembed = () => { clock = 65000; };
+    show();
+    await waitFor(() => asks('/oembed?') === 2, 2000);
+    await wait(100);
+    if (passes) {
+      t('the minute of the random time ends while the original title is asked: it is asked in the same lookup', asks('videoID=nosubmit001') === 2, String(asks('videoID=nosubmit001')));
+      show();
+      await wait(100);
+      t('...once', asks('videoID=nosubmit001') === 2 && asks('/oembed?') === 2, `${asks('videoID=nosubmit001')} ${asks('/oembed?')}`);
+      continue;
+    }
+    t('the original title asked again after its minute: the random time waits for its own', asks('/oembed?') === 2 && asks('videoID=nosubmit001') === 1,
+      `${asks('/oembed?')} ${asks('videoID=nosubmit001')}`);
+    clock = 65000;
+    show();
+    await waitFor(() => asks('videoID=nosubmit001') === 2, 2000);
+    t('...and is asked then', asks('videoID=nosubmit001') >= 2, String(asks('videoID=nosubmit001')));
+  }
+  // The other way round: the random time is due first.
+  {
+    let clock = 0;
+    const opts = { failOembed: 1 };
+    opts.slowById = () => { opts.slowById = null; return Promise.resolve({ ok: false, status: 503, json: () => Promise.reject(new Error('no JSON')) }); };
+    const { win, fetched, parse } = boot({ dearrowThumbnailFallback: 'random' }, opts);
+    const start = win.Date.now();
+    win.Date.now = () => start + clock;
+    const asks = (what) => fetched.filter((u) => u.indexOf(what) !== -1).length;
+    const show = () => parse(browse([tile('nosubmit001', 'Nothing submitted')]));
+    show();
+    await waitFor(() => asks('videoID=nosubmit001') === 1, 2000);
+    await wait(100);
+    clock = 30000;
+    setting(win, 'dearrowUntranslatedTitles').set(true);
+    await wait(50); // the change is taken up a turn later
+    show();
+    await waitFor(() => asks('/oembed?') === 1, 2000);
+    await wait(100);
+    clock = 60000;
+    show();
+    await waitFor(() => asks('videoID=nosubmit001') === 2, 2000);
+    await wait(100);
+    t('the random time asked again after its minute: the original title waits for its own', asks('videoID=nosubmit001') === 2 && asks('/oembed?') === 1,
+      `${asks('videoID=nosubmit001')} ${asks('/oembed?')}`);
+    clock = 90000;
+    show();
+    await waitFor(() => asks('/oembed?') === 2, 2000);
+    t('...and is asked then', asks('/oembed?') === 2, String(asks('/oembed?')));
   }
 
   // ---- A frame YouTube does not have (a live stream) keeps YouTube's thumbnail ----

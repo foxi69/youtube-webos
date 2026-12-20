@@ -47,7 +47,10 @@ function boot() {
       };
       const realSb = () => ({ updating: false, appendBuffer() {}, remove() {}, abort() {}, buffered: { length: 0 } });
       win.MediaSource = class {
-        constructor() { this.readyState = 'open'; }
+        constructor() { this.readyState = 'open'; this.onClosed = []; }
+        addEventListener(type, fn) { if (type === 'sourceclose') this.onClosed.push(fn); }
+        // The <video> let go of it.
+        close() { this.readyState = 'closed'; this.onClosed.forEach((fn) => { fn(); }); }
         addSourceBuffer() { return realSb(); }
         get sourceBuffers() { return { length: 0, item: () => undefined }; }
       };
@@ -148,6 +151,24 @@ run(async () => {
   await wait(50);
   t('...and is not loaded again', player.loads.length === 1, player.loads.join());
   speed.releaseAudioSink();
+
+  // ---- The engine ends with its video, not with the page ----
+  const withEngine = () => {
+    const ms = new win.MediaSource();
+    ms.addSourceBuffer('audio/mp4; codecs="mp4a.40.2"');
+    return { ms, engine: speed.activeEngine() };
+  };
+  const first = withEngine();
+  await setPage(win, 'WEB_PAGE_TYPE_SEARCH');
+  t('the page left, the video still loaded: its engine stays', speed.activeEngine() === first.engine && !first.engine.destroyed);
+  await setPage(win, 'WEB_PAGE_TYPE_WATCH');
+  const second = withEngine();
+  first.ms.close();
+  t('the last video\'s source closes after the next one has its engine: that one stays',
+    speed.activeEngine() === second.engine && first.engine.destroyed && !second.engine.destroyed);
+  second.ms.close();
+  t('the video let go: its engine ends, the AudioContext closed',
+    !speed.activeEngine() && second.engine.destroyed && second.engine.ctx.state === 'closed');
 
   // ---- Not while paused or loading ----
   player.getVideoData = () => ({ video_id: 'qqqqqqqqqq1', isLive: false });
