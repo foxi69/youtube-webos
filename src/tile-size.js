@@ -20,6 +20,7 @@
  * YouTube draws it.
  */
 import { configRead, configAddChangeListener } from './config.js';
+import { isShortsPage, isWatchPage } from './utils.js';
 import './tile-size.css';
 
 const resized = new WeakMap(); // list instance -> { original, applied, pad, thumb } or, vertical, { original, applied, extra }
@@ -309,9 +310,19 @@ function realignPreview() {
 }
 
 // Back from a video that plays on in its tile, the player is placed before the
-// tile has the focus again (webOS 23, #350).
+// tile has the focus again (webOS 23, #350). Until then it was seen too big and
+// beside the tile: shrunk with the page, it is in its place from the start.
 function realignSoon() {
-  if (!realignPreview()) document.addEventListener('focusin', onFocusBack);
+  if (realignPreview()) return;
+  document.addEventListener('focusin', onFocusBack);
+  // Back from a video the focus is still on its page, back from a playlist's page nowhere.
+  const focus = document.activeElement;
+  if (isWatchPage() || isShortsPage() || (focus && focus !== document.body && !focus.closest('ytlr-watch-default'))) return;
+  const placed = watchedPlayer ? watchedPlayer.style.transform : '';
+  if (/scaleX\((?!1\))/.test(placed) && !/^scale\(/.test(placed)) {
+    watchedPlayer.style.transform = `scale(${thumb}) ${placed}`;
+    playerObserver.takeRecords(); // our own change
+  }
 }
 
 function onFocusBack() {
