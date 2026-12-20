@@ -999,7 +999,9 @@ export function installSpeedFeature(win, { notify, configRead: cfgRead, getPlaye
     createAudioSink: ctrl.createAudioSink,
     onRateRequest: ctrl.onRateRequest,
     onError: ctrl.onError,
-    onNativeAudio: ctrl.releaseAudioSink
+    onNativeAudio: ctrl.releaseAudioSink,
+    // The next video may have its own engine by then: that one stays.
+    onSinkClosed: (engine) => { if (ctrl.activeEngine() === engine) ctrl.releaseAudioSink(); }
   });
 
   const isOn = () => cfgRead('enablePlaybackSpeed') !== false;

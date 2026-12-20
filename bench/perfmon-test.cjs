@@ -118,6 +118,99 @@ run(async () => {
   t('a long window is cut to what is kept', Math.round(longRate) === 156, 'rate(30000)=' + longRate);
   win.__PERF.stats.domNodes = 0;
 
+  // The worst long task of the window, not of the whole session.
+  const stats = win.__PERF.stats;
+  const blocked = () => win.__PERF.bottlenecks().some((b) => b.id === 'main-thread-blocked');
+  stats.longTasks.push({ duration: 5000, at: Date.now() - 60000 });
+  stats.longTaskMeter.add(60);
+  stats.recentLongTasks.push({ at: Date.now() - 60000, duration: 5000 }, { at: Date.now(), duration: 60 });
+  t('an old long task raises no alarm now', !blocked());
+  stats.recentLongTasks.push({ at: Date.now(), duration: 5000 });
+  t('...a new one does', blocked());
+  stats.longTasks.length = 0;
+  stats.recentLongTasks.length = 0;
+
+  // An interval cleared with clearTimeout, which clears either kind.
+  const interval = win.setInterval(() => {}, 100000);
+  const listed = !!stats.timers.active[interval];
+  win.clearTimeout(interval);
+  t('an interval cleared with clearTimeout is off the list', listed && !stats.timers.active[interval]);
+
+  // A window with what the one above goes without, as a webOS 5 does.
+  let longTasks = null;
+  const probed = bootPage({
+    environment: !modern,
+    restoreRemove: false,
+    consoleErrors: false,
+    beforeEval(w) {
+      w.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+      w.PerformanceObserver = class {
+        constructor(callback) { this.callback = callback; }
+        observe(options) { if (options.type === 'longtask') longTasks = (entries) => this.callback({ getEntries: () => entries }); }
+        disconnect() {}
+      };
+    }
+  }).win;
+  const watching = () => !!longTasks;
+  for (let i = 0; !watching() && i < 100; i++) await wait(50);
+
+  // The buffer brings tasks from before the observer was there.
+  {
+    const stats = probed.__PERF.stats;
+    const at = probed.performance.now();
+    const before = stats.longTaskMeter.count;
+    const recent = stats.recentLongTasks.length;
+    longTasks([{ startTime: at - 11000, duration: 1000 }, { startTime: at - 2100, duration: 100 }]);
+    const last = stats.recentLongTasks[stats.recentLongTasks.length - 1];
+    t('a buffered long task of ten seconds ago is not a recent one', stats.longTaskMeter.count === before + 1 && stats.recentLongTasks.length === recent + 1 && last.duration === 100,
+      `${stats.longTaskMeter.count - before} ${stats.recentLongTasks.length - recent}`);
+    t('...and a newer one keeps its age', Date.now() - last.at >= 2000, String(Date.now() - last.at));
+  }
+
+  {
+    const io = new probed.IntersectionObserver(() => {});
+    const { body, head } = probed.document;
+    const live = () => io.__perfRec.connected;
+    io.observe(body); io.observe(body); io.observe(head);
+    io.unobserve(body);
+    const one = live();
+    io.unobserve(head);
+    t('an IntersectionObserver is live until its last target goes', one && !live(), `${one} ${live()}`);
+    io.observe(body);
+    const again = live();
+    io.disconnect();
+    t('...or until disconnect()', again && !live(), `${again} ${live()}`);
+  }
+
+  // Observers let go make room; one still observing stays.
+  const kept = new win.MutationObserver(() => {});
+  kept.observe(win.document.body, { childList: true });
+  for (let i = 0; i < 1200; i++) new win.MutationObserver(() => {});
+  t('the list of observers stays bounded, with the live ones in it',
+    stats.observers.length <= 500 && stats.observers.indexOf(kept.__perfRec) !== -1, String(stats.observers.length));
+  kept.disconnect();
+  for (let i = 0; i < 600; i++) new win.MutationObserver(() => {});
+  const dropped = stats.observers.indexOf(kept.__perfRec) === -1;
+  let refused = false;
+  try { kept.observe(win.document.body, {}); } catch { refused = true; }
+  t('...one whose observe() fails is not listed', refused && stats.observers.indexOf(kept.__perfRec) === -1 && !kept.__perfRec.connected);
+  kept.observe(win.document.body, { childList: true });
+  kept.observe(win.document.head, { childList: true });
+  t('...one that made room and observes again is listed again, once',
+    dropped && stats.observers.filter((rec) => rec === kept.__perfRec).length === 1, 'dropped=' + dropped);
+  const many = [];
+  for (let i = 0; i < 510; i++) {
+    many.push(new win.MutationObserver(() => {}));
+    many[i].observe(win.document.body, { childList: true });
+  }
+  many[0].disconnect();
+  many[1].disconnect();
+  const full = stats.observers.length;
+  new win.MutationObserver(() => {});
+  t('...two let go beside each other both make room', stats.observers.length === full - 1, `${full} ${stats.observers.length}`);
+  many.forEach((mo) => { mo.disconnect(); });
+  kept.disconnect();
+
   // Max Thumbnail Quality: the module rewrites the URLs in the responses, so
   // an upgraded tile is a plain url() of a larger size.
   ['maxresdefault.jpg', 'hq720.jpg', 'hqdefault.jpg'].forEach((name, i) => {

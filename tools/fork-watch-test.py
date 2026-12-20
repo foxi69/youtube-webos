@@ -55,6 +55,10 @@ FORK = {'full_name': 'dev/youtube-webos', 'html_url': 'https://github.com/dev/yo
         'owner': {'login': 'dev'}, 'pushed_at': '2026-11-11T10:00:00Z'}
 
 
+class Pages(list):
+    """An answer in pages, each but the last with a link to the next one."""
+
+
 class Api:
     """Answers request() from a table of path -> answer (or a function of params)."""
 
@@ -64,8 +68,11 @@ class Api:
 
     def __call__(self, method, path, body=None, params=None):
         self.calls.append((method, path, body, params))
-        key = path.split('?')[0]
+        key, _, page = path.partition('?page=')
         answer = self.routes.get((method, key), self.routes.get(key))
+        if isinstance(answer, Pages):
+            at = int(page or 1)
+            return answer[at - 1], f'<{key}?page={at + 1}>; rel="next"' if at < len(answer) else ''
         if callable(answer):
             answer = answer(params or {})
         if isinstance(answer, Exception):
@@ -93,6 +100,8 @@ check('esc: GH-123 gets one invisible separator, nothing else',
       fw.esc('Fix GH-123') == 'Fix GH&#8203;-123', fw.esc('Fix GH-123'))
 check('esc: #12 and @bob get one separator each',
       fw.esc('#12 @bob') == '#&#8203;12 @&#8203;bob', fw.esc('#12 @bob'))
+check('esc: an entity in a title stays text, no @mention out of it',
+      fw.esc('&#64;bob') == '&amp;#&#8203;64;bob', fw.esc('&#64;bob'))
 check('esc: an issue address in a title goes through redirect.github.com',
       'https://github.com/' not in out and 'https://redirect.github.com/up/youtube-webos/issues/9' in out, out)
 check('code: a branch with a backtick stays one code span', fw.code('a`b') == '``a`b``', fw.code('a`b'))
@@ -545,7 +554,7 @@ if posts:
           (len(summary), summary[:80]))
 
 # --- main(): commits left out are listed in a report, and alone open none ---
-def run_main(commits, files_of, cut=None, open_issues=(), comments=None):
+def run_main(commits, files_of, cut=None, open_issues=(), comments=None, renamed=None, answers=None, calls=None):
     spec.loader.exec_module(fw)
     fw.time.sleep = lambda s: None
     if cut:
@@ -564,21 +573,21 @@ def run_main(commits, files_of, cut=None, open_issues=(), comments=None):
     }
     for c in commits:
         routes['/repos/dev/youtube-webos/commits/' + c['sha']] = files(*files_of[c['sha']])
+    routes[('POST', '/repos/me/youtube-webos/issues')] = {'number': 7}
+    routes.update(answers or {})
     api = Api(routes)
-
-    def route(method, path, body=None, params=None):
-        if method == 'POST' and path == '/repos/me/youtube-webos/issues':
-            api.calls.append((method, path, body, params))
-            return {'number': 7}, ''
-        return api(method, path, body, params)
-    fw.request = route
-    fw.get = lambda path, params=None: route('GET', path, params=params)[0]
+    if calls is not None:
+        api.calls = calls
+    fw.request = api
+    fw.get = lambda path, params=None: api('GET', path, params=params)[0]
     fw.dt = type('dtmod', (), {'datetime': FixedNow, 'timedelta': dt.timedelta, 'timezone': dt.timezone})
     fw.main()
     posts = [c[2] for c in api.calls if c[0] == 'POST' and c[1] == '/repos/me/youtube-webos/issues']
     reports = [b for b in posts if b['title'] != fw.STATE_TITLE]
     if comments is not None:
         comments += [(c[1], c[2]['body']) for c in api.calls if c[0] == 'POST' and c[1].endswith('/comments')]
+    if renamed is not None:
+        renamed += [(c[1], c[2]['title']) for c in api.calls if c[0] == 'PATCH' and 'title' in c[2]]
     state = {'body': [b for b in posts if b['title'] == fw.STATE_TITLE][-1]['body']}
     return reports, fw.known_commits(state), fw.retry_forks(state)
 
@@ -605,8 +614,8 @@ check('main: a commit left out that the cut issue no longer lists stays pending,
       retry == {'dev/youtube-webos'}, (known, retry))
 
 # --- main(): while a report is open, the next one is a comment on it ---
-comments = []
-reports, known, retry = run_main([code_c], {code_c['sha']: ['src/ui.js']}, comments=comments, open_issues=[
+comments, renamed = [], []
+reports, known, retry = run_main([code_c], {code_c['sha']: ['src/ui.js']}, comments=comments, renamed=renamed, open_issues=[
     {'number': 9, 'title': fw.STATE_TITLE},
     {'number': 8, 'title': 'Fork watch 2026-11-10: a pull request', 'pull_request': {}},
     {'number': 6, 'title': 'Fork watch 2026-11-10: 1 commit(s)'},
@@ -616,6 +625,31 @@ check('main: an open report gets the findings as a comment, the newest one, and 
 check('main: ...the comment has the title and the commit, which is marked as reported',
       comments and comments[0][1].startswith('# Fork watch 2026-11-11: 1 commit(s)') and
       'A real fix' in comments[0][1] and code_c['sha'][:12] in known, (comments, known))
+check('main: ...the issue takes the title of that comment, and is still found as the open report',
+      renamed == [('/repos/me/youtube-webos/issues/6', comments[0][1].split('\n')[0][2:] + ' (newest comment)')] and
+      renamed[0][1].startswith('Fork watch '), renamed)
+calls, stopped = [], False
+try:
+    run_main([code_c], {code_c['sha']: ['src/ui.js']}, calls=calls, open_issues=[{'number': 6, 'title': 'Fork watch 2026-11-10: 1 commit(s)'}],
+             answers={('PATCH', '/repos/me/youtube-webos/issues/6'): http_error(502)})
+except urllib.error.HTTPError:
+    stopped = True
+writes = [c[1].split('/issues')[1] for c in calls if c[0] != 'GET']
+check('main: ...a title that cannot be set loses nothing: the comment is posted and marked as posted before it',
+      stopped and writes == ['/6/comments', '', '/7', '/6'], (stopped, writes))
+bot, other = {'login': 'github-actions[bot]'}, {'login': 'someone'}
+old = {'number': 6, 'title': 'Fork watch 2026-11-10: 1 commit(s)', 'user': bot}
+said = [{'user': bot, 'body': '# Fork watch 2026-11-11: 2 commit(s)\n\nA'}, {'user': bot, 'body': '# Fork watch 2026-11-12: 3 commit(s)\n\nB'},
+        {'user': other, 'body': '# Fork watch 2026-11-13: not ours'}, {'user': bot, 'body': 'Thanks'}]
+new = 'Fork watch 2026-11-12: 3 commit(s) (newest comment)'
+for name, issue, comments_there, want in [
+        ('an older title is set to the newest comment of the watcher', old, said, [('/repos/me/youtube-webos/issues/6', new)]),
+        ('a title that is right is left alone', dict(old, title=new), said, []),
+        ('...the newest one after more than 1000, on the 11th page', old, Pages([said[:1] * 100] * 10 + [said]), [('/repos/me/youtube-webos/issues/6', new)]),
+        ('a report without comments keeps its title', old, said[2:], [])]:
+    renamed = []
+    run_main([], {}, renamed=renamed, open_issues=[issue], answers={'/repos/me/youtube-webos/issues/6/comments': comments_there})
+    check('main: nothing new: ' + name, renamed == want, renamed)
 comments = []
 reports, known, retry = run_main([code_c], {code_c['sha']: ['src/ui.js']}, comments=comments,
                                  open_issues=[{'number': 9, 'title': fw.STATE_TITLE}])
