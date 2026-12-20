@@ -19,9 +19,11 @@ const CLASS = 'foxtended-search-over-video';
 const PREVIEWS = 'yt.leanback.default::inline-playback-enabled';
 const OWN = '{"data":true,"creation":1}';
 
-async function boot(config = {}) {
+async function boot(config = {}, lateResolver = false) {
   let clock = Date.now();
   const sent = [];
+  const resolveCommand = (cmd) => { sent.push(cmd); return true; };
+  const resolver = Object.assign(function Resolver() {}, { instance: { resolveCommand } });
   const { win, doc, errors } = bootPage({
     code,
     html: `<!doctype html><html><head></head><body class="WEB_PAGE_TYPE_BROWSE"><ytlr-app><ytlr-player>
@@ -36,9 +38,9 @@ async function boot(config = {}) {
       w.Date.now = () => clock;
       // YouTube's player: a stop unloads the video.
       w._yttv = {
-        Gn: { stopVideo() { const v = w.document.querySelector('video'); v.pause(); v.__at = 0; } },
-        resolver: Object.assign(function Resolver() {}, { instance: { resolveCommand(cmd) { sent.push(cmd); return true; } } })
+        Gn: { stopVideo() { const v = w.document.querySelector('video'); v.pause(); v.__at = 0; } }
       };
+      if (!lateResolver) w._yttv.resolver = resolver;
       w.localStorage.setItem(PREVIEWS, OWN);
       const M = w.HTMLMediaElement.prototype;
       const state = new WeakMap();
@@ -63,6 +65,13 @@ async function boot(config = {}) {
   return {
     win, doc, errors, video, page, sent,
     later: (ms) => { clock += ms; },
+    // True once the app has found it: it looks at most a second apart.
+    addResolver: async () => {
+      win._yttv.resolver = resolver;
+      for (let i = 0; i < 100 && resolver.instance.resolveCommand === resolveCommand; i++) await wait(30);
+      await wait(30);
+      return resolver.instance.resolveCommand !== resolveCommand;
+    },
     // True when the press is left to YouTube.
     key: (keyCode, repeat = false) => !trustedKey(win, keyCode, video, 'keydown', { repeat }).defaultPrevented,
     stopVideo: () => win._yttv.Gn.stopVideo(),
@@ -163,6 +172,22 @@ run(async () => {
     await env.page('WATCH');
     env.later(600);
     t(n('...on the video Yellow is YouTube\'s again'), env.key(405) && env.sent.length === 1);
+  }
+
+  {
+    const env = await boot({}, true);
+    await env.page('SEARCH');
+    env.later(600);
+    env.key(405);
+    await env.page('WATCH');
+    env.later(600);
+    await env.page('SEARCH');
+    const found = await env.addResolver();
+    t(n('Yellow before YouTube\'s commands are found: a later search is not closed by it'), found && env.sent.length === 0 && env.shown(), JSON.stringify(env.sent));
+    env.later(600);
+    env.key(405);
+    await wait(30);
+    t(n('...its own Yellow closes it'), env.sent.length === 1, JSON.stringify(env.sent));
   }
 
   {

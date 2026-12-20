@@ -96,8 +96,10 @@ export function closeSearchOverVideo(repeat) {
   // Still the press that opened it: held, or its second code.
   if (repeat || now - startedAt < OWN_PAUSE_MS) return true;
   closedAt = now;
+  const session = startedAt;
   ResolveCommandRegistry.getInstance().then((registry) => {
-    if (!active) return;
+    // Left meanwhile, also when another search is open by now.
+    if (!active || startedAt !== session) return;
     // shortcut: a playlist is not carried along, add its id when someone misses it.
     registry.dispatchCommand(watchPageGone
       ? { watchEndpoint: {
