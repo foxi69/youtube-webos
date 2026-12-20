@@ -1418,9 +1418,28 @@ export {};
         };
         var inst = new NativeIO(wrapped, options);
         var nObserve = inst.observe;
+        var nUnobserve = inst.unobserve;
+        var nDisconnect = inst.disconnect;
+        var watched = new WeakSet();
+        var watching = 0;
+        inst.unobserve = function (target) {
+          nUnobserve.call(this, target);
+          if (watched.delete(target)) watching--;
+          rec.connected = watching > 0;
+        };
+        inst.disconnect = function () {
+          watched = new WeakSet();
+          watching = 0;
+          rec.connected = false;
+          return nDisconnect.call(this);
+        };
         inst.observe = function (target) {
           nObserve.call(this, target);
           safe(function () {
+            if (!watched.has(target)) {
+              watched.add(target);
+              watching++;
+            }
             rec.connected = true;
             listObserver(rec);
             rec.observedCount = (rec.observedCount || 0) + 1;
@@ -3591,9 +3610,13 @@ export {};
         var entries = list.getEntries();
         for (var i = 0; i < entries.length; i++) {
           var e = entries[i];
-          STATS.longTaskMeter.add(e.duration);
-          STATS.recentLongTasks.push({ at: Date.now(), duration: e.duration });
-          while (Date.now() - STATS.recentLongTasks[0].at > 5000) STATS.recentLongTasks.shift();
+          // The buffer also brings tasks from before the observer was there.
+          var age = Math.max(0, performance.now() - e.startTime - e.duration);
+          if (age <= 5000) {
+            STATS.longTaskMeter.add(e.duration);
+            STATS.recentLongTasks.push({ at: Date.now() - age, duration: e.duration });
+          }
+          while (STATS.recentLongTasks.length && Date.now() - STATS.recentLongTasks[0].at > 5000) STATS.recentLongTasks.shift();
           var attribution = '';
           if (e.attribution && e.attribution.length) {
             attribution = e.attribution[0].name || e.attribution[0].containerType || '';
@@ -3602,7 +3625,7 @@ export {};
           var top = topFunctions(1, 300)[0];
           STATS.longTasks.push({
             duration: e.duration,
-            at: Date.now(),
+            at: Date.now() - age,
             attribution: attribution,
             suspect: top ? top.key : null
           });

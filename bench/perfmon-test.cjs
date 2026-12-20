@@ -40,6 +40,8 @@ const profileOf = new Function('data', [
 ].join('\n'));
 const identity = { id: 'test-account-1' };
 
+let longTasks = null;
+
 const { win, dom, errors, threw } = bootPage({
   inner: '<div id="ytlr-player__player-container"><video></video></div>',
   // The Chrome 38 environment for the legacy run only.
@@ -49,6 +51,13 @@ const { win, dom, errors, threw } = bootPage({
   errorStacks: true,
   catchThrow: true,
   beforeEval(win) {
+    // jsdom has neither.
+    win.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+    win.PerformanceObserver = class {
+      constructor(callback) { this.callback = callback; }
+      observe(options) { if (options.type === 'longtask') longTasks = (entries) => this.callback({ getEntries: () => entries }); }
+      disconnect() {}
+    };
     win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: identity }));
     win.localStorage.setItem('foxtended-configuration', JSON.stringify({ perAccountSettings: true, enableSponsorBlock: true, thumbnailQuality: 'safe' }));
     win.localStorage.setItem('foxtended-configuration::' + profileOf(identity), JSON.stringify({ enableSponsorBlock: false }));
@@ -135,6 +144,35 @@ run(async () => {
   const listed = !!stats.timers.active[interval];
   win.clearTimeout(interval);
   t('an interval cleared with clearTimeout is off the list', listed && !stats.timers.active[interval]);
+
+  // The buffer brings tasks from before the observer was there.
+  {
+    const at = win.performance.now();
+    const before = stats.longTaskMeter.count;
+    const recent = stats.recentLongTasks.length;
+    longTasks([{ startTime: at - 11000, duration: 1000 }, { startTime: at - 2100, duration: 100 }]);
+    const last = stats.recentLongTasks[stats.recentLongTasks.length - 1];
+    t('a buffered long task of ten seconds ago is not a recent one', stats.longTaskMeter.count === before + 1 && stats.recentLongTasks.length === recent + 1 && last.duration === 100,
+      `${stats.longTaskMeter.count - before} ${stats.recentLongTasks.length - recent}`);
+    t('...and a newer one keeps its age', Date.now() - last.at >= 2000, String(Date.now() - last.at));
+    stats.longTasks.length = 0;
+    stats.recentLongTasks.length = 0;
+  }
+
+  {
+    const io = new win.IntersectionObserver(() => {});
+    const { body, head } = win.document;
+    const live = () => io.__perfRec.connected;
+    io.observe(body); io.observe(body); io.observe(head);
+    io.unobserve(body);
+    const one = live();
+    io.unobserve(head);
+    t('an IntersectionObserver is live until its last target goes', one && !live(), `${one} ${live()}`);
+    io.observe(body);
+    const again = live();
+    io.disconnect();
+    t('...or until disconnect()', again && !live(), `${again} ${live()}`);
+  }
 
   // Observers let go make room; one still observing stays.
   const kept = new win.MutationObserver(() => {});
