@@ -28,6 +28,7 @@ let startedAt = 0;
 let active = false;
 let heldPlayer = null;
 let watchPageGone = false; // Back would not lead to the video
+let openedAgain = ''; // the video whose page is being opened again while it plays
 let closedAt = 0;
 let closeTurn = 0; // moved on by each search and each close: only the newest close counts
 // The last Yellow press closed the search: its repeats are used up here.
@@ -47,7 +48,8 @@ function play(video) {
 /**
  * On a video opened from the search, YouTube stops the player as the next
  * search opens, which unloads the video: that one stop is left out. The watch
- * page is gone from YouTube's history then.
+ * page is gone from YouTube's history then: closing the search opens the page
+ * again, and the load of the video, which plays already, is left out too.
  */
 function holdPlayer() {
   const yttv = window._yttv;
@@ -64,6 +66,19 @@ function holdPlayer() {
         return undefined;
       }
       return stopVideo.apply(this, args);
+    };
+    const load = player.loadVideoByPlayerVars;
+    if (typeof load !== 'function') return;
+    player.loadVideoByPlayerVars = function (vars, ...rest) {
+      const again = openedAgain && Date.now() - sentAt < SENT_WAIT_MS && vars && vars.video_id === openedAgain;
+      openedAgain = '';
+      const video = getVideo();
+      if (!again || !video || !video.currentTime || video.ended ||
+        document.getElementById(SELECTORS.PLAYER_ID).getVideoData().video_id !== vars.video_id) return load.call(this, vars, ...rest);
+      // The new page's button learns only from a change that the video plays.
+      if (!video.paused) video.pause();
+      play(video);
+      return undefined;
     };
     return;
   }
@@ -83,6 +98,7 @@ function start() {
   closeTurn++;
   sentAt = 0;
   watchPageGone = false;
+  openedAgain = '';
   holdPlayer();
   document.documentElement.classList.add(ACTIVE_CLASS);
   play(video);
@@ -120,6 +136,7 @@ export function closeSearchOverVideo(repeat) {
       } }
       : { signalAction: { signal: 'HISTORY_BACK' } };
     sentAt = Date.now();
+    openedAgain = watchPageGone ? command.watchEndpoint.videoId : '';
     registry.dispatchCommand(command);
   }).catch((err) => console.warn('[SearchOverVideo] Could not go back to the video:', err));
   return true;

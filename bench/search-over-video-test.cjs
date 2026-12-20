@@ -22,6 +22,7 @@ const OWN = '{"data":true,"creation":1}';
 async function boot(config = {}, lateResolver = false) {
   let clock = Date.now();
   const sent = [];
+  const loads = [];
   const resolveCommand = (cmd) => { sent.push(cmd); return true; };
   const resolver = Object.assign(function Resolver() {}, { instance: { resolveCommand } });
   const { win, doc, errors } = bootPage({
@@ -38,7 +39,7 @@ async function boot(config = {}, lateResolver = false) {
       w.Date.now = () => clock;
       // YouTube's player: a stop unloads the video.
       w._yttv = {
-        Gn: { stopVideo() { const v = w.document.querySelector('video'); v.pause(); v.__at = 0; } }
+        Gn: { stopVideo() { const v = w.document.querySelector('video'); v.pause(); v.__at = 0; }, loadVideoByPlayerVars(vars) { loads.push(vars.video_id); } }
       };
       if (!lateResolver) w._yttv.resolver = resolver;
       w.localStorage.setItem(PREVIEWS, OWN);
@@ -75,6 +76,7 @@ async function boot(config = {}, lateResolver = false) {
     // True when the press is left to YouTube.
     key: (keyCode, repeat = false) => !trustedKey(win, keyCode, video, 'keydown', { repeat }).defaultPrevented,
     stopVideo: () => win._yttv.Gn.stopVideo(),
+    load: (id) => { win._yttv.Gn.loadVideoByPlayerVars({ video_id: id }); return loads.splice(0).join(); },
     shown: () => doc.documentElement.classList.contains(CLASS),
     previews: () => win.localStorage.getItem(PREVIEWS)
   };
@@ -174,6 +176,14 @@ run(async () => {
     await wait(30);
     t(n('...pressed again before YouTube has changed the page: not sent twice'), !again && env.sent.length === 1, JSON.stringify(env.sent));
     await env.page('WATCH');
+    if (gone) {
+      const states = [];
+      for (const type of ['pause', 'play']) env.video.addEventListener(type, () => states.push(type));
+      t(n('...the page loads the video, which plays already: left out, it plays on'), env.load('abc') === '' && !env.video.paused && env.video.currentTime === 10);
+      await wait(30);
+      t(n('...and the page is told that it plays'), states.length > 0 && states[states.length - 1] === 'play', states.join());
+      t(n('...the next load goes through'), env.load('abc') === 'abc');
+    } else t(n('...a load goes through'), env.load('abc') === 'abc');
     env.later(600);
     t(n('...held on, it does not reach YouTube, which would open the search again'), !env.key(405, true) && env.sent.length === 1);
     t(n('...on the video Yellow is YouTube\'s again'), env.key(405) && env.sent.length === 1);
