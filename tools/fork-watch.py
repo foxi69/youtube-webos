@@ -105,6 +105,23 @@ FAILED = set()
 SKIPPED = []
 
 
+def rate_limited(err):
+    """Whether a 403 is GitHub's rate limit, not a repository it keeps closed."""
+    headers = err.headers or {}
+    # The secondary limit can come with neither header: only its message tells.
+    body = err.read()
+    err.read = lambda: body  # read again for the error report
+    return (headers.get('X-RateLimit-Remaining') == '0' or bool(headers.get('Retry-After'))
+            or b'rate limit' in body.lower())
+
+
+def is_blocked(err):
+    """Whether GitHub keeps this one repository closed (403 or 451). Only the
+    reads of a single fork skip it; anywhere else it stops the run, or the
+    state would move past what could not be read."""
+    return err.code == 451 or err.code == 403 and not rate_limited(err)
+
+
 def request(method, path, body=None, params=None):
     url = path if path.startswith('http') else API + path
     if params:
@@ -118,8 +135,10 @@ def request(method, path, body=None, params=None):
     if data is not None:
         req.add_header('Content-Type', 'application/json')
     # A read that meets a server or network error (a compare that took too
-    # long, a hiccup) is asked again twice before it fails. Writes are not: a
-    # write that failed may still have been made.
+    # long, a hiccup) is asked again twice before it fails, and so is a PATCH,
+    # the same made twice (the state: unsaved after the report was posted, the
+    # next run would post it again). A POST is not: one that failed may still
+    # have been made.
     for attempt in range(3):
         try:
             with urllib.request.urlopen(req, timeout=30) as res:
@@ -134,10 +153,10 @@ def request(method, path, body=None, params=None):
             # and the findings are never reported.
             if method == 'GET' and err.code in (404, 409, 410, 422):
                 return None, ''
-            if method != 'GET' or err.code < 500 or attempt == 2:
+            if method == 'POST' or err.code < 500 or attempt == 2:
                 raise
         except NET_ERRORS:
-            if method != 'GET' or attempt == 2:
+            if method == 'POST' or attempt == 2:
                 raise
         time.sleep(RETRY_DELAY_S * (attempt + 1))
 
@@ -268,6 +287,7 @@ def watched_forks(since, retry=frozenset()):
         if info and info['full_name'] not in seen:
             seen[info['full_name']] = info
             queue.append(info)
+    roots = set(seen)
     # Breadth-first through forks of forks, as deep as they go: a repository
     # is read once (`seen`), so the walk ends, and forks_count says whether it
     # has any forks, so leaves cost no request.
@@ -275,7 +295,18 @@ def watched_forks(since, retry=frozenset()):
         repo = queue.pop(0)
         if not repo.get('forks_count'):
             continue
-        for fork in get_all(f"/repos/{repo['full_name']}/forks", {'sort': 'newest'}, limit=3000):
+        try:
+            forks = get_all(f"/repos/{repo['full_name']}/forks", {'sort': 'newest'}, limit=3000)
+        except urllib.error.HTTPError as err:
+            if repo['full_name'] in roots or not is_blocked(err):
+                raise
+            print(f"{repo['full_name']}: its forks cannot be read ({err.code}), skipped")
+            FAILED.add(repo['full_name'])
+            continue
+        if repo['full_name'] in retry:
+            # Its forks may not have been listed in the last run either.
+            retry = retry | {fork['full_name'] for fork in forks}
+        for fork in forks:
             if fork['full_name'] in seen:
                 continue
             seen[fork['full_name']] = fork
@@ -313,7 +344,7 @@ def is_docs_only(fork, sha):
     try:
         info = get(f"/repos/{fork['full_name']}/commits/{sha}")
     except urllib.error.HTTPError as err:
-        if err.code < 500:
+        if err.code < 500 and not is_blocked(err):
             raise
         return False
     except NET_ERRORS:
@@ -342,26 +373,30 @@ def new_commits(fork, cutoff, seen, known, today, ours):
     across forks; `known` holds earlier runs' reports; `ours` holds our main's
     commit titles."""
     owner = fork['owner']['login']
-    branches = get_all(f"/repos/{fork['full_name']}/branches", limit=MAX_BRANCHES)
+    try:
+        branches = get_all(f"/repos/{fork['full_name']}/branches", limit=MAX_BRANCHES)
+    except urllib.error.HTTPError as err:
+        if not is_blocked(err):
+            raise
+        print(f"{fork['full_name']}: cannot be read ({err.code}), skipped")
+        FAILED.add(fork['full_name'])
+        return []
     found = {}
     for branch in branches or []:
         head = f"{owner}:{urllib.parse.quote(branch['name'], safe='')}"
         try:
             cmp = compare(head)
+            commits = unrelated_commits(fork, branch['name'], cutoff) if cmp is None else cmp.get('commits', [])
         except urllib.error.HTTPError as err:
-            if err.code < 500:
+            if err.code < 500 and not is_blocked(err):
                 raise
             # One branch GitHub cannot compare must not stop the whole watch
             # (every later run would fail on it too).
             print(f"{fork['full_name']} {branch['name']}: compare failed ({err.code}), skipped")
             FAILED.add(fork['full_name'])
             continue
-        if cmp is None:
-            commits = unrelated_commits(fork, branch['name'], cutoff)
-        elif not cmp.get('ahead_by'):
+        if cmp is not None and not cmp.get('ahead_by'):
             continue
-        else:
-            commits = cmp.get('commits', [])
         for c in commits:
             if len(c.get('parents', [])) > 1:
                 continue  # merge commits carry no change of their own

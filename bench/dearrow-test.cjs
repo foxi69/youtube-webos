@@ -130,7 +130,7 @@ function boot(cfg, opts = {}) {
         images.push(url);
         this._src = url;
         const ytimg = new URL(url).hostname === 'i.ytimg.com';
-        const ok = ytimg || url.indexOf('time=12.5') !== -1 || (opts.randomReady && url.indexOf('time=') !== -1);
+        const ok = ytimg || (url.indexOf('time=12.5') !== -1 && !(opts.failFrames-- > 0)) || (opts.randomReady && url.indexOf('time=') !== -1);
         // The grey placeholder YouTube answers for a frame a live stream does not have.
         const placeholder = url.indexOf('/vi/livestream1/hq') !== -1;
         this.naturalWidth = placeholder ? 120 : ytimg ? 480 : 1280;
@@ -398,6 +398,24 @@ run(async () => {
     t('a topic of its own, with the title style, the emojis and the thumbnail fallback',
       ['dearrowTitleFormatting', 'dearrowCleanEmojis', 'dearrowThumbnailFallback'].every((k) => rows.some((r) => r.key === k)), rows.map((r) => r.key).join());
     t('its other rows wait for it while it is off', rows.every((r) => r.dead === (r.key !== 'enableDeArrow')), JSON.stringify(rows.map((r) => r.dead)));
+  }
+
+  // ---- The submitted frame failing at first is asked for again ----
+  {
+    const { win, images, parse } = boot({ dearrowThumbnailFallback: 'original' }, { failFrames: 1 });
+    const realTimeout = win.setTimeout;
+    const held = [];
+    win.setTimeout = (fn, ms, ...args) => (ms === 10000 ? held.push(fn) : realTimeout.call(win, fn, ms, ...args));
+    const item = tile('custom00001', 'Clickbait');
+    const el = render(win, item, { onScreen: true });
+    parse(browse([item]));
+    const waited = await waitFor(() => held.length > 0, 2000);
+    const asked = images.length;
+    const before = shownThumb(el);
+    held.splice(0).forEach((fn) => { fn(); });
+    await waitFor(() => shownThumb(el).indexOf('COPY') !== -1, 2000);
+    t('a submitted frame that failed is asked for again, and shown', waited && before.indexOf('COPY') === -1 &&
+      images.length > asked && shownThumb(el).indexOf('COPY') !== -1, `${asked} ${images.length} ${shownThumb(el)}`);
   }
 
   // ---- The random frame, by id for a video with no submission ----
@@ -783,6 +801,25 @@ run(async () => {
       const after = images.slice(before);
       t('...DeArrow switched off: no start frame fetched for the dropped or failed draws', frames(after) === 0 &&
         downloads(images, ids) === 4, after.join(' '));
+      win.close();
+    }
+
+    // ...and a tile still drawn gets its title and thumbnail back after it.
+    {
+      const { win, parse } = boot({}, { extra: crowdExtra(['keepshown01']) });
+      const item = tile('keepshown01', 'Original title');
+      const el = render(win, item, { onScreen: true });
+      parse(browse([item]));
+      const done = () => shownTitle(el) === 'Calm keepshown01' && shownThumb(el).indexOf('COPY') !== -1;
+      const first = await waitFor(done, 2000);
+      const filler = [];
+      for (let i = 0; i < 1000; i++) filler.push(tile('fil' + String(i).padStart(8, '0'), 'Filler ' + i));
+      parse(browse(filler));
+      parse(browse([tile('afterwipe01', 'After the wipe')]));
+      const wiped = shownTitle(el) === 'Original title';
+      await waitFor(done, 3000);
+      t('wiped: a tile still on screen is looked up again', first !== false && wiped && done(),
+        `${first} ${wiped} ${shownTitle(el)} ${shownThumb(el).slice(0, 60)}`);
       win.close();
     }
 

@@ -285,6 +285,33 @@ function remember(video, node) {
   }
 }
 
+/** A video not looked up yet, with YouTube's own title, thumbnail and length (`own`). */
+export function newVideo(id, own) {
+  return {
+    id,
+    original: own.original,
+    originalThumb: own.originalThumb,
+    duration: own.duration,
+    prefix: null,
+    raw: null,
+    fetched: false,
+    queued: false,
+    looking: false,
+    retryAt: 0,
+    randomInfo: null,
+    title: null,
+    thumb: null,
+    resolved: false,
+    stale: false,
+    thumbDecided: false,
+    shownTitle: null,
+    shownThumb: null,
+    crowdTitle: false,
+    crowdThumb: false,
+    tiles: null
+  };
+}
+
 /**
  * Walks a parsed response breadth first (so videos come in screen order),
  * bounded by SCAN_MAX_NODES and SCAN_MAX_DEPTH: each video tile is
@@ -307,30 +334,7 @@ export function patchResponseTiles(data, wantsLookup) {
         if (!badgeLearned && node.tileRenderer) learnBadge(lineItemLists(node));
         let video = videos.get(videoId);
         if (!video) {
-          const info = readTile(node);
-          video = {
-            id: videoId,
-            original: info.original,
-            originalThumb: info.originalThumb,
-            duration: info.duration,
-            prefix: null,
-            raw: null,
-            fetched: false,
-            queued: false,
-            looking: false,
-            retryAt: 0,
-            randomInfo: null,
-            title: null,
-            thumb: null,
-            resolved: false,
-            stale: false,
-            thumbDecided: false,
-            shownTitle: null,
-            shownThumb: null,
-            crowdTitle: false,
-            crowdThumb: false,
-            tiles: null
-          };
+          video = newVideo(videoId, readTile(node));
           videos.set(videoId, video);
           found.push(videoId);
         } else if (wantsLookup(video)) {
