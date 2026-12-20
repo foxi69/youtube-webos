@@ -108,7 +108,10 @@ webOS 1 and 2 (2014-2015 TVs) are not supported.
 
   `https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo.json`
 
-  The older `repo-webos22.json` link gives the same package.
+  The older `repo-webos22.json` link gives the same package. Look for this icon in the Homebrew Channel:
+
+  <img src="homebrew/icon.png" alt="The icon of YouTube Foxtended: an orange fox shaped like a TV" width="72">
+
 - 💻 **[Device Manager app](https://github.com/webosbrew/dev-manager-desktop)**: install the downloaded `.ipk`.
 - ⌨️ **[webOS TV CLI tools](https://webostv.developer.lge.com/develop/tools/cli-installation)**:
   `ares-install io.github.foxi69.foxtended...ipk` (see [Development TV setup](#development-tv-setup)).

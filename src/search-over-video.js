@@ -15,19 +15,22 @@ import './search-over-video.css';
  * one of a focused result took the video's place (webOS 26, 2026-12-19).
  */
 const ACTIVE_CLASS = 'foxtended-search-over-video';
-// YouTube pauses the video just before the page changes, and the event of it comes
-// after; a pause longer ago, or later, is the viewer's.
-const OWN_PAUSE_MS = 500;
+// YouTube pauses the video before the page changes, and stops the player after:
+// on webOS 23 only 0.6 s after (#350). Longer ago, or later, it is the viewer's.
+const OWN_PAUSE_MS = 3000;
+// Both codes of one Yellow press come within this.
+const PRESS_MS = 500;
 // The keys YouTube pauses or stops the video on: Pause, Stop, Play/Pause.
 const PAUSE_KEYS = [19, 178, 179];
 
 let wasWatch = isWatchPage();
 let pausedAt = 0; // 0: no pause since it last played
-let pausedAtKey = false; // already paused as the last key went down: by the viewer, not for the search
+let pausedAtKey = false; // already paused as the last key or pointer button went down: by the viewer, not for the search
 let startedAt = 0;
 let active = false;
 let heldPlayer = null;
 let watchPageGone = false; // Back would not lead to the video
+let openedAgain = ''; // the video whose page is being opened again while it plays
 let closedAt = 0;
 let closeTurn = 0; // moved on by each search and each close: only the newest close counts
 // The last Yellow press closed the search: its repeats are used up here.
@@ -44,10 +47,19 @@ function play(video) {
   if (started && started.catch) started.catch(() => { /* paused again meanwhile */ });
 }
 
+function playerHas(videoId) {
+  try {
+    return document.getElementById(SELECTORS.PLAYER_ID).getVideoData().video_id === videoId;
+  } catch {
+    return false; // not known: YouTube loads it then
+  }
+}
+
 /**
  * On a video opened from the search, YouTube stops the player as the next
  * search opens, which unloads the video: that one stop is left out. The watch
- * page is gone from YouTube's history then.
+ * page is gone from YouTube's history then: closing the search opens the page
+ * again, and the load of the video, which plays already, is left out too.
  */
 function holdPlayer() {
   const yttv = window._yttv;
@@ -64,6 +76,18 @@ function holdPlayer() {
         return undefined;
       }
       return stopVideo.apply(this, args);
+    };
+    const load = player.loadVideoByPlayerVars;
+    if (typeof load !== 'function') return;
+    player.loadVideoByPlayerVars = function (vars, ...rest) {
+      const again = openedAgain && Date.now() - sentAt < SENT_WAIT_MS && vars && vars.video_id === openedAgain;
+      openedAgain = '';
+      const video = getVideo();
+      if (!again || !video || !video.currentTime || video.ended || !playerHas(vars.video_id)) return load.call(this, vars, ...rest);
+      // The new page's button learns only from a change that the video plays.
+      if (!video.paused) video.pause();
+      play(video);
+      return undefined;
     };
     return;
   }
@@ -83,6 +107,7 @@ function start() {
   closeTurn++;
   sentAt = 0;
   watchPageGone = false;
+  openedAgain = '';
   holdPlayer();
   document.documentElement.classList.add(ACTIVE_CLASS);
   play(video);
@@ -100,11 +125,11 @@ export function closeSearchOverVideo(repeat) {
   const now = Date.now();
   if (repeat && closedByPress) return true;
   // The second code of the press that closed it: YouTube would open the search again.
-  if (now - closedAt < OWN_PAUSE_MS) return true;
+  if (now - closedAt < PRESS_MS) return true;
   closedByPress = false;
   if (!active) return false;
   // Still the press that opened it: held, or its second code.
-  if (repeat || now - startedAt < OWN_PAUSE_MS) return true;
+  if (repeat || now - startedAt < PRESS_MS) return true;
   closedByPress = true;
   if (now - sentAt < SENT_WAIT_MS) return true;
   closedAt = now;
@@ -120,6 +145,7 @@ export function closeSearchOverVideo(repeat) {
       } }
       : { signalAction: { signal: 'HISTORY_BACK' } };
     sentAt = Date.now();
+    openedAgain = watchPageGone ? command.watchEndpoint.videoId : '';
     registry.dispatchCommand(command);
   }).catch((err) => console.warn('[SearchOverVideo] Could not go back to the video:', err));
   return true;
@@ -149,10 +175,14 @@ document.addEventListener('pause', (evt) => {
   if (active && pausedAt - startedAt < OWN_PAUSE_MS) play(video);
 }, true);
 document.addEventListener('play', () => { pausedAt = 0; pausedAtKey = false; }, true);
-window.addEventListener('keydown', (evt) => {
+function notePaused() {
   const video = getVideo();
+  pausedAtKey = !!video && video.paused;
+}
+window.addEventListener('mousedown', notePaused, true);
+window.addEventListener('keydown', (evt) => {
   // A held key repeats after YouTube's own pause.
-  if (!evt.repeat) pausedAtKey = !!video && video.paused;
+  if (!evt.repeat) notePaused();
   // What stops the video from here on is the viewer's.
   if (PAUSE_KEYS.includes(evt.keyCode)) startedAt = 0;
 }, true);

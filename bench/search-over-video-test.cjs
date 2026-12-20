@@ -22,6 +22,7 @@ const OWN = '{"data":true,"creation":1}';
 async function boot(config = {}, lateResolver = false) {
   let clock = Date.now();
   const sent = [];
+  const loads = [];
   const resolveCommand = (cmd) => { sent.push(cmd); return true; };
   const resolver = Object.assign(function Resolver() {}, { instance: { resolveCommand } });
   const { win, doc, errors } = bootPage({
@@ -38,7 +39,7 @@ async function boot(config = {}, lateResolver = false) {
       w.Date.now = () => clock;
       // YouTube's player: a stop unloads the video.
       w._yttv = {
-        Gn: { stopVideo() { const v = w.document.querySelector('video'); v.pause(); v.__at = 0; } }
+        Gn: { stopVideo() { const v = w.document.querySelector('video'); v.pause(); v.__at = 0; }, loadVideoByPlayerVars(vars) { loads.push(vars.video_id); } }
       };
       if (!lateResolver) w._yttv.resolver = resolver;
       w.localStorage.setItem(PREVIEWS, OWN);
@@ -75,6 +76,7 @@ async function boot(config = {}, lateResolver = false) {
     // True when the press is left to YouTube.
     key: (keyCode, repeat = false) => !trustedKey(win, keyCode, video, 'keydown', { repeat }).defaultPrevented,
     stopVideo: () => win._yttv.Gn.stopVideo(),
+    load: (id) => { win._yttv.Gn.loadVideoByPlayerVars({ video_id: id }); return loads.splice(0).join(); },
     shown: () => doc.documentElement.classList.contains(CLASS),
     previews: () => win.localStorage.getItem(PREVIEWS)
   };
@@ -110,7 +112,7 @@ run(async () => {
     const env = await boot();
     env.video.pause();
     await wait(30);
-    env.later(600);
+    env.later(3100);
     await env.page('SEARCH');
     t(n('a video the viewer had paused stays paused'), env.video.paused && !env.shown());
   }
@@ -138,7 +140,7 @@ run(async () => {
     await wait(30);
     t(n('YouTube stops the player as the search opens: the video stays loaded and plays on'),
       !env.video.paused && env.video.currentTime === 10 && env.shown());
-    env.later(600);
+    env.later(3100);
     env.stopVideo();
     t(n('...a later stop goes through'), env.video.paused && env.video.currentTime === 0);
   }
@@ -151,6 +153,24 @@ run(async () => {
     env.video.pause();
     await wait(30);
     t(n('the pause key right after the search opens: stays paused, in view'), env.video.paused && env.shown());
+  }
+
+  {
+    // A slow TV: a second from the pause to the page, and 0.6 s more to the stop.
+    const env = await boot();
+    env.key(405);
+    env.video.pause();
+    await wait(30);
+    env.later(1000);
+    await env.page('SEARCH');
+    env.later(600);
+    env.stopVideo();
+    await wait(30);
+    t(n('...also on a slow TV'), !env.video.paused && env.video.currentTime === 10 && env.shown());
+    env.doc.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ video_id: 'abc' });
+    env.key(405);
+    await wait(30);
+    t(n('...and Yellow opens the video again, not the page before it'), !!env.sent[0] && !!env.sent[0].watchEndpoint, JSON.stringify(env.sent));
   }
 
   for (const gone of [false, true]) {
@@ -174,9 +194,44 @@ run(async () => {
     await wait(30);
     t(n('...pressed again before YouTube has changed the page: not sent twice'), !again && env.sent.length === 1, JSON.stringify(env.sent));
     await env.page('WATCH');
+    if (gone) {
+      const states = [];
+      for (const type of ['pause', 'play']) env.video.addEventListener(type, () => states.push(type));
+      t(n('...the page loads the video, which plays already: left out, it plays on'), env.load('abc') === '' && !env.video.paused && env.video.currentTime === 10);
+      await wait(30);
+      t(n('...and the page is told that it plays'), states.length > 0 && states[states.length - 1] === 'play', states.join());
+      t(n('...the next load goes through'), env.load('abc') === 'abc');
+    } else t(n('...a load goes through'), env.load('abc') === 'abc');
     env.later(600);
     t(n('...held on, it does not reach YouTube, which would open the search again'), !env.key(405, true) && env.sent.length === 1);
     t(n('...on the video Yellow is YouTube\'s again'), env.key(405) && env.sent.length === 1);
+  }
+
+  for (const how of [() => undefined, () => { throw new Error('not ready'); }]) {
+    const env = await boot();
+    const player = env.doc.getElementById('ytlr-player__player-container-player');
+    player.getVideoData = () => ({ video_id: 'abc' });
+    await env.page('SEARCH');
+    env.stopVideo();
+    env.later(600);
+    env.key(405);
+    await wait(30);
+    player.getVideoData = how;
+    await env.page('WATCH');
+    let loaded;
+    try { loaded = env.load('abc'); } catch (e) { loaded = String(e); }
+    t(n(`YouTube does not say which video the player has (${how}): the page loads its own`), env.sent.length === 1 && loaded === 'abc', loaded);
+  }
+
+  {
+    const env = await boot();
+    const click = () => env.video.dispatchEvent(new env.win.MouseEvent('mousedown', { bubbles: true }));
+    click();
+    env.video.pause();
+    env.later(1000);
+    click();
+    await env.page('SEARCH');
+    t(n('paused with the pointer, then the search opened with it: stays paused'), env.video.paused && !env.shown());
   }
 
   {
@@ -252,7 +307,7 @@ run(async () => {
   {
     const env = await boot();
     await env.page('SEARCH');
-    env.later(600);
+    env.later(3100);
     env.video.pause();
     await wait(30);
     t(n('paused by the viewer during the search: stays paused, in view'), env.video.paused && env.shown());

@@ -140,6 +140,36 @@ run(async () => {
     let got = await placed('translateX(434px) translateY(229px) scaleX(0.3) scaleY(0.3)');
     t(n('a preview starting on a smaller tile is put on it'),
       got === 'translateX(217px) translateY(114.5px) scaleX(0.125) scaleY(0.125)', got);
+    // Back from a video that plays on in its tile: placed first, then the tile gets the focus.
+    tile.blur();
+    got = await placed('translateX(434px) translateY(229px) scaleX(0.3) scaleY(0.3)');
+    t(n('...shrunk with the page until then, no focus anywhere (back from a playlist\'s page)'),
+      got === 'scale(0.6) translateX(434px) translateY(229px) scaleX(0.3) scaleY(0.3)', got);
+    tile.focus();
+    t(n('...also when the tile gets the focus only after it was placed'),
+      player.style.transform === 'translateX(217px) translateY(114.5px) scaleX(0.125) scaleY(0.125)', `${got} -> ${player.style.transform}`);
+    // Until then it is seen: already in its place, not too big and beside the tile.
+    const watch = doc.createElement('ytlr-watch-default');
+    watch.tabIndex = 0;
+    doc.body.appendChild(watch);
+    watch.focus();
+    const back = 'translateX(434px) translateY(229px) scaleX(0.3) scaleY(0.3)';
+    got = await placed(back);
+    t(n('...and with the focus still on the video\'s page'), got === `scale(0.6) ${back}`, got);
+    if (modern) resized(player);
+    t(n('...once'), player.style.transform === `scale(0.6) ${back}`, player.style.transform);
+    tile.focus();
+    t(n('...then put on its tile'), player.style.transform === 'translateX(217px) translateY(114.5px) scaleX(0.125) scaleY(0.125)', player.style.transform);
+    watch.focus();
+    doc.body.className = 'WEB_PAGE_TYPE_WATCH';
+    got = await placed(back);
+    t(n('...on the video\'s own page it is left alone'), got === back, got);
+    doc.body.className = 'WEB_PAGE_TYPE_SHORTS';
+    got = await placed(back.replace('434', '433'));
+    t(n('...on a Short too'), got === back.replace('434', '433'), got);
+    doc.body.className = '';
+    watch.remove();
+    tile.focus();
     // Between two previews the player is not displayed: placed first, shown
     // after. Only webOS 22 to 25 needs it; the legacy page has no ResizeObserver.
     if (modern) {
