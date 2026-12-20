@@ -55,6 +55,10 @@ FORK = {'full_name': 'dev/youtube-webos', 'html_url': 'https://github.com/dev/yo
         'owner': {'login': 'dev'}, 'pushed_at': '2026-11-11T10:00:00Z'}
 
 
+class Pages(list):
+    """An answer in pages, each but the last with a link to the next one."""
+
+
 class Api:
     """Answers request() from a table of path -> answer (or a function of params)."""
 
@@ -64,8 +68,11 @@ class Api:
 
     def __call__(self, method, path, body=None, params=None):
         self.calls.append((method, path, body, params))
-        key = path.split('?')[0]
+        key, _, page = path.partition('?page=')
         answer = self.routes.get((method, key), self.routes.get(key))
+        if isinstance(answer, Pages):
+            at = int(page or 1)
+            return answer[at - 1], f'<{key}?page={at + 1}>; rel="next"' if at < len(answer) else ''
         if callable(answer):
             answer = answer(params or {})
         if isinstance(answer, Exception):
@@ -639,6 +646,7 @@ for name, issue, comments_there, want in [
         ('an older title is set to the newest comment of the watcher', old, said, [('/repos/me/youtube-webos/issues/6', new)]),
         ('a title that is right is left alone', dict(old, title=new), said, []),
         ('...also after more than 1000 comments', dict(old, title=new), said[:1] * 1000 + said, []),
+        ('...the newest one on the last page', old, Pages([said[:1] * 100, said[:1] * 100, said]), [('/repos/me/youtube-webos/issues/6', new)]),
         ('a report without comments keeps its title', old, said[2:], [])]:
     renamed = []
     run_main([], {}, renamed=renamed, open_issues=[issue], answers={'/repos/me/youtube-webos/issues/6/comments': comments_there})

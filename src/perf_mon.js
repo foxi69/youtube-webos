@@ -1317,8 +1317,9 @@ export {};
     if (STATS.observers.indexOf(rec) !== -1) return rec;
     STATS.observers.push(rec);
     // A long session: the oldest one no longer observing makes room.
-    for (var i = 0; STATS.observers.length > 500 && i < STATS.observers.length - 1; i++) {
-      if (!STATS.observers[i].connected) STATS.observers.splice(i, 1);
+    for (var i = 0; STATS.observers.length > 500 && i < STATS.observers.length - 1;) {
+      if (STATS.observers[i].connected) i++;
+      else STATS.observers.splice(i, 1);
     }
     return rec;
   }

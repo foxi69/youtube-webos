@@ -300,6 +300,7 @@ export function newVideo(id, own) {
     retryAt: 0,
     randomInfo: null,
     randomRetryAt: 0,
+    untranslatedRetryAt: 0,
     title: null,
     thumb: null,
     resolved: false,

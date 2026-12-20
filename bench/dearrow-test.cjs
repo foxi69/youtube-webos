@@ -493,6 +493,36 @@ run(async () => {
     await waitFor(() => asks('videoID=nosubmit001') === 2, 2000);
     t('...and is asked then', asks('videoID=nosubmit001') >= 2, String(asks('videoID=nosubmit001')));
   }
+  // The other way round: the random time is due first.
+  {
+    let clock = 0;
+    const opts = { failOembed: 1 };
+    opts.slowById = () => { opts.slowById = null; return Promise.resolve({ ok: false, status: 503, json: () => Promise.reject(new Error('no JSON')) }); };
+    const { win, fetched, parse } = boot({ dearrowThumbnailFallback: 'random' }, opts);
+    const start = win.Date.now();
+    win.Date.now = () => start + clock;
+    const asks = (what) => fetched.filter((u) => u.indexOf(what) !== -1).length;
+    const show = () => parse(browse([tile('nosubmit001', 'Nothing submitted')]));
+    show();
+    await waitFor(() => asks('videoID=nosubmit001') === 1, 2000);
+    await wait(100);
+    clock = 30000;
+    setting(win, 'dearrowUntranslatedTitles').set(true);
+    await wait(50); // the change is taken up a turn later
+    show();
+    await waitFor(() => asks('/oembed?') === 1, 2000);
+    await wait(100);
+    clock = 60000;
+    show();
+    await waitFor(() => asks('videoID=nosubmit001') === 2, 2000);
+    await wait(100);
+    t('the random time asked again after its minute: the original title waits for its own', asks('videoID=nosubmit001') === 2 && asks('/oembed?') === 1,
+      `${asks('videoID=nosubmit001')} ${asks('/oembed?')}`);
+    clock = 90000;
+    show();
+    await waitFor(() => asks('/oembed?') === 2, 2000);
+    t('...and is asked then', asks('/oembed?') === 2, String(asks('/oembed?')));
+  }
 
   // ---- A frame YouTube does not have (a live stream) keeps YouTube's thumbnail ----
   {

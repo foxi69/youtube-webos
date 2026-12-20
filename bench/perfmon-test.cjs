@@ -40,8 +40,6 @@ const profileOf = new Function('data', [
 ].join('\n'));
 const identity = { id: 'test-account-1' };
 
-let longTasks = null;
-
 const { win, dom, errors, threw } = bootPage({
   inner: '<div id="ytlr-player__player-container"><video></video></div>',
   // The Chrome 38 environment for the legacy run only.
@@ -51,13 +49,6 @@ const { win, dom, errors, threw } = bootPage({
   errorStacks: true,
   catchThrow: true,
   beforeEval(win) {
-    // jsdom has neither.
-    win.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
-    win.PerformanceObserver = class {
-      constructor(callback) { this.callback = callback; }
-      observe(options) { if (options.type === 'longtask') longTasks = (entries) => this.callback({ getEntries: () => entries }); }
-      disconnect() {}
-    };
     win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: identity }));
     win.localStorage.setItem('foxtended-configuration', JSON.stringify({ perAccountSettings: true, enableSponsorBlock: true, thumbnailQuality: 'safe' }));
     win.localStorage.setItem('foxtended-configuration::' + profileOf(identity), JSON.stringify({ enableSponsorBlock: false }));
@@ -145,9 +136,28 @@ run(async () => {
   win.clearTimeout(interval);
   t('an interval cleared with clearTimeout is off the list', listed && !stats.timers.active[interval]);
 
+  // A window with what the one above goes without, as a webOS 5 does.
+  let longTasks = null;
+  const probed = bootPage({
+    environment: !modern,
+    restoreRemove: false,
+    consoleErrors: false,
+    beforeEval(w) {
+      w.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+      w.PerformanceObserver = class {
+        constructor(callback) { this.callback = callback; }
+        observe(options) { if (options.type === 'longtask') longTasks = (entries) => this.callback({ getEntries: () => entries }); }
+        disconnect() {}
+      };
+    }
+  }).win;
+  const watching = () => !!longTasks;
+  for (let i = 0; !watching() && i < 100; i++) await wait(50);
+
   // The buffer brings tasks from before the observer was there.
   {
-    const at = win.performance.now();
+    const stats = probed.__PERF.stats;
+    const at = probed.performance.now();
     const before = stats.longTaskMeter.count;
     const recent = stats.recentLongTasks.length;
     longTasks([{ startTime: at - 11000, duration: 1000 }, { startTime: at - 2100, duration: 100 }]);
@@ -155,13 +165,11 @@ run(async () => {
     t('a buffered long task of ten seconds ago is not a recent one', stats.longTaskMeter.count === before + 1 && stats.recentLongTasks.length === recent + 1 && last.duration === 100,
       `${stats.longTaskMeter.count - before} ${stats.recentLongTasks.length - recent}`);
     t('...and a newer one keeps its age', Date.now() - last.at >= 2000, String(Date.now() - last.at));
-    stats.longTasks.length = 0;
-    stats.recentLongTasks.length = 0;
   }
 
   {
-    const io = new win.IntersectionObserver(() => {});
-    const { body, head } = win.document;
+    const io = new probed.IntersectionObserver(() => {});
+    const { body, head } = probed.document;
     const live = () => io.__perfRec.connected;
     io.observe(body); io.observe(body); io.observe(head);
     io.unobserve(body);
@@ -190,6 +198,17 @@ run(async () => {
   kept.observe(win.document.head, { childList: true });
   t('...one that made room and observes again is listed again, once',
     dropped && stats.observers.filter((rec) => rec === kept.__perfRec).length === 1, 'dropped=' + dropped);
+  const many = [];
+  for (let i = 0; i < 510; i++) {
+    many.push(new win.MutationObserver(() => {}));
+    many[i].observe(win.document.body, { childList: true });
+  }
+  many[0].disconnect();
+  many[1].disconnect();
+  const full = stats.observers.length;
+  new win.MutationObserver(() => {});
+  t('...two let go beside each other both make room', stats.observers.length === full - 1, `${full} ${stats.observers.length}`);
+  many.forEach((mo) => { mo.disconnect(); });
   kept.disconnect();
 
   // Max Thumbnail Quality: the module rewrites the URLs in the responses, so

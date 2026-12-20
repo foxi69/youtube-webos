@@ -49,7 +49,8 @@ const OEMBED_TIMEOUT_MS = 8000;
  * From YouTube Anti Translate (zpix1).
  */
 async function fetchUntranslated(videoId, video) {
-  if (video.untranslatedAsked) return;
+  // Failed and not due yet: the lookup may be one for the random time.
+  if (video.untranslatedAsked || Date.now() < video.untranslatedRetryAt) return;
   video.untranslatedAsked = true;
   video.untranslatedRetryAt = 0;
   try {
