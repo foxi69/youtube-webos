@@ -171,6 +171,7 @@ run(async () => {
       closing.join() === 'false,false' && JSON.stringify(env.sent) === JSON.stringify([want]), JSON.stringify(env.sent));
     await env.page('WATCH');
     env.later(600);
+    t(n('...held on, it does not reach YouTube, which would open the search again'), !env.key(405, true) && env.sent.length === 1);
     t(n('...on the video Yellow is YouTube\'s again'), env.key(405) && env.sent.length === 1);
   }
 

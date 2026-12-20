@@ -30,6 +30,8 @@ let heldPlayer = null;
 let watchPageGone = false; // Back would not lead to the video
 let closedAt = 0;
 let closeTurn = 0; // moved on by each search and each close: only the newest close counts
+// The last Yellow press closed the search: its repeats are used up here.
+let closedByPress = false;
 
 /** Whether the video playing outside its own page is the one left for the search, not a preview. */
 export const isSearchOverVideo = () => active;
@@ -92,12 +94,15 @@ function stop() {
 /** Yellow during the search: back to the video. True when the press is used up here. */
 export function closeSearchOverVideo(repeat) {
   const now = Date.now();
+  if (repeat && closedByPress) return true;
   // The second code of the press that closed it: YouTube would open the search again.
   if (now - closedAt < OWN_PAUSE_MS) return true;
+  closedByPress = false;
   if (!active) return false;
   // Still the press that opened it: held, or its second code.
   if (repeat || now - startedAt < OWN_PAUSE_MS) return true;
   closedAt = now;
+  closedByPress = true;
   const turn = ++closeTurn;
   ResolveCommandRegistry.getInstance().then((registry) => {
     // Left meanwhile, also when another search is open by now, or pressed again.
