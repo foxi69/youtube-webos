@@ -212,12 +212,12 @@ function dearrow(key) {
   const badge = key === 'dearrowShowBadge' && on(key);
   const format = da ? look.get('dearrowTitleFormatting') : 'disable';
   const title = {
-    title_case: ['You Won\'t Believe What This Lake Did', 'What Happens When a Frozen Lake Melts'],
-    sentence_case: ['You won\'t believe what this lake did', 'What happens when a frozen lake melts'],
-    lower_case: ['you won\'t believe what this lake did!!!', 'what happens when a frozen lake melts'],
-    first_letter_uppercase: ['You won\'t believe what this lake did', 'What happens when a frozen lake melts'],
-    capitalize_words: ['You Won\'t Believe What This Lake Did', 'What Happens When A Frozen Lake Melts']
-  }[format] || ['You WON\'T BELIEVE what this LAKE did!!!', 'what happens when a frozen lake melts'];
+    title_case: ['You Won\'t Believe What NASA Found in a Lake', 'What NASA Found in a Frozen Lake'],
+    sentence_case: ['You won\'t believe what NASA found in a lake', 'What NASA found in a frozen lake'],
+    lower_case: ['you won\'t believe what nasa found in a lake', 'what nasa found in a frozen lake'],
+    first_letter_uppercase: ['You won\'t believe what nasa found in a lake', 'What nasa found in a frozen lake'],
+    capitalize_words: ['You Won\'t Believe What NASA Found In A Lake', 'What NASA Found In A Frozen Lake']
+  }[format] || ['You WON\'T BELIEVE what NASA found in a LAKE!!!', 'what NASA found in a frozen lake'];
   const shot = spare === 'blank' ? '' : da && (spare ? spare !== 'original' : on('dearrowCrowdThumbnails')) ? film({ start: 1, middle: 1.25, end: 1.5 }[spare] || 1) :
     '<svg viewBox="0 0 300 169"><rect width="300" height="169" fill="#ffd400"/><path d="M300 0v169H150z" fill="#e3262e"/><circle cx="112" cy="84" r="52" fill="#f6c79c"/><circle cx="94" cy="74" r="10" fill="#fff"/><circle cx="130" cy="74" r="10" fill="#fff"/><circle cx="95" cy="75" r="5"/><circle cx="131" cy="75" r="5"/><ellipse cx="112" cy="108" rx="15" ry="19" fill="#5d1218"/><path d="M182 62h54V44l44 34-44 34V94h-54z" fill="#fff"/></svg>';
   return `<div class="big"><div class="t" style="width:300px;flex:none"><div class="p" style="height:169px">${shot}${badge ? ARROW(34, 'left:8px;top:8px;right:auto;bottom:auto') : ''}<span class="bdg">${spare ? escapeText(look.text(key)) : '18:24'}</span></div></div>` +
