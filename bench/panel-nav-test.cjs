@@ -357,7 +357,18 @@ run(async () => {
   const still = [];
   let walked = 0;
   const value = () => lit().querySelector('.tip').textContent;
+  const dead = [];
+  // What other rows wait for is on meanwhile.
+  const mains = ['enableDeArrow', 'enableAutoLogin', 'enableOledCareMode'].map((key) => setting(win, key));
+  const putBack = [['clockMode', 'Time'], ['thumbnailSize', '80%']].map(([key, text]) => {
+    const row = setting(win, key);
+    const was = row.value;
+    row.pick(text);
+    return () => row.pick(was);
+  });
+  for (const row of mains.slice(0, 2)) row.set(true);
   for (const topic of ['Home feed', 'Browsing', 'Picture and sound', 'Subtitles', 'Player', 'SponsorBlock', 'DeArrow', 'Appearance', 'App']) {
+    if (topic === 'Appearance') mains[2].set(true); // greys out a row of another topic
     goTo(topic, '');
     press(KEY.UP, 50);
     for (let last = ''; rowKey() && rowKey() !== last; press(KEY.DOWN)) {
@@ -366,6 +377,7 @@ run(async () => {
       if (key.charAt(0) === '@' || lit().classList.contains('dead')) {
         await wait(200); // on the way down the rows the drawing follows a little later, after OK at once
         if (!drawing()) bare.push(key);
+        if (key.charAt(0) !== '@') dead.push(key);
         continue;
       }
       const before = value();
@@ -378,6 +390,7 @@ run(async () => {
         if (value() !== before) still.push(key + ' not put back');
       } else if (panel().querySelector('.opt') && !panel().querySelector('input')) {
         const count = all('.opt').length;
+        press(KEY.UP, count); // it opens on the one chosen
         for (let i = 0; i < count; i++) { seen.push(drawing()); press(KEY.DOWN); }
         press(KEY.BACK);
       } else {
@@ -389,7 +402,9 @@ run(async () => {
       if ((new Set(seen).size === 1) !== UNSEEN.includes(key)) still.push(key);
     }
   }
-  t(n('every row and choice has a drawing'), walked > 60 && !bare.length, walked + ' ' + bare.join());
+  for (const row of mains) row.set(false);
+  for (const back of putBack) back();
+  t(n('every row and choice has a drawing'), walked > 60 && !bare.length && !dead.length, `${walked} ${bare.join()} left out: ${dead.join()}`);
   t(n('...and it changes with the choice, but for what works unseen'), !still.length, still.join());
 
   for (const [topic, main, key, seen] of [['Appearance', 'clockMode', 'clockBackground', /20:15/], ['DeArrow', 'enableDeArrow', 'dearrowCrowdTitles', /With DeArrow/], ['SponsorBlock', 'enableSponsorBlock', 'sbMode_sponsor', /skipped/]]) {
@@ -400,6 +415,19 @@ run(async () => {
     await wait(250);
     t(n(`${key}, greyed out: its drawing still shows what it does`), lit().classList.contains('dead') && seen.test(drawing()), drawing().slice(-300));
     if (main === 'clockMode') other.pick(was); else other.set(/On/.test(was));
+  }
+
+  {
+    const de = setting(win, 'enableDeArrow');
+    const spare = setting(win, 'dearrowThumbnailFallback');
+    de.set(true);
+    const was = spare.value;
+    spare.pick('Blank');
+    goTo('DeArrow', 'dearrowThumbnailFallback');
+    await wait(250);
+    t(n('no picture from DeArrow, Blank: its drawing has none'), /Blank/.test(drawing()) && !/<svg/.test(drawing()), drawing().slice(0, 300));
+    spare.pick(was);
+    de.set(false);
   }
 
   // ---- The keys named on the screen ----
