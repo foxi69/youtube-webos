@@ -1372,6 +1372,7 @@ export {};
         var nDisconnect = inst.disconnect;
 
         inst.observe = function (target, options) {
+          nObserve.call(this, target, options); // throws on a wrong target or options: not observing then
           safe(function () {
             var d = describeTarget(target);
             if (rec.targets.indexOf(d) === -1) rec.targets.push(d);
@@ -1380,7 +1381,6 @@ export {};
             rec.observedAt = now();
             listObserver(rec);
           }, 'mo.observe');
-          return nObserve.call(this, target, options);
         };
         inst.disconnect = function () {
           rec.connected = false;
@@ -1419,6 +1419,7 @@ export {};
         var inst = new NativeIO(wrapped, options);
         var nObserve = inst.observe;
         inst.observe = function (target) {
+          nObserve.call(this, target);
           safe(function () {
             rec.connected = true;
             listObserver(rec);
@@ -1426,7 +1427,6 @@ export {};
             var d = describeTarget(target);
             if (rec.targets.length < 4 && rec.targets.indexOf(d) === -1) rec.targets.push(d);
           }, 'io.observe');
-          return nObserve.call(this, target);
         };
         inst.__perfRec = rec;
         return inst;

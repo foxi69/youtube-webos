@@ -145,6 +145,9 @@ run(async () => {
   kept.disconnect();
   for (let i = 0; i < 600; i++) new win.MutationObserver(() => {});
   const dropped = stats.observers.indexOf(kept.__perfRec) === -1;
+  let refused = false;
+  try { kept.observe(win.document.body, {}); } catch { refused = true; }
+  t('...one whose observe() fails is not listed', refused && stats.observers.indexOf(kept.__perfRec) === -1 && !kept.__perfRec.connected);
   kept.observe(win.document.body, { childList: true });
   kept.observe(win.document.head, { childList: true });
   t('...one that made room and observes again is listed again, once',
