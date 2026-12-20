@@ -72,6 +72,9 @@ function pingOf(url) {
 function onPlaybackPage() {
   const body = document.body;
   if (!body || !body.classList) return true;
+  // The video left playing behind the search (search-over-video.js, read off
+  // its class: nothing is imported here) is watched, not a preview.
+  if (document.documentElement.classList.contains('foxtended-search-over-video')) return true;
   return body.classList.contains('WEB_PAGE_TYPE_WATCH') || body.classList.contains('WEB_PAGE_TYPE_SHORTS');
 }
 
@@ -199,10 +202,13 @@ XMLHttpRequest.prototype.open = function (method, url) {
 XMLHttpRequest.prototype.send = function (body) {
   const preview = this.__foxtendedPreviewPing;
   if (preview) {
+    // As the ping came: without the cookies it would not count for the account.
+    const credentials = this.withCredentials;
     keepStart(preview.url, () => new Promise((resolve) => {
       const x = new XMLHttpRequest();
       x.addEventListener('loadend', resolve);
       originalOpen.call(x, preview.method, preview.url, true);
+      x.withCredentials = credentials;
       preview.headers.forEach((h) => { originalSetHeader.call(x, h[0], h[1]); });
       originalSend.call(x, body);
     }));

@@ -189,6 +189,28 @@ run(async () => {
     t('an error at 1x changes nothing', log.loads.length === 2 && toasts().filter((x) => /not available for this/.test(x)).length === 1);
     win.close();
   }
+  {
+    const { win, speed, log } = boot();
+    speed.setSpeed(1.5, { immediate: true });
+    speed.onError(new Error('decoder failed'));
+    // Within the wait for the error's reload: the dead engine must not stay.
+    speed.setSpeed(1.5);
+    await wait(AFTER_DELAY_MS);
+    t('the same speed picked again right after an engine error still reloads', log.loads.length === 2 && speed.getSpeed() === 1.5,
+      `${speed.getSpeed()} ${log.loads.join()}`);
+    win.close();
+  }
+  {
+    const { win, p, speed, log } = boot();
+    speed.setSpeed(1.5, { immediate: true });
+    // The next video is a live stream: it plays at 1x, the speed is only remembered.
+    p.live = true;
+    p.videoId = 'live0000001';
+    speed.reset();
+    await wait(AFTER_DELAY_MS);
+    t('a live stream is not reloaded for going back to 1x', log.loads.length === 1, log.loads.join());
+    win.close();
+  }
 
   // ---- The remote's keys mapped to the speed ----
   {

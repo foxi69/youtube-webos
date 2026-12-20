@@ -309,7 +309,7 @@ const cfgFlags = {
 // they were watched keep them (keepsWatchedVideos).
 let hideWatchedHere = false;
 // Set per response too: the playlist the video under the player plays from,
-// whose row the age and repeat filters leave whole (processSectionListOptimized).
+// whose row the age, repeat and watched filters leave whole (processSectionListOptimized).
 let playlistHere = null;
 // Also per response: the age and repeat filters leave those pages and search
 // alone, and the repeats are counted within one response (videoId -> the
@@ -882,7 +882,7 @@ function filterResponse(data, text) {
   hideWatchedHere = flags.hideWatched && !keepsWatchedVideos(data);
   listsFilterHere = (flags.maxAgeDays || flags.hideDuplicates) && responseType !== 'SEARCH' &&
     !isSearchPage() && !keepsWatchedVideos(data);
-  playlistHere = listsFilterHere ? playingPlaylistId(data) : null;
+  playlistHere = listsFilterHere || hideWatchedHere ? playingPlaylistId(data) : null;
   seenVideos.clear();
 
   if (isShortsPage() && responseType && IGNORE_ON_SHORTS.has(responseType)) {
@@ -1584,10 +1584,13 @@ function processSectionListOptimized(contents, config, contextName = '', skipEmo
       // Kept as sent.
     } else if (item.shelfRenderer) {
       const shelf = item.shelfRenderer;
-      // The row of the playlist being played is the playlist: the age and
-      // repeat filters leave it whole (the others still apply).
-      const wholeRow = listsFilterHere && playlistHere !== null && isPlaylistRow(item, playlistHere);
-      if (wholeRow) listsFilterHere = false;
+      // The row of the playlist being played is the playlist: the age, repeat
+      // and watched filters leave it whole, as the playlist's own page does
+      // (the others still apply).
+      const wholeRow = playlistHere !== null && isPlaylistRow(item, playlistHere);
+      const listsFilter = listsFilterHere;
+      const hideWatched = hideWatchedHere;
+      if (wholeRow) listsFilterHere = hideWatchedHere = false;
       if (shouldDropShelf(shelf, config)) keepItem = false;
       // A shelf we emptied has to go with its items. Left in place it still
       // has a title and a content box, so the app renders the header plus a
@@ -1600,7 +1603,8 @@ function processSectionListOptimized(contents, config, contextName = '', skipEmo
         keepItem = false;
         if (DEBUG) debugLog(`${contextName ? contextName + ': ' : ''}Dropped emptied shelf "${getShelfTitleOptimized(shelf)}"`);
       }
-      if (wholeRow) listsFilterHere = true;
+      listsFilterHere = listsFilter;
+      hideWatchedHere = hideWatched;
     } else if (filterSectionItemLists(item, config) === 0) {
       // A bare grid or horizontal list keeps its (filtered) place, and with
       // it its continuation; anything else is an item of its own.

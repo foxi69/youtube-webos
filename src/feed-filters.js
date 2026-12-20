@@ -66,6 +66,24 @@ function channelText(item) {
   return rows?.[0]?.metadataParts?.[0]?.text;
 }
 
+/**
+ * False when a tile's or a lockup's first metadata line holds the video's age:
+ * on a channel's own page the tiles name no channel, and the views and the age
+ * stand there. True too in a language AGE_PATTERNS does not know.
+ */
+export function firstLineIsChannel(item) {
+  const tile = item.tileRenderer;
+  const parts = tile
+    ? tile.metadata?.tileMetadataRenderer?.lines?.[0]?.lineRenderer?.items
+    : item.lockupViewModel?.metadata?.lockupMetadataViewModel?.metadata?.contentMetadataViewModel?.metadataRows?.[0]?.metadataParts;
+  if (!Array.isArray(parts)) return true;
+  for (let i = 0; i < parts.length; i++) {
+    const text = textOf(tile ? parts[i]?.lineItemRenderer?.text : parts[i]?.text);
+    if (text && daysIn(text) !== null) return false;
+  }
+  return true;
+}
+
 export function itemChannel(item) {
   if (item.tileRenderer || item.lockupViewModel) return textOf(channelText(item));
   const video = videoRendererOf(item);

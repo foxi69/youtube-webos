@@ -131,7 +131,61 @@ function patchAppend(sb) {
     return origAppend.call(self, data);
   };
 
+  // The player's own remove() while ours runs waits for it the same way.
+  var origRemove = proto.remove;
+  if (typeof origRemove === 'function') {
+    proto.remove = function (start, end) {
+      var self = this;
+      if (self.updating && self[trimming]) {
+        var onDone = function () {
+          if (self.updating) return;
+          self.removeEventListener('updateend', onDone);
+          try {
+            origRemove.call(self, start, end);
+          } catch (e) {
+            log('deferred remove failed', e && e.message);
+          }
+        };
+        self.addEventListener('updateend', onDone);
+        return;
+      }
+      return origRemove.call(self, start, end);
+    };
+  }
+
   log('appendBuffer patched via instance prototype');
+}
+
+/**
+ * endOfStream() throws InvalidStateError while any SourceBuffer is updating:
+ * called while our remove() runs (the last piece is in, the trim is under way)
+ * it waits for that remove.
+ * shortcut: a timestampOffset or duration written in that moment still throws (they are no prototype accessors on Chromium 38), patch the instances if an old TV shows it.
+ */
+function patchEndOfStream() {
+  var origEnd = MediaSource.prototype.endOfStream;
+  if (typeof origEnd !== 'function') return;
+  MediaSource.prototype.endOfStream = function () {
+    var ms = this;
+    var args = arguments;
+    var buffers = ms.sourceBuffers || [];
+    for (var i = 0; i < buffers.length; i++) {
+      var sb = buffers[i];
+      if (sb && sb.updating && sb[trimming]) {
+        var onDone = function () {
+          sb.removeEventListener('updateend', onDone);
+          try {
+            ms.endOfStream.apply(ms, args);
+          } catch (e) {
+            log('deferred endOfStream failed', e && e.message);
+          }
+        };
+        sb.addEventListener('updateend', onDone);
+        return;
+      }
+    }
+    return origEnd.apply(ms, args);
+  };
 }
 
 function tick() {
@@ -163,6 +217,8 @@ export function initBufferLimit(options) {
   if (options.retainBehindSecs) RETAIN_BEHIND_SECS = options.retainBehindSecs;
   if (options.minTrimSecs) MIN_TRIM_SECS = options.minTrimSecs;
   if (options.trimIntervalMs) TRIM_INTERVAL_MS = options.trimIntervalMs;
+
+  patchEndOfStream();
 
   // Track MediaSources so we can reach their SourceBuffers later.
   var origAdd = MediaSource.prototype.addSourceBuffer;

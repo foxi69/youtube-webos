@@ -153,6 +153,46 @@ run(async () => {
       stats.appendPatched === true, JSON.stringify(stats));
   }
 
+  // ---- The player's own remove() and endOfStream() during the trim wait for it too ----
+  {
+    const g = installGlobals();
+    let ended = 0;
+    globalThis.MediaSource.prototype.endOfStream = function () {
+      if (this._sbs.some((b) => b.updating)) {
+        const e = new Error('InvalidStateError');
+        e.name = 'InvalidStateError';
+        throw e;
+      }
+      ended++;
+    };
+    const realRemove = g.SourceBuffer.prototype.remove;
+    g.SourceBuffer.prototype.remove = function (start, end) {
+      if (this.updating) {
+        const e = new Error('InvalidStateError');
+        e.name = 'InvalidStateError';
+        throw e;
+      }
+      return realRemove.call(this, start, end);
+    };
+    const { initBufferLimit } = await loadLimit();
+    initBufferLimit();
+    const ms = new globalThis.MediaSource();
+    g.video(100, URL.createObjectURL(ms));
+    const sb = ms.addSourceBuffer('video/mp4');
+    g.tick();
+    let threw = null;
+    try { sb.remove(100, 120); ms.endOfStream(); } catch (e) { threw = e.name; }
+    t('trim: the player\'s remove and endOfStream during the trim wait instead of throwing',
+      threw === null && sb.removed.length === 1 && ended === 0, `${threw} ${JSON.stringify(sb.removed)} ${ended}`);
+    sb.finish();
+    t('trim: ...the remove goes in when the trim is done, endOfStream after it',
+      sb.removed.length === 2 && sb.removed[1].join() === '100,120' && ended === 0, `${JSON.stringify(sb.removed)} ${ended}`);
+    sb.finish();
+    t('trim: ...and the stream is ended once nothing updates', ended === 1, String(ended));
+    ms.endOfStream();
+    t('trim: endOfStream with no trim running goes straight through', ended === 2, String(ended));
+  }
+
   // ---- The player's own append comes first when the trim ends ----
   // Its updateend listener (added before the held-back append's) runs first
   // and appends its next piece: the held-back one then waits for that append

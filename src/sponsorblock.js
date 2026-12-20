@@ -2144,7 +2144,10 @@ class SponsorBlockHandler {
         this.lastSkipTime = currentTime;
         this.lastSkippedSegmentIndex = segmentIdx;
         
-        segmentsToMark.forEach(idx => { this.skippedSegmentIndices.add(idx); });
+        // Skip Segments Once: only one skipped to its end. One cut short at a
+        // manual segment's start still has its rest to skip after that (the
+        // undo below still takes it).
+        crossed.forEach(s => { if (s.end <= jumpTarget + 0.1) this.skippedSegmentIndices.add(s.originalIndex); });
 
         this.isSkipping = true;
         this._armSkipWatchdog();
@@ -2363,6 +2366,15 @@ class SponsorBlockHandler {
             const segments = videoData && Array.isArray(videoData.segments) ? normalizeSegments(videoData.segments) : [];
             if (segments.length === 0) {
                 this.consecutiveEmptyChecks++;
+                // The video's segments were all removed on the server: they
+                // go here too, with their marks on the bar.
+                if (this.segments && this.segments.length > 0) {
+                    this.applyRefreshedSegments(segments, segmentsSignature(segments));
+                    if (this.overlay) {
+                        this.overlay.remove();
+                        this.overlay = null;
+                    }
+                }
                 return;
             }
             this.consecutiveEmptyChecks = 0;

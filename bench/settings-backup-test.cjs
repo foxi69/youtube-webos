@@ -654,6 +654,31 @@ run(async () => {
       backup.get(PROFILE_KEY));
   }
 
+  // ---- The shared record is there, the account's is gone: its copy is not written over by a seed ----
+  {
+    // localStorage emptied while the app ran, and a write since put the
+    // shared record back: this start restores nothing by itself.
+    const shared = JSON.stringify({ perAccountSettings: true, foxThemeApplied: true, minVideoLength: '1' });
+    const backup = savedCopy([[KEY, shared], [PROFILE_KEY, JSON.stringify({ minVideoLength: '20' })]]);
+    const page = boot({ data: backup, log: [], storage: Object.assign({ [KEY]: shared }, IDENTITY) });
+    t('an account with no record starts from the shared settings', setting(page.win, 'minVideoLength').value === '1 min',
+      setting(page.win, 'minVideoLength').value);
+    await wait(700);
+    t('...and gets its own from the copy once that has answered', setting(page.win, 'minVideoLength').value === '20 min',
+      setting(page.win, 'minVideoLength').value);
+    t('...which is back in localStorage, the copy not written over', !!stored(page.win, PROFILE_KEY) &&
+      stored(page.win, PROFILE_KEY).minVideoLength === '20' && JSON.parse(backup.get(PROFILE_KEY)).minVideoLength === '20',
+      backup.get(PROFILE_KEY));
+
+    // An account the copy does not know either is a new one: seeded and copied.
+    const fresh = savedCopy([[KEY, shared]]);
+    const page2 = boot({ data: fresh, log: [], storage: Object.assign({ [KEY]: shared }, IDENTITY) });
+    await wait(700);
+    t('an account new to the copy too is seeded from the shared settings, and copied',
+      !!stored(page2.win, PROFILE_KEY) && stored(page2.win, PROFILE_KEY).minVideoLength === '1' &&
+      !!fresh.get(PROFILE_KEY) && JSON.parse(fresh.get(PROFILE_KEY)).minVideoLength === '1', String(fresh.get(PROFILE_KEY)));
+  }
+
   // ---- localStorage refuses the account's record (quota) ----
   {
     const backup = savedCopy([

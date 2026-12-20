@@ -382,8 +382,15 @@ function focusButton(index) {
 
 function onDialogKey(evt) {
   if (!dialog) {
-    if (swallowKeyUp !== null && evt.type === 'keyup' && evt.keyCode === swallowKeyUp) {
-      swallowKeyUp = null;
+    if (swallowKeyUp !== null && evt.keyCode === swallowKeyUp) {
+      // The key that closed the window, still held: its repeats and its
+      // release are not YouTube's (a held Back would leave the page too).
+      if (evt.type === 'keyup') swallowKeyUp = null;
+      else if (evt.type === 'keydown' && !evt.repeat) {
+        // Pressed anew: the release was missed, this press is YouTube's.
+        swallowKeyUp = null;
+        return;
+      }
       stopKey(evt);
     }
     return;

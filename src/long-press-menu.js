@@ -12,6 +12,7 @@ import { configRead, configWrite } from './config.js';
 import { showNotification } from './notifications.js';
 import { ResolveCommandRegistry } from './app_api/index';
 import { addToQueue, clearQueue, queuedVideos } from './video-queue.js';
+import { firstLineIsChannel } from './feed-filters.js';
 
 // Marks our own menu entries, so a tile seen twice does not get them twice,
 // and our commands, so the resolveCommand hook knows them from YouTube's.
@@ -48,7 +49,10 @@ function actionEndpoint(action, params) {
   return { clickTrackingParams: null, playlistEditEndpoint: { [ACTION_KEY]: { action, params } } };
 }
 
-/** What the menu needs from a tile or a lockup, or null for anything else. */
+/**
+ * What the menu needs from a tile or a lockup, or null for anything else.
+ * channel: '' on a channel's own page, whose tiles show views and age there.
+ */
 function tileInfo(item) {
   const tile = item.tileRenderer;
   if (tile) {
@@ -59,7 +63,7 @@ function tileInfo(item) {
     return {
       videoId: tile.contentId,
       title: textOf(meta?.title),
-      channel: textOf(meta?.lines?.[0]?.lineRenderer?.items?.[0]?.lineItemRenderer?.text).trim(),
+      channel: firstLineIsChannel(item) ? textOf(meta?.lines?.[0]?.lineRenderer?.items?.[0]?.lineItemRenderer?.text).trim() : '',
       thumbnails: tile.header?.tileHeaderRenderer?.thumbnail?.thumbnails,
       watchEndpoint,
       holder: tile,
@@ -77,7 +81,7 @@ function tileInfo(item) {
     return {
       videoId: lockup.contentId,
       title: textOf(meta?.title),
-      channel: textOf(meta?.metadata?.contentMetadataViewModel?.metadataRows?.[0]?.metadataParts?.[0]?.text).trim(),
+      channel: firstLineIsChannel(item) ? textOf(meta?.metadata?.contentMetadataViewModel?.metadataRows?.[0]?.metadataParts?.[0]?.text).trim() : '',
       thumbnails: lockup.contentImage?.thumbnailViewModel?.image?.sources,
       watchEndpoint,
       holder: context,

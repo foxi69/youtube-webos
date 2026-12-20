@@ -276,6 +276,18 @@ run(async () => {
     const bad = badUrl.parse(next(null));
     t('a malformed list= in the address is no playlist, and breaks nothing',
       row(bad, 0) === 'listnew____' && row(bad, 1) === 'recnew_____' && badUrl.errors.length === 0, row(bad, 0) + ' | ' + row(bad, 1));
+    {
+      // Hide Watched Videos: the playlist's row stays whole too (a playlist
+      // watched before would lose its row), the recommendations are filtered.
+      const r = next('panel');
+      const rows = r.contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents;
+      rows[0].shelfRenderer.content.horizontalListRenderer.items = [inList(tile('listseen___', { watched: 100 })), inList(tile('listseen2__', { watched: 95 }))];
+      rows[1].shelfRenderer.content.horizontalListRenderer.items = [tile('recseen____', { watched: 100 }), tile('recopen____')];
+      const seen = boot({ hideWatchedVideos: true }).parse(r);
+      const left = seen.contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents;
+      t('Hide Watched Videos keeps the row of the playlist being played whole',
+        left.length === 2 && row(seen, 0) === 'listseen___,listseen2__' && row(seen, 1) === 'recopen____', left.length + ' rows: ' + row(seen, 0));
+    }
     t('no jsdomError (Hide Videos Older Than)', errors.length === 0, errors[0]);
   }
 
@@ -508,6 +520,18 @@ run(async () => {
         .showMenuCommand.menu.menuRenderer.items.map((x) => x.menuServiceItemRenderer.text.runs[0].text).join('|'));
       t('long press: a tile without a channel gets no Block channel entry, one with a channel does',
         nameless === 'Save|Add to queue' && named === 'Save|Add to queue|Block channel: Chan', nameless + ' / ' + named);
+    }
+    {
+      // A channel's own page: no channel on its tiles, the views and the age
+      // stand on the first line. Those are no channel to block.
+      const own = tile('ownpage0001', { longPress: menu });
+      own.tileRenderer.metadata.tileMetadataRenderer.lines[0].lineRenderer.items = [
+        { lineItemRenderer: { text: { simpleText: '123K views' } } },
+        { lineItemRenderer: { text: { simpleText: '3 days ago' } } }
+      ];
+      const texts = itemsOf(parse(browse([own])))[0].tileRenderer.onLongPressCommand
+        .showMenuCommand.menu.menuRenderer.items.map((x) => x.menuServiceItemRenderer.text.runs[0].text).join('|');
+      t('long press: views and age on the first line are not offered as a channel to block', texts === 'Save|Add to queue', texts);
     }
     {
       // A response no schema knows goes through the fallback walk, which finds

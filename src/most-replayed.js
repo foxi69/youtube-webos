@@ -168,7 +168,12 @@ function tick() {
       getHeatmap(id).then((markers) => {
         if (lookupId !== id || videoId !== id || !timer) return;
         const video = getVideo();
-        const duration = video && isFinite(video.duration) ? video.duration : 0;
+        let duration = video && isFinite(video.duration) ? video.duration : 0;
+        // The <video> may still hold the video before, or an ad: its length is
+        // taken only when it agrees with the markers', which span the video.
+        const last = markers && markers.length ? markers[markers.length - 1] : null;
+        const span = last ? last.start + last.duration : 0;
+        if (span > 0 && Math.abs(duration - span) > span * 0.05) duration = 0;
         uri = markers ? buildHeatmapUri(markers, duration) : '';
         draw();
       });

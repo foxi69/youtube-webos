@@ -779,6 +779,54 @@ let pendingWriteTimer = null;
 // a switch to another account and back).
 const unwrittenRecords = {};
 
+/*
+ * An account with no record in localStorage starts from the shared settings.
+ * Its record may only be lost, though: localStorage emptied while the app ran,
+ * and a write since put the shared record back, so the next start saw
+ * settings and restored nothing. The copy is asked first, and until it has
+ * answered the seed is neither stored nor copied over the record there.
+ * seedChanges: what was changed in the account meanwhile, kept over the
+ * copy's values (the counters are not: a skip in that moment is not counted).
+ * shortcut: a change made in that moment and the account left before the answer is lost, journal it like beforeRestore if that ever shows.
+ */
+const seedsUnchecked = new Set();
+const seedChanges = {};
+function checkSeedAgainstCopy(profile) {
+  const key = profileStorageKey(profile);
+  if (seedsUnchecked.has(key)) return;
+  seedsUnchecked.add(key);
+  seedChanges[key] = {};
+  const done = () => {
+    seedsUnchecked.delete(key);
+    delete seedChanges[key];
+    scheduleWrite();
+  };
+  backupReadAll(key).then((entries) => {
+    let record = null;
+    for (const [k, text] of entries) {
+      if (k !== key) continue;
+      try { record = JSON.parse(text); } catch { /* not a settings record */ }
+    }
+    if (!isRecord(record)) return;
+    record = Object.assign(pickAccountValues(record), seedChanges[key]);
+    console.info('[Config] Account settings found in the backup copy');
+    if (activeProfile !== profile) {
+      // Left meanwhile: loaded from here when the account comes back (switchProfile).
+      if (!restoredRecords) restoredRecords = {};
+      restoredRecords[key] = record;
+      return;
+    }
+    const values = pickAccountValues(Object.assign(pickAccountValues(defaultConfig), record));
+    for (const k of Object.keys(values)) {
+      const oldValue = localConfig[k];
+      if (oldValue === values[k]) continue;
+      localConfig[k] = values[k];
+      notifyChange(k, values[k], oldValue, true);
+    }
+    window.dispatchEvent(new CustomEvent('foxtended-profile-change', { detail: { from: profile, to: profile, restored: true, seeded: false } }));
+  }).then(done, done);
+}
+
 function writeNow() {
   pendingWriteTimer = null;
   const written = [];
@@ -792,7 +840,7 @@ function writeNow() {
         window.localStorage[CONFIG_KEY] = shared;
         written.push([CONFIG_KEY, shared]);
       } catch { /* the account's record is still written below */ }
-      if (storesProfile(activeProfile)) {
+      if (storesProfile(activeProfile) && !seedsUnchecked.has(profileStorageKey(activeProfile))) {
         const key = profileStorageKey(activeProfile);
         const values = pickAccountValues(localConfig);
         const own = JSON.stringify(values);
@@ -996,7 +1044,10 @@ if (typeof window !== 'undefined') {
   // just before it went to the background is written now.
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushPendingWrite(); });
 }
-if (profileSeeded) scheduleWrite();
+if (profileSeeded) {
+  if (backupChecked) checkSeedAgainstCopy(activeProfile);
+  else scheduleWrite();
+}
 
 /** Writes a change still waiting now (a module that changes a setting as the app goes to the background). */
 export function configFlush() {
@@ -1050,6 +1101,8 @@ export function configWrite(key, value) {
     // still refused): its older value must not come back over this one.
     journalBeforeRestore(key, value);
   }
+  const sinceSeed = activeProfile ? seedChanges[profileStorageKey(activeProfile)] : null;
+  if (sinceSeed && !DEVICE_KEYS.has(key) && !COUNTERS.has(key)) sinceSeed[key] = value;
   localConfig[key] = value;
   scheduleWrite();
   notifyChange(key, value, oldValue);
@@ -1152,7 +1205,11 @@ function switchProfile(profile, restored = false) {
     // An account seen for the first time starts from the shared settings.
     incoming = pickAccountValues(Object.assign({}, defaultConfig, sharedConfig));
     seeded = true;
-    if (storesProfile(profile)) scheduleWrite();
+    if (storesProfile(profile)) {
+      // Before the copy was read the restore deals with it (writtenBeforeRead).
+      if (backupChecked) checkSeedAgainstCopy(profile);
+      else scheduleWrite();
+    }
   }
   incoming = pickAccountValues(Object.assign(pickAccountValues(defaultConfig), incoming));
 

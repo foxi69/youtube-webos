@@ -571,7 +571,9 @@ async function loadChapters() {
   let chapterEls = getChapterEls();
 
   // Hack: Force UI to load chapters if they aren't in DOM
-  if (chapterEls.length === 0 && !chapterLoad.hasForced) {
+  // Not with a panel open (comments, description) or the video over: the
+  // Enter would be OK on what has the focus there, not the player's controls.
+  if (chapterEls.length === 0 && !chapterLoad.hasForced && !isEngagementPanelVisible() && !video.ended) {
     chapterLoad.hasForced = true;
     wasForcedNow = true;
     showNotification('Loading chapters...');

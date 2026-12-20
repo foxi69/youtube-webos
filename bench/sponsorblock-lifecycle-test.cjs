@@ -98,6 +98,13 @@ run(async () => {
     await env.seekTo(20);
     await env.playTo(30.2);
     t(n('...and it is no longer skipped'), env.state.time === 30.2, env.state.seeks.join(','));
+
+    env.net.segments = [];
+    await env.fireRefresh();
+    t(n('the last segment taken out too: no mark is left'), env.marks().length === 0, env.lefts());
+    await env.seekTo(290);
+    await env.playTo(300.2);
+    t(n('...and it is no longer skipped either'), env.state.time === 300.2, env.state.seeks.join(','));
     t(n('refresh: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
 
