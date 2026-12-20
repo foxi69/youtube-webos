@@ -15,9 +15,11 @@ import './search-over-video.css';
  * one of a focused result took the video's place (webOS 26, 2026-12-19).
  */
 const ACTIVE_CLASS = 'foxtended-search-over-video';
-// YouTube pauses the video just before the page changes, and the event of it comes
-// after; a pause longer ago, or later, is the viewer's.
-const OWN_PAUSE_MS = 500;
+// YouTube pauses the video before the page changes, and stops the player after:
+// on webOS 23 only 0.6 s after (#350). Longer ago, or later, it is the viewer's.
+const OWN_PAUSE_MS = 3000;
+// Both codes of one Yellow press come within this.
+const PRESS_MS = 500;
 // The keys YouTube pauses or stops the video on: Pause, Stop, Play/Pause.
 const PAUSE_KEYS = [19, 178, 179];
 
@@ -116,11 +118,11 @@ export function closeSearchOverVideo(repeat) {
   const now = Date.now();
   if (repeat && closedByPress) return true;
   // The second code of the press that closed it: YouTube would open the search again.
-  if (now - closedAt < OWN_PAUSE_MS) return true;
+  if (now - closedAt < PRESS_MS) return true;
   closedByPress = false;
   if (!active) return false;
   // Still the press that opened it: held, or its second code.
-  if (repeat || now - startedAt < OWN_PAUSE_MS) return true;
+  if (repeat || now - startedAt < PRESS_MS) return true;
   closedByPress = true;
   if (now - sentAt < SENT_WAIT_MS) return true;
   closedAt = now;

@@ -112,7 +112,7 @@ run(async () => {
     const env = await boot();
     env.video.pause();
     await wait(30);
-    env.later(600);
+    env.later(3100);
     await env.page('SEARCH');
     t(n('a video the viewer had paused stays paused'), env.video.paused && !env.shown());
   }
@@ -140,7 +140,7 @@ run(async () => {
     await wait(30);
     t(n('YouTube stops the player as the search opens: the video stays loaded and plays on'),
       !env.video.paused && env.video.currentTime === 10 && env.shown());
-    env.later(600);
+    env.later(3100);
     env.stopVideo();
     t(n('...a later stop goes through'), env.video.paused && env.video.currentTime === 0);
   }
@@ -153,6 +153,24 @@ run(async () => {
     env.video.pause();
     await wait(30);
     t(n('the pause key right after the search opens: stays paused, in view'), env.video.paused && env.shown());
+  }
+
+  {
+    // A slow TV: a second from the pause to the page, and 0.6 s more to the stop.
+    const env = await boot();
+    env.key(405);
+    env.video.pause();
+    await wait(30);
+    env.later(1000);
+    await env.page('SEARCH');
+    env.later(600);
+    env.stopVideo();
+    await wait(30);
+    t(n('...also on a slow TV'), !env.video.paused && env.video.currentTime === 10 && env.shown());
+    env.doc.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ video_id: 'abc' });
+    env.key(405);
+    await wait(30);
+    t(n('...and Yellow opens the video again, not the page before it'), !!env.sent[0] && !!env.sent[0].watchEndpoint, JSON.stringify(env.sent));
   }
 
   for (const gone of [false, true]) {
@@ -262,7 +280,7 @@ run(async () => {
   {
     const env = await boot();
     await env.page('SEARCH');
-    env.later(600);
+    env.later(3100);
     env.video.pause();
     await wait(30);
     t(n('paused by the viewer during the search: stays paused, in view'), env.video.paused && env.shown());
