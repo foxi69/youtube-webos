@@ -29,6 +29,7 @@ let active = false;
 let heldPlayer = null;
 let watchPageGone = false; // Back would not lead to the video
 let closedAt = 0;
+let closeTurn = 0; // moved on by each search and each close: only the newest close counts
 
 /** Whether the video playing outside its own page is the one left for the search, not a preview. */
 export const isSearchOverVideo = () => active;
@@ -74,6 +75,7 @@ function start() {
   }
   active = true;
   startedAt = Date.now();
+  closeTurn++;
   watchPageGone = false;
   holdPlayer();
   document.documentElement.classList.add(ACTIVE_CLASS);
@@ -96,10 +98,10 @@ export function closeSearchOverVideo(repeat) {
   // Still the press that opened it: held, or its second code.
   if (repeat || now - startedAt < OWN_PAUSE_MS) return true;
   closedAt = now;
-  const session = startedAt;
+  const turn = ++closeTurn;
   ResolveCommandRegistry.getInstance().then((registry) => {
-    // Left meanwhile, also when another search is open by now.
-    if (!active || startedAt !== session) return;
+    // Left meanwhile, also when another search is open by now, or pressed again.
+    if (!active || turn !== closeTurn) return;
     // shortcut: a playlist is not carried along, add its id when someone misses it.
     registry.dispatchCommand(watchPageGone
       ? { watchEndpoint: {

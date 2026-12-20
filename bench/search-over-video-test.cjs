@@ -190,6 +190,17 @@ run(async () => {
     t(n('...its own Yellow closes it'), env.sent.length === 1, JSON.stringify(env.sent));
   }
 
+  for (const then of [19, 405]) {
+    const env = await boot({}, true);
+    await env.page('SEARCH');
+    env.later(600);
+    env.key(405);
+    env.later(600);
+    env.key(then);
+    const found = await env.addResolver();
+    t(n(`...and ${then === 19 ? 'the pause key' : 'Yellow again'} in the same search meanwhile: closed, once`), found && env.sent.length === 1, JSON.stringify(env.sent));
+  }
+
   {
     const env = await boot();
     const proto = env.win.Storage.prototype;
