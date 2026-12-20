@@ -169,6 +169,10 @@ run(async () => {
     const want = gone ? { watchEndpoint: { videoId: 'abc', startTimeSeconds: 10 } } : { signalAction: { signal: 'HISTORY_BACK' } };
     t(n(`Yellow again: ${gone ? 'the video opened from the search is opened where it is' : 'back to the video'}, once`),
       closing.join() === 'false,false' && JSON.stringify(env.sent) === JSON.stringify([want]), JSON.stringify(env.sent));
+    env.later(600);
+    const again = env.key(405);
+    await wait(30);
+    t(n('...pressed again before YouTube has changed the page: not sent twice'), !again && env.sent.length === 1, JSON.stringify(env.sent));
     await env.page('WATCH');
     env.later(600);
     t(n('...held on, it does not reach YouTube, which would open the search again'), !env.key(405, true) && env.sent.length === 1);

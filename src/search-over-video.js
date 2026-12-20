@@ -32,6 +32,9 @@ let closedAt = 0;
 let closeTurn = 0; // moved on by each search and each close: only the newest close counts
 // The last Yellow press closed the search: its repeats are used up here.
 let closedByPress = false;
+// When YouTube was asked to go back: a second request before its page changes would go back twice.
+let sentAt = 0;
+const SENT_WAIT_MS = 3000;
 
 /** Whether the video playing outside its own page is the one left for the search, not a preview. */
 export const isSearchOverVideo = () => active;
@@ -78,6 +81,7 @@ function start() {
   active = true;
   startedAt = Date.now();
   closeTurn++;
+  sentAt = 0;
   watchPageGone = false;
   holdPlayer();
   document.documentElement.classList.add(ACTIVE_CLASS);
@@ -101,12 +105,14 @@ export function closeSearchOverVideo(repeat) {
   if (!active) return false;
   // Still the press that opened it: held, or its second code.
   if (repeat || now - startedAt < OWN_PAUSE_MS) return true;
-  closedAt = now;
   closedByPress = true;
+  if (now - sentAt < SENT_WAIT_MS) return true;
+  closedAt = now;
   const turn = ++closeTurn;
   ResolveCommandRegistry.getInstance().then((registry) => {
     // Left meanwhile, also when another search is open by now, or pressed again.
     if (!active || turn !== closeTurn) return;
+    sentAt = Date.now();
     // shortcut: a playlist is not carried along, add its id when someone misses it.
     registry.dispatchCommand(watchPageGone
       ? { watchEndpoint: {
