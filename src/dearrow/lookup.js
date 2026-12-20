@@ -77,6 +77,12 @@ function untranslatedFailed(video) {
 const untranslatedDue = (video) => !!video.untranslatedRetryAt && Date.now() >= video.untranslatedRetryAt &&
   !!configRead('dearrowUntranslatedTitles') && uploadedTitleMatters(video);
 
+// The same for a random frame's time that could not be asked.
+const randomDue = (video) => !!video.randomRetryAt && Date.now() >= video.randomRetryAt &&
+  crowdThumbsOn() && configRead('dearrowThumbnailFallback') === 'random';
+
+const retryDue = (video) => untranslatedDue(video) || randomDue(video);
+
 // The videos waiting: the ones with a tile on screen first (`onScreen`, in
 // screen order), then the rest in response order (`queue`), on at most
 // BACKGROUND_SLOTS of the MAX_CONCURRENT lookups.
@@ -110,7 +116,7 @@ const thumbnailUrl = (videoId, time) => `${THUMBNAIL_API}?videoID=${videoId}&tim
  * never answered and its last failure (if any) RETRY_AFTER_MS ago.
  */
 export const wantsLookup = (video) =>
-  !video.queued && !video.looking && (video.fetched ? video.stale || untranslatedDue(video) : Date.now() >= video.retryAt);
+  !video.queued && !video.looking && (video.fetched ? video.stale || retryDue(video) : Date.now() >= video.retryAt);
 
 /**
  * The branding of every video with a submission under `prefix`: an object by
@@ -168,8 +174,12 @@ async function randomFrameTime(videoId, video) {
         { bodyOn: [404] }
       ).then(
         (res) => (res.data && typeof res.data === 'object' ? res.data : null),
-        // Failed, not answered: asked again the next time it is needed.
-        () => { video.randomInfo = null; return null; }
+        // Failed, not answered: asked again once due (randomDue).
+        () => {
+          video.randomInfo = null;
+          video.randomRetryAt = Date.now() + RETRY_AFTER_MS;
+          return null;
+        }
       );
     }
     info = await video.randomInfo;
@@ -355,8 +365,9 @@ async function lookup(videoId, prefetch) {
   if (!video) return;
   video.queued = false;
   // Decided since it was queued (a tile asked again meanwhile).
-  if (video.fetched && video.resolved && !video.stale && !untranslatedDue(video)) return;
+  if (video.fetched && video.resolved && !video.stale && !retryDue(video)) return;
   video.looking = true;
+  video.randomRetryAt = 0;
   try {
     if (!video.fetched && titlesOnly()) {
       // The original titles alone: DeArrow is not asked. Marked, so it is

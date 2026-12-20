@@ -438,12 +438,12 @@ run(async () => {
     await waitFor(() => tileThumb(itemsOf(r)[0]).indexOf('/vi/nosubmit001/hq1.jpg') !== -1, 2000);
     const asked = () => images.some((u) => u.indexOf('videoID=nosubmit001&time=30') !== -1);
     t('the random time not answered: the start frame', !asked() && tileThumb(itemsOf(r)[0]).indexOf('/vi/nosubmit001/hq1.jpg') !== -1, images.join(' '));
-    // The video is decided again when it is shown after a change of the settings.
-    setting(win, 'dearrowCrowdTitles').set(false);
-    await wait(50);
+    // Shown again a minute later.
+    const { now } = win.Date;
+    win.Date.now = () => now() + 61000;
     parse(browse([tile('nosubmit001', 'Nothing submitted')]));
     await waitFor(asked, 2000);
-    t('...decided again: the random time is asked again, and its frame', asked(), images.join(' '));
+    t('...shown again a minute later: the random time is asked again, and its frame', asked(), images.join(' '));
   }
 
   // ---- A frame YouTube does not have (a live stream) keeps YouTube's thumbnail ----
