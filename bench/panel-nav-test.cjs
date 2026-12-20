@@ -49,7 +49,10 @@ run(async () => {
       checkForUpdates: false, showWhatsNew: false, sbTimeSaved: 3725, sbSkipCount: 7
     },
     // Set before the environment, which takes it away again in a legacy run.
-    setup(w) { w.fetch = () => new Promise(() => {}); },
+    setup(w) {
+      w.fetch = () => new Promise(() => {});
+      w.localStorage.setItem('foxtended-sidebar-entries', JSON.stringify(['Music', 'Live', 'Gaming'].map((title) => ({ id: `FE${title}`, title }))));
+    },
     beforeEval: installLayout
   });
   await wait(50);
@@ -393,7 +396,14 @@ run(async () => {
       } else if (panel().querySelector('.opt') && !panel().querySelector('input')) {
         const count = all('.opt').length;
         press(KEY.UP, count); // it opens on the one chosen
-        for (let i = 0; i < count; i++) { seen.push(drawing()); press(KEY.DOWN); }
+        // A menu entry is hidden and shown with OK; any other choice is drawn as it is walked over.
+        const entries = key === 'hiddenSidebarEntries';
+        for (let i = 0; i < count; i++) {
+          if (entries) press(KEY.OK);
+          seen.push(drawing());
+          if (entries) press(KEY.OK);
+          press(KEY.DOWN);
+        }
         press(KEY.BACK);
       } else {
         if (!drawing()) bare.push(key + ' form');
