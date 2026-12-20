@@ -12,7 +12,8 @@ them since the last run that are still open (feature requests and bug
 reports worth a look). When anything is new, one
 issue (label "fork-watch") is opened with the findings, so it arrives as a
 GitHub notification. While an earlier report is still open, the findings go
-there as a comment instead (it notifies too; an edited body would not).
+there as a comment instead (it notifies too; an edited body would not),
+and the issue's title becomes that comment's.
 Nothing is merged or pushed - porting stays a decision.
 
 A branch with no commit in common with our main (a fork that rewrote its
@@ -643,6 +644,9 @@ def main():
         else:
             pending.add(c['fork'])
     save_state(now, state, known, FAILED | pending)
+    # Last: if it fails, the comment above is already marked as posted.
+    if report:
+        request('PATCH', f"/repos/{REPO}/issues/{report['number']}", {'title': f'{title} (newest comment)'})
 
 
 if __name__ == '__main__':

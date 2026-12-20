@@ -547,7 +547,7 @@ if posts:
           (len(summary), summary[:80]))
 
 # --- main(): commits left out are listed in a report, and alone open none ---
-def run_main(commits, files_of, cut=None, open_issues=(), comments=None):
+def run_main(commits, files_of, cut=None, open_issues=(), comments=None, renamed=None):
     spec.loader.exec_module(fw)
     fw.time.sleep = lambda s: None
     if cut:
@@ -581,6 +581,8 @@ def run_main(commits, files_of, cut=None, open_issues=(), comments=None):
     reports = [b for b in posts if b['title'] != fw.STATE_TITLE]
     if comments is not None:
         comments += [(c[1], c[2]['body']) for c in api.calls if c[0] == 'POST' and c[1].endswith('/comments')]
+    if renamed is not None:
+        renamed += [(c[1], c[2]['title']) for c in api.calls if c[0] == 'PATCH' and 'title' in c[2]]
     state = {'body': [b for b in posts if b['title'] == fw.STATE_TITLE][-1]['body']}
     return reports, fw.known_commits(state), fw.retry_forks(state)
 
@@ -607,8 +609,8 @@ check('main: a commit left out that the cut issue no longer lists stays pending,
       retry == {'dev/youtube-webos'}, (known, retry))
 
 # --- main(): while a report is open, the next one is a comment on it ---
-comments = []
-reports, known, retry = run_main([code_c], {code_c['sha']: ['src/ui.js']}, comments=comments, open_issues=[
+comments, renamed = [], []
+reports, known, retry = run_main([code_c], {code_c['sha']: ['src/ui.js']}, comments=comments, renamed=renamed, open_issues=[
     {'number': 9, 'title': fw.STATE_TITLE},
     {'number': 8, 'title': 'Fork watch 2026-11-10: a pull request', 'pull_request': {}},
     {'number': 6, 'title': 'Fork watch 2026-11-10: 1 commit(s)'},
@@ -618,6 +620,9 @@ check('main: an open report gets the findings as a comment, the newest one, and 
 check('main: ...the comment has the title and the commit, which is marked as reported',
       comments and comments[0][1].startswith('# Fork watch 2026-11-11: 1 commit(s)') and
       'A real fix' in comments[0][1] and code_c['sha'][:12] in known, (comments, known))
+check('main: ...the issue takes the title of that comment, and is still found as the open report',
+      len(renamed) == 1 and renamed[0][0] == '/repos/me/youtube-webos/issues/6' and
+      renamed[0][1].startswith('Fork watch 2026-11-11: 1 commit(s)') and renamed[0][1].endswith('(newest comment)'), renamed)
 comments = []
 reports, known, retry = run_main([code_c], {code_c['sha']: ['src/ui.js']}, comments=comments,
                                  open_issues=[{'number': 9, 'title': fw.STATE_TITLE}])
