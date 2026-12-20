@@ -86,7 +86,8 @@ function film(zoom, narrow) {
 
 const note = (text) => `<div class="note">${text}</div>`;
 const bar = (inside) => `<div class="bar">${inside}</div>`;
-const times = (right) => `<div class="tm"><span>7:42</span><span>${right}</span></div>`;
+const times = (right, box) => `<div class="tm"><span style="${box || ''}">7:42</span><span style="${box || ''}">${right}</span></div>`;
+const thumbs = (list, width) => list.map((i) => `<div class="t" style="width:${width}px;margin-left:12px"><div class="p">${art(i)}</div></div>`).join('');
 
 function quality() {
   const mode = look.get('forceQuality');
@@ -122,6 +123,17 @@ function player(key, scene) {
     return on(key) ? `<div class="vid" style="background:#0f0f0f"><div style="position:absolute;left:18px;top:62px;width:360px;height:203px;overflow:hidden;border-radius:6px">${film(1)}</div>${commentsMenu()}</div>` :
       `<div class="vid">${film(1)}${commentsMenu()}</div>`;
   }
+  if (key === 'searchOverVideo') {
+    return `<div class="vid" style="background:#0f0f0f">${on(key) ? film(1) + '<div style="position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.62)"></div>' : ''}` +
+      '<div style="position:absolute;left:24px;right:24px;top:26px;height:46px;line-height:46px;padding-left:20px;border-radius:23px;background:rgba(255,255,255,.16);font-size:21px;font-weight:600">sunset</div>' +
+      `<div style="position:absolute;left:12px;top:104px;display:flex">${thumbs([1, 2, 3], 172)}</div>` +
+      `<div style="position:absolute;left:12px;top:214px;display:flex">${thumbs([4, 5, 0], 172)}</div></div>`;
+  }
+  if (key === 'openCommentsAtEnd') {
+    return `<div class="vid">${film(1)}<div class="shade"></div><div class="vt">The lake at sundown</div>${bar('<i class="pl" style="width:100%"></i>')}<div class="tm"><span>18:24</span></div>${on(key) ? commentsMenu() : ''}</div>`;
+  }
+  // The boxes YouTube's memory saving style puts behind the text.
+  const box = key === 'removeLowMemoryStyle' && !on(key) ? 'background:#000;padding:2px 8px' : '';
   let h = '<div class="vid">' + film(narrow && look.get('videoZoom') === 'fill' ? 1.34 : 1, narrow);
   if (scene === 'subs') return h + subtitles() + '</div>';
 
@@ -130,18 +142,21 @@ function player(key, scene) {
   if (key === 'showVideoQuality' && (shown === 'title' || shown === 'both')) about.push(quality());
   if (key === 'enableReturnYouTubeDislike' && on(key)) about.push('12K likes, 214 dislikes');
   if (key === 'hidePromoButtons' && !on(key)) about.push('Ask &nbsp; Thanks &nbsp; Shop');
-  h += `<div class="shade"></div><div class="vt">The lake at sundown</div><div class="vm">${about.join(' ')}</div>${bar('<i class="pl" style="width:42%"></i>')}`;
+  h += `<div class="shade"></div><div class="vt" style="${box}">The lake at sundown</div><div class="vm">${about.join(' ')}</div>${bar('<i class="pl" style="width:42%"></i>')}`;
   if (key === 'showMostReplayed' && on(key)) {
     h += '<svg viewBox="0 0 544 44" style="left:24px;right:24px;bottom:48px;top:auto;width:544px;height:44px"><path d="M0 44V34c40-4 60-24 96-20s50 22 90 20 44-34 84-32 46 34 90 30 60-18 96-14 52 14 88 16v10z" fill="rgba(255,255,255,.62)"/></svg>';
   }
   const left = key === 'timeRemainingMode' ? look.get(key) : 'off';
-  h += times(left === 'remaining' ? '10:42 left' : left === 'end' ? 'ends at 20:26' : left === 'both' ? '10:42 left, ends at 20:26' : '18:24');
+  h += times(left === 'remaining' ? '10:42 left' : left === 'end' ? 'ends at 20:26' : left === 'both' ? '10:42 left, ends at 20:26' : '18:24', box);
+  if (key === 'enableScrollSeek' && on(key)) {
+    h += note('Wheel: back or forward') + '<div style="position:absolute;left:42%;bottom:33px;width:22px;height:22px;border-radius:11px;background:#f03;box-shadow:0 0 0 4px #fff"></div>';
+  }
   if (key === 'forceQuality' || (key === 'showVideoQuality' && (shown === 'start' || shown === 'both'))) h += note(quality());
   if (key === 'enablePlaybackSpeed' && on(key)) h += note('0.25x to 2x');
   if (key === 'rememberPlaybackSpeed') h += note(on(key) ? 'Starts at 1.5x' : 'Starts at 1x');
   if (key === 'seekStep') h += note(look.get(key) === '0' ? 'Jumps as YouTube does' : 'Jumps ' + escapeText(look.text(key)));
   if (key === 'hideEndcards' && !on(key)) {
-    h += '<div style="position:absolute;right:24px;top:40px;display:flex">' + [1, 2].map((i) => `<div class="t" style="width:150px;margin-left:12px"><div class="p">${art(i)}</div></div>`).join('') + '</div>';
+    h += `<div style="position:absolute;right:24px;top:40px;display:flex">${thumbs([1, 2], 150)}</div>`;
   }
   return h + '</div>';
 }

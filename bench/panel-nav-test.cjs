@@ -353,6 +353,14 @@ run(async () => {
   t(n('a choice no drawing shows has none'), drawing() === '');
   press(KEY.BACK);
 
+  for (const key of ['enableScrollSeek', 'searchOverVideo', 'openCommentsAtEnd', 'removeLowMemoryStyle']) {
+    const was = setting(win, key).checked;
+    const seen = [];
+    for (const on of [true, false]) { setting(win, key).set(on); goTo('Player', key); await wait(250); seen.push(drawing()); }
+    setting(win, key).set(was);
+    t(n(`${key}: the drawing shows on and off`), seen[0] && seen[1] && seen[0] !== seen[1], seen.map((x) => x.length).join());
+  }
+
   // ---- The keys named on the screen ----
   setting(win, 'sbMode_intro').pick('Ask first');
   t(n('the drawing names the key that skips'), goTo('SponsorBlock', 'sbMode_intro') && (await wait(250), /Press Blue to skip/.test(drawing())), drawing().slice(-400));
