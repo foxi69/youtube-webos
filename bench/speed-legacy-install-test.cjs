@@ -142,20 +142,22 @@ run(async () => {
   for (const webCodecs of [false, true]) {
     const { win: w, appends } = boot({ webCodecs });
     const tv = webCodecs ? 'with WebCodecs' : 'without WebCodecs';
-    await wait(100);
-    w.foxtendedSpeed.setSpeed(0.5);
-    const ms = new w.MediaSource();
-    ms.addSourceBuffer('audio/mp4; codecs="mp4a.40.2"');
-    ms.addSourceBuffer('video/webm; codecs="vp9"').appendBuffer(w.Uint8Array.from(webmInit({ frameNs: 33333333 })));
-    // DefaultDuration, 4 bytes: 66666666 ns.
-    t(`${tv}, 0.5x: the VP9 frame length reaches the TV doubled`,
-      appends.length === 1 && appends[0].join().includes('35,227,131,132,3,249,64,170'), `${appends.length} appends: ${appends.join(' | ').slice(0, 300)}`);
-    const e = w.foxtendedSpeed.activeEngine();
-    e.onAudioData({ format: 'f32', timestamp: 0, sampleRate: 48000, numberOfFrames: 2, numberOfChannels: 2,
-      copyTo(buf) { buf.set([1, 3, 2, 4]); }, close() {} });
-    const ch = e.pcm.length === 1 && e.pcm[0].ch.map((c) => Array.from(c).join()).join(' | ');
-    t(`${tv}: interleaved audio is taken apart into its channels`, ch === '1,2 | 3,4', String(ch));
-    w.close();
+    try {
+      w.foxtendedSpeed.setSpeed(0.5);
+      const ms = new w.MediaSource();
+      ms.addSourceBuffer('audio/mp4; codecs="mp4a.40.2"');
+      ms.addSourceBuffer('video/webm; codecs="vp9"').appendBuffer(w.Uint8Array.from(webmInit({ frameNs: 33333333 })));
+      // DefaultDuration, 4 bytes: 66666666 ns.
+      t(`${tv}, 0.5x: the VP9 frame length reaches the TV doubled`,
+        appends.length === 1 && appends[0].join().includes('35,227,131,132,3,249,64,170'), `${appends.length} appends: ${appends.join(' | ').slice(0, 300)}`);
+      const e = w.foxtendedSpeed.activeEngine();
+      e.onAudioData({ format: 'f32', timestamp: 0, sampleRate: 48000, numberOfFrames: 2, numberOfChannels: 2,
+        copyTo(buf) { buf.set([1, 3, 2, 4]); }, close() {} });
+      const ch = e.pcm.length === 1 && e.pcm[0].ch.map((c) => Array.from(c).join()).join(' | ');
+      t(`${tv}: interleaved audio is taken apart into its channels`, ch === '1,2 | 3,4', String(ch));
+    } finally {
+      w.close();
+    }
   }
 
   // ---- With WebCodecs (webOS 23 and newer) the queue stays as it was ----
