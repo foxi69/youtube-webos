@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## Fixed
+
++ Playback speed at 0.25× and 0.5×: a video in VP9 no longer stops there.
++ Playback speed on webOS 23: a video with Opus audio has its sound at every speed, not only at 1×.
++ *Scroll long titles* (*Settings, Browsing*) on webOS 4: the title scrolls. It lost its "…" and stood still.
++ *Less tracking* (*Settings, App*) and the previews kept out of the watch history, on webOS 3 to 5: YouTube takes a stopped report as sent. It got an error instead.
+
 ## [1.0.1] - 2026/12/21
 
 Mostly fixes for 1.0.0: previews on webOS 22 to 25, *Colours* with *OLED care*, playback speed, SponsorBlock, DeArrow and *Settings per account*, and the memory limit of the player on webOS 3 and 4. A few small additions come with them: **Search over the video**, two more button actions and a clock that stays out of the menus. Your settings from 1.0.0 are kept. One package for every TV, as before.
