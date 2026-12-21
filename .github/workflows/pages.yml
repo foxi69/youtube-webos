@@ -56,7 +56,11 @@ jobs:
           downloads=$(gh api --paginate "repos/$REPO/releases?per_page=100" \
             --jq '[.[] | select(.draft | not) | .assets[].download_count] | add // 0' | awk '{s += $1} END {print s + 0}')
           stars=$(gh api "repos/$REPO" --jq .stargazers_count)
-          printf '{"downloads":%s,"stars":%s,"updated":"%s"}\n' "$downloads" "$stars" "$(date -u +%FT%TZ)" > docs/stats.json
+          # The release the Download buttons give: the page shows this one as
+          # the latest, not a newer one whose notes are on main already.
+          latest=$(gh api "repos/$REPO/releases/latest" --jq .tag_name)
+          jq -cn --argjson downloads "$downloads" --argjson stars "$stars" --arg latest "$latest" --arg updated "$(date -u +%FT%TZ)" \
+            '{downloads: $downloads, stars: $stars, latest: $latest, updated: $updated}' > docs/stats.json
           cat docs/stats.json
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

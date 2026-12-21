@@ -710,6 +710,42 @@ run(async () => {
     t('...and its copy takes the change', copied && JSON.parse(backup.get(PROFILE_KEY)).minVideoLength === '20', backup.get(PROFILE_KEY));
   }
 
+  // ---- ...and that read of the copy fails: the account is asked about again when it comes back ----
+  {
+    const PROFILE_B = KEY + '::' + hashString('accountId=xyz');
+    const shared = JSON.stringify({ perAccountSettings: true, foxThemeApplied: true, minVideoLength: '1', removeUpscaledFormats: true });
+    const backup = savedCopy([
+      [KEY, shared],
+      [PROFILE_KEY, JSON.stringify({ minVideoLength: '20', removeUpscaledFormats: true })],
+      [PROFILE_B, JSON.stringify({ minVideoLength: '5', removeUpscaledFormats: true })]
+    ]);
+    let release;
+    const idb = { gate: new Promise((r) => { release = r; }) };
+    const page = boot({ data: backup, log: [], storage: Object.assign({ [KEY]: shared }, IDENTITY), idb });
+    const moveTo = (accountId) => {
+      page.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId } }));
+      page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+      page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
+    };
+    await wait(300);
+    setting(page.win, 'removeUpscaledFormats').click();
+    await wait(300);
+    moveTo('xyz');
+    await wait(300);
+    idb.failAfter = 0;
+    release();
+    t('a failed read of the copy: precondition: the reads failed', await until(() => idb.cursorFailed >= 2, 3000), String(idb.cursorFailed));
+    await wait(700);
+    t('...the account left meanwhile is stored nowhere, its copy as it was', stored(page.win, PROFILE_KEY) === null &&
+      JSON.parse(backup.get(PROFILE_KEY)).minVideoLength === '20', JSON.stringify(stored(page.win, PROFILE_KEY)));
+    delete idb.failAfter;
+    moveTo('abc');
+    const back = await until(() => !!stored(page.win, PROFILE_KEY) && stored(page.win, PROFILE_KEY).minVideoLength === '20', 3000);
+    t('...back in it the copy is read again: its settings, with the change made before', back &&
+      stored(page.win, PROFILE_KEY).removeUpscaledFormats === false && setting(page.win, 'removeUpscaledFormats').checked === false,
+      JSON.stringify(stored(page.win, PROFILE_KEY)));
+  }
+
   // ---- localStorage refuses the account's record (quota) ----
   {
     const backup = savedCopy([

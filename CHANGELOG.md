@@ -38,7 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + DeArrow: a video whose first lookup failed gets its title and thumbnail once the server has answered.
 + DeArrow on webOS 3 to 5: the thumbnails the app draws itself, and the Blank one, no longer end in a part old browsers could not read.
 + *Watched videos* set to hidden: the row of the playlist that is playing stays whole.
-+ Long press on a channel's own page: the menu no longer offers "Block channel" with the view count as the name.
++ Long press on a video that names no channel, only its views and age: the menu no longer offers "Block channel" with the view count as the name.
 + What's New and the update window: a held OK or Back that closes it no longer goes on to YouTube behind it.
 + *Settings per account*: an account whose settings were lost from the TV's storage gets them back from the copy, not a new set over it.
 + Next and Previous chapter: with the comments or the description open, or the video over, they no longer press OK on what is in focus.
@@ -47,6 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + AI label: a lookup that failed is tried again by itself, also when nothing moves on the screen.
 + Previews kept out of the history: the video playing behind *Search over the video* still counts as watched.
 + webOS 3 and 4: the memory limit of the player no longer gets in the way of the player's own clean-up and the end of the video.
++ DeArrow, *Remove Emojis and Fancy Text* on webOS 6 and newer: a title with a long row of joined emoji no longer holds the app up.
 
 ## [1.0.0] - 2026/12/19
 

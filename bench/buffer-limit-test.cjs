@@ -64,11 +64,20 @@ function installGlobals() {
     Object.defineProperty(SourceBuffer.prototype, prop, {
       configurable: true,
       get() { return this['_' + prop] || 0; },
-      set(v) { this['_' + prop] = v; }
+      // As a real one: not while the buffer is updating.
+      set(v) {
+        if (this.updating) throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' });
+        this['_' + prop] = v;
+      }
     });
   }
   class MediaSource {
-    constructor() { this.readyState = 'open'; this._sbs = []; }
+    constructor() { this.readyState = 'open'; this._sbs = []; this._duration = 0; }
+    get duration() { return this._duration; }
+    set duration(v) {
+      if (this._sbs.some((b) => b.updating)) throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' });
+      this._duration = v;
+    }
     addSourceBuffer(mime) {
       const sb = new SourceBuffer(mime);
       this._sbs.push(sb);
@@ -206,6 +215,24 @@ run(async () => {
     t('trim: a held-back endOfStream waits for another buffer\'s append as well', ended === 2 && audio.updating, String(ended));
     audio.finish();
     t('trim: ...and ends the stream once that is done', ended === 3, String(ended));
+
+    // A timestampOffset and a duration written while the trim runs wait for it
+    // as well, and the offset is in before the append held back after it.
+    sb._buf = [[0, 320]];
+    g.tick();
+    let wrote = null;
+    const order = [];
+    const realAppend = sb.appended.push.bind(sb.appended);
+    sb.appended.push = (data) => { order.push(`append@${sb._timestampOffset}`); return realAppend(data); };
+    try { sb.timestampOffset = 42; ms.duration = 500; sb.appendBuffer('late'); } catch (e) { wrote = e.name; }
+    t('trim: a timestampOffset and a duration written during the remove do not throw', wrote === null && sb.updating, wrote);
+    t('trim: ...and read back as written meanwhile', sb.timestampOffset === 42 && ms.duration === 500 && sb._timestampOffset !== 42,
+      `${sb.timestampOffset} ${ms.duration}`);
+    sb.finish();
+    t('trim: ...then they are set, the offset before the held-back append', sb._timestampOffset === 42 && ms._duration === 500 &&
+      order.join() === 'append@42', `${sb._timestampOffset} ${ms._duration} ${order.join()}`);
+    sb.timestampOffset = 7;
+    t('trim: a later write goes straight in', sb._timestampOffset === 7 && sb.timestampOffset === 7);
     ms.readyState = 'closed';
   }
 

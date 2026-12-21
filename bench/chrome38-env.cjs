@@ -63,6 +63,7 @@ function applyChrome38Downgrade(win) {
   rm(win, 'IntersectionObserver', 'IntersectionObserver');// Chrome 51
   rm(win, 'ResizeObserver', 'ResizeObserver');            // Chrome 64
   rm(win, 'URLSearchParams', 'URLSearchParams');          // Chrome 49
+  rm(win.URL && win.URL.prototype, 'searchParams', 'URL#searchParams'); // Chrome 51
   rm(win, 'fetch', 'fetch');                              // Chrome 42
   rm(win, 'Headers', 'Headers'); rm(win, 'Request', 'Request'); rm(win, 'Response', 'Response');
   rm(win, 'CustomElementRegistry', 'CustomElementRegistry');

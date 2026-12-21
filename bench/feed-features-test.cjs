@@ -532,6 +532,16 @@ run(async () => {
       const texts = itemsOf(parse(browse([own])))[0].tileRenderer.onLongPressCommand
         .showMenuCommand.menu.menuRenderer.items.map((x) => x.menuServiceItemRenderer.text.runs[0].text).join('|');
       t('long press: views and age on the first line are not offered as a channel to block', texts === 'Save|Add to queue', texts);
+      // The same in one text; and a channel named like an age, which is a channel.
+      const menuOf = (item) => itemsOf(parse(browse([item])))[0].tileRenderer.onLongPressCommand
+        .showMenuCommand.menu.menuRenderer.items.map((x) => x.menuServiceItemRenderer.text.runs[0].text).join('|');
+      const oneText = tile('ownpage0002', { longPress: menu });
+      oneText.tileRenderer.metadata.tileMetadataRenderer.lines[0].lineRenderer.items = [
+        { lineItemRenderer: { text: { simpleText: '123K views \u2022 3 days ago' } } }
+      ];
+      const ageName = menuOf(tile('agename0001', { channel: '3 days ago', longPress: menu }));
+      t('long press: ...nor when they are one text; a channel named like an age is offered',
+        menuOf(oneText) === 'Save|Add to queue' && ageName === 'Save|Add to queue|Block channel: 3 days ago', menuOf(oneText) + ' / ' + ageName);
     }
     {
       // A response no schema knows goes through the fallback walk, which finds

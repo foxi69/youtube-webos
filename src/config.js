@@ -789,6 +789,9 @@ const unwrittenRecords = {};
  * copy's values (the counters are not: a skip in that moment is not counted).
  * seedLeft: the account's settings as it was left for another before the
  * answer came; they are its record then, if the copy has none.
+ * A read that failed says nothing of the copy: an account left by then is
+ * stored nowhere, and is asked about again when it comes back, its changes
+ * (seedChanges, kept for that) laid over what is found then.
  */
 const seedsUnchecked = new Set();
 const seedChanges = {};
@@ -808,10 +811,11 @@ function checkSeedAgainstCopy(profile) {
   const key = profileStorageKey(profile);
   if (seedsUnchecked.has(key)) return;
   seedsUnchecked.add(key);
-  seedChanges[key] = {};
+  if (!seedChanges[key]) seedChanges[key] = {};
+  let askAgain = false;
   const done = () => {
     seedsUnchecked.delete(key);
-    delete seedChanges[key];
+    if (!askAgain) delete seedChanges[key];
     delete seedLeft[key];
     scheduleWrite();
   };
@@ -829,27 +833,25 @@ function checkSeedAgainstCopy(profile) {
     if (activeProfile !== profile) {
       // Left meanwhile: its record is stored from here, the copy's with what
       // was changed since, or (no copy) the settings it was left with.
-      const values = found ? record : seedLeft[key];
+      const values = found ? record : seedLeft[key] && Object.assign(seedLeft[key], seedChanges[key]);
       if (!values) return;
       if (!restoredRecords) restoredRecords = {};
       restoredRecords[key] = values;
       storeRecord(key, values);
       return;
     }
-    // No copy: a new account, whose seed the write below stores.
-    if (!found) return;
-    const values = pickAccountValues(Object.assign(pickAccountValues(defaultConfig), record));
+    // No copy: a new account, whose seed the write below stores, with what was
+    // changed in it before an earlier read failed.
+    const values = pickAccountValues(Object.assign(pickAccountValues(found ? defaultConfig : localConfig), found ? record : seedChanges[key]));
     for (const k of Object.keys(values)) {
       const oldValue = localConfig[k];
       if (oldValue === values[k]) continue;
       localConfig[k] = values[k];
       notifyChange(k, values[k], oldValue, true);
     }
-    window.dispatchEvent(new CustomEvent('foxtended-profile-change', { detail: { from: profile, to: profile, restored: true, seeded: false } }));
+    if (found) window.dispatchEvent(new CustomEvent('foxtended-profile-change', { detail: { from: profile, to: profile, restored: true, seeded: false } }));
   }, () => {
-    // The copy could not be read: an account left meanwhile keeps its
-    // settings for this run, not written over a copy nobody saw.
-    if (activeProfile !== profile && seedLeft[key]) unwrittenRecords[key] = seedLeft[key];
+    askAgain = activeProfile !== profile;
   }).then(done, done);
 }
 

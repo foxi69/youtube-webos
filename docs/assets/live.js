@@ -68,12 +68,25 @@
       .map(c => '<span class="chip k-' + c[0] + '">' + counts[c[0]] + ' ' + c[1] + '</span>').join('') + '</span>';
   }
 
-  if (typeof document === 'undefined') { module.exports = { parse, inline }; return; }
+  // The releases from the published one down: a version whose notes are on main already but
+  // which is not out yet (`latest`, from stats.json, names an older one) is left out. Unknown
+  // or not among them: as they are.
+  function published(rel, latest) {
+    const at = rel.findIndex(r => 'v' + r.version === latest);
+    return at > 0 ? rel.slice(at) : rel;
+  }
 
-  fetch('https://raw.githubusercontent.com/foxi69/youtube-webos/main/CHANGELOG.md')
-    .then(r => (r.ok ? r.text() : Promise.reject(r.status)))
-    .then(md => {
-      const rel = parse(md, 3);
+  if (typeof document === 'undefined') { module.exports = { parse, inline, published }; return; }
+
+  // Missing (a failed count, or a local preview of docs/): the strip keeps its own numbers.
+  const stats = fetch('stats.json').then(r => (r.ok ? r.json() : Promise.reject(r.status)));
+
+  Promise.all([
+    fetch('https://raw.githubusercontent.com/foxi69/youtube-webos/main/CHANGELOG.md').then(r => (r.ok ? r.text() : Promise.reject(r.status))),
+    stats.then(s => s.latest, () => undefined)
+  ])
+    .then(([md, tag]) => {
+      const rel = published(parse(md, 4), tag).slice(0, 3);
       if (!rel.length) return;
       const latest = document.getElementById('latest-version');
       latest.querySelector('b').textContent = 'v' + rel[0].version;
@@ -111,9 +124,7 @@
     });
   }
 
-  // Missing (a failed count, or a local preview of docs/): the strip keeps its own numbers.
-  fetch('stats.json')
-    .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+  stats
     .then(s => {
       stat('stat-downloads', s.downloads, 'Downloads from GitHub');
       stat('stat-stars', s.stars, 'Stars on GitHub ★');

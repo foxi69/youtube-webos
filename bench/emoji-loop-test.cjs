@@ -71,6 +71,9 @@ setTimeout(() => {
   console.log(converged
     ? 'PASS  observer converged - an untouched page generates no further work'
     : `FAIL  observer is self-feeding - ${tailRecords} records over ${FRAMES >> 1} idle frames`);
-  process.exit(converged ? 0 : 1);
+  // An emoji fix that does nothing is quiet too: both emoji must be drawn.
+  const drawn = late.injected === 2;
+  console.log(drawn ? 'PASS  both emoji were replaced' : `FAIL  ${late.injected} of 2 emoji replaced`);
+  process.exit(converged && drawn ? 0 : 1);
   }
 }, 400);

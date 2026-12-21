@@ -59,6 +59,13 @@ const { win, dom, errors, threw } = bootPage({
 vm.runInContext('setTimeout(function ytTick() {}, 0);', dom.getInternalVMContext(),
   { filename: 'https://www.youtube.com/s/_/kabuki/base.js' });
 
+// YouTube's code run inside one of our callbacks (a key we send, a player
+// call) sets its own timer and its own interval there.
+vm.runInContext('window.ytInsideOurs = function () { setTimeout(function ytInner() {}, 0); window.ytLoop = setInterval(function ytLoop() {}, 100); };',
+  dom.getInternalVMContext(), { filename: 'https://www.youtube.com/s/_/kabuki/base.js' });
+vm.runInContext('setTimeout(function oursTick() { window.ytInsideOurs(); }, 0);', dom.getInternalVMContext(),
+  { filename: 'file:///media/developer/apps/usr/palm/applications/io.github.foxi69.foxtended/webOSUserScripts/userScript.js' });
+
 const { t, done, run } = createReporter();
 
 // jsdom (correctly, per spec) makes isTrusted an unforgeable own property on
@@ -102,6 +109,37 @@ run(async () => {
   t('YouTube\'s own timer is charged to YouTube', yt.length > 0 && yt.every((e) => !e.origin.ours),
     JSON.stringify(yt.map((e) => e.origin)));
   t('the mod\'s own callbacks are still ours', entries.some((e) => e.origin.ours));
+  const inner = entries.filter((e) => e.origin.fn === 'ytInner');
+  t('...precondition: our callback ran, and YouTube\'s timer set inside it', entries.some((e) => e.origin.fn === 'oursTick' && e.origin.ours) && inner.length > 0,
+    JSON.stringify(entries.filter((e) => /Tick|Inner/.test(e.origin.fn)).map((e) => e.origin)));
+  t('a timer YouTube sets inside one of our callbacks is YouTube\'s', inner.every((e) => !e.origin.ours), JSON.stringify(inner.map((e) => e.origin)));
+  const loop = win.__PERF.stats.timers.active[win.ytLoop];
+  t('...and so is its interval', !!loop && !loop.origin.ours, JSON.stringify(loop && loop.origin));
+  win.clearInterval(win.ytLoop);
+
+  // The key router's lamp counts the keys the monitor itself sees.
+  const lampOf = (label) => win.__PERF.features().filter((f) => f.label === label)[0];
+  const keysBefore = lampOf('Shortcut Key Router');
+  key(39);
+  const keysAfter = lampOf('Shortcut Key Router');
+  t('the key router is armed before a key and firing after one', !!keysBefore && keysBefore.state === 'armed' && keysAfter.state === 'firing',
+    `${keysBefore && keysBefore.state} ${keysAfter && keysAfter.state}`);
+
+  // The monitor's own load is counted with the cluster closed too.
+  await wait(1200);
+  t('the tick counts in the monitor\'s own load while the cluster is closed', !visible() && win.__PERF.stats.selfMeter.count > 0,
+    String(win.__PERF.stats.selfMeter.count));
+
+  // calibrate() parses through the hook itself: the live rate it reports is the one from before.
+  {
+    const said = [];
+    const log = win.console.log;
+    win.console.log = (...a) => { said.push(a.join(' ')); };
+    win.console.table = () => {};
+    win.__PERF.calibrate([JSON.stringify({ a: 'x'.repeat(2000) })], 500);
+    win.console.log = log;
+    t('calibrate() does not count its own parses in the live rate', said.length > 0 && !said.some((line) => /at the current/.test(line)), said.join(' | '));
+  }
 
   t('an account\'s own settings are read', win.__PERF.config().enableSponsorBlock === false,
     'enableSponsorBlock=' + win.__PERF.config().enableSponsorBlock);

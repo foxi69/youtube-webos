@@ -93,6 +93,72 @@ function trimSourceBuffer(sb, now) {
  */
 var patchedProtos = [];
 
+/** The first SourceBuffer of `ms` that is updating: ours only (a trim), or any. */
+function busyBuffer(ms, any) {
+  var buffers = ms.sourceBuffers || [];
+  for (var i = 0; i < buffers.length; i++) {
+    var sb = buffers[i];
+    if (sb && sb.updating && (any || sb[trimming])) return sb;
+  }
+  return null;
+}
+
+/** `sb` itself while it is updating: for a trim of ours only, or for anything. */
+function busySelf(sb, any) {
+  return sb.updating && (any || sb[trimming]) ? sb : null;
+}
+
+/**
+ * A property whose write throws InvalidStateError while a buffer is updating
+ * (a SourceBuffer's timestampOffset and append window, a MediaSource's
+ * duration): written while a trim of ours runs it is kept, read back as
+ * written, and set once nothing updates any more. That is before an append
+ * held back after it, whose listener is the later one.
+ * Chromium 38 (webOS 3) has these on the instances, where they cannot be
+ * replaced: there such a write still throws.
+ */
+function patchSetter(proto, prop, busy) {
+  var desc = Object.getOwnPropertyDescriptor(proto, prop);
+  if (!desc || !desc.get || !desc.set || !desc.configurable) return;
+  var held = '__foxtendedHeld_' + prop;
+  Object.defineProperty(proto, prop, {
+    configurable: true,
+    enumerable: desc.enumerable,
+    get: function () {
+      return Object.prototype.hasOwnProperty.call(this, held) ? this[held] : desc.get.call(this);
+    },
+    set: function (value) {
+      var self = this;
+      var waiting = Object.prototype.hasOwnProperty.call(self, held);
+      if (!waiting && !busy(self, false)) {
+        desc.set.call(self, value);
+        return;
+      }
+      self[held] = value; // the last one written wins
+      if (waiting) return;
+      var retry = function () {
+        var sb = busy(self, true);
+        if (sb) {
+          var onDone = function () {
+            sb.removeEventListener('updateend', onDone);
+            retry();
+          };
+          sb.addEventListener('updateend', onDone);
+          return;
+        }
+        var last = self[held];
+        delete self[held];
+        try {
+          desc.set.call(self, last);
+        } catch (e) {
+          log('deferred ' + prop + ' failed', e && e.message);
+        }
+      };
+      retry();
+    }
+  });
+}
+
 function patchAppend(sb) {
   var proto = Object.getPrototypeOf ? Object.getPrototypeOf(sb) : sb.__proto__;
   if (!proto || typeof proto.appendBuffer !== 'function') {
@@ -102,6 +168,9 @@ function patchAppend(sb) {
   if (patchedProtos.indexOf(proto) !== -1) return;
 
   patchedProtos.push(proto);
+  patchSetter(proto, 'timestampOffset', busySelf);
+  patchSetter(proto, 'appendWindowStart', busySelf);
+  patchSetter(proto, 'appendWindowEnd', busySelf);
   var origAppend = proto.appendBuffer;
 
   proto.appendBuffer = function (data) {
@@ -159,21 +228,12 @@ function patchAppend(sb) {
 /**
  * endOfStream() throws InvalidStateError while any SourceBuffer is updating:
  * called while our remove() runs (the last piece is in, the trim is under way)
- * it waits for that remove.
- * shortcut: a timestampOffset or duration written in that moment still throws (they are no prototype accessors on Chromium 38), patch the instances if an old TV shows it.
+ * it waits for that remove. So does a duration written then (patchSetter).
  */
 function patchEndOfStream() {
+  patchSetter(MediaSource.prototype, 'duration', busyBuffer);
   var origEnd = MediaSource.prototype.endOfStream;
   if (typeof origEnd !== 'function') return;
-  /** The first SourceBuffer of `ms` that is updating: ours only (a trim), or any. */
-  var busyBuffer = function (ms, any) {
-    var buffers = ms.sourceBuffers || [];
-    for (var i = 0; i < buffers.length; i++) {
-      var sb = buffers[i];
-      if (sb && sb.updating && (any || sb[trimming])) return sb;
-    }
-    return null;
-  };
   MediaSource.prototype.endOfStream = function () {
     var ms = this;
     var args = arguments;
