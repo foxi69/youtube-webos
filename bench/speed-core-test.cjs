@@ -420,6 +420,18 @@ async function webmTests() {
     t(`WebM ${speed}x${withScale ? '' : ', TimecodeScale added'}: the video's frame length is scaled too, the original left alone`,
       frameNs(data) === want && frameNs(from) === 33333333 && c.audioConfigFromWebmInit(data).codec === 'opus', String(frameNs(data)));
   }
+  {
+    // 60 fps in 3 bytes: twice that does not fit.
+    const from = webmInit({ frameNs: 16666666, frameNsSize: 3 });
+    const { data } = c.rewriteTimecodeScale(from, 0.5);
+    const inside = (e) => c.parseElements(data, e.dataStart, e.end);
+    const segment = c.parseElements(data, 0, data.length).find((e) => e.id === '18 53 80 67');
+    const [video, audio] = inside(inside(segment).find((e) => e.id === '16 54 AE 6B'));
+    const ids = inside(video).map((e) => e.id).join();
+    t('WebM 0.5x: a frame length that no longer fits becomes a Void element, the rest still parses',
+      ids === 'D7,86,EC' && inside(video)[2].end === video.end && audio.id === 'AE' && data.length === from.length &&
+        c.audioConfigFromWebmInit(data).codec === 'opus', ids);
+  }
   for (const segmentSize of [undefined, 'unknown', 'info 120']) {
     // 'info 120': an Info of 120 bytes, 127 with the TimecodeScale added,
     // which a 1-byte size cannot say (0xFF means unknown).

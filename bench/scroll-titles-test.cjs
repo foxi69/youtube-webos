@@ -87,14 +87,10 @@ run(async () => {
     win.document.getElementById('long').focus();
     await wait(1000);
     t('on: nothing before 2 s', !long.classList.contains(CLASS));
-    const before = win.getComputedStyle(long).transition;
     await wait(1300);
     t('on: after 2 s the cut title scrolls, its box kept at 96px',
       long.classList.contains(CLASS) && long.style.height === '96px', long.className + ' ' + long.style.height);
     t('on: by the 144px it overflows, 2 s a 48px line', /::after\{transform:translateY\(-144px\);transition:transform 6s linear\}/.test(animCss(win)), animCss(win).slice(-120));
-    const boxStyle = win.getComputedStyle(long);
-    t('on: the title box starts a transition of its own with it, or webOS 4 never moves the copy',
-      before === '' && boxStyle.opacity === '0.999' && boxStyle.transition === 'opacity .05s linear', `${before} | ${boxStyle.opacity} | ${boxStyle.transition}`);
     t('on: the ::after copy gets the whole title', long.getAttribute('data-foxtended-title') === 'A long title over five lines', long.getAttribute('data-foxtended-title'));
     t('on: the channel line is not touched', !win.document.querySelector('.channel').className.includes(CLASS));
 
@@ -122,6 +118,26 @@ run(async () => {
     t('focus lost to nothing: back as it was', was && win.document.activeElement === win.document.body &&
       !long.classList.contains(CLASS) && !long.style.height, String(was));
     t('on: no page errors', errors.length === 0, errors.join(' | '));
+  }
+  {
+    // webOS 4 moves the copy only when the title box starts a transition of its
+    // own in the same frame: both must be there as soon as the 2 s timer, held
+    // here and fired by hand, has run.
+    const { win, errors } = boot({ scrollLongTitles: true });
+    const held = [];
+    const real = win.setTimeout;
+    win.setTimeout = function (fn, ms) { return ms === 2000 ? held.push(fn) : real.apply(win, arguments); };
+    win.document.getElementById('long').focus();
+    const state = () => {
+      const s = win.getComputedStyle(box(win, 'long'));
+      return `${s.opacity || 1} ${s.transition || 'none'} ${/::after\{transform:translateY\(-144px\)/.test(animCss(win))}`;
+    };
+    const before = state();
+    const timers = held.length;
+    for (const fn of held.splice(0)) fn();
+    t('the title box starts a transition of its own with the copy, in the same frame',
+      timers === 1 && before === '1 none false' && state() === '0.999 opacity .05s linear true', `${timers} | ${before} | ${state()}`);
+    t('same frame: no page errors', errors.length === 0, errors.join(' | '));
   }
   {
     // Switched off with the tile still focused: only the setting's change

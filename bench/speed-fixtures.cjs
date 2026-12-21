@@ -94,11 +94,11 @@ const ID = {
 };
 const OPUS_HEAD = [...ascii('OpusHead'), 1, 2, 0x38, 0x01, 0x80, 0xbb, 0, 0, 0, 0, 0];
 
-function webmInit({ tcScale = 1000000, withScale = true, track = 1, segmentSize, infoPad = 0, frameNs = 0 } = {}) {
+function webmInit({ tcScale = 1000000, withScale = true, track = 1, segmentSize, infoPad = 0, frameNs = 0, frameNsSize = 4 } = {}) {
   const info = el(ID.INFO, withScale ? el(ID.TCSCALE, uint(tcScale, 3)) : [], el(ID.DURATION, [0x46, 0x9c, 0x40, 0]),
     infoPad ? el([0xec], new Array(infoPad).fill(0)) : []);
   const tracks = el(ID.TRACKS,
-    el(ID.ENTRY, el(ID.NUMBER, [2]), el(ID.CODEC, ascii('V_VP9')), frameNs ? el(ID.FRAME_NS, uint(frameNs, 4)) : []),
+    el(ID.ENTRY, el(ID.NUMBER, [2]), el(ID.CODEC, ascii('V_VP9')), frameNs ? el(ID.FRAME_NS, uint(frameNs, frameNsSize)) : []),
     el(ID.ENTRY, el(ID.NUMBER, [track]), el(ID.CODEC, ascii('A_OPUS')), el(ID.PRIVATE, OPUS_HEAD),
       el(ID.AUDIO, el(ID.CHANNELS, [2]))));
   const body = bytes(info, tracks);

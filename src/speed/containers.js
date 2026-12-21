@@ -595,7 +595,13 @@ function scaleDefaultDuration(data, speed) {
     if (!el) continue;
     let v = 0;
     for (let i = 0; i < el.size; i++) v = v * 256 + data[el.dataStart + i];
-    v = Math.min(Math.round(v / speed), 2 ** (8 * el.size) - 1);
+    v = Math.round(v / speed);
+    if (v >= 2 ** (8 * el.size)) {
+      // No room for it: made a Void element, and the browser goes by the frames' times.
+      data[el.start] = 0xec;
+      data[el.start + 1] = 0x80 | (el.headerSize + el.size - 2);
+      continue;
+    }
     for (let i = el.size - 1; i >= 0; i--) {
       data[el.dataStart + i] = v & 0xff;
       v = Math.floor(v / 256);
