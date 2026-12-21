@@ -24,6 +24,8 @@ const LINE = 100;
 const VIEW = 704;
 
 const { t, run } = createReporter();
+// More than the drawing of the left menu had room for at first: the last ones must be seen in it too.
+const SIDEBAR = ['Music', 'Live', 'Gaming', 'Sports', 'News', 'Movies', 'Learning', 'Fashion', 'Podcasts'];
 
 /** Each line of the list under the one before it, LINE high. */
 function installLayout(win) {
@@ -51,7 +53,7 @@ run(async () => {
     // Set before the environment, which takes it away again in a legacy run.
     setup(w) {
       w.fetch = () => new Promise(() => {});
-      w.localStorage.setItem('foxtended-sidebar-entries', JSON.stringify(['Music', 'Live', 'Gaming'].map((title) => ({ id: `FE${title}`, title }))));
+      w.localStorage.setItem('foxtended-sidebar-entries', JSON.stringify(SIDEBAR.map((title) => ({ id: `FE${title}`, title }))));
     },
     beforeEval: installLayout
   });
@@ -399,9 +401,14 @@ run(async () => {
         // A menu entry is hidden and shown with OK; any other choice is drawn as it is walked over.
         const entries = key === 'hiddenSidebarEntries';
         for (let i = 0; i < count; i++) {
+          const shown = drawing();
           if (entries) press(KEY.OK);
           seen.push(drawing());
-          if (entries) press(KEY.OK);
+          if (entries) {
+            if (drawing() === shown) still.push(`${key} ${i} hidden`);
+            press(KEY.OK);
+            if (drawing() !== shown) still.push(`${key} ${i} not put back`);
+          }
           press(KEY.DOWN);
         }
         press(KEY.BACK);
@@ -517,6 +524,27 @@ run(async () => {
   press(KEY.GREEN);
   t(n('removed opener: it is not focused again'), refocused === 0, refocused);
   t(n('removed opener: focus is released from the hidden settings'), !isOpen() && !panel().contains(focused()), focused().tagName);
+
+  // ---- A stored choice that is none ----
+  {
+    // Names on Object.prototype: a plain lookup finds something for them.
+    const keys = ['searchUploadDate', 'searchDuration', 'searchType', 'searchFeature'];
+    const junk = bootPage({ code, config: { searchUploadDate: 'constructor', searchDuration: 'toString', searchType: '__proto__', searchFeature: 'hasOwnProperty' } });
+    await wait(50);
+    junk.win.foxtended_showOptionsPanel(true);
+    const drawn = async (key) => {
+      void setting(junk.win, key).text; // chooses the row
+      await wait(250);
+      return (junk.doc.querySelector('.foxtended-ui-container .shot') || {}).innerHTML || '';
+    };
+    const odd = [];
+    for (const key of keys) {
+      const first = await drawn(key);
+      setting(junk.win, key).pick(setting(junk.win, key).list()[0].name);
+      if (!first || first !== await drawn(key)) odd.push(key);
+    }
+    t(n('a stored search choice that is none is drawn as Any'), !odd.length && junk.errors.length === 0, odd.concat(junk.errors).join(' | '));
+  }
 
   t(n('no page errors'), errors.length === 0, errors.join(' | '));
 });

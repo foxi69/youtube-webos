@@ -273,8 +273,12 @@ function sized(size, full) {
   return page([0, 1, 2, 3].filter((r) => r * high < 290).map((r) => row(r * 5, Math.ceil(528 / (176 * k)), { w: Math.round(164 * k), gap: Math.round(12 * k), text })).join(''));
 }
 
-const guide = (names, chosen) => at('left:0;top:0;bottom:0;width:178px;padding:42px 10px 0;background:#181818;font-size:18px;font-weight:600', names.map((name) =>
-  `<div style="margin-bottom:4px;padding:6px 10px;border-radius:8px;white-space:nowrap;overflow:hidden;${name === chosen ? 'background:#f1f1f1;color:#0f0f0f' : ''}">${escapeText(name)}</div>`).join(''));
+// Eight names fit; more of them are drawn smaller, so that the last one is seen too.
+const guide = (names, chosen) => {
+  const k = Math.min(1, 8 / names.length);
+  return at(`left:0;top:0;bottom:0;width:178px;padding:42px 10px 0;background:#181818;font-size:${18 * k}px;font-weight:600`, names.map((name) =>
+    `<div style="margin-bottom:${4 * k}px;padding:${6 * k}px 10px;border-radius:8px;white-space:nowrap;overflow:hidden;${name === chosen ? 'background:#f1f1f1;color:#0f0f0f' : ''}">${escapeText(name)}</div>`).join(''));
+};
 const besideGuide = (w, inside) => `<div style="margin-left:132px">${inside || ''}${row(0, 3, { w })}${row(3, 3, { w })}</div>`;
 
 const menuBox = (lines, added) => at('right:22px;top:34px;width:268px;padding:8px 0;border-radius:10px;background:#282828;font-size:19px;font-weight:600', lines.map((line, i) =>
@@ -303,6 +307,9 @@ const PLAYLIST = ['12 videos', 'Playlist', 'box-shadow:0 -5px 0 -2px #777'];
 const KINDS = { any: [['18:24', 'Video'], CHANNEL, PLAYLIST], video: [['18:24', 'Video'], ['11:02', 'Video'], ['7:21', 'Video']], channel: [CHANNEL], playlist: [PLAYLIST], movie: [['1:42:10', 'Movie'], ['2:05:33', 'Movie']] };
 const HAS = { any: ['18:24', '4K', 'LIVE'], '4k': ['4K'], hdr: ['HDR'], live: ['LIVE'], subtitles: ['CC'] };
 
+// A stored value that is no choice (also a name on Object.prototype) is drawn as Any.
+const pick = (map, v) => (Object.prototype.hasOwnProperty.call(map, v) ? map[v] : map.any);
+
 const who = () => '<div class="vid" style="background:#0f0f0f;text-align:center;padding-top:62px;font-size:28px;font-weight:600">Who is watching?<div style="margin-top:34px;font-size:18px">' +
   ['#d9683a', '#3f8f96', '#7a5fb0'].map((c, i) => `<div style="display:inline-block;margin:0 18px"><div style="width:96px;height:96px;margin-bottom:10px;border-radius:48px;background:${c};${i ? '' : 'box-shadow:0 0 0 4px #fff'}"></div>${['Anna', 'Ben', 'Guest'][i]}</div>`).join('') + '</div></div>';
 
@@ -316,7 +323,7 @@ const OWN = {
   hiddenSidebarEntries: (is, hidden) => {
     const known = getSidebarEntries();
     const names = known.length ? known.filter((e) => hidden.indexOf(e.id) === -1).map(entryName) : ['Search', 'Subscriptions', 'Library'];
-    return page(guide(['Home'].concat(names).slice(0, 8), 'Home') + besideGuide(164));
+    return page(guide(['Home'].concat(names), 'Home') + besideGuide(164));
   },
   fitPageBesideGuide: (is) => page(guide(['Home', 'Subscriptions', 'Library', 'History'], 'Home') + besideGuide(is ? 116 : 164)),
   extendLongPressMenu: (is) => page(row(0, 3, { w: 164, hit: true }) + row(3, 3, { w: 164 }) + menuBox(['Play', 'Save to playlist'].concat(is ? ['Add to queue', 'Not interested', 'Don\'t recommend channel', 'Block channel'] : []), 2)),
@@ -336,10 +343,10 @@ const OWN = {
   previewsOpenVideo: (is) => stopped(film(1), is ? 'Opens by itself after about 40 s' : 'Plays in its tile'),
   playlistPreviews: (is) => page([0, 1, 2].map((i) => `<div style="display:flex">${tile(i, '', { w: 158, hit: i === 1, body: is && i === 1 ? film(1) : '', badge: is && i === 1 ? 'Preview' : NAMES[i][2] })}<div style="padding:14px 8px;font-size:20px;font-weight:600">${NAMES[i][1]}</div></div>`).join('')),
   fixBlackPreviews: (is) => stopped(is ? film(1) : '<div style="height:100%;background:#000"></div>', is ? 'Picture and sound' : 'Sound, but a black tile'),
-  searchUploadDate: (is, v) => found(AGES[v].map((text) => ['', text])),
-  searchDuration: (is, v) => found(LENGTHS[v].map((time) => [time])),
-  searchType: (is, v) => found(KINDS[v]),
-  searchFeature: (is, v) => found(HAS[v].map((mark) => [mark])),
+  searchUploadDate: (is, v) => found(pick(AGES, v).map((text) => ['', text])),
+  searchDuration: (is, v) => found(pick(LENGTHS, v).map((time) => [time])),
+  searchType: (is, v) => found(pick(KINDS, v)),
+  searchFeature: (is, v) => found(pick(HAS, v).map((mark) => [mark])),
   keyboardSearch: (is) => '<div class="vid" style="background:#0f0f0f">' + searchBar(is ? 'sunset over the lake|' : '<span style="color:#999">Search</span>') +
     '<svg viewBox="0 0 592 333"><rect x="96" y="126" width="400" height="160" rx="14" fill="#2b2b2b"/>' + [0, 1, 2].map((r) => Array.apply(null, Array(10)).map((x, n) =>
     `<rect x="${112 + n * 37}" y="${140 + r * 34}" width="31" height="28" rx="5" fill="${is && (r * 10 + n) % 7 === 3 ? 'var(--fox)' : '#555'}"/>`).join('')).join('') + '<rect x="196" y="244" width="200" height="28" rx="5" fill="#555"/></svg></div>',
