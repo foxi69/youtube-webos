@@ -1238,13 +1238,17 @@ let restoredRecords = null;
  * each had been changed in the panel. The outgoing account's pending write is
  * flushed to its own profile first.
  */
-// restored: the account the copy of the settings was restored into (restoreFromBackup).
-function switchProfile(profile, restored = false) {
-  if (profile === activeProfile) return;
-  // Left before the copy answered about its seed: its settings as they are (checkSeedAgainstCopy).
+// An account left before the copy answered about its seed: its settings as
+// they are, stored as its record if the copy has none (checkSeedAgainstCopy).
+function keepLeftSeed() {
   if (storesProfile(activeProfile) && seedsUnchecked.has(profileStorageKey(activeProfile))) {
     seedLeft[profileStorageKey(activeProfile)] = pickAccountValues(localConfig);
   }
+}
+// restored: the account the copy of the settings was restored into (restoreFromBackup).
+function switchProfile(profile, restored = false) {
+  if (profile === activeProfile) return;
+  keepLeftSeed();
   flushPendingWrite();
   const previous = activeProfile;
   activeProfile = profile;
@@ -1335,6 +1339,8 @@ configAddChangeListener('perAccountSettings', ({ detail }) => {
     }
   } else {
     // The settings in use become the shared ones, so nothing visibly changes.
+    // The account is left as on a switch to another.
+    keepLeftSeed();
     activeProfile = null;
   }
   scheduleWrite();

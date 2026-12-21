@@ -710,6 +710,30 @@ run(async () => {
     t('...and its copy takes the change', copied && JSON.parse(backup.get(PROFILE_KEY)).minVideoLength === '20', backup.get(PROFILE_KEY));
   }
 
+  // ---- ...and per-account settings turned off before the copy has answered, with no record for the account ----
+  {
+    const shared = JSON.stringify({ perAccountSettings: true, foxThemeApplied: true, minVideoLength: '1', removeUpscaledFormats: true });
+    const backup = savedCopy([[KEY, shared]]);
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const page = boot({ data: backup, log: [], storage: Object.assign({ [KEY]: shared }, IDENTITY), idb: { gate } });
+    await wait(300);
+    // A change in abc while its seed waits for the copy, then the setting is turned off.
+    setting(page.win, 'removeUpscaledFormats').click();
+    await wait(300);
+    t('turned off: precondition: the seed waits, nothing stored for the account', stored(page.win, PROFILE_KEY) === null,
+      JSON.stringify(stored(page.win, PROFILE_KEY)));
+    setting(page.win, 'perAccountSettings').click();
+    t('turned off: precondition: the setting is off', setting(page.win, 'perAccountSettings').checked === false);
+    release();
+    const kept = await until(() => !!stored(page.win, PROFILE_KEY), 3000);
+    t('turned off before the answer: the account keeps the settings it was left with, the change in them',
+      kept && stored(page.win, PROFILE_KEY).removeUpscaledFormats === false && stored(page.win, PROFILE_KEY).minVideoLength === '1',
+      JSON.stringify(stored(page.win, PROFILE_KEY)));
+    const copied = await until(() => !!backup.get(PROFILE_KEY), 2000);
+    t('...and its copy too', copied && JSON.parse(backup.get(PROFILE_KEY)).removeUpscaledFormats === false, String(backup.get(PROFILE_KEY)));
+  }
+
   // ---- ...and Reset All Settings and the statistics' Reset pressed while the account's copy is read ----
   {
     // The account's copy has Up to 480p and totals; the account shows the
