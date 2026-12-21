@@ -225,7 +225,7 @@ and the [Releases](https://github.com/foxi69/youtube-webos/releases) page.
 
 Every colour button and number key can do any of these; pick it under **Remote** in the settings:
 
-- **Playback:** Play or pause, **Next video** (as the player's own Next button), Fast forward, Rewind, Next chapter, Previous chapter,
+- **Playback:** Play or pause, **Next video** (as the player's own Next button), Fast forward, Rewind, Next chapter, Previous chapter (the notice names the chapter),
   **Show chapters** (a list of the video's chapters with their start times, the one playing marked: Up/Down
   or the wheel to move, OK or a click to jump to one, Back to close; on a video with none, the ones SponsorBlock's viewers made, with
   *Viewers' chapters* on), **Jump to live** (back to the live edge of a live stream), Speed up, Speed down, Speed back to 1x,
