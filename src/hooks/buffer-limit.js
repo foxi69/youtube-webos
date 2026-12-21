@@ -134,7 +134,8 @@ function busyBuffer(ms, any) {
 function holdOnSource(ms, op) {
   if (!busyBuffer(ms, false)) return false;
   var retry = function () {
-    if (ms.readyState !== 'open') return; // closed meanwhile: nothing to do
+    // Ended or closed meanwhile: the call is dropped, and told so.
+    if (ms.readyState !== 'open') return op(true);
     var sb = busyBuffer(ms, true);
     if (!sb) {
       try {
@@ -173,9 +174,9 @@ function patchSetter(proto, prop, hold) {
     },
     set: function (value) {
       var self = this;
-      var kept = hold(self, function () {
+      var kept = hold(self, function (dropped) {
         if (--self[held][1] === 0) self[held] = null;
-        desc.set.call(self, value);
+        if (!dropped) desc.set.call(self, value);
       });
       if (!kept) desc.set.call(self, value);
       else self[held] = [value, (self[held] ? self[held][1] : 0) + 1];
@@ -241,7 +242,7 @@ function patchEndOfStream() {
   MediaSource.prototype.endOfStream = function () {
     var ms = this;
     var args = arguments;
-    if (holdOnSource(ms, function () { origEnd.apply(ms, args); })) return;
+    if (holdOnSource(ms, function (dropped) { if (!dropped) origEnd.apply(ms, args); })) return;
     return origEnd.apply(ms, args);
   };
 }

@@ -236,6 +236,18 @@ run(async () => {
     sb.timestampOffset = 7;
     t('trim: a later write goes straight in', sb._timestampOffset === 7 && sb.timestampOffset === 7);
 
+    // The stream ended while a duration waited: that write is dropped, and
+    // the next one must not read back as the dropped value.
+    sb._buf = [[0, 320]];
+    g.tick();
+    ms.duration = 600;
+    ms.readyState = 'ended';
+    sb.finish();
+    ms.readyState = 'open';
+    ms.duration = 700;
+    t('trim: a duration dropped because the stream ended does not shadow the next write',
+      ms._duration === 700 && ms.duration === 700, `${ms._duration} ${ms.duration}`);
+
     // In the order they were asked: an offset written between two appends is
     // in for the second only; append window bounds are set in their order
     // (start 15 before end 20 would be refused: the window is 0 to 10).
