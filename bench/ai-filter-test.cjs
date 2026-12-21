@@ -6,7 +6,7 @@
 const { createReporter, bootPage, wait, dispatchTrusted, setting } = require('./harness.cjs');
 const BADGE = 'data-foxtended-ai-badge';
 // The summary line and the exit code are this test's own (at the end).
-const { t, counts } = createReporter();
+const { t, done } = createReporter({ summary: (pass, fail) => `AI filter tests: ${pass} passed, ${fail} failed` });
 const wrap = (contents) => ({ contents: { twoColumnWatchNextResults: { results: { results: { contents } } } } });
 const aiBody = wrap([{ videoPrimaryInfoRenderer: { badges: [{ metadataBadgeRenderer: {
   icon: { iconType: 'INFO' }, label: 'AI', accessibilityData: { label: 'AI: Content was made with AI' } } }] } }]);
@@ -541,7 +541,5 @@ function resultItems(win, out, surface) {
     h.close();
   }
 
-  const { pass, fail } = counts();
-  console.log(`AI filter tests: ${pass} passed, ${fail} failed`);
-  process.exitCode = fail ? 1 : 0;
+  done();
 })().catch((e) => { console.error(e); process.exit(1); });

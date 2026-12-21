@@ -550,9 +550,9 @@
     if (name === 'fox') delete html.dataset.theme; else html.dataset.theme = name;
     if (oled) html.dataset.oled = ''; else delete html.dataset.oled;
     try { localStorage.setItem('foxtended-site-theme', name); localStorage.setItem('foxtended-site-oled', oled ? '1' : '0'); } catch (e) {}
-    document.querySelectorAll('[data-pick]:not(.look-strip button)').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.pick === name)); });
+    // closest(), not a :not() with a list in it: that selector throws before Chrome 88, and nothing below would run.
+    document.querySelectorAll('[data-pick]').forEach(function (b) { if (!b.closest('.look-strip')) b.setAttribute('aria-pressed', String(b.dataset.pick === name)); });
     document.querySelectorAll('[data-oled-toggle]').forEach(function (b) { b.setAttribute('aria-pressed', String(oled)); });
-    document.querySelectorAll('img[src^="assets/logo"]').forEach(function (i) { i.src = logos[name]; });
     document.querySelector('link[rel="icon"]').href = logos[name];
     document.querySelector('meta[name="theme-color"]').content = oled ? '#000000' : bars[name];
     var panel = name === 'blue' ? 1 : name === 'red' ? 2 : oled ? 3 : 0;

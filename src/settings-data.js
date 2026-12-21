@@ -311,7 +311,6 @@ export function needOf(row) {
   if (key === 'dearrowThumbnailFallback' && !configRead('dearrowCrowdThumbnails')) return 'Turn on Better pictures first.';
   if (['clockDuringPlayback', 'clockHiddenInMenus', 'showWatchTime', 'clockBackground'].indexOf(key) !== -1 && configRead('clockMode') === 'off') return 'Turn on the clock first.';
   if (key === 'rememberPlaybackSpeed' && !configRead('enablePlaybackSpeed')) return 'Turn on the speed menu first.';
-  if (key === 'autoSelectAccount' && !configRead('enableAutoLogin')) return 'Turn on Skip the questions first.';
   if (key === 'videoShelfOpacity' && !configRead('enableOledCareMode')) return 'Turn on OLED care first.';
   if (key === 'fixBlackPreviews' && configRead('enableOledCareMode')) return 'Always on with OLED care.';
   if (key === 'thumbnailTextSize' && configRead('thumbnailSize') === '100') return 'Pick a smaller thumbnail size first.';

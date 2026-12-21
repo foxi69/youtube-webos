@@ -137,6 +137,13 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           if [ "${{ steps.version.outputs.prerelease }}" = "true" ]; then
+            # Made a full release while this was building: its package stays
+            # as people got it (repo.json has its hash by now).
+            pre="$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)"
+            if [ "$pre" != "true" ]; then
+              echo "$TAG is no pre-release any more: left alone" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
             # A published release has its tag already: --target would not
             # move it, so the tag is pointed at this commit first.
             gh api -X PATCH "repos/${{ github.repository }}/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true > /dev/null
@@ -166,6 +173,8 @@ jobs:
         run: |
           # Only one test build is current. Drafts were never published, so
           # nothing that anyone installed from goes away with them.
+          # A failed list call fails the step: without it no draft is removed.
+          set -o pipefail
           gh api "repos/${{ github.repository }}/releases?per_page=100" \
             --jq ".[] | select(.draft and .tag_name != \"$TAG\") | \"\(.id) \(.tag_name)\"" |
           while read -r id tag; do

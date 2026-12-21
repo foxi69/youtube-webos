@@ -116,6 +116,12 @@ function onResult(owner, id, gen, result) {
   rec.id = id;
   rec.result = result;
   applyResult(owner, rec);
+  // A lookup that failed is asked again once it may be: on a still screen no
+  // change of the page would bring the card up again.
+  // (One with no time at all was refused for its id: not again.)
+  if (result.status === 'unknown' && result.expiresAt > 0) {
+    setTimeout(() => { if (owner.isConnected) scheduleSweep(owner); }, Math.max(0, result.expiresAt - Date.now()) + 50);
+  }
 }
 
 function request(owner, rec, id) {

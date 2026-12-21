@@ -13,7 +13,8 @@ import {
   DATA_URL_BUDGET,
   CACHE_LIMIT,
   IMAGE_TIMEOUT_MS,
-  MAX_DRAWS
+  MAX_DRAWS,
+  dataUrlFor
 } from './constants.js';
 
 // copy width + ' ' + source URL -> the copy's URL
@@ -176,8 +177,8 @@ function drawCopy(url, videoId, width, key) {
           );
         } else {
           // toBlob is Chrome 50+. Two videos with the same frame would share a
-          // data URL, so the copy carries its video in the fragment.
-          const copy = canvas.toDataURL('image/jpeg', 0.85) + '#videoID=' + videoId;
+          // data URL, so the copy carries its video (dataUrlFor).
+          const copy = dataUrlFor(canvas.toDataURL('image/jpeg', 0.85), videoId);
           finish(copy, copy.length);
         }
       } catch {

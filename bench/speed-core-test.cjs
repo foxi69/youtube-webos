@@ -350,9 +350,10 @@ async function mp4Tests() {
   {
     const bad = Uint8Array.from(bytes(box('moof', box('traf', fullbox('tfhd', 0, 0x20000, u32(1)),
       fullbox('trun', 0, 0x200, u32(0x7fffffff))))));
+    // Looped over, the 2^31 samples take far longer than this, on a loaded machine too.
     const started = Date.now();
     const res = c.demuxFragments(bad, info);
-    t('MP4 fragments: a huge sample count is refused at once', res.samples.length === 0 && Date.now() - started < 200);
+    t('MP4 fragments: a huge sample count is refused at once', res.samples.length === 0 && Date.now() - started < 2000);
   }
 }
 

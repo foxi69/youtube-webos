@@ -185,6 +185,17 @@ run(async () => {
       once ? env.state.time === 30.2 : env.state.time === 60, env.state.seeks.join(','));
   }
 
+  {
+    // A manual segment inside the auto one cuts its skip short at 40: the
+    // auto one is not done with, and its rest is skipped after the manual one.
+    const env = await boot({ skipSegmentsOnce: true, sbMode_selfpromo: 'manual_skip' }, [seg('sponsor', 30, 60), seg('selfpromo', 40, 45)]);
+    await env.playTo(10);
+    await env.playTo(30.2);
+    t(n('Skip Segments Once: a skip stops at a manual segment inside it'), env.state.time === 40, String(env.state.time));
+    await env.playTo(45.5);
+    t(n('...and the rest of the segment is skipped after it'), env.state.time === 60, env.state.seeks.join(','));
+  }
+
   // ---- Skip to previous segment: that segment then plays ----
   {
     const env = await boot({}, [seg('sponsor', 30, 60)]);

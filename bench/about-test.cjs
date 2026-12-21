@@ -231,9 +231,15 @@ run(async () => {
     t(n('...then that it is installed'), /^Installed\. The app closes now/.test(env.status().textContent), env.status().textContent);
 
     env.pageKeys.length = 0;
-    env.tap(KEY.BACK);
+    // Held: the first press closes the window, the repeats come after it.
+    env.press(KEY.BACK);
+    trustedKey(env.win, KEY.BACK, env.doc.body, 'keydown', { repeat: true });
+    trustedKey(env.win, KEY.BACK, env.doc.body, 'keydown', { repeat: true });
+    env.press(KEY.BACK, 'keyup');
     t(n('Back closes the window'), env.dialogs().length === 0);
-    t(n('...and its key up does not reach the page'), env.pageKeys.length === 0, env.pageKeys.join());
+    t(n('...and its repeats and its key up do not reach the page'), env.pageKeys.length === 0, env.pageKeys.join());
+    env.tap(KEY.BACK);
+    t(n('...the next Back is the page\'s again'), env.pageKeys.join() === `down ${KEY.BACK},up ${KEY.BACK}`, env.pageKeys.join());
     t(n('the offer is remembered for this version'), env.stored().notified === '99.0.0', JSON.stringify(env.stored()));
 
     const a = await env.about();

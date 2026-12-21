@@ -779,6 +779,96 @@ let pendingWriteTimer = null;
 // a switch to another account and back).
 const unwrittenRecords = {};
 
+/*
+ * An account with no record in localStorage starts from the shared settings.
+ * Its record may only be lost, though: localStorage emptied while the app ran,
+ * and a write since put the shared record back, so the next start saw
+ * settings and restored nothing. The copy is asked first, and until it has
+ * answered the seed is neither stored nor copied over the record there.
+ * seedChanges: what was changed in the account meanwhile, kept over the
+ * copy's values (the counters are not: a skip in that moment is not counted).
+ * seedLeft: the account's settings as it was left for another before the
+ * answer came; they are its record then, if the copy has none.
+ * A read that failed says nothing of the copy: an account left by then is
+ * stored nowhere, and is asked about again when it comes back, its changes
+ * (seedChanges, kept for that) laid over what is found then.
+ */
+const seedsUnchecked = new Set();
+const seedChanges = {};
+const seedLeft = {};
+// What the counters grew by meanwhile, by account: added to the copy's totals.
+const seedCounted = {};
+/** Stores an account's record, and copies it, whichever account is loaded. */
+function storeRecord(key, values) {
+  const text = JSON.stringify(values);
+  try {
+    window.localStorage[key] = text;
+    delete unwrittenRecords[key];
+    copyToBackup([[key, text]]);
+  } catch {
+    unwrittenRecords[key] = values;
+  }
+}
+function checkSeedAgainstCopy(profile) {
+  const key = profileStorageKey(profile);
+  if (seedsUnchecked.has(key)) return;
+  seedsUnchecked.add(key);
+  if (!seedChanges[key]) seedChanges[key] = {};
+  let askAgain = false;
+  const done = () => {
+    seedsUnchecked.delete(key);
+    if (!askAgain) {
+      delete seedChanges[key];
+      delete seedCounted[key];
+      // Kept over a failed read: the account comes back as it was left.
+      delete seedLeft[key];
+    }
+    scheduleWrite();
+  };
+  // read: the copy's record, null with none there, undefined when the read failed.
+  backupReadAll(key).then((entries) => {
+    let record = null;
+    for (const [k, text] of entries) {
+      if (k !== key) continue;
+      try { record = JSON.parse(text); } catch { /* not a settings record */ }
+    }
+    return isRecord(record) ? record : null;
+  }, () => undefined).then((read) => {
+    let record = read;
+    const found = !!read;
+    if (found) {
+      record = Object.assign(pickAccountValues(record), seedChanges[key]);
+      for (const k of Object.keys(seedCounted[key] || {})) record[k] = (Number(record[k]) || 0) + seedCounted[key][k];
+      console.info('[Config] Account settings found in the backup copy');
+    }
+    if (activeProfile !== profile) {
+      // A failed read says nothing of the copy: asked again on its return.
+      if (read === undefined) {
+        askAgain = true;
+        return;
+      }
+      // Left meanwhile: its record is stored from here, the copy's with what
+      // was changed since, or (no copy) the settings it was left with.
+      const values = found ? record : seedLeft[key] && Object.assign(seedLeft[key], seedChanges[key]);
+      if (!values) return;
+      if (!restoredRecords) restoredRecords = {};
+      restoredRecords[key] = values;
+      storeRecord(key, values);
+      return;
+    }
+    // No copy, or none that could be read: the seed the write below stores,
+    // with what was changed in the account before an earlier read failed.
+    const values = pickAccountValues(Object.assign(pickAccountValues(found ? defaultConfig : localConfig), found ? record : seedChanges[key]));
+    for (const k of Object.keys(values)) {
+      const oldValue = localConfig[k];
+      if (oldValue === values[k]) continue;
+      localConfig[k] = values[k];
+      notifyChange(k, values[k], oldValue, true);
+    }
+    if (found) window.dispatchEvent(new CustomEvent('foxtended-profile-change', { detail: { from: profile, to: profile, restored: true, seeded: false } }));
+  }).then(done, done);
+}
+
 function writeNow() {
   pendingWriteTimer = null;
   const written = [];
@@ -792,7 +882,7 @@ function writeNow() {
         window.localStorage[CONFIG_KEY] = shared;
         written.push([CONFIG_KEY, shared]);
       } catch { /* the account's record is still written below */ }
-      if (storesProfile(activeProfile)) {
+      if (storesProfile(activeProfile) && !seedsUnchecked.has(profileStorageKey(activeProfile))) {
         const key = profileStorageKey(activeProfile);
         const values = pickAccountValues(localConfig);
         const own = JSON.stringify(values);
@@ -996,7 +1086,10 @@ if (typeof window !== 'undefined') {
   // just before it went to the background is written now.
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushPendingWrite(); });
 }
-if (profileSeeded) scheduleWrite();
+if (profileSeeded) {
+  if (backupChecked) checkSeedAgainstCopy(activeProfile);
+  else scheduleWrite();
+}
 
 /** Writes a change still waiting now (a module that changes a setting as the app goes to the background). */
 export function configFlush() {
@@ -1050,6 +1143,13 @@ export function configWrite(key, value) {
     // still refused): its older value must not come back over this one.
     journalBeforeRestore(key, value);
   }
+  const sinceSeed = activeProfile ? seedChanges[profileStorageKey(activeProfile)] : null;
+  // A counter only once its reset is in there (configResetCounters): what is counted after it.
+  if (sinceSeed && !DEVICE_KEYS.has(key) && (!COUNTERS.has(key) || key in sinceSeed)) sinceSeed[key] = value;
+  else if (sinceSeed && COUNTERS.has(key)) {
+    const counted = seedCounted[profileStorageKey(activeProfile)] || (seedCounted[profileStorageKey(activeProfile)] = {});
+    counted[key] = (counted[key] || 0) + (Number(value) || 0) - (Number(oldValue) || 0);
+  }
   localConfig[key] = value;
   scheduleWrite();
   notifyChange(key, value, oldValue);
@@ -1061,8 +1161,14 @@ export function configWrite(key, value) {
  * do not bring back what it cleared, even when they were nothing already.
  */
 export function configResetCounters() {
+  const sinceSeed = activeProfile ? seedChanges[profileStorageKey(activeProfile)] : null;
   for (const key of COUNTERS) {
     configWrite(key, 0);
+    // An account whose copy is still being read: the copy's totals do not come back.
+    if (sinceSeed) {
+      sinceSeed[key] = 0;
+      if (seedCounted[profileStorageKey(activeProfile)]) delete seedCounted[profileStorageKey(activeProfile)][key];
+    }
     if (countersJournaled()) {
       countBeforeRestore(key, 0, true);
       // Counters already at zero: configWrite scheduled nothing to store this.
@@ -1085,6 +1191,9 @@ export function configResetAll() {
   for (const [key, option] of configOptions) {
     if (RESET_KEEPS.has(key)) continue;
     const value = Array.isArray(option.default) ? option.default.slice() : option.default;
+    // The same for an account whose copy is still being read (checkSeedAgainstCopy).
+    const sinceSeed = activeProfile ? seedChanges[profileStorageKey(activeProfile)] : null;
+    if (sinceSeed && !DEVICE_KEYS.has(key) && !COUNTERS.has(key) && !APP_RECORDS.has(key)) sinceSeed[key] = value;
     // Before the copy is read, a setting showing its default already is reset
     // too: the copy's value (Up to 480p, say) must not come back over it.
     // configWrite records only a change.
@@ -1129,9 +1238,17 @@ let restoredRecords = null;
  * each had been changed in the panel. The outgoing account's pending write is
  * flushed to its own profile first.
  */
+// An account left before the copy answered about its seed: its settings as
+// they are, stored as its record if the copy has none (checkSeedAgainstCopy).
+function keepLeftSeed() {
+  if (storesProfile(activeProfile) && seedsUnchecked.has(profileStorageKey(activeProfile))) {
+    seedLeft[profileStorageKey(activeProfile)] = pickAccountValues(localConfig);
+  }
+}
 // restored: the account the copy of the settings was restored into (restoreFromBackup).
 function switchProfile(profile, restored = false) {
   if (profile === activeProfile) return;
+  keepLeftSeed();
   flushPendingWrite();
   const previous = activeProfile;
   activeProfile = profile;
@@ -1142,7 +1259,13 @@ function switchProfile(profile, restored = false) {
     // Restored from the backup copy: its record, also when localStorage
     // refused to take it back (quota), so the account is not seeded afresh.
     const key = profileStorageKey(profile);
+    // Back before the copy answered about its seed: as it was left (seedLeft).
     incoming = unwrittenRecords[key] || loadStored(key) || (restoredRecords && restoredRecords[key]) || null;
+    if (!incoming && seedLeft[key]) {
+      incoming = seedLeft[key];
+      // The read failed meanwhile: the copy is asked about this account again.
+      if (!seedsUnchecked.has(key) && backupChecked) checkSeedAgainstCopy(profile);
+    }
   }
   if (!incoming && profile === GUEST_PROFILE) {
     // Every guest session starts from the defaults: the shared settings are
@@ -1152,7 +1275,11 @@ function switchProfile(profile, restored = false) {
     // An account seen for the first time starts from the shared settings.
     incoming = pickAccountValues(Object.assign({}, defaultConfig, sharedConfig));
     seeded = true;
-    if (storesProfile(profile)) scheduleWrite();
+    if (storesProfile(profile)) {
+      // Before the copy was read the restore deals with it (writtenBeforeRead).
+      if (backupChecked) checkSeedAgainstCopy(profile);
+      else scheduleWrite();
+    }
   }
   incoming = pickAccountValues(Object.assign(pickAccountValues(defaultConfig), incoming));
 
@@ -1212,6 +1339,8 @@ configAddChangeListener('perAccountSettings', ({ detail }) => {
     }
   } else {
     // The settings in use become the shared ones, so nothing visibly changes.
+    // The account is left as on a switch to another.
+    keepLeftSeed();
     activeProfile = null;
   }
   scheduleWrite();

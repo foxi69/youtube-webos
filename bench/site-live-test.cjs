@@ -5,7 +5,7 @@ const path = require('path');
 // A plain browser script (the repo is "type": "module"), so it runs with its own `module`.
 const mod = { exports: {} };
 new Function('module', fs.readFileSync(path.join(__dirname, '..', 'docs', 'assets', 'live.js'), 'utf8'))(mod);
-const { parse, inline } = mod.exports;
+const { parse, inline, published } = mod.exports;
 
 const md = fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8');
 const pkg = require('../package.json');
@@ -43,5 +43,12 @@ assert.deepStrictEqual(small[1].counts, { fixed: 1 });
 assert.strictEqual(inline('<script>'), '&lt;script&gt;');
 assert.ok(!inline('[x](javascript:alert(1))').includes('href="javascript:'));
 assert.ok(!inline('[x](https://a.b/"onmouseover=1)').includes('"onmouseover'));
+
+// A version with its notes on main but not published yet is not shown as the latest.
+const three = [{ version: '1.0.1' }, { version: '1.0.0' }, { version: '0.12.1' }];
+assert.deepStrictEqual(published(three, 'v1.0.0').map(r => r.version), ['1.0.0', '0.12.1']);
+assert.deepStrictEqual(published(three, 'v1.0.1').map(r => r.version), ['1.0.1', '1.0.0', '0.12.1']);
+assert.strictEqual(published(three, undefined), three);
+assert.strictEqual(published(three, 'v0.1.0'), three);
 
 console.log('site-live-test: ok');

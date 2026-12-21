@@ -107,6 +107,9 @@ export class AudioEngine {
       this.anchorPending = false;
       this.decodeGen++;
       this.sentToDecoder.clear();
+      // Decoded again around the new position anyway: kept, the blocks ahead
+      // of the playhead pile up with every seek back.
+      this.pcm = [];
       if (this.decoder && this.decoder.state === 'configured') {
         this.decoder.reset();
         this.decoder.configure(this.cfg);

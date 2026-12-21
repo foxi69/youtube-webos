@@ -1336,7 +1336,8 @@ class SponsorBlockHandler {
         // one started from the shared settings; any other never had them.
         this.boundProfileChange = (evt) => {
             const detail = evt && evt.detail ? evt.detail : {};
-            if (!(detail.from === null && (detail.restored || detail.seeded))) this.lastAutoSkip = null;
+            // (Nor for the same account's settings read from the copy: the skip was this account's.)
+            if (detail.from !== detail.to && !(detail.from === null && (detail.restored || detail.seeded))) this.lastAutoSkip = null;
         };
         window.addEventListener('foxtended-profile-change', this.boundProfileChange);
 
@@ -2144,7 +2145,10 @@ class SponsorBlockHandler {
         this.lastSkipTime = currentTime;
         this.lastSkippedSegmentIndex = segmentIdx;
         
-        segmentsToMark.forEach(idx => { this.skippedSegmentIndices.add(idx); });
+        // Skip Segments Once: only one skipped to its end. One cut short at a
+        // manual segment's start still has its rest to skip after that (the
+        // undo below still takes it).
+        crossed.forEach(s => { if (s.end <= jumpTarget + 0.1) this.skippedSegmentIndices.add(s.originalIndex); });
 
         this.isSkipping = true;
         this._armSkipWatchdog();
@@ -2360,9 +2364,23 @@ class SponsorBlockHandler {
             this.consecutiveFailures = 0;
             this.unanswered = false;
             const videoData = Array.isArray(data) ? data.find(x => x && x.videoID === videoID) : data;
-            const segments = videoData && Array.isArray(videoData.segments) ? normalizeSegments(videoData.segments) : [];
+            // An answer for this video with no list in it is a broken answer,
+            // not "no segments": what is here stays.
+            if (videoData && !Array.isArray(videoData.segments)) return;
+            const segments = videoData ? normalizeSegments(videoData.segments) : [];
+            // A list with nothing usable in it is a broken answer too.
+            if (videoData && videoData.segments.length > 0 && segments.length === 0) return;
             if (segments.length === 0) {
                 this.consecutiveEmptyChecks++;
+                // The video's segments were all removed on the server: they
+                // go here too, with their marks on the bar.
+                if (this.segments && this.segments.length > 0) {
+                    this.applyRefreshedSegments(segments, segmentsSignature(segments));
+                    if (this.overlay) {
+                        this.overlay.remove();
+                        this.overlay = null;
+                    }
+                }
                 return;
             }
             this.consecutiveEmptyChecks = 0;

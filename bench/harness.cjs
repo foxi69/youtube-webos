@@ -77,11 +77,21 @@ const DEFAULT_URL = 'https://www.youtube.com/tv';
  * run(main) awaits main(), then done(); a throw or rejection is reported as
  * "FAIL harness: <stack>" with exit code 1.
  * counts() gives { pass, fail }.
+ *
+ * A test that ends without done() fails: a promise it awaits that never
+ * settles leaves node with nothing to do, and it would exit with 0, the
+ * checks after it never run.
  */
 function createReporter(opts = {}) {
   const prefix = opts.prefix ? opts.prefix + ': ' : '';
   let pass = 0;
   let fail = 0;
+  let finished = false;
+  process.on('exit', (code) => {
+    if (finished || code !== 0) return;
+    console.log('FAIL harness: the test ended before its last check (a promise it waits for never settled)');
+    process.exitCode = 1;
+  });
   const t = (name, ok, extra) => {
     if (ok) {
       pass++;
@@ -93,10 +103,12 @@ function createReporter(opts = {}) {
     }
   };
   const done = () => {
+    finished = true;
     console.log('\n' + (opts.summary ? opts.summary(pass, fail) : `${pass} passed, ${fail} failed`));
     process.exit(fail ? 1 : 0);
   };
   const crashed = (e) => {
+    finished = true;
     console.log('FAIL harness: ' + ((e && e.stack) || e));
     process.exit(1);
   };
@@ -146,7 +158,7 @@ function silentXHR() {
 function failingXHR() {
   return class {
     open() {}
-    send() { if (this.onerror) this.onerror(); }
+    send() { if (this.onerror) this.onerror(); if (this.onloadend) this.onloadend(); }
     setRequestHeader() {}
     getResponseHeader() { return null; }
     addEventListener() {}
@@ -189,8 +201,9 @@ function routedXHR(answer, opts = {}) {
       if (a === undefined || a === null) return;
       setTimeout(() => {
         if (this.aborted) return;
-        if (a.network) { if (this.onerror) this.onerror(); return; }
-        if (a.timeout) { if (this.ontimeout) this.ontimeout(); return; }
+        // loadend follows an error and a timeout too, as in a browser.
+        if (a.network) { if (this.onerror) this.onerror(); if (this.onloadend) this.onloadend(); return; }
+        if (a.timeout) { if (this.ontimeout) this.ontimeout(); if (this.onloadend) this.onloadend(); return; }
         this.status = typeof a === 'string' ? 200 : a.status || 200;
         this.statusText = this.status === 200 ? 'OK' : '';
         this.responseHeaders = (typeof a === 'object' && a.headers) || {};

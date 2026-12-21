@@ -498,9 +498,13 @@ function createSpeedController({
     return 'hd1080';
   }
 
-  function applyReload({ position: pressedAt, fromSpeed }) {
+  function applyReload({ position: pressedAt, fromSpeed, force }) {
     // Back where the burst started: the playing MediaSource is already right.
-    if (currentSpeed === fromSpeed) return;
+    // Not after an engine error (force): that one plays without sound.
+    if (currentSpeed === fromSpeed && !force) return;
+    // A live stream plays at 1x whatever the remembered speed is: going "back"
+    // to 1x there changes nothing, and a reload would only rebuffer it.
+    if (!force && isLive()) return;
     // Stop any previous Web Audio engine immediately so it doesn't keep playing
     // while the new MediaSource is being set up.
     releaseAudioSink();
@@ -839,7 +843,10 @@ function createSpeedController({
       const previousSpeed = currentSpeed;
       currentSpeed = 1;
       notify('Playback speed not available for this video');
+      // The engine is dead: this reload has to happen even if the viewer
+      // picks the same speed again meanwhile.
       scheduleReload(pending ? pending.fromSpeed : previousSpeed);
+      if (pending) pending.force = true;
     }
   }
 

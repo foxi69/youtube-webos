@@ -654,6 +654,177 @@ run(async () => {
       backup.get(PROFILE_KEY));
   }
 
+  // ---- The shared record is there, the account's is gone: its copy is not written over by a seed ----
+  {
+    // localStorage emptied while the app ran, and a write since put the
+    // shared record back: this start restores nothing by itself.
+    const shared = JSON.stringify({ perAccountSettings: true, foxThemeApplied: true, minVideoLength: '1' });
+    const backup = savedCopy([[KEY, shared], [PROFILE_KEY, JSON.stringify({ minVideoLength: '20' })]]);
+    const page = boot({ data: backup, log: [], storage: Object.assign({ [KEY]: shared }, IDENTITY) });
+    t('an account with no record starts from the shared settings', setting(page.win, 'minVideoLength').value === '1 min',
+      setting(page.win, 'minVideoLength').value);
+    await wait(700);
+    t('...and gets its own from the copy once that has answered', setting(page.win, 'minVideoLength').value === '20 min',
+      setting(page.win, 'minVideoLength').value);
+    t('...which is back in localStorage, the copy not written over', !!stored(page.win, PROFILE_KEY) &&
+      stored(page.win, PROFILE_KEY).minVideoLength === '20' && JSON.parse(backup.get(PROFILE_KEY)).minVideoLength === '20',
+      backup.get(PROFILE_KEY));
+
+    // An account the copy does not know either is a new one: seeded and copied.
+    const fresh = savedCopy([[KEY, shared]]);
+    const page2 = boot({ data: fresh, log: [], storage: Object.assign({ [KEY]: shared }, IDENTITY) });
+    await wait(700);
+    t('an account new to the copy too is seeded from the shared settings, and copied',
+      !!stored(page2.win, PROFILE_KEY) && stored(page2.win, PROFILE_KEY).minVideoLength === '1' &&
+      !!fresh.get(PROFILE_KEY) && JSON.parse(fresh.get(PROFILE_KEY)).minVideoLength === '1', String(fresh.get(PROFILE_KEY)));
+  }
+
+  // ---- ...and the account is left for another before the copy has answered ----
+  {
+    const PROFILE_B = KEY + '::' + hashString('accountId=xyz');
+    const shared = JSON.stringify({ perAccountSettings: true, foxThemeApplied: true, minVideoLength: '1', removeUpscaledFormats: true });
+    const backup = savedCopy([
+      [KEY, shared],
+      [PROFILE_KEY, JSON.stringify({ minVideoLength: '20', removeUpscaledFormats: true })],
+      [PROFILE_B, JSON.stringify({ minVideoLength: '5', removeUpscaledFormats: true })]
+    ]);
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const page = boot({ data: backup, log: [], storage: Object.assign({ [KEY]: shared }, IDENTITY), idb: { gate } });
+    await wait(300);
+    // A change in abc while its seed waits for the copy, then the TV moves to xyz.
+    setting(page.win, 'removeUpscaledFormats').click();
+    await wait(300);
+    t('a seed still waiting for the copy is not stored', stored(page.win, PROFILE_KEY) === null, JSON.stringify(stored(page.win, PROFILE_KEY)));
+    page.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId: 'xyz' } }));
+    page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+    page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
+    await wait(300);
+    release();
+    const loaded = await until(() => setting(page.win, 'minVideoLength').value === '5 min', 3000);
+    t('left before the answer: the account now in use gets its own from the copy', loaded, setting(page.win, 'minVideoLength').value);
+    const kept = await until(() => !!stored(page.win, PROFILE_KEY) && stored(page.win, PROFILE_KEY).removeUpscaledFormats === false, 2000);
+    t('...the account that was left has its copy\'s settings with the change made in it', kept &&
+      stored(page.win, PROFILE_KEY).minVideoLength === '20', JSON.stringify(stored(page.win, PROFILE_KEY)));
+    const copied = await until(() => JSON.parse(backup.get(PROFILE_KEY)).removeUpscaledFormats === false, 2000);
+    t('...and its copy takes the change', copied && JSON.parse(backup.get(PROFILE_KEY)).minVideoLength === '20', backup.get(PROFILE_KEY));
+  }
+
+  // ---- ...and per-account settings turned off before the copy has answered, with no record for the account ----
+  {
+    const shared = JSON.stringify({ perAccountSettings: true, foxThemeApplied: true, minVideoLength: '1', removeUpscaledFormats: true });
+    const backup = savedCopy([[KEY, shared]]);
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const page = boot({ data: backup, log: [], storage: Object.assign({ [KEY]: shared }, IDENTITY), idb: { gate } });
+    await wait(300);
+    // A change in abc while its seed waits for the copy, then the setting is turned off.
+    setting(page.win, 'removeUpscaledFormats').click();
+    await wait(300);
+    t('turned off: precondition: the seed waits, nothing stored for the account', stored(page.win, PROFILE_KEY) === null,
+      JSON.stringify(stored(page.win, PROFILE_KEY)));
+    setting(page.win, 'perAccountSettings').click();
+    t('turned off: precondition: the setting is off', setting(page.win, 'perAccountSettings').checked === false);
+    release();
+    const kept = await until(() => !!stored(page.win, PROFILE_KEY), 3000);
+    t('turned off before the answer: the account keeps the settings it was left with, the change in them',
+      kept && stored(page.win, PROFILE_KEY).removeUpscaledFormats === false && stored(page.win, PROFILE_KEY).minVideoLength === '1',
+      JSON.stringify(stored(page.win, PROFILE_KEY)));
+    const copied = await until(() => !!backup.get(PROFILE_KEY), 2000);
+    t('...and its copy too', copied && JSON.parse(backup.get(PROFILE_KEY)).removeUpscaledFormats === false, String(backup.get(PROFILE_KEY)));
+  }
+
+  // ---- ...and Reset All Settings and the statistics' Reset pressed while the account's copy is read ----
+  {
+    // The account's copy has Up to 480p and totals; the account shows the
+    // shared settings meanwhile (Off, no totals), so neither reset changes a
+    // value: both must still hold over the copy.
+    const shared = JSON.stringify({ perAccountSettings: true, foxThemeApplied: true, minVideoLength: '1' });
+    const backup = savedCopy([[KEY, shared],
+      [PROFILE_KEY, JSON.stringify({ minVideoLength: '20', forceQuality: 'up480', sbTimeSaved: 100, sbSkipCount: 4 })]]);
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const page = boot({ data: backup, log: [], storage: Object.assign({ [KEY]: shared }, IDENTITY), idb: { gate } });
+    await wait(300);
+    const button = setting(page.win, '@reset');
+    button.click();
+    button.click();
+    setting(page.win, '@saved').click();
+    release();
+    const read = await until(() => !!stored(page.win, PROFILE_KEY), 3000);
+    await wait(400);
+    const own = stored(page.win, PROFILE_KEY) || {};
+    t('resets pressed while an account\'s copy is read: the copy\'s settings do not come back over them', read &&
+      own.forceQuality === 'off' && own.minVideoLength === '0', JSON.stringify([own.forceQuality, own.minVideoLength]));
+    t('...nor its totals over the statistics\' reset', own.sbTimeSaved === 0 && own.sbSkipCount === 0,
+      JSON.stringify([own.sbTimeSaved, own.sbSkipCount]));
+  }
+
+  // ---- ...and that read of the copy fails: the account is asked about again when it comes back ----
+  {
+    const PROFILE_B = KEY + '::' + hashString('accountId=xyz');
+    const shared = JSON.stringify({ perAccountSettings: true, foxThemeApplied: true, minVideoLength: '1', removeUpscaledFormats: true });
+    const backup = savedCopy([
+      [KEY, shared],
+      [PROFILE_KEY, JSON.stringify({ minVideoLength: '20', removeUpscaledFormats: true })],
+      [PROFILE_B, JSON.stringify({ minVideoLength: '5', removeUpscaledFormats: true })]
+    ]);
+    let release;
+    const idb = { gate: new Promise((r) => { release = r; }) };
+    const page = boot({ data: backup, log: [], storage: Object.assign({ [KEY]: shared }, IDENTITY), idb });
+    const moveTo = (accountId) => {
+      page.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId } }));
+      page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+      page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
+    };
+    await wait(300);
+    setting(page.win, 'removeUpscaledFormats').click();
+    await wait(300);
+    moveTo('xyz');
+    await wait(300);
+    idb.failAfter = 0;
+    release();
+    t('a failed read of the copy: precondition: the reads failed', await until(() => idb.cursorFailed >= 2, 3000), String(idb.cursorFailed));
+    await wait(700);
+    t('...the account left meanwhile is stored nowhere, its copy as it was', stored(page.win, PROFILE_KEY) === null &&
+      JSON.parse(backup.get(PROFILE_KEY)).minVideoLength === '20', JSON.stringify(stored(page.win, PROFILE_KEY)));
+    delete idb.failAfter;
+    moveTo('abc');
+    const back = await until(() => !!stored(page.win, PROFILE_KEY) && stored(page.win, PROFILE_KEY).minVideoLength === '20', 3000);
+    t('...back in it the copy is read again: its settings, with the change made before', back &&
+      stored(page.win, PROFILE_KEY).removeUpscaledFormats === false && setting(page.win, 'removeUpscaledFormats').checked === false,
+      JSON.stringify(stored(page.win, PROFILE_KEY)));
+  }
+
+  // ---- ...and when the read fails again on its return, the change is still kept ----
+  {
+    const shared = JSON.stringify({ perAccountSettings: true, foxThemeApplied: true, minVideoLength: '1', removeUpscaledFormats: true });
+    const backup = savedCopy([[KEY, shared]]);
+    let release;
+    const idb = { gate: new Promise((r) => { release = r; }) };
+    const page = boot({ data: backup, log: [], storage: Object.assign({ [KEY]: shared }, IDENTITY), idb });
+    const moveTo = (accountId) => {
+      page.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId } }));
+      page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+      page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
+    };
+    await wait(300);
+    setting(page.win, 'removeUpscaledFormats').click();
+    await wait(300);
+    moveTo('xyz');
+    await wait(300);
+    idb.failAfter = 0;
+    release();
+    t('two failed reads: precondition: the first reads failed', await until(() => idb.cursorFailed >= 2, 3000), String(idb.cursorFailed));
+    await wait(300);
+    const failedBefore = idb.cursorFailed;
+    moveTo('abc');
+    t('...precondition: the read on its return failed too', await until(() => idb.cursorFailed > failedBefore, 3000), String(idb.cursorFailed));
+    const kept = await until(() => !!stored(page.win, PROFILE_KEY), 3000);
+    t('...the account is stored with the change made in it before', kept && stored(page.win, PROFILE_KEY).removeUpscaledFormats === false &&
+      setting(page.win, 'removeUpscaledFormats').checked === false, JSON.stringify(stored(page.win, PROFILE_KEY)));
+  }
+
   // ---- localStorage refuses the account's record (quota) ----
   {
     const backup = savedCopy([

@@ -98,6 +98,23 @@ run(async () => {
     await env.seekTo(20);
     await env.playTo(30.2);
     t(n('...and it is no longer skipped'), env.state.time === 30.2, env.state.seeks.join(','));
+
+    env.net.segments = null;
+    await env.fireRefresh();
+    t(n('an answer for the video with no list in it: the segment and its mark stay'), env.lefts() === '50', env.lefts());
+    env.net.segments = [{ category: 'sponsor', segment: null }];
+    await env.fireRefresh();
+    t(n('...and for a list with nothing usable in it'), env.lefts() === '50', env.lefts());
+    await env.seekTo(290);
+    await env.playTo(300.2);
+    t(n('...and the segment is still skipped'), env.state.time === 330, env.state.seeks.join(','));
+
+    env.net.segments = [];
+    await env.fireRefresh();
+    t(n('the last segment taken out too: no mark is left'), env.marks().length === 0, env.lefts());
+    await env.seekTo(290);
+    await env.playTo(300.2);
+    t(n('...and it is no longer skipped either'), env.state.time === 300.2, env.state.seeks.join(','));
     t(n('refresh: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
 

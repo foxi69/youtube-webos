@@ -55,20 +55,47 @@ function installGlobals() {
       this.removed.push([start, end]);
       this.updating = true;
     }
+    // As in a browser: a listener added while an event is dispatched does not
+    // hear that event (Node's EventTarget calls it).
+    addEventListener(type, fn, options) {
+      if (this._dispatching) this._late.push([type, fn, options]);
+      else super.addEventListener(type, fn, options);
+    }
+    removeEventListener(type, fn, options) {
+      if (this._late) this._late = this._late.filter((l) => !(l[0] === type && l[1] === fn));
+      super.removeEventListener(type, fn, options);
+    }
     finish() {
       this.updating = false;
+      this._dispatching = true;
+      this._late = [];
       this.dispatchEvent(new Event('updateend'));
+      this._dispatching = false;
+      const late = this._late;
+      this._late = null;
+      for (const l of late) super.addEventListener(l[0], l[1], l[2]);
     }
   }
   for (const prop of ['timestampOffset', 'appendWindowStart', 'appendWindowEnd']) {
     Object.defineProperty(SourceBuffer.prototype, prop, {
       configurable: true,
       get() { return this['_' + prop] || 0; },
-      set(v) { this['_' + prop] = v; }
+      // As a real one: not while the buffer is updating.
+      set(v) {
+        if (this.updating) throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' });
+        // The append window's start stays under its end, as in a browser.
+        if (prop === 'appendWindowStart' && v >= (this._appendWindowEnd || Infinity)) throw new TypeError('appendWindowStart');
+        this['_' + prop] = v;
+      }
     });
   }
-  class MediaSource {
-    constructor() { this.readyState = 'open'; this._sbs = []; }
+  class MediaSource extends EventTarget {
+    constructor() { super(); this.readyState = 'open'; this._sbs = []; this._duration = 0; }
+    get duration() { return this._duration; }
+    set duration(v) {
+      if (this._sbs.some((b) => b.updating)) throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' });
+      this._duration = v;
+    }
     addSourceBuffer(mime) {
       const sb = new SourceBuffer(mime);
       this._sbs.push(sb);
@@ -153,6 +180,170 @@ run(async () => {
       stats.appendPatched === true, JSON.stringify(stats));
   }
 
+  // ---- The player's own remove() and endOfStream() during the trim wait for it too ----
+  {
+    const g = installGlobals();
+    let ended = 0;
+    globalThis.MediaSource.prototype.endOfStream = function () {
+      if (this._sbs.some((b) => b.updating)) {
+        const e = new Error('InvalidStateError');
+        e.name = 'InvalidStateError';
+        throw e;
+      }
+      ended++;
+    };
+    const realRemove = g.SourceBuffer.prototype.remove;
+    g.SourceBuffer.prototype.remove = function (start, end) {
+      if (this.updating) {
+        const e = new Error('InvalidStateError');
+        e.name = 'InvalidStateError';
+        throw e;
+      }
+      return realRemove.call(this, start, end);
+    };
+    const { initBufferLimit } = await loadLimit();
+    initBufferLimit();
+    const ms = new globalThis.MediaSource();
+    g.video(100, URL.createObjectURL(ms));
+    const sb = ms.addSourceBuffer('video/mp4');
+    g.tick();
+    let threw = null;
+    try { sb.remove(100, 120); ms.endOfStream(); } catch (e) { threw = e.name; }
+    t('trim: the player\'s remove and endOfStream during the trim wait instead of throwing',
+      threw === null && sb.removed.length === 1 && ended === 0, `${threw} ${JSON.stringify(sb.removed)} ${ended}`);
+    sb.finish();
+    t('trim: ...the remove goes in when the trim is done, endOfStream after it',
+      sb.removed.length === 2 && sb.removed[1].join() === '100,120' && ended === 0, `${JSON.stringify(sb.removed)} ${ended}`);
+    sb.finish();
+    t('trim: ...and the stream is ended once nothing updates', ended === 1, String(ended));
+    ms.endOfStream();
+    t('trim: endOfStream with no trim running goes straight through', ended === 2, String(ended));
+
+    // Two buffers: the audio one still takes an append when the video one's
+    // trim is done. The held-back endOfStream waits for that one too.
+    const audio = ms.addSourceBuffer('audio/mp4');
+    audio.appendUpdates = true;
+    audio._buf = [[265, 320]];   // too little behind to be trimmed
+    sb._buf = [[0, 320]];
+    g.videos[0].currentTime = 300;
+    g.tick();
+    audio.appendBuffer('piece');
+    ms.endOfStream();
+    sb.finish();
+    t('trim: a held-back endOfStream waits for another buffer\'s append as well', ended === 2 && audio.updating, String(ended));
+    audio.finish();
+    t('trim: ...and ends the stream once that is done', ended === 3, String(ended));
+
+    // A remove asked during the trim, and endOfStream from the player's own
+    // updateend listener (it runs before ours, when the buffer is idle but the
+    // remove still held back): the stream ends after that remove, not before.
+    const endsAfter = () => { sb.removeEventListener('updateend', endsAfter); ms.endOfStream(); };
+    sb.addEventListener('updateend', endsAfter);
+    sb._buf = [[0, 320]];
+    g.tick();
+    sb.remove(280, 290);
+    let endThrew = null;
+    try { sb.finish(); } catch (e) { endThrew = e.name; }
+    t('trim: endOfStream as the trim ends waits for the remove still held back',
+      endThrew === null && ended === 3 && sb.updating && sb.removed[sb.removed.length - 1].join() === '280,290',
+      `${endThrew} ${ended} ${sb.updating} ${JSON.stringify(sb.removed)}`);
+    sb.finish();
+    t('trim: ...and ends the stream once it is done', ended === 4, String(ended));
+
+    // Only a write held back, which starts no update: no updateend follows it,
+    // so the stream is ended as soon as the write is in.
+    const endsAfterWrite = () => { sb.removeEventListener('updateend', endsAfterWrite); ms.endOfStream(); };
+    sb.addEventListener('updateend', endsAfterWrite);
+    sb._buf = [[0, 320]];
+    g.tick();
+    sb.timestampOffset = 9;
+    sb.finish();
+    t('trim: endOfStream as the trim ends, behind a held-back write only, ends the stream right after it',
+      ended === 5 && sb._timestampOffset === 9 && !sb.updating, `${ended} ${sb._timestampOffset} ${sb.updating}`);
+
+    // A timestampOffset and a duration written while the trim runs wait for it
+    // as well, and the offset is in before the append held back after it.
+    sb._buf = [[0, 320]];
+    g.tick();
+    let wrote = null;
+    const order = [];
+    const realAppend = sb.appended.push.bind(sb.appended);
+    sb.appended.push = (data) => { order.push(`append@${sb._timestampOffset}`); return realAppend(data); };
+    try { sb.timestampOffset = 42; ms.duration = 500; sb.appendBuffer('late'); } catch (e) { wrote = e.name; }
+    t('trim: a timestampOffset and a duration written during the remove do not throw', wrote === null && sb.updating, wrote);
+    t('trim: ...and read back as written meanwhile', sb.timestampOffset === 42 && ms.duration === 500 && sb._timestampOffset !== 42,
+      `${sb.timestampOffset} ${ms.duration}`);
+    sb.finish();
+    t('trim: ...then they are set, the offset before the held-back append', sb._timestampOffset === 42 && ms._duration === 500 &&
+      order.join() === 'append@42', `${sb._timestampOffset} ${ms._duration} ${order.join()}`);
+    sb.timestampOffset = 7;
+    t('trim: a later write goes straight in', sb._timestampOffset === 7 && sb.timestampOffset === 7);
+
+    // The stream ended while a duration waited: that write is dropped, and
+    // the next one must not read back as the dropped value.
+    sb._buf = [[0, 320]];
+    g.tick();
+    const durationWas = ms._duration;
+    ms.duration = 600;
+    ms.readyState = 'ended';
+    sb.finish();
+    t('trim: a duration that waited when the stream ended is dropped, not set and not read back',
+      ms._duration === durationWas && ms.duration === durationWas, `${ms._duration} ${ms.duration}`);
+    ms.readyState = 'open';
+    ms.duration = 700;
+    t('trim: a duration dropped because the stream ended does not shadow the next write',
+      ms._duration === 700 && ms.duration === 700, `${ms._duration} ${ms.duration}`);
+
+    // The source is taken off its video during the trim: no updateend comes,
+    // and the waiting duration must not wait for ever.
+    sb._buf = [[0, 320]];
+    g.tick();
+    ms.duration = 800;
+    ms.readyState = 'closed';
+    ms.dispatchEvent(new Event('sourceclose'));
+    ms.readyState = 'open';
+    sb.finish();
+    const afterClose = ms._duration;
+    ms.duration = 900;
+    t('trim: a source closed during the trim drops what waited, and the next write goes straight in',
+      afterClose !== 800 && ms._duration === 900 && ms.duration === 900, `${afterClose} ${ms._duration} ${ms.duration}`);
+
+    // A duration written from the player's own updateend listener, which runs
+    // before ours: it stays behind the one still waiting, and is the last one in.
+    const late = () => { sb.removeEventListener('updateend', late); ms.duration = 200; };
+    sb.addEventListener('updateend', late);
+    sb._buf = [[0, 320]];
+    g.tick();
+    ms.duration = 100;
+    sb.finish();
+    t('trim: a duration written as the trim ends does not go in before the one that waited',
+      ms._duration === 200 && ms.duration === 200, `${ms._duration} ${ms.duration}`);
+
+    // In the order they were asked: an offset written between two appends is
+    // in for the second only; append window bounds are set in their order
+    // (start 15 before end 20 would be refused: the window is 0 to 10).
+    sb.appendUpdates = true;
+    sb._appendWindowEnd = 10;
+    sb._buf = [[0, 320]];
+    g.videos[0].currentTime = 320;
+    order.length = 0;
+    g.tick();
+    sb.appendBuffer('first');
+    sb.timestampOffset = 10;
+    sb.appendBuffer('second');
+    sb.appendWindowStart = 5; sb.appendWindowEnd = 20; sb.appendWindowStart = 15;
+    const readBack = `${sb.timestampOffset} ${sb.appendWindowStart} ${sb.appendWindowEnd}`;
+    sb.finish(); // the trim ends: the first append starts
+    const mid = `${order.join()} ${sb._timestampOffset}`;
+    sb.finish(); // the first ends: the offset, then the second
+    sb.finish();
+    t('trim: held-back appends and writes are done in the order they were asked', readBack === '10 15 20' && mid === 'append@7 7' &&
+      order.join() === 'append@7,append@10' && sb._appendWindowStart === 15 && sb._appendWindowEnd === 20,
+      `${readBack} | ${mid} | ${order.join()} | ${sb._appendWindowStart}-${sb._appendWindowEnd}`);
+    sb.appendUpdates = false;
+    ms.readyState = 'closed';
+  }
+
   // ---- The player's own append comes first when the trim ends ----
   // Its updateend listener (added before the held-back append's) runs first
   // and appends its next piece: the held-back one then waits for that append
@@ -170,10 +361,11 @@ run(async () => {
     g.tick();
     let threw = null;
     try { sb.appendBuffer('A'); } catch (e) { threw = e.name; }
-    sb.finish(); // the trim ends: the player's B goes first
-    sb.finish(); // B ends: the held-back A goes in
-    t('trim: a held-back append waits for the player\'s own append, and is not lost',
-      sb.removed.length === 1 && threw === null && sb.appended.join() === 'B,A',
+    sb.finish(); // the trim ends: the player's listener asks for B, behind A
+    const first = sb.appended.join();
+    sb.finish(); // A ends: B goes in
+    t('trim: a held-back append goes in before what the player appends when the trim ends, and neither is lost',
+      sb.removed.length === 1 && threw === null && first === 'A' && sb.appended.join() === 'A,B',
       threw || `${sb.removed.length} removes, appended ${sb.appended.join()}`);
   }
 
@@ -244,6 +436,17 @@ run(async () => {
       sb.appended.length === 1, threw || `${sb.removed.length} removes, ${sb.appended.length} appends`);
     t('speed hook: the trim is in element time (content 120 s is 80 s)', sb.removed.length === 1 &&
       sb.removed[0][1] === 80, JSON.stringify(sb.removed));
+    // The first video's remove and timestampOffset during a trim wait for it
+    // too: the speed hook calls the prototype's, which the limit wraps.
+    sb._buf = [[0, 120]];
+    g.tick();
+    let held = null;
+    try { sb.timestampOffset = 30; sb.remove(150, 165); } catch (e) { held = e.name; }
+    const whileTrim = sb.removed.length;
+    sb.finish();
+    t('speed hook: the first video\'s remove and offset during a trim wait for it, in element time', held === null && whileTrim === 2 &&
+      sb.removed.length === 3 && sb.removed[2].join() === '100,110' && sb._timestampOffset === 20,
+      `${held} ${whileTrim} ${JSON.stringify(sb.removed)} ${sb._timestampOffset}`);
     hook.uninstall();
 
     // A SourceBuffer without one of the properties the hook converts: left

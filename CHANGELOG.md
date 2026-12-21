@@ -29,6 +29,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + DeArrow, random frames: when the server could not be asked for a video's frame, it is asked again when the video is shown a minute or more later, not left on the start frame for good.
 + Playback speed: the app's own sound player is closed once the video is, and no longer runs on until the next one.
 + Emoji in titles on webOS 3 and 4: when a tile gets another video's title, the emoji and the text after it from the one before are gone.
++ SponsorBlock, *Skip only once*: a part whose skip stopped at a part you skip by hand inside it is skipped to its end after that one, not left to play.
++ SponsorBlock, *Look for new parts*: parts that were all removed on the server while the video plays are no longer skipped.
++ Typing in the search with a keyboard: after an arrow key, Enter (or OK) opens what the arrow went to. It searched for the typed text.
++ *Sign in by itself* (*Settings, App*) can be changed with *Skip the questions* off too: its Off was in force there, with no way to turn it back.
++ Playback speed: rewinding many times at a speed other than 1x no longer fills the memory with sound that was already decoded.
++ Playback speed: the same speed picked again right after "Playback speed not available for this video" no longer plays without sound.
++ Playback speed: a live stream is not loaded again when the speed goes back to 1x.
++ DeArrow: a video whose first lookup failed gets its title and thumbnail once the server has answered.
++ DeArrow on webOS 3 to 5: the thumbnails the app draws itself, and the Blank one, no longer end in a part old browsers could not read.
++ *Watched videos* set to hidden: the row of the playlist that is playing stays whole.
++ What's New and the update window: a held OK or Back that closes it no longer goes on to YouTube behind it.
++ *Settings per account*: an account whose settings were lost from the TV's storage gets them back from the copy, not a new set over it.
++ Next and Previous chapter: with the comments or the description open, or the video over, they no longer press OK on what is in focus.
++ Sharper thumbnails: a server error is no longer remembered as "this video has no sharper thumbnail".
++ *Most replayed graph*: it no longer shrinks to one end of the bar when the video before was of another length.
++ AI label: a lookup that failed is tried again by itself, also when nothing moves on the screen.
++ Previews kept out of the history: the video playing behind *Search over the video* still counts as watched.
++ webOS 3 and 4: the memory limit of the player no longer gets in the way of the player's own clean-up and the end of the video.
++ DeArrow, *Remove Emojis and Fancy Text* on webOS 6 and newer: a title with a long row of joined emoji no longer holds the app up.
 
 ## [1.0.0] - 2026/12/19
 

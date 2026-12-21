@@ -824,7 +824,10 @@ function headExists(url) {
     }
     xhr.timeout = PROBE_TIMEOUT;
     xhr.onload = () => {
-      if (xhr.status < 200 || xhr.status >= 300) return resolve(false);
+      if (xhr.status === 404) return resolve(false);
+      // Any other error (429, 503) says nothing about this image: kept as a
+      // miss it would stay one across restarts.
+      if (xhr.status < 200 || xhr.status >= 300) return resolve(UNKNOWN);
       const length = parseInt(xhr.getResponseHeader('Content-Length'), 10);
       resolve(isNaN(length) ? null : length > PLACEHOLDER_MAX_BYTES);
     };

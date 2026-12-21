@@ -303,6 +303,13 @@ function onKeyDown(evt) {
     return;
   }
 
+  // An arrow moved the focus: the next Enter is OK on what it went to, not
+  // a submit of the typed text.
+  if (code >= 37 && code <= 40) {
+    lastTypedAt = 0;
+    return;
+  }
+
   if (code === KEY_ENTER) {
     // The remote's OK sends the same code: Enter submits only right after
     // keyboard typing. In native mode too: YouTube types by itself there but

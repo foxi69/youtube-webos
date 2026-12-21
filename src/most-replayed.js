@@ -37,6 +37,14 @@ let videoId = '';
 let uri = '';
 let lookupId = '';
 let askAgainAt = 0;
+// The markers `uri` was drawn from and the <video>'s length then: the element
+// may still have held the video before, or an ad, when the answer came.
+let drawn = null;
+
+const videoLength = () => {
+  const video = getVideo();
+  return video && isFinite(video.duration) ? video.duration : 0;
+};
 
 function write(next) {
   if (next === css && (!next || (styleEl && styleEl.isConnected))) return;
@@ -160,6 +168,7 @@ function tick() {
   if (changed || (id && !uri && Date.now() > askAgainAt)) {
     videoId = id;
     uri = '';
+    drawn = null;
     lastSig = '';
     write('');
     if (id) {
@@ -167,13 +176,23 @@ function tick() {
       askAgainAt = Date.now() + ASK_AGAIN_MS;
       getHeatmap(id).then((markers) => {
         if (lookupId !== id || videoId !== id || !timer) return;
-        const video = getVideo();
-        const duration = video && isFinite(video.duration) ? video.duration : 0;
+        const duration = videoLength();
         uri = markers ? buildHeatmapUri(markers, duration) : '';
+        drawn = uri ? { markers, duration } : null;
         draw();
       });
     }
     return;
+  }
+  // The length changed since (the video itself loaded): the graph follows it.
+  if (drawn) {
+    const duration = videoLength();
+    if (duration !== drawn.duration) {
+      drawn.duration = duration;
+      uri = buildHeatmapUri(drawn.markers, duration);
+      // Drawn again even when the new graph's text is as long as the old one's.
+      lastSig = '';
+    }
   }
   draw();
 }
@@ -189,6 +208,7 @@ function sync() {
     videoId = '';
     lookupId = '';
     uri = '';
+    drawn = null;
     lastSig = '';
     styledHost = null;
     write('');

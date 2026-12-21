@@ -47,7 +47,8 @@ export class ResolveCommandRegistry {
     }
 
     for (const [key, hook] of cmds) {
-      if (key in command) {
+      // Anything but an object is YouTube's resolver's to deal with.
+      if (command && typeof command === 'object' && key in command) {
         // A hook of ours that throws before it hands anything to YouTube's
         // resolver must not break the command: it goes to the resolver
         // instead. One that throws after (YouTube's resolver threw, or a

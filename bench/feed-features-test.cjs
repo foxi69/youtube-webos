@@ -276,6 +276,18 @@ run(async () => {
     const bad = badUrl.parse(next(null));
     t('a malformed list= in the address is no playlist, and breaks nothing',
       row(bad, 0) === 'listnew____' && row(bad, 1) === 'recnew_____' && badUrl.errors.length === 0, row(bad, 0) + ' | ' + row(bad, 1));
+    {
+      // Hide Watched Videos: the playlist's row stays whole too (a playlist
+      // watched before would lose its row), the recommendations are filtered.
+      const r = next('panel');
+      const rows = r.contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents;
+      rows[0].shelfRenderer.content.horizontalListRenderer.items = [inList(tile('listseen___', { watched: 100 })), inList(tile('listseen2__', { watched: 95 }))];
+      rows[1].shelfRenderer.content.horizontalListRenderer.items = [tile('recseen____', { watched: 100 }), tile('recopen____')];
+      const seen = boot({ hideWatchedVideos: true }).parse(r);
+      const left = seen.contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents;
+      t('Hide Watched Videos keeps the row of the playlist being played whole',
+        left.length === 2 && row(seen, 0) === 'listseen___,listseen2__' && row(seen, 1) === 'recopen____', left.length + ' rows: ' + row(seen, 0));
+    }
     t('no jsdomError (Hide Videos Older Than)', errors.length === 0, errors[0]);
   }
 
@@ -508,6 +520,23 @@ run(async () => {
         .showMenuCommand.menu.menuRenderer.items.map((x) => x.menuServiceItemRenderer.text.runs[0].text).join('|'));
       t('long press: a tile without a channel gets no Block channel entry, one with a channel does',
         nameless === 'Save|Add to queue' && named === 'Save|Add to queue|Block channel: Chan', nameless + ' / ' + named);
+    }
+    {
+      // The first lines as YouTube sends them to a TV (webOS 26, 2026-12-21),
+      // on a channel's own page: its own video names no channel (an icon with
+      // no text, then the views and the age), a video made with another
+      // channel names both, with the views and the age after them.
+      const item = (text) => ({ lineItemRenderer: text === null ? {} : { text: { simpleText: text } } });
+      const menuOf = (id, texts) => {
+        const one = tile(id, { longPress: menu });
+        one.tileRenderer.metadata.tileMetadataRenderer.lines[0].lineRenderer.items = texts.map(item);
+        return itemsOf(parse(browse([one])))[0].tileRenderer.onLongPressCommand
+          .showMenuCommand.menu.menuRenderer.items.map((x) => x.menuServiceItemRenderer.text.runs[0].text).join('|');
+      };
+      const own = menuOf('ownpage0001', [null, '1,2 M', '   ', '9 napja']);
+      const shared = menuOf('ownpage0002', ['YouTube and Lilly Singh', '   ', null, '685 E', '   ', '3 napja']);
+      t('long press: a channel page\'s own video (no channel on its line) gets no Block channel, one that names a channel before its views does',
+        own === 'Save|Add to queue' && shared === 'Save|Add to queue|Block channel: YouTube and Lilly Singh', own + ' / ' + shared);
     }
     {
       // A response no schema knows goes through the fallback walk, which finds

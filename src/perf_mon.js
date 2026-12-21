@@ -605,6 +605,8 @@ export {};
     return BUNDLE_RE.test(stack);
   }
 
+  // Wall clock of the monitor's start, against times the modules store.
+  var BOOT_WALL = Date.now();
   var originCache = new WeakMap();
   // A frame of a function named after one of the patched APIs (V8 names
   // `window.setTimeout = function () {}` "window.setTimeout"), or a built-in.
@@ -649,6 +651,9 @@ export {};
     // fallbacks only say which module, once the caller is ours: YouTube has
     // functions called init or start too.
     var ours = isOurCode(callerFrame) || !!moduleFromStack(callerFrame);
+    // The caller is a script of somebody else's, by its address: never taken
+    // for ours through the context it was called in (inheritContext).
+    var foreign = !ours && /https?:\/\//.test(callerFrame) && callerFrame.indexOf('eval') === -1;
     var reg = ours && name && registryIndex[name] ? registryIndex[name] : null;
     var mod = null;
     if (ours) {
@@ -660,6 +665,7 @@ export {};
       role: reg ? reg.role : (hint && hint.role) || null,
       cost: reg ? reg.cost : null,
       ours: ours,
+      foreign: foreign,
       key: (mod || (ours ? 'foxtended' : 'yt')) + ':' + (name || (hint && hint.fn) || 'anon')
     };
     originCache.set(fn, o);
@@ -685,6 +691,19 @@ export {};
   //    attribution, so a timer scheduled by resolveQuality is still charged
   //    to thumbnail-quality.js when it eventually fires.
   // ===================================================================
+
+  /**
+   * The origin of a timer or frame callback whose caller could not be told as
+   * ours: the context it was set in, when that is ours. Not for a caller known
+   * as YouTube's (origin.foreign): YouTube's handler run inside one of our
+   * callbacks (a key we send, a player call) sets its own timers and frame
+   * loops there, and they would be charged to our module for good.
+   */
+  function inheritContext(origin) {
+    if (origin.ours || origin.foreign) return origin;
+    var inherited = currentContext();
+    return inherited && inherited.ours ? inherited : origin;
+  }
 
   var ledger = {};
   var moduleMeters = {};
@@ -836,6 +855,7 @@ export {};
     shadowRoots: 0,
     /** Synthetic (untrusted) YELLOW presses — screensaver-fix's keep-alive. */
     syntheticYellow: 0,
+    keysSeen: 0,
 
     page: 'boot',
     pageSince: now(),
@@ -1470,11 +1490,7 @@ export {};
 
     window.setTimeout = function patchedSetTimeout(fn, delay) {
       if (typeof fn !== 'function') return origSetTimeout.apply(window, arguments);
-      var origin = originOf(fn, null, patchedSetTimeout);
-      if (!origin.ours) {
-        var inherited = currentContext();
-        if (inherited && inherited.ours) origin = inherited;
-      }
+      var origin = inheritContext(originOf(fn, null, patchedSetTimeout));
       STATS.timers.created.hit();
       var extra = Array.prototype.slice.call(arguments, 2);
       var wrapped = function () {
@@ -1490,11 +1506,7 @@ export {};
 
     window.setInterval = function patchedSetInterval(fn, delay) {
       if (typeof fn !== 'function') return origSetInterval.apply(window, arguments);
-      var origin = originOf(fn, null, patchedSetInterval);
-      if (!origin.ours) {
-        var inherited = currentContext();
-        if (inherited && inherited.ours) origin = inherited;
-      }
+      var origin = inheritContext(originOf(fn, null, patchedSetInterval));
       var extra = Array.prototype.slice.call(arguments, 2);
       var rec = {
         id: null,
@@ -1535,11 +1547,7 @@ export {};
       var origRaf = window.requestAnimationFrame;
       window.requestAnimationFrame = function patchedRaf(fn) {
         if (typeof fn !== 'function') return origRaf.apply(window, arguments);
-        var origin = originOf(fn, null, patchedRaf);
-        if (!origin.ours) {
-          var inherited = currentContext();
-          if (inherited && inherited.ours) origin = inherited;
-        }
+        var origin = inheritContext(originOf(fn, null, patchedRaf));
         var wrapped = function (ts) {
           STATS.raf.counter.hit();
           var t0 = now();
@@ -1711,6 +1719,7 @@ export {};
     if (!proto || proto === Object.prototype) return false;
     if (wrappedProtos.has(proto)) return false;
     wrappedProtos.add(proto);
+    protoWrappedAt[moduleName] = now();
 
     var names = Object.getOwnPropertyNames(proto);
     var wrappedCount = 0;
@@ -1720,6 +1729,13 @@ export {};
       var desc = Object.getOwnPropertyDescriptor(proto, name);
       if (!desc || !desc.value || typeof desc.value !== 'function') continue;
       if (!desc.writable || !desc.configurable) continue;
+      // The instance made before this (the constructor ran) may hold its own
+      // bound copy of the method, as handleTimeUpdate: that one calls the
+      // function itself, past the wrapper below, and is never counted.
+      for (var own in obj) {
+        if (!Object.prototype.hasOwnProperty.call(obj, own) || typeof obj[own] !== 'function') continue;
+        if (own === name || obj[own].name === 'bound ' + name) boundCopies[moduleName + ':' + name] = true;
+      }
 
       (function (name, fn) {
         // The prototype we are walking is the authority on which module this
@@ -1963,13 +1979,6 @@ export {};
       recentMs: e.meter.window(3000).ms,
       lastSeen: e.lastSeen
     };
-  }
-  function anyFnRan(module, fns) {
-    for (var i = 0; i < fns.length; i++) {
-      var s = fnStats(module, fns[i]);
-      if (s && s.calls > 0) return true;
-    }
-    return false;
   }
   // thumbnail-quality.js's DOM_SELECTOR: if the module changes what it reads,
   // change this line with it.
@@ -2360,18 +2369,26 @@ export {};
       probe: function () {
         var player = byId('ytlr-player__player-container-player');
         if (!player) return { state: 'armed', detail: 'Player element not mounted yet.' };
-        var applied = fnStats('video-quality.js', 'setQualityOnPlayer');
+        // setQualityOnPlayer is called directly, never through a hooked API,
+        // so it is not in the ledger: its note of the range it set is read.
+        var applied = null;
+        try {
+          var note = nativeParse(window.localStorage.getItem('foxtended-force-record') || 'null');
+          if (note && note.setAt >= BOOT_WALL) applied = { calls: 1, level: note.setLevel };
+        } catch {
+          /* storage denied, or not JSON */
+        }
         var poll = STATS.timers.active;
         var polling = false;
         for (var id in poll) {
           if (poll[id].origin && poll[id].origin.module === 'video-quality.js') polling = true;
         }
         return {
-          state: applied && applied.calls ? 'firing' : 'armed',
+          state: applied ? 'firing' : 'armed',
           detail:
-            (applied && applied.calls ? 'Quality applied ' + applied.calls + 'x. ' : 'Attached, no upgrade yet. ') +
+            (applied ? 'Quality range set this session (' + applied.level + '). ' : 'Attached, no upgrade yet. ') +
             (polling ? 'Fallback state poll is running (native listener failed).' : 'Using the native onStateChange listener.'),
-          data: { applied: applied ? applied.calls : 0, fallbackPolling: polling }
+          data: { applied: applied ? 1 : 0, fallbackPolling: polling }
         };
       }
     },
@@ -2515,10 +2532,22 @@ export {};
         'with CSS hiding the flash while it happens.',
       fns: ['attemptActiveBypass', 'disableWhosWatching', 'finalizeBypass'],
       probe: function () {
-        var ran = anyFnRan('auto-login.js', ['attemptActiveBypass', 'disableWhosWatching']);
+        // The module's functions are called directly and are not in the
+        // ledger: what disableWhosWatching leaves is read, a selector record
+        // dated days ahead.
+        var ran = false;
+        try {
+          var actions = nativeParse(window.localStorage.getItem('yt.leanback.default::recurring_actions') || 'null');
+          actions = actions && actions.data && actions.data.data;
+          for (var a in actions) {
+            if (actions[a] && actions[a].lastFired > Date.now() + 24 * 60 * 60 * 1000) ran = true;
+          }
+        } catch {
+          /* storage denied, or not JSON */
+        }
         return {
           state: ran ? 'firing' : 'armed',
-          detail: ran ? 'Bypass attempted this session.' : 'Waiting for an account selector screen.'
+          detail: ran ? '"Who\'s watching" is dated ahead: the selector is skipped.' : 'Waiting for an account selector screen.'
         };
       }
     },
@@ -2634,7 +2663,14 @@ export {};
       expect: 'The inline playback preference is written so shelf tiles autoplay (or do not).',
       fns: ['setInlinePlayback', 'initPreviews'],
       probe: function () {
-        var ran = anyFnRan('auto-login.js', ['setInlinePlayback', 'initPreviews']);
+        // Called directly, so not in the ledger: the note setInlinePlayback
+        // keeps of YouTube's own value while it holds the preference is read.
+        var ran = false;
+        try {
+          ran = window.localStorage.getItem('foxtended-inline-playback-saved') !== null;
+        } catch {
+          /* storage denied */
+        }
         return {
           state: ran ? 'firing' : 'armed',
           detail: 'Mode: ' + cfgGet('videoPreviews')
@@ -2662,13 +2698,14 @@ export {};
         var page = STATS.page;
         // The keep-alive is an anonymous arrow inside window.setInterval, so it
         // carries no name and (in an eval-hosted bundle) no file URL either.
-        // A 30s interval is unique to this module in this codebase, so match on
-        // the delay and treat module attribution as a bonus, not a requirement.
+        // A 30s interval is unique to this module in this codebase (auto-login.js
+        // has one of 60s), so match on the delay and treat module attribution
+        // as a bonus, not a requirement.
         var keepAlive = false;
         var keepAliveOwned = false;
         for (var id in STATS.timers.active) {
           var t = STATS.timers.active[id];
-          if (t.delay >= 25000 && t.delay <= 60000) {
+          if (t.delay === 30000) {
             keepAlive = true;
             if (t.origin && t.origin.module === 'screensaver-fix.js') keepAliveOwned = true;
           }
@@ -2739,10 +2776,11 @@ export {};
       expect: 'A capture-phase keydown listener maps colour and number keys to actions.',
       fns: ['eventHandler', 'handleShortcutAction'],
       probe: function () {
-        var s = fnStats('ui.js', 'eventHandler');
+        // Counted by the monitor's own keydown listener: the perf build's
+        // minifier renames eventHandler, so the ledger has no such entry.
         return {
-          state: s && s.calls ? 'firing' : 'armed',
-          detail: s ? s.calls + ' key events routed.' : 'No key events yet this session.'
+          state: STATS.keysSeen ? 'firing' : 'armed',
+          detail: STATS.keysSeen ? STATS.keysSeen + ' key events seen.' : 'No key events yet this session.'
         };
       }
     }
@@ -4414,6 +4452,7 @@ export {};
           STATS.syntheticYellow++;
           return;
         }
+        STATS.keysSeen++;
 
         if (isTogglePress(evt, code)) {
           consume(evt);
@@ -4467,13 +4506,24 @@ export {};
 
   var domTick = 0;
 
+  /**
+   * safe(), its time added to the monitor's own load: the tick's rules and
+   * DOM count and the sweeps run with the cluster closed too, when the
+   * overlay's redraw (updateUI) adds nothing.
+   */
+  function selfTimed(fn, label) {
+    var t0 = now();
+    safe(fn, label);
+    STATS.selfMeter.add(now() - t0);
+  }
+
   function boot() {
     installVitals();
     installRemote();
     pollForPrototypes();
 
     nativeSetInterval(function () {
-      safe(function () {
+      selfTimed(function () {
         domTick++;
         if (domTick % OPTIONS.domCountEveryNTicks === 0) {
           countDom();
@@ -4493,7 +4543,7 @@ export {};
     onPageChange(function (page, prev) {
       console.info('[PERF] page ' + prev + ' \u2192 ' + page + '; sweeping in ' + OPTIONS.sweepDelayMs + 'ms');
       nativeSetTimeout(function () {
-        safe(function () {
+        selfTimed(function () {
           runSweep(page, 'navigation from ' + prev);
         }, 'sweep');
       }, OPTIONS.sweepDelayMs);
@@ -4501,9 +4551,12 @@ export {};
       // description, SponsorBlock needs segments back from the network. At
       // 1.2s all three look stalled; at 6s the verdict is real. Only the later
       // sweep is allowed to raise an alarm.
+      // Not after a later navigation, even one to a page of the same kind:
+      // that one has its own settled sweep coming.
+      var nav = STATS.navCount;
       nativeSetTimeout(function () {
-        safe(function () {
-          if (STATS.page !== page) return;
+        selfTimed(function () {
+          if (STATS.navCount !== nav) return;
           runSweep(page, 'settled (' + Math.round(OPTIONS.lateSweepMs / 1000) + 's after ' + page + ')');
         }, 'lateSweep');
       }, OPTIONS.lateSweepMs);
@@ -4511,7 +4564,7 @@ export {};
 
     checkPage();
     nativeSetTimeout(function () {
-      safe(function () {
+      selfTimed(function () {
         runSweep(STATS.page, 'startup');
       }, 'startupSweep');
     }, 3000);
@@ -4612,6 +4665,8 @@ export {};
         return null;
       }
       var results = [];
+      // Read before the loops below, whose own parses go through the hook too.
+      var rate = STATS.json.totalMeter.window(5000).count / 5;
       for (var p = 0; p < payloads.length; p++) {
         var text = payloads[p];
         var t0 = now();
@@ -4630,7 +4685,6 @@ export {};
       }
       console.log('[PERF] calibration over ' + n + ' iterations per payload:');
       (console.table || console.log).call(console, results);
-      var rate = STATS.json.totalMeter.window(5000).count / 5;
       if (rate > 0) {
         var avg = 0;
         for (var k = 0; k < results.length; k++) avg += results[k].modUsPerCall;

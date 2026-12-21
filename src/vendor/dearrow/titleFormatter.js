@@ -634,12 +634,15 @@ export function cleanEmojis(title) {
   // \uFE0E is similar but makes colored emojis into non colored ones
   // \u200D is the zero width joiner, it joins emojis together
 
+  // [foxtended] The group after each emoji was (?:\uFE0F?\uFE0E?\p{Emoji_Modifier}?\u200D?)*:
+  // the same strings, but a run of emoji joined with a selector and a joiner
+  // could be split in two ways at each, and the time doubled with every one.
   const cleaned = title
   // Clear extra spaces between emoji "words"
-  .replace(uRegExp(" ((?=\\p{Extended_Pictographic}|\u2606)(?=[^\uD83C\uDD70\uD83C\uDD8E\uD83C\uDD71\uD83C\uDD91\uD83C\uDD7E])\\S(?:\\uFE0F?\\uFE0E?\\p{Emoji_Modifier}?\\u200D?)*)+(?= )", "ug"), "")
+  .replace(uRegExp(" ((?=\\p{Extended_Pictographic}|\u2606)(?=[^\uD83C\uDD70\uD83C\uDD8E\uD83C\uDD71\uD83C\uDD91\uD83C\uDD7E])\\S(?:[\\uFE0F\\uFE0E\\u200D]|\\p{Emoji_Modifier})*)+(?= )", "ug"), "")
   // Emojis in between letters should be spaces, varient selector is allowed before to allow B emoji
-  .replace(uRegExp("(\\p{L}|[\\uFE0F\\uFE0E\uD83C\uDD8E\uD83C\uDD91])(?:(?=\\p{Extended_Pictographic}|\u2606)(?=[^\uD83C\uDD70\uD83C\uDD8E\uD83C\uDD71\uD83C\uDD91\uD83C\uDD7E])\\S(?:\\uFE0F?\\uFE0E?\\p{Emoji_Modifier}?\\u200D?)*)+(?=\\p{L}|[\uD83C\uDD70\uD83C\uDD8E\uD83C\uDD71\uD83C\uDD91\uD83C\uDD7E])", "ug"), "$1 ").
-  replace(uRegExp("(?=\\p{Extended_Pictographic}|\u2606)(?=[^\uD83C\uDD70\uD83C\uDD8E\uD83C\uDD71\uD83C\uDD91\uD83C\uDD7E])\\S(?:\\uFE0F?\\uFE0E?\\p{Emoji_Modifier}?\\u200D?)*", "ug"), "").
+  .replace(uRegExp("(\\p{L}|[\\uFE0F\\uFE0E\uD83C\uDD8E\uD83C\uDD91])(?:(?=\\p{Extended_Pictographic}|\u2606)(?=[^\uD83C\uDD70\uD83C\uDD8E\uD83C\uDD71\uD83C\uDD91\uD83C\uDD7E])\\S(?:[\\uFE0F\\uFE0E\\u200D]|\\p{Emoji_Modifier})*)+(?=\\p{L}|[\uD83C\uDD70\uD83C\uDD8E\uD83C\uDD71\uD83C\uDD91\uD83C\uDD7E])", "ug"), "$1 ").
+  replace(uRegExp("(?=\\p{Extended_Pictographic}|\u2606)(?=[^\uD83C\uDD70\uD83C\uDD8E\uD83C\uDD71\uD83C\uDD91\uD83C\uDD7E])\\S(?:[\\uFE0F\\uFE0E\\u200D]|\\p{Emoji_Modifier})*", "ug"), "").
   trim();
 
   if (cleaned.length > 0) {

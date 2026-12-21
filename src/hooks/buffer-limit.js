@@ -78,6 +78,145 @@ function trimSourceBuffer(sb, now) {
   }
 }
 
+var patchedProtos = [];
+var queued = '__foxtendedQueued';
+var afterDrain = '__foxtendedAfterDrain';
+
+/**
+ * What the player asks of a SourceBuffer while a trim of ours runs (an append,
+ * a remove, a timestampOffset...) throws InvalidStateError there. It is kept
+ * instead, and done in the order it was asked once the buffer is idle: an
+ * append makes the buffer busy again, and the rest waits for its end.
+ * While anything is kept, what the player asks in its own updateend listener
+ * (which runs before ours) goes behind it, so nothing overtakes.
+ * True when `op` was kept; false when the caller is to do it now.
+ */
+function holdOnBuffer(sb, op) {
+  var queue = sb[queued];
+  if (!queue) {
+    if (!(sb.updating && sb[trimming])) return false;
+    queue = sb[queued] = [];
+    var drain = function () {
+      sb[trimming] = false;
+      while (queue.length && !sb.updating) {
+        try {
+          queue.shift()();
+        } catch (e) {
+          log('held-back call failed', e && e.message);
+        }
+      }
+      if (!queue.length) {
+        sb.removeEventListener('updateend', drain); // no {once:true} on CR38
+        sb[queued] = null;
+      }
+      // The source's calls held behind these go on: to the update one of them
+      // started, or in now (a write starts none, so no updateend would say so).
+      var after = sb[afterDrain];
+      sb[afterDrain] = null;
+      if (after) for (var i = 0; i < after.length; i++) after[i]();
+    };
+    sb.addEventListener('updateend', drain);
+  }
+  queue.push(op);
+  return true;
+}
+
+/**
+ * The first SourceBuffer of `ms` that is updating (ours only, a trim, or any),
+ * or that still holds back calls of the player's: those go in when its drain
+ * runs, and the source's calls were asked after them.
+ */
+function busyBuffer(ms, any) {
+  var buffers = ms.sourceBuffers || [];
+  for (var i = 0; i < buffers.length; i++) {
+    var sb = buffers[i];
+    if (sb && ((sb.updating && (any || sb[trimming])) || (sb[queued] && sb[queued].length))) return sb;
+  }
+  return null;
+}
+
+/**
+ * The same for a MediaSource, whose endOfStream() and duration throw while
+ * any of its buffers is updating: kept only for a trim of ours (without one
+ * the call is the player's own business, an InvalidStateError included), and
+ * then until every buffer is idle, the one the player appends to meanwhile
+ * too, or the call would throw with nobody to hear it.
+ */
+function holdOnSource(ms, op) {
+  var queue = ms['__foxtendedQueued'];
+  // Behind the calls already waiting, so that they go in as they were asked.
+  if (queue) {
+    queue.push(op);
+    return true;
+  }
+  if (!busyBuffer(ms, false)) return false;
+  queue = ms['__foxtendedQueued'] = [op];
+  var drain = function () {
+    while (queue.length) {
+      // Ended or closed meanwhile: the call is dropped, and told so.
+      var dropped = ms.readyState !== 'open';
+      var sb = dropped ? null : busyBuffer(ms, true);
+      if (sb) {
+        waitFor(sb);
+        return;
+      }
+      try {
+        queue.shift()(dropped);
+      } catch (e) {
+        log('held-back call failed', e && e.message);
+      }
+    }
+    ms['__foxtendedQueued'] = null;
+  };
+  var waitFor = function (sb) {
+    var fired = false;
+    var onDone = function () {
+      if (fired) return;
+      fired = true;
+      sb.removeEventListener('updateend', onDone);
+      ms.removeEventListener('sourceclose', onDone);
+      drain();
+    };
+    // An idle buffer with calls still held: its drain runs them in this
+    // updateend, which a listener added now would not hear.
+    if (sb.updating) sb.addEventListener('updateend', onDone);
+    else (sb[afterDrain] || (sb[afterDrain] = [])).push(onDone);
+    // A source taken off its video ends no update: the calls are dropped then.
+    ms.addEventListener('sourceclose', onDone);
+  };
+  drain();
+  return true;
+}
+
+/**
+ * A property whose write throws InvalidStateError while a buffer is updating
+ * (a SourceBuffer's timestampOffset and append window, a MediaSource's
+ * duration): kept by `hold` like a call, and read back as written meanwhile.
+ * Chromium 38 (webOS 3) has these on the instances, where they cannot be
+ * replaced: there such a write still throws.
+ */
+function patchSetter(proto, prop, hold) {
+  var desc = Object.getOwnPropertyDescriptor(proto, prop);
+  if (!desc || !desc.get || !desc.set || !desc.configurable) return;
+  var held = '__foxtendedHeld_' + prop; // [the last value written, writes kept]
+  Object.defineProperty(proto, prop, {
+    configurable: true,
+    enumerable: desc.enumerable,
+    get: function () {
+      return this[held] ? this[held][0] : desc.get.call(this);
+    },
+    set: function (value) {
+      var self = this;
+      var kept = hold(self, function (dropped) {
+        if (--self[held][1] === 0) self[held] = null;
+        if (!dropped) desc.set.call(self, value);
+      });
+      if (!kept) desc.set.call(self, value);
+      else self[held] = [value, (self[held] ? self[held][1] : 0) + 1];
+    }
+  });
+}
+
 /**
  * webOS 3 (Chromium 38) does not expose the `SourceBuffer` interface object as
  * a global, so we cannot touch `SourceBuffer.prototype` directly. Instances
@@ -91,8 +230,6 @@ function trimSourceBuffer(sb, now) {
  * (speed/mse-hook.js), and when that came first the real ones stayed
  * unguarded.
  */
-var patchedProtos = [];
-
 function patchAppend(sb) {
   var proto = Object.getPrototypeOf ? Object.getPrototypeOf(sb) : sb.__proto__;
   if (!proto || typeof proto.appendBuffer !== 'function') {
@@ -102,36 +239,45 @@ function patchAppend(sb) {
   if (patchedProtos.indexOf(proto) !== -1) return;
 
   patchedProtos.push(proto);
-  var origAppend = proto.appendBuffer;
+  patchSetter(proto, 'timestampOffset', holdOnBuffer);
+  patchSetter(proto, 'appendWindowStart', holdOnBuffer);
+  patchSetter(proto, 'appendWindowEnd', holdOnBuffer);
 
+  var origAppend = proto.appendBuffer;
   proto.appendBuffer = function (data) {
     var self = this;
-    if (self.updating && self[trimming]) {
-      var onDone = function () {
-        // The player's own updateend listener runs first and may append: then
-        // ours waits for that one to finish, instead of throwing
-        // InvalidStateError and dropping the data (from #129).
-        // ponytail: the held-back piece then goes in after the player's newer
-        // one(s), and only once the player leaves an updateend without an
-        // append; lost outright before. Re-queue it ahead of the player's if
-        // an old TV shows gaps.
-        if (self.updating) return;
-        self.removeEventListener('updateend', onDone); // no {once:true} on CR38
-        self[trimming] = false;
-        try {
-          origAppend.call(self, data);
-        } catch (e) {
-          log('deferred append failed', e && e.message);
-        }
-      };
-      self.addEventListener('updateend', onDone);
-      return;
-    }
+    if (holdOnBuffer(self, function () { origAppend.call(self, data); })) return;
     self[trimming] = false;
     return origAppend.call(self, data);
   };
 
+  // The player's own remove() while ours runs waits for it the same way.
+  var origRemove = proto.remove;
+  if (typeof origRemove === 'function') {
+    proto.remove = function (start, end) {
+      var self = this;
+      if (holdOnBuffer(self, function () { origRemove.call(self, start, end); })) return;
+      return origRemove.call(self, start, end);
+    };
+  }
+
   log('appendBuffer patched via instance prototype');
+}
+
+/**
+ * endOfStream() called while our remove() runs (the last piece is in, the
+ * trim is under way) waits for it; so does a duration written then.
+ */
+function patchEndOfStream() {
+  patchSetter(MediaSource.prototype, 'duration', holdOnSource);
+  var origEnd = MediaSource.prototype.endOfStream;
+  if (typeof origEnd !== 'function') return;
+  MediaSource.prototype.endOfStream = function () {
+    var ms = this;
+    var args = arguments;
+    if (holdOnSource(ms, function (dropped) { if (!dropped) origEnd.apply(ms, args); })) return;
+    return origEnd.apply(ms, args);
+  };
 }
 
 function tick() {
@@ -163,6 +309,8 @@ export function initBufferLimit(options) {
   if (options.retainBehindSecs) RETAIN_BEHIND_SECS = options.retainBehindSecs;
   if (options.minTrimSecs) MIN_TRIM_SECS = options.minTrimSecs;
   if (options.trimIntervalMs) TRIM_INTERVAL_MS = options.trimIntervalMs;
+
+  patchEndOfStream();
 
   // Track MediaSources so we can reach their SourceBuffers later.
   var origAdd = MediaSource.prototype.addSourceBuffer;

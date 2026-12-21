@@ -19,7 +19,6 @@ const NEEDS = [
   ['enableDeArrow', 'Turn on DeArrow first.', ['dearrowShowBadge', 'dearrowCrowdTitles', 'dearrowCleanEmojis']],
   ['dearrowCrowdThumbnails', 'Turn on Better pictures first.', ['dearrowThumbnailFallback']],
   ['enablePlaybackSpeed', 'Turn on the speed menu first.', ['rememberPlaybackSpeed']],
-  ['enableAutoLogin', 'Turn on Skip the questions first.', ['autoSelectAccount']],
   ['enableOledCareMode', 'Turn on OLED care first.', ['videoShelfOpacity']]
 ];
 // Never waiting for Ads or SponsorBlock, though they stand beside rows that do.
@@ -63,6 +62,10 @@ run(async () => {
   setting(win, 'enableSponsorBlock').set(false);
   setting(win, 'enableDeArrow').set(false);
   t(n('the first rows, AI videos, the time saved and the parts wait for nothing'), FREE.every((key) => !setting(win, key).dead));
+  // Its Off (ask who is watching on every start) acts without Skip the questions too.
+  setting(win, 'enableAutoLogin').set(false);
+  t(n('Skip the questions off: Sign in by itself can still be changed'), !setting(win, 'autoSelectAccount').dead);
+  setting(win, 'enableAutoLogin').set(true);
 
   // The clock's rows, and the one that OLED care keeps on.
   const clock = ['clockDuringPlayback', 'clockHiddenInMenus', 'showWatchTime', 'clockBackground'];
