@@ -80,6 +80,7 @@ function trimSourceBuffer(sb, now) {
 
 var patchedProtos = [];
 var queued = '__foxtendedQueued';
+var afterDrain = '__foxtendedAfterDrain';
 
 /**
  * What the player asks of a SourceBuffer while a trim of ours runs (an append,
@@ -104,9 +105,15 @@ function holdOnBuffer(sb, op) {
           log('held-back call failed', e && e.message);
         }
       }
-      if (queue.length) return;
-      sb.removeEventListener('updateend', drain); // no {once:true} on CR38
-      sb[queued] = null;
+      if (!queue.length) {
+        sb.removeEventListener('updateend', drain); // no {once:true} on CR38
+        sb[queued] = null;
+      }
+      // The source's calls held behind these go on: to the update one of them
+      // started, or in now (a write starts none, so no updateend would say so).
+      var after = sb[afterDrain];
+      sb[afterDrain] = null;
+      if (after) for (var i = 0; i < after.length; i++) after[i]();
     };
     sb.addEventListener('updateend', drain);
   }
@@ -114,12 +121,16 @@ function holdOnBuffer(sb, op) {
   return true;
 }
 
-/** The first SourceBuffer of `ms` that is updating: ours only (a trim), or any. */
+/**
+ * The first SourceBuffer of `ms` that is updating (ours only, a trim, or any),
+ * or that still holds back calls of the player's: those go in when its drain
+ * runs, and the source's calls were asked after them.
+ */
 function busyBuffer(ms, any) {
   var buffers = ms.sourceBuffers || [];
   for (var i = 0; i < buffers.length; i++) {
     var sb = buffers[i];
-    if (sb && sb.updating && (any || sb[trimming])) return sb;
+    if (sb && ((sb.updating && (any || sb[trimming])) || (sb[queued] && sb[queued].length))) return sb;
   }
   return null;
 }
@@ -158,12 +169,18 @@ function holdOnSource(ms, op) {
     ms['__foxtendedQueued'] = null;
   };
   var waitFor = function (sb) {
+    var fired = false;
     var onDone = function () {
+      if (fired) return;
+      fired = true;
       sb.removeEventListener('updateend', onDone);
       ms.removeEventListener('sourceclose', onDone);
       drain();
     };
-    sb.addEventListener('updateend', onDone);
+    // An idle buffer with calls still held: its drain runs them in this
+    // updateend, which a listener added now would not hear.
+    if (sb.updating) sb.addEventListener('updateend', onDone);
+    else (sb[afterDrain] || (sb[afterDrain] = [])).push(onDone);
     // A source taken off its video ends no update: the calls are dropped then.
     ms.addEventListener('sourceclose', onDone);
   };

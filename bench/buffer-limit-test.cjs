@@ -55,9 +55,25 @@ function installGlobals() {
       this.removed.push([start, end]);
       this.updating = true;
     }
+    // As in a browser: a listener added while an event is dispatched does not
+    // hear that event (Node's EventTarget calls it).
+    addEventListener(type, fn, options) {
+      if (this._dispatching) this._late.push([type, fn, options]);
+      else super.addEventListener(type, fn, options);
+    }
+    removeEventListener(type, fn, options) {
+      if (this._late) this._late = this._late.filter((l) => !(l[0] === type && l[1] === fn));
+      super.removeEventListener(type, fn, options);
+    }
     finish() {
       this.updating = false;
+      this._dispatching = true;
+      this._late = [];
       this.dispatchEvent(new Event('updateend'));
+      this._dispatching = false;
+      const late = this._late;
+      this._late = null;
+      for (const l of late) super.addEventListener(l[0], l[1], l[2]);
     }
   }
   for (const prop of ['timestampOffset', 'appendWindowStart', 'appendWindowEnd']) {
@@ -217,6 +233,33 @@ run(async () => {
     t('trim: a held-back endOfStream waits for another buffer\'s append as well', ended === 2 && audio.updating, String(ended));
     audio.finish();
     t('trim: ...and ends the stream once that is done', ended === 3, String(ended));
+
+    // A remove asked during the trim, and endOfStream from the player's own
+    // updateend listener (it runs before ours, when the buffer is idle but the
+    // remove still held back): the stream ends after that remove, not before.
+    const endsAfter = () => { sb.removeEventListener('updateend', endsAfter); ms.endOfStream(); };
+    sb.addEventListener('updateend', endsAfter);
+    sb._buf = [[0, 320]];
+    g.tick();
+    sb.remove(280, 290);
+    let endThrew = null;
+    try { sb.finish(); } catch (e) { endThrew = e.name; }
+    t('trim: endOfStream as the trim ends waits for the remove still held back',
+      endThrew === null && ended === 3 && sb.updating && sb.removed[sb.removed.length - 1].join() === '280,290',
+      `${endThrew} ${ended} ${sb.updating} ${JSON.stringify(sb.removed)}`);
+    sb.finish();
+    t('trim: ...and ends the stream once it is done', ended === 4, String(ended));
+
+    // Only a write held back, which starts no update: no updateend follows it,
+    // so the stream is ended as soon as the write is in.
+    const endsAfterWrite = () => { sb.removeEventListener('updateend', endsAfterWrite); ms.endOfStream(); };
+    sb.addEventListener('updateend', endsAfterWrite);
+    sb._buf = [[0, 320]];
+    g.tick();
+    sb.timestampOffset = 9;
+    sb.finish();
+    t('trim: endOfStream as the trim ends, behind a held-back write only, ends the stream right after it',
+      ended === 5 && sb._timestampOffset === 9 && !sb.updating, `${ended} ${sb._timestampOffset} ${sb.updating}`);
 
     // A timestampOffset and a duration written while the trim runs wait for it
     // as well, and the offset is in before the append held back after it.
