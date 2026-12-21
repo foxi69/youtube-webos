@@ -24,6 +24,8 @@ const LINE = 100;
 const VIEW = 704;
 
 const { t, run } = createReporter();
+// More than the drawing of the left menu had room for at first: the last ones must be seen in it too.
+const SIDEBAR = ['Music', 'Live', 'Gaming', 'Sports', 'News', 'Movies', 'Learning', 'Fashion', 'Podcasts'];
 
 /** Each line of the list under the one before it, LINE high. */
 function installLayout(win) {
@@ -49,7 +51,10 @@ run(async () => {
       checkForUpdates: false, showWhatsNew: false, sbTimeSaved: 3725, sbSkipCount: 7
     },
     // Set before the environment, which takes it away again in a legacy run.
-    setup(w) { w.fetch = () => new Promise(() => {}); },
+    setup(w) {
+      w.fetch = () => new Promise(() => {});
+      w.localStorage.setItem('foxtended-sidebar-entries', JSON.stringify(SIDEBAR.map((title) => ({ id: `FE${title}`, title }))));
+    },
     beforeEval: installLayout
   });
   await wait(50);
@@ -349,9 +354,101 @@ run(async () => {
   const clocks = [0, 1, 2].map(() => { press(KEY.DOWN); return drawing(); });
   t(n('the choices of the clock are seen in a drawing'), clocks.every((x) => x && !/var\(--/.test(x)) && clocks[0] !== clocks[1], clocks.map((x) => x.length).join());
   press(KEY.BACK);
-  setting(win, 'searchType').open();
-  t(n('a choice no drawing shows has none'), drawing() === '');
-  press(KEY.BACK);
+
+  // Every row and every choice of it: a drawing, and another one for what looks different.
+  // These work in the background: there is nothing to see.
+  const UNSEEN = ['sbReportSkips', 'perAccountSettings', 'enableTrackingBlock', 'blockWebosCast', 'checkForUpdates'];
+  // How many drawings the choices share: the same picture is right for some, as Off and Max are both 2160p60 here.
+  const SHARED = { minVideoLength: 4, maxVideoAge: 2, forceQuality: 6, subtitlesAtStart: 2, subtitleTranslateLang: 6, subtitleTextColor: 8 };
+  const bare = [];
+  const still = [];
+  let walked = 0;
+  const value = () => lit().querySelector('.tip').textContent;
+  const dead = [];
+  // What other rows wait for is on meanwhile.
+  const mains = ['enableDeArrow', 'enableAutoLogin', 'enableOledCareMode'].map((key) => setting(win, key));
+  const putBack = [['clockMode', 'Time'], ['thumbnailSize', '80%']].map(([key, text]) => {
+    const row = setting(win, key);
+    const was = row.value;
+    row.pick(text);
+    return () => row.pick(was);
+  });
+  for (const row of mains.slice(0, 2)) row.set(true);
+  for (const topic of ['Home feed', 'Browsing', 'Picture and sound', 'Subtitles', 'Player', 'SponsorBlock', 'DeArrow', 'Appearance', 'App']) {
+    if (topic === 'Appearance') mains[2].set(true); // greys out a row of another topic
+    goTo(topic, '');
+    press(KEY.UP, 50);
+    for (let last = ''; rowKey() && rowKey() !== last; press(KEY.DOWN)) {
+      const key = last = rowKey();
+      if (/^shortcut_/.test(key)) continue;
+      if (key.charAt(0) === '@' || lit().classList.contains('dead')) {
+        await wait(200); // on the way down the rows the drawing follows a little later, after OK at once
+        if (!drawing()) bare.push(key);
+        if (key.charAt(0) !== '@') dead.push(key);
+        continue;
+      }
+      const before = value();
+      const seen = [];
+      press(KEY.OK);
+      if (rowKey() === key) {
+        seen.push(drawing());
+        press(KEY.OK);
+        seen.push(drawing());
+        if (value() !== before) still.push(key + ' not put back');
+      } else if (panel().querySelector('.opt') && !panel().querySelector('input')) {
+        const count = all('.opt').length;
+        press(KEY.UP, count); // it opens on the one chosen
+        // A menu entry is hidden and shown with OK; any other choice is drawn as it is walked over.
+        const entries = key === 'hiddenSidebarEntries';
+        for (let i = 0; i < count; i++) {
+          const shown = drawing();
+          if (entries) press(KEY.OK);
+          seen.push(drawing());
+          if (entries) {
+            if (drawing() === shown) still.push(`${key} ${i} hidden`);
+            press(KEY.OK);
+            if (drawing() !== shown) still.push(`${key} ${i} not put back`);
+          }
+          press(KEY.DOWN);
+        }
+        press(KEY.BACK);
+      } else {
+        if (!drawing()) bare.push(key + ' form');
+        press(KEY.BACK);
+        continue;
+      }
+      walked++;
+      if (seen.some((x) => !x)) bare.push(key);
+      if (new Set(seen).size !== (UNSEEN.includes(key) ? 1 : SHARED[key] || seen.length)) still.push(`${key} ${new Set(seen).size}/${seen.length}`);
+    }
+  }
+  for (const row of mains) row.set(false);
+  for (const back of putBack) back();
+  t(n('every row and choice has a drawing'), walked > 60 && !bare.length && !dead.length, `${walked} ${bare.join()} left out: ${dead.join()}`);
+  t(n('...and it changes with the choice, but for what works unseen'), !still.length, still.join());
+
+  for (const [topic, main, key, seen] of [['Appearance', 'clockMode', 'clockBackground', /20:15/], ['DeArrow', 'enableDeArrow', 'dearrowCrowdTitles', /With DeArrow/], ['SponsorBlock', 'enableSponsorBlock', 'sbMode_sponsor', /skipped/]]) {
+    const other = setting(win, main);
+    const was = other.value;
+    if (main === 'clockMode') other.pick('Off'); else other.set(false);
+    goTo(topic, key);
+    await wait(250);
+    t(n(`${key}, greyed out: its drawing still shows what it does`), lit().classList.contains('dead') && seen.test(drawing()), drawing().slice(-300));
+    if (main === 'clockMode') other.pick(was); else other.set(/On/.test(was));
+  }
+
+  {
+    const de = setting(win, 'enableDeArrow');
+    const spare = setting(win, 'dearrowThumbnailFallback');
+    de.set(true);
+    const was = spare.value;
+    spare.pick('Blank');
+    goTo('DeArrow', 'dearrowThumbnailFallback');
+    await wait(250);
+    t(n('no picture from DeArrow, Blank: its drawing has none'), /Blank/.test(drawing()) && !/<svg/.test(drawing()), drawing().slice(0, 300));
+    spare.pick(was);
+    de.set(false);
+  }
 
   // ---- The keys named on the screen ----
   setting(win, 'sbMode_intro').pick('Ask first');
@@ -427,6 +524,27 @@ run(async () => {
   press(KEY.GREEN);
   t(n('removed opener: it is not focused again'), refocused === 0, refocused);
   t(n('removed opener: focus is released from the hidden settings'), !isOpen() && !panel().contains(focused()), focused().tagName);
+
+  // ---- A stored choice that is none ----
+  {
+    // Names on Object.prototype: a plain lookup finds something for them.
+    const keys = ['searchUploadDate', 'searchDuration', 'searchType', 'searchFeature'];
+    const junk = bootPage({ code, config: { searchUploadDate: 'constructor', searchDuration: 'toString', searchType: '__proto__', searchFeature: 'hasOwnProperty' } });
+    await wait(50);
+    junk.win.foxtended_showOptionsPanel(true);
+    const drawn = async (key) => {
+      void setting(junk.win, key).text; // chooses the row
+      await wait(250);
+      return (junk.doc.querySelector('.foxtended-ui-container .shot') || {}).innerHTML || '';
+    };
+    const odd = [];
+    for (const key of keys) {
+      const first = await drawn(key);
+      setting(junk.win, key).pick(setting(junk.win, key).list()[0].name);
+      if (!first || first !== await drawn(key)) odd.push(key);
+    }
+    t(n('a stored search choice that is none is drawn as Any'), !odd.length && junk.errors.length === 0, odd.concat(junk.errors).join(' | '));
+  }
 
   t(n('no page errors'), errors.length === 0, errors.join(' | '));
 });
