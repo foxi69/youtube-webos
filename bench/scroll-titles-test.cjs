@@ -87,10 +87,14 @@ run(async () => {
     win.document.getElementById('long').focus();
     await wait(1000);
     t('on: nothing before 2 s', !long.classList.contains(CLASS));
+    const before = win.getComputedStyle(long).transition;
     await wait(1300);
     t('on: after 2 s the cut title scrolls, its box kept at 96px',
       long.classList.contains(CLASS) && long.style.height === '96px', long.className + ' ' + long.style.height);
     t('on: by the 144px it overflows, 2 s a 48px line', /::after\{transform:translateY\(-144px\);transition:transform 6s linear\}/.test(animCss(win)), animCss(win).slice(-120));
+    const boxStyle = win.getComputedStyle(long);
+    t('on: the title box starts a transition of its own with it, or webOS 4 never moves the copy',
+      before === '' && boxStyle.opacity === '0.999' && boxStyle.transition === 'opacity .05s linear', `${before} | ${boxStyle.opacity} | ${boxStyle.transition}`);
     t('on: the ::after copy gets the whole title', long.getAttribute('data-foxtended-title') === 'A long title over five lines', long.getAttribute('data-foxtended-title'));
     t('on: the channel line is not touched', !win.document.querySelector('.channel').className.includes(CLASS));
 
