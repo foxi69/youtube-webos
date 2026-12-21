@@ -260,9 +260,10 @@ run(async () => {
     ms.dispatchEvent(new Event('sourceclose'));
     ms.readyState = 'open';
     sb.finish();
+    const afterClose = ms._duration;
     ms.duration = 900;
     t('trim: a source closed during the trim drops what waited, and the next write goes straight in',
-      ms._duration === 900 && ms.duration === 900, `${ms._duration} ${ms.duration}`);
+      afterClose !== 800 && ms._duration === 900 && ms.duration === 900, `${afterClose} ${ms._duration} ${ms.duration}`);
 
     // A duration written from the player's own updateend listener, which runs
     // before ours: it stays behind the one still waiting, and is the last one in.
