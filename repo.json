@@ -15,16 +15,16 @@
       "iconUri": "https://raw.githubusercontent.com/foxi69/youtube-webos/main/homebrew/icon.png",
       "manifest": {
         "id": "io.github.foxi69.foxtended",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "type": "web",
         "title": "YouTube Foxtended",
         "appDescription": "Ad-free YouTube for webOS 3 and newer, with SponsorBlock, Return YouTube Dislike and DeArrow.",
         "iconUri": "https://raw.githubusercontent.com/foxi69/youtube-webos/main/homebrew/icon.png",
         "sourceUrl": "https://github.com/foxi69/youtube-webos",
         "rootRequired": false,
-        "ipkUrl": "https://github.com/foxi69/youtube-webos/releases/download/v1.0.0/io.github.foxi69.foxtended_1.0.0_all.ipk",
+        "ipkUrl": "https://github.com/foxi69/youtube-webos/releases/download/v1.0.1/io.github.foxi69.foxtended_1.0.1_all.ipk",
         "ipkHash": {
-          "sha256": "5ddda3d88c32b2a3dc43f8860572ba905b8cc48605bd4cdfeaa9c633a409b48e"
+          "sha256": "f03e50e0668cbe887f4162b77bd3ab80e3e7f657b8cb5caddc355c81d02da335"
         }
       }
     }
