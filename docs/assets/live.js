@@ -87,7 +87,8 @@
     Promise.race([stats.then(s => s.latest, () => undefined), new Promise(r => setTimeout(r, 3000))])
   ])
     .then(([md, tag]) => {
-      const rel = published(parse(md, 4), tag).slice(0, 3);
+      // More sections than are shown: versions not out yet stand above the published one.
+      const rel = published(parse(md, 12), tag).slice(0, 3);
       if (!rel.length) return;
       const latest = document.getElementById('latest-version');
       latest.querySelector('b').textContent = 'v' + rel[0].version;

@@ -1149,8 +1149,11 @@ export function configWrite(key, value) {
  * do not bring back what it cleared, even when they were nothing already.
  */
 export function configResetCounters() {
+  const sinceSeed = activeProfile ? seedChanges[profileStorageKey(activeProfile)] : null;
   for (const key of COUNTERS) {
     configWrite(key, 0);
+    // An account whose copy is still being read: the copy's totals do not come back.
+    if (sinceSeed) sinceSeed[key] = 0;
     if (countersJournaled()) {
       countBeforeRestore(key, 0, true);
       // Counters already at zero: configWrite scheduled nothing to store this.
@@ -1173,6 +1176,9 @@ export function configResetAll() {
   for (const [key, option] of configOptions) {
     if (RESET_KEEPS.has(key)) continue;
     const value = Array.isArray(option.default) ? option.default.slice() : option.default;
+    // The same for an account whose copy is still being read (checkSeedAgainstCopy).
+    const sinceSeed = activeProfile ? seedChanges[profileStorageKey(activeProfile)] : null;
+    if (sinceSeed && !DEVICE_KEYS.has(key) && !COUNTERS.has(key) && !APP_RECORDS.has(key)) sinceSeed[key] = value;
     // Before the copy is read, a setting showing its default already is reset
     // too: the copy's value (Up to 480p, say) must not come back over it.
     // configWrite records only a change.

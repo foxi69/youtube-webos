@@ -2374,7 +2374,7 @@ export {};
         var applied = null;
         try {
           var note = nativeParse(window.localStorage.getItem('foxtended-force-record') || 'null');
-          if (note && note.at >= BOOT_WALL) applied = { calls: 1, level: note.level };
+          if (note && note.set && note.at >= BOOT_WALL) applied = { calls: 1, level: note.level };
         } catch {
           /* storage denied, or not JSON */
         }

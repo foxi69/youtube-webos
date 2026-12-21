@@ -710,6 +710,32 @@ run(async () => {
     t('...and its copy takes the change', copied && JSON.parse(backup.get(PROFILE_KEY)).minVideoLength === '20', backup.get(PROFILE_KEY));
   }
 
+  // ---- ...and Reset All Settings and the statistics' Reset pressed while the account's copy is read ----
+  {
+    // The account's copy has Up to 480p and totals; the account shows the
+    // shared settings meanwhile (Off, no totals), so neither reset changes a
+    // value: both must still hold over the copy.
+    const shared = JSON.stringify({ perAccountSettings: true, foxThemeApplied: true, minVideoLength: '1' });
+    const backup = savedCopy([[KEY, shared],
+      [PROFILE_KEY, JSON.stringify({ minVideoLength: '20', forceQuality: 'up480', sbTimeSaved: 100, sbSkipCount: 4 })]]);
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const page = boot({ data: backup, log: [], storage: Object.assign({ [KEY]: shared }, IDENTITY), idb: { gate } });
+    await wait(300);
+    const button = setting(page.win, '@reset');
+    button.click();
+    button.click();
+    setting(page.win, '@saved').click();
+    release();
+    const read = await until(() => !!stored(page.win, PROFILE_KEY), 3000);
+    await wait(400);
+    const own = stored(page.win, PROFILE_KEY) || {};
+    t('resets pressed while an account\'s copy is read: the copy\'s settings do not come back over them', read &&
+      own.forceQuality === 'off' && own.minVideoLength === '0', JSON.stringify([own.forceQuality, own.minVideoLength]));
+    t('...nor its totals over the statistics\' reset', own.sbTimeSaved === 0 && own.sbSkipCount === 0,
+      JSON.stringify([own.sbTimeSaved, own.sbSkipCount]));
+  }
+
   // ---- ...and that read of the copy fails: the account is asked about again when it comes back ----
   {
     const PROFILE_B = KEY + '::' + hashString('accountId=xyz');

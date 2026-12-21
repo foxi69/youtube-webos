@@ -299,10 +299,13 @@ async function resolve(videoId, video) {
   onChange(video);
 
   video.thumbDecided = false;
+  // A later decision for this video (settlePrefix) takes over: this one's
+  // images, still loading or retried, are then dropped.
+  const run = (video.thumbRun = (video.thumbRun || 0) + 1);
   // Not awaited, so a failure in it (loading an image, writing the stored
   // responses) is caught here: the thumbnail stays as it was.
   resolveThumb(videoId, video, gen, (thumb, crowdsourced) => {
-    if (gen !== currentGeneration()) return;
+    if (gen !== currentGeneration() || run !== video.thumbRun) return;
     video.thumbDecided = true;
     const changed = video.thumb !== thumb;
     video.thumb = thumb;

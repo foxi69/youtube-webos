@@ -248,10 +248,10 @@ const FORCED_RECORD_MS = 5000;
 // Until when a key press still counts for the note (no storage read per key after that).
 let forcedNoteOpenUntil = 0;
 
-function noteForcedRecord(level) {
+function noteForcedRecord(level, set) {
   const at = Date.now();
   forcedNoteOpenUntil = at + FORCED_RECORD_MS;
-  try { window.localStorage.setItem(FORCED_RECORD_KEY, JSON.stringify({ level, at })); } catch { /* storage denied */ }
+  try { window.localStorage.setItem(FORCED_RECORD_KEY, JSON.stringify(set ? { level, at, set } : { level, at })); } catch { /* storage denied */ }
 }
 
 function noteKeyAfterForcedRange(evt) {
@@ -407,6 +407,8 @@ function setQualityOnPlayer() {
     noteForcedRecord(level);
     player.setPlaybackQualityRange(level, level);
     rangeSet = true;
+    // The player took the range (the dev monitor's lamp reads this).
+    noteForcedRecord(level, true);
     player.setPlaybackQuality?.(level);
     restorePositionAfterReload();
     

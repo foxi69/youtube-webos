@@ -190,6 +190,8 @@ function tick() {
     if (duration !== drawn.duration) {
       drawn.duration = duration;
       uri = buildHeatmapUri(drawn.markers, duration);
+      // Drawn again even when the new graph's text is as long as the old one's.
+      lastSig = '';
     }
   }
   draw();
