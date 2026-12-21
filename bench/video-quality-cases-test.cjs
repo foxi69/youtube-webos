@@ -37,7 +37,7 @@ const allErrors = [];
  * whether the player takes state listeners. opts.record: the yt-player-quality
  * record in storage before the app starts.
  */
-function boot(cfg, { player = true, events = true, record, ua, quality = 'hd720', state = 1, levels, holdApply = false, qualityThrows = false, rafHook } = {}) {
+function boot(cfg, { player = true, events = true, record, ua, quality = 'hd720', state = 1, levels, holdApply = false, qualityThrows = false, rafHook, onRange } = {}) {
   const { win, errors, evaluate } = bootPage({
     code: bundle,
     bodyClass: 'WEB_PAGE_TYPE_WATCH',
@@ -96,7 +96,7 @@ function boot(cfg, { player = true, events = true, record, ua, quality = 'hd720'
     getAvailableQualityLevels: () => s.levels,
     getPlaybackQuality: () => s.quality,
     getUserPlaybackQualityPreference: () => 'auto',
-    setPlaybackQualityRange(a) { log.calls.push('range:' + a); if (a === 'highres') s.quality = s.levels[0]; else if (s.levels.indexOf(a) !== -1) s.quality = a; },
+    setPlaybackQualityRange(a) { log.calls.push('range:' + a); if (a === 'highres') s.quality = s.levels[0]; else if (s.levels.indexOf(a) !== -1) s.quality = a; if (onRange) onRange(win); },
     // qualityThrows: the call after the range fails (the player busy), the range already set.
     setPlaybackQuality: qualityThrows ? () => { log.calls.push('quality-threw'); throw new Error('player busy'); } : calls('quality'),
     pauseVideo() { log.calls.push('pause'); },
@@ -327,6 +327,26 @@ run(async () => {
       kept ? stored()?.data?.quality === quality : win.localStorage.getItem(KEY) === null, win.localStorage.getItem(KEY));
     t(`Up to 720p, ${name}: the note goes too`, win.localStorage.getItem('foxtended-force-record') === null,
       win.localStorage.getItem('foxtended-force-record'));
+  }
+  // A player that writes its record during the range call, the clock moving on
+  // meanwhile: marking the range set keeps the note's time, so the record is still Force's.
+  {
+    const { win, log, toggle } = boot({ forceQuality: 'up720' }, { quality: 'hd1080', state: 3, onRange(w) {
+      const now = w.Date.now();
+      w.localStorage.setItem(KEY, JSON.stringify({
+        data: JSON.stringify({ quality: 720, previousQuality: 1080 }), creation: now, expiration: now + YEAR
+      }));
+      w.Date.now = () => now + 2;
+    } });
+    await wait(50);
+    const own = JSON.parse(win.localStorage.getItem('foxtended-force-record') || 'null');
+    t('A record written during the range call: precondition: the range was set, noted as set',
+      log.calls.includes('range:hd720') && own?.setLevel === 'hd720' && own.setAt > own.at, `${log.calls.join()} ${JSON.stringify(own)}`);
+    if (own) {
+      win.Date.now = () => own.at + 6000;
+      toggle(false);
+      t('A record written during the range call: removed when switched off', win.localStorage.getItem(KEY) === null, win.localStorage.getItem(KEY));
+    }
   }
   // A 720p record 100 ms after the range: a key press before it (480p, then
   // 720p picked in the menu) makes it the viewer's; one after it, or a key the

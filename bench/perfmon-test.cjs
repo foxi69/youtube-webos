@@ -95,6 +95,7 @@ function findRoot() {
 const visible = () => { const r = findRoot(); return !!r && r.style.display !== 'none'; };
 
 run(async () => {
+  const startedAt = Date.now();
   await wait(600);
   t('bundle loads without throwing', !threw, threw && String(threw.message));
   t('no "require is not defined"', !(threw && /require is not defined/.test(String(threw.message))),
@@ -124,13 +125,6 @@ run(async () => {
   const keysAfter = lampOf('Shortcut Key Router');
   t('the key router is armed before a key and firing after one', !!keysBefore && keysBefore.state === 'armed' && keysAfter.state === 'firing',
     `${keysBefore && keysBefore.state} ${keysAfter && keysAfter.state}`);
-
-  // The monitor's own load is counted with the cluster closed too.
-  // (Counted from here: nothing navigates meanwhile, so no sweep adds to it.)
-  const selfBefore = win.__PERF.stats.selfMeter.count;
-  await wait(1200);
-  t('the tick counts in the monitor\'s own load while the cluster is closed', !visible() && win.__PERF.stats.selfMeter.count > selfBefore,
-    `${selfBefore} -> ${win.__PERF.stats.selfMeter.count}`);
 
   // calibrate() parses through the hook itself: the live rate it reports is the one from before.
   {
@@ -307,4 +301,14 @@ run(async () => {
   const beforeSlow = visible();
   key(48);
   t('presses outside the 1.5s window do not toggle', visible() === beforeSlow);
+
+  // The monitor's own load is counted with the cluster closed too. Last, as
+  // it waits: counted from past every boot sweep (1.2s, 3s, 6s after boot,
+  // which came before startedAt); nothing navigates meanwhile, so only the tick adds to it.
+  win.__PERF.hide(); // the presses above opened it
+  await wait(Math.max(0, 6500 - (Date.now() - startedAt)));
+  const selfBefore = win.__PERF.stats.selfMeter.count;
+  await wait(1200);
+  t('the tick counts in the monitor\'s own load while the cluster is closed', !visible() && win.__PERF.stats.selfMeter.count > selfBefore,
+    `${selfBefore} -> ${win.__PERF.stats.selfMeter.count}`);
 });

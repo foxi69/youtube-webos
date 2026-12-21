@@ -57,8 +57,9 @@ jobs:
             --jq '[.[] | select(.draft | not) | .assets[].download_count] | add // 0' | awk '{s += $1} END {print s + 0}')
           stars=$(gh api "repos/$REPO" --jq .stargazers_count)
           # The release the Download buttons give: the page shows this one as
-          # the latest, not a newer one whose notes are on main already.
-          latest=$(gh api "repos/$REPO/releases/latest" --jq .tag_name)
+          # the latest, not a newer one whose notes are on main already. Not
+          # found: empty, the counts still go out and the page lists every release.
+          latest=$(gh api "repos/$REPO/releases/latest" --jq .tag_name || true)
           jq -cn --argjson downloads "$downloads" --argjson stars "$stars" --arg latest "$latest" --arg updated "$(date -u +%FT%TZ)" \
             '{downloads: $downloads, stars: $stars, latest: $latest, updated: $updated}' > docs/stats.json
           cat docs/stats.json
