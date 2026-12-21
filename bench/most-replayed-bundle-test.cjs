@@ -147,6 +147,14 @@ run(async () => {
     // the first at x 25, the last at 475 (of 1000); its height the value.
     t(n('the graph: the markers along the video\'s length, one curve through all ten'),
       d.indexOf('M0,100L0,0L25,0Q') === 0 && /L475,30L1000,30L1000,100Z$/.test(d) && d.split('Q').length === 10, d);
+    // The <video> still held other media when the answer came (the video
+    // before, an ad): once it has this video's length the graph follows it.
+    const videoEl = doc.querySelector('video');
+    Object.defineProperty(videoEl, 'duration', { configurable: true, get: () => 100 });
+    await wait(TICK * 2);
+    t(n('the <video>\'s length changes: the graph is drawn along the new one'), /L950,30L1000,30L1000,100Z$/.test(graphPath(rule())), graphPath(rule()));
+    Object.defineProperty(videoEl, 'duration', { configurable: true, get: () => DURATION });
+    await wait(TICK * 2);
 
     // Writes to the stylesheet while nothing changes.
     let writes = 0;

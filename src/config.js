@@ -787,10 +787,23 @@ const unwrittenRecords = {};
  * answered the seed is neither stored nor copied over the record there.
  * seedChanges: what was changed in the account meanwhile, kept over the
  * copy's values (the counters are not: a skip in that moment is not counted).
- * shortcut: a change made in that moment and the account left before the answer is lost, journal it like beforeRestore if that ever shows.
+ * seedLeft: the account's settings as it was left for another before the
+ * answer came; they are its record then, if the copy has none.
  */
 const seedsUnchecked = new Set();
 const seedChanges = {};
+const seedLeft = {};
+/** Stores an account's record, and copies it, whichever account is loaded. */
+function storeRecord(key, values) {
+  const text = JSON.stringify(values);
+  try {
+    window.localStorage[key] = text;
+    delete unwrittenRecords[key];
+    copyToBackup([[key, text]]);
+  } catch {
+    unwrittenRecords[key] = values;
+  }
+}
 function checkSeedAgainstCopy(profile) {
   const key = profileStorageKey(profile);
   if (seedsUnchecked.has(key)) return;
@@ -799,6 +812,7 @@ function checkSeedAgainstCopy(profile) {
   const done = () => {
     seedsUnchecked.delete(key);
     delete seedChanges[key];
+    delete seedLeft[key];
     scheduleWrite();
   };
   backupReadAll(key).then((entries) => {
@@ -807,15 +821,23 @@ function checkSeedAgainstCopy(profile) {
       if (k !== key) continue;
       try { record = JSON.parse(text); } catch { /* not a settings record */ }
     }
-    if (!isRecord(record)) return;
-    record = Object.assign(pickAccountValues(record), seedChanges[key]);
-    console.info('[Config] Account settings found in the backup copy');
+    const found = isRecord(record);
+    if (found) {
+      record = Object.assign(pickAccountValues(record), seedChanges[key]);
+      console.info('[Config] Account settings found in the backup copy');
+    }
     if (activeProfile !== profile) {
-      // Left meanwhile: loaded from here when the account comes back (switchProfile).
+      // Left meanwhile: its record is stored from here, the copy's with what
+      // was changed since, or (no copy) the settings it was left with.
+      const values = found ? record : seedLeft[key];
+      if (!values) return;
       if (!restoredRecords) restoredRecords = {};
-      restoredRecords[key] = record;
+      restoredRecords[key] = values;
+      storeRecord(key, values);
       return;
     }
+    // No copy: a new account, whose seed the write below stores.
+    if (!found) return;
     const values = pickAccountValues(Object.assign(pickAccountValues(defaultConfig), record));
     for (const k of Object.keys(values)) {
       const oldValue = localConfig[k];
@@ -824,6 +846,10 @@ function checkSeedAgainstCopy(profile) {
       notifyChange(k, values[k], oldValue, true);
     }
     window.dispatchEvent(new CustomEvent('foxtended-profile-change', { detail: { from: profile, to: profile, restored: true, seeded: false } }));
+  }, () => {
+    // The copy could not be read: an account left meanwhile keeps its
+    // settings for this run, not written over a copy nobody saw.
+    if (activeProfile !== profile && seedLeft[key]) unwrittenRecords[key] = seedLeft[key];
   }).then(done, done);
 }
 
@@ -1185,6 +1211,10 @@ let restoredRecords = null;
 // restored: the account the copy of the settings was restored into (restoreFromBackup).
 function switchProfile(profile, restored = false) {
   if (profile === activeProfile) return;
+  // Left before the copy answered about its seed: its settings as they are (checkSeedAgainstCopy).
+  if (storesProfile(activeProfile) && seedsUnchecked.has(profileStorageKey(activeProfile))) {
+    seedLeft[profileStorageKey(activeProfile)] = pickAccountValues(localConfig);
+  }
   flushPendingWrite();
   const previous = activeProfile;
   activeProfile = profile;
@@ -1195,7 +1225,9 @@ function switchProfile(profile, restored = false) {
     // Restored from the backup copy: its record, also when localStorage
     // refused to take it back (quota), so the account is not seeded afresh.
     const key = profileStorageKey(profile);
-    incoming = unwrittenRecords[key] || loadStored(key) || (restoredRecords && restoredRecords[key]) || null;
+    // Back before the copy answered about its seed: as it was left (seedLeft).
+    incoming = unwrittenRecords[key] || loadStored(key) || (restoredRecords && restoredRecords[key]) ||
+      (seedsUnchecked.has(key) && seedLeft[key]) || null;
   }
   if (!incoming && profile === GUEST_PROFILE) {
     // Every guest session starts from the defaults: the shared settings are

@@ -191,6 +191,22 @@ run(async () => {
     t('trim: ...and the stream is ended once nothing updates', ended === 1, String(ended));
     ms.endOfStream();
     t('trim: endOfStream with no trim running goes straight through', ended === 2, String(ended));
+
+    // Two buffers: the audio one still takes an append when the video one's
+    // trim is done. The held-back endOfStream waits for that one too.
+    const audio = ms.addSourceBuffer('audio/mp4');
+    audio.appendUpdates = true;
+    audio._buf = [[265, 320]];   // too little behind to be trimmed
+    sb._buf = [[0, 320]];
+    g.videos[0].currentTime = 300;
+    g.tick();
+    audio.appendBuffer('piece');
+    ms.endOfStream();
+    sb.finish();
+    t('trim: a held-back endOfStream waits for another buffer\'s append as well', ended === 2 && audio.updating, String(ended));
+    audio.finish();
+    t('trim: ...and ends the stream once that is done', ended === 3, String(ended));
+    ms.readyState = 'closed';
   }
 
   // ---- The player's own append comes first when the trim ends ----

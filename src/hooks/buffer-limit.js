@@ -165,26 +165,41 @@ function patchAppend(sb) {
 function patchEndOfStream() {
   var origEnd = MediaSource.prototype.endOfStream;
   if (typeof origEnd !== 'function') return;
-  MediaSource.prototype.endOfStream = function () {
-    var ms = this;
-    var args = arguments;
+  /** The first SourceBuffer of `ms` that is updating: ours only (a trim), or any. */
+  var busyBuffer = function (ms, any) {
     var buffers = ms.sourceBuffers || [];
     for (var i = 0; i < buffers.length; i++) {
       var sb = buffers[i];
-      if (sb && sb.updating && sb[trimming]) {
-        var onDone = function () {
-          sb.removeEventListener('updateend', onDone);
-          try {
-            ms.endOfStream.apply(ms, args);
-          } catch (e) {
-            log('deferred endOfStream failed', e && e.message);
-          }
-        };
-        sb.addEventListener('updateend', onDone);
+      if (sb && sb.updating && (any || sb[trimming])) return sb;
+    }
+    return null;
+  };
+  MediaSource.prototype.endOfStream = function () {
+    var ms = this;
+    var args = arguments;
+    // Held back only for a trim of ours: without one the call is the player's
+    // own business, an InvalidStateError included.
+    if (!busyBuffer(ms, false)) return origEnd.apply(ms, args);
+    // Once held back it waits for every buffer: the one the player appends to
+    // meanwhile too, or the call would throw with nobody to hear it.
+    var retry = function () {
+      if (ms.readyState !== 'open') return; // closed meanwhile: nothing to end
+      var sb = busyBuffer(ms, true);
+      if (!sb) {
+        try {
+          origEnd.apply(ms, args);
+        } catch (e) {
+          log('deferred endOfStream failed', e && e.message);
+        }
         return;
       }
-    }
-    return origEnd.apply(ms, args);
+      var onDone = function () {
+        sb.removeEventListener('updateend', onDone);
+        retry();
+      };
+      sb.addEventListener('updateend', onDone);
+    };
+    retry();
   };
 }
 

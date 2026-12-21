@@ -211,8 +211,10 @@ run(async () => {
     t(n('after the search, Enter is OK again'), b.press('Enter') === true && state.submitted.length === 1);
     // Typed, then an arrow to a suggestion: Enter opens that, it submits nothing.
     b.press('q');
+    const sawBefore = state.ytSaw.length;
     t(n('an arrow after typing: the next Enter is OK on what has the focus'),
-      b.press('ArrowLeft') === true && b.press('Enter') === true && state.submitted.length === 1, state.submitted.join());
+      b.press('ArrowLeft') === true && b.press('Enter') === true && state.submitted.length === 1 &&
+      state.ytSaw.slice(sawBefore).join() === 'ArrowLeft,Enter', `${state.submitted.join()} / ${state.ytSaw.slice(sawBefore).join()}`);
 
     // Keys that stay the remote's.
     state.ytSaw.length = 0;

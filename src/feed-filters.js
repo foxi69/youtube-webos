@@ -67,9 +67,11 @@ function channelText(item) {
 }
 
 /**
- * False when a tile's or a lockup's first metadata line holds the video's age:
- * on a channel's own page the tiles name no channel, and the views and the age
- * stand there. True too in a language AGE_PATTERNS does not know.
+ * False when a tile's or a lockup's first metadata line holds the video's age
+ * after its first text: on a channel's own page the tiles name no channel,
+ * and the views and the age stand there. The first text alone is not asked:
+ * a channel can be named like an age. True too in a language AGE_PATTERNS
+ * does not know.
  */
 export function firstLineIsChannel(item) {
   const tile = item.tileRenderer;
@@ -77,7 +79,7 @@ export function firstLineIsChannel(item) {
     ? tile.metadata?.tileMetadataRenderer?.lines?.[0]?.lineRenderer?.items
     : item.lockupViewModel?.metadata?.lockupMetadataViewModel?.metadata?.contentMetadataViewModel?.metadataRows?.[0]?.metadataParts;
   if (!Array.isArray(parts)) return true;
-  for (let i = 0; i < parts.length; i++) {
+  for (let i = 1; i < parts.length; i++) {
     const text = textOf(tile ? parts[i]?.lineItemRenderer?.text : parts[i]?.text);
     if (text && daysIn(text) !== null) return false;
   }

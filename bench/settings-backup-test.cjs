@@ -679,6 +679,37 @@ run(async () => {
       !!fresh.get(PROFILE_KEY) && JSON.parse(fresh.get(PROFILE_KEY)).minVideoLength === '1', String(fresh.get(PROFILE_KEY)));
   }
 
+  // ---- ...and the account is left for another before the copy has answered ----
+  {
+    const PROFILE_B = KEY + '::' + hashString('accountId=xyz');
+    const shared = JSON.stringify({ perAccountSettings: true, foxThemeApplied: true, minVideoLength: '1', removeUpscaledFormats: true });
+    const backup = savedCopy([
+      [KEY, shared],
+      [PROFILE_KEY, JSON.stringify({ minVideoLength: '20', removeUpscaledFormats: true })],
+      [PROFILE_B, JSON.stringify({ minVideoLength: '5', removeUpscaledFormats: true })]
+    ]);
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const page = boot({ data: backup, log: [], storage: Object.assign({ [KEY]: shared }, IDENTITY), idb: { gate } });
+    await wait(300);
+    // A change in abc while its seed waits for the copy, then the TV moves to xyz.
+    setting(page.win, 'removeUpscaledFormats').click();
+    await wait(300);
+    t('a seed still waiting for the copy is not stored', stored(page.win, PROFILE_KEY) === null, JSON.stringify(stored(page.win, PROFILE_KEY)));
+    page.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId: 'xyz' } }));
+    page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+    page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
+    await wait(300);
+    release();
+    const loaded = await until(() => setting(page.win, 'minVideoLength').value === '5 min', 3000);
+    t('left before the answer: the account now in use gets its own from the copy', loaded, setting(page.win, 'minVideoLength').value);
+    const kept = await until(() => !!stored(page.win, PROFILE_KEY) && stored(page.win, PROFILE_KEY).removeUpscaledFormats === false, 2000);
+    t('...the account that was left has its copy\'s settings with the change made in it', kept &&
+      stored(page.win, PROFILE_KEY).minVideoLength === '20', JSON.stringify(stored(page.win, PROFILE_KEY)));
+    const copied = await until(() => JSON.parse(backup.get(PROFILE_KEY)).removeUpscaledFormats === false, 2000);
+    t('...and its copy takes the change', copied && JSON.parse(backup.get(PROFILE_KEY)).minVideoLength === '20', backup.get(PROFILE_KEY));
+  }
+
   // ---- localStorage refuses the account's record (quota) ----
   {
     const backup = savedCopy([
