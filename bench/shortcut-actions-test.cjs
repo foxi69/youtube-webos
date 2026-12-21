@@ -1176,17 +1176,26 @@ run(async () => {
         { start: 333, title: { runs: [{ text: 'The ' }, { text: 'build' }] } },
         { start: 480 }
       ] } } };
+    // The newest notice, whole.
+    const notice = () => {
+      const messages = env.doc.querySelectorAll('.foxtended-notification-container .message');
+      return messages.length ? messages[messages.length - 1].textContent : '';
+    };
+    env.vs.time = 10;
+    await env.press(D(5));
+    t(n('next chapter: the notice names it (a simpleText title)'), env.vs.time === 70 && notice() === 'Next Chapter: Setup',
+      `${env.vs.time} ${notice()}`);
     env.vs.time = 100;
     await env.press(D(5));
     t(n('next chapter: the start the data gives (5:33), not the bar\'s 5:00'), env.vs.time === 333, String(env.vs.time));
-    t(n('next chapter: the notice names it'), /Next Chapter: The build/.test(env.toasts()), env.toasts());
+    t(n('next chapter: the notice names it (a title in runs)'), notice() === 'Next Chapter: The build', notice());
     env.vs.time = 400;
     await env.press(D(0));
     t(n('previous chapter: back to the data\'s start too'), env.vs.time === 333, String(env.vs.time));
-    t(n('previous chapter: the notice names it'), /Previous Chapter: The build/.test(env.toasts()), env.toasts());
+    t(n('previous chapter: the notice names it'), notice() === 'Previous Chapter: The build', notice());
     env.vs.time = 400;
     await env.press(D(5));
-    t(n('a chapter with no name: the plain notice'), env.vs.time === 480 && /Next Chapter$/.test(env.toasts()), env.toasts());
+    t(n('a chapter with no name: the plain notice'), env.vs.time === 480 && notice() === 'Next Chapter', notice());
   }
   {
     // A bar with no chapter markers on it.
