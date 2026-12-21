@@ -1137,7 +1137,8 @@ export function configWrite(key, value) {
     journalBeforeRestore(key, value);
   }
   const sinceSeed = activeProfile ? seedChanges[profileStorageKey(activeProfile)] : null;
-  if (sinceSeed && !DEVICE_KEYS.has(key) && !COUNTERS.has(key)) sinceSeed[key] = value;
+  // A counter only once its reset is in there (configResetCounters): what is counted after it.
+  if (sinceSeed && !DEVICE_KEYS.has(key) && (!COUNTERS.has(key) || key in sinceSeed)) sinceSeed[key] = value;
   localConfig[key] = value;
   scheduleWrite();
   notifyChange(key, value, oldValue);
