@@ -583,6 +583,27 @@ function encodeVint(val) {
   return buf;
 }
 
+// DefaultDuration, a frame's length in ns whatever the TimecodeScale is (YouTube's VP9
+// has it), in place. Left as it was, frames further apart than it says leave gaps
+// in the buffer, and at 0.5x and 0.25x the video stops there.
+function scaleDefaultDuration(data, speed) {
+  const tracks = levelOne(data).find((e) => e.id === '16 54 AE 6B');
+  if (!tracks) return data;
+  for (const track of parseElements(data, tracks.dataStart, tracks.end)) {
+    if (track.id !== 'AE') continue;
+    const el = parseElements(data, track.dataStart, track.end).find((e) => e.id === '23 E3 83');
+    if (!el) continue;
+    let v = 0;
+    for (let i = 0; i < el.size; i++) v = v * 256 + data[el.dataStart + i];
+    v = Math.min(Math.round(v / speed), 2 ** (8 * el.size) - 1);
+    for (let i = el.size - 1; i >= 0; i--) {
+      data[el.dataStart + i] = v & 0xff;
+      v = Math.floor(v / 256);
+    }
+  }
+  return data;
+}
+
 export function rewriteTimecodeScale(u8, speed) {
   const ts = findTimecodeScale(u8);
   const original = ts ? ts.value : 1000000;
@@ -601,7 +622,7 @@ export function rewriteTimecodeScale(u8, speed) {
       v = Math.floor(v / 256);
     }
     return {
-      data,
+      data: scaleDefaultDuration(data, speed),
       original,
       scaled,
       relativeError: Math.abs(scaled - original / speed) / (original / speed)
@@ -665,7 +686,7 @@ export function rewriteTimecodeScale(u8, speed) {
     data.set(u8.subarray(restStart), dest);
 
     return {
-      data,
+      data: scaleDefaultDuration(data, speed),
       original,
       scaled,
       relativeError: Math.abs(scaled - original / speed) / (original / speed)

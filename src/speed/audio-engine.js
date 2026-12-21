@@ -332,10 +332,16 @@ export class AudioEngine {
     const t = data.timestamp / 1e6;
     const rate = data.sampleRate;
     const n = data.numberOfFrames;
+    const count = data.numberOfChannels;
     const chs = [];
-    for (let i = 0; i < data.numberOfChannels; i++) {
+    // Chromium 94 (webOS 23) cannot convert in copyTo(): it throws for Opus, which it
+    // decodes with the channels interleaved. Those are taken apart here.
+    const mixed = data.format === 'f32' ? new Float32Array(n * count) : null;
+    if (mixed) data.copyTo(mixed, { planeIndex: 0 });
+    for (let i = 0; i < count; i++) {
       const buf = new Float32Array(n);
-      data.copyTo(buf, { planeIndex: i, format: 'f32-planar' });
+      if (mixed) for (let j = 0; j < n; j++) buf[j] = mixed[j * count + i];
+      else data.copyTo(buf, { planeIndex: i, format: 'f32-planar' });
       chs.push(buf);
     }
     data.close();
