@@ -522,26 +522,21 @@ run(async () => {
         nameless === 'Save|Add to queue' && named === 'Save|Add to queue|Block channel: Chan', nameless + ' / ' + named);
     }
     {
-      // A channel's own page: no channel on its tiles, the views and the age
-      // stand on the first line. Those are no channel to block.
-      const own = tile('ownpage0001', { longPress: menu });
-      own.tileRenderer.metadata.tileMetadataRenderer.lines[0].lineRenderer.items = [
-        { lineItemRenderer: { text: { simpleText: '123K views' } } },
-        { lineItemRenderer: { text: { simpleText: '3 days ago' } } }
-      ];
-      const texts = itemsOf(parse(browse([own])))[0].tileRenderer.onLongPressCommand
-        .showMenuCommand.menu.menuRenderer.items.map((x) => x.menuServiceItemRenderer.text.runs[0].text).join('|');
-      t('long press: views and age on the first line are not offered as a channel to block', texts === 'Save|Add to queue', texts);
-      // The same in one text; and a channel named like an age, which is a channel.
-      const menuOf = (item) => itemsOf(parse(browse([item])))[0].tileRenderer.onLongPressCommand
-        .showMenuCommand.menu.menuRenderer.items.map((x) => x.menuServiceItemRenderer.text.runs[0].text).join('|');
-      const oneText = tile('ownpage0002', { longPress: menu });
-      oneText.tileRenderer.metadata.tileMetadataRenderer.lines[0].lineRenderer.items = [
-        { lineItemRenderer: { text: { simpleText: '123K views \u2022 3 days ago' } } }
-      ];
-      const ageName = menuOf(tile('agename0001', { channel: '3 days ago', longPress: menu }));
-      t('long press: ...nor when they are one text; a channel named like an age is offered',
-        menuOf(oneText) === 'Save|Add to queue' && ageName === 'Save|Add to queue|Block channel: 3 days ago', menuOf(oneText) + ' / ' + ageName);
+      // The first lines as YouTube sends them to a TV (webOS 26, 2026-12-21),
+      // on a channel's own page: its own video names no channel (an icon with
+      // no text, then the views and the age), a video made with another
+      // channel names both, with the views and the age after them.
+      const item = (text) => ({ lineItemRenderer: text === null ? {} : { text: { simpleText: text } } });
+      const menuOf = (id, texts) => {
+        const one = tile(id, { longPress: menu });
+        one.tileRenderer.metadata.tileMetadataRenderer.lines[0].lineRenderer.items = texts.map(item);
+        return itemsOf(parse(browse([one])))[0].tileRenderer.onLongPressCommand
+          .showMenuCommand.menu.menuRenderer.items.map((x) => x.menuServiceItemRenderer.text.runs[0].text).join('|');
+      };
+      const own = menuOf('ownpage0001', [null, '1,2 M', '   ', '9 napja']);
+      const shared = menuOf('ownpage0002', ['YouTube and Lilly Singh', '   ', null, '685 E', '   ', '3 napja']);
+      t('long press: a channel page\'s own video (no channel on its line) gets no Block channel, one that names a channel before its views does',
+        own === 'Save|Add to queue' && shared === 'Save|Add to queue|Block channel: YouTube and Lilly Singh', own + ' / ' + shared);
     }
     {
       // A response no schema knows goes through the fallback walk, which finds

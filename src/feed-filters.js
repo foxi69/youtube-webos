@@ -66,29 +66,6 @@ function channelText(item) {
   return rows?.[0]?.metadataParts?.[0]?.text;
 }
 
-/**
- * False when a tile's or a lockup's first metadata line holds the video's age
- * after its first text, or in a first text of several parts: a line of the
- * views and the age, with no channel on it. The first text alone is not
- * asked: a channel can be named like an age. True too in a language
- * AGE_PATTERNS does not know.
- * Not seen on youtube.com/tv on 2026-12-21: a channel's own page named the
- * channel on the first line and had the views and the age on the second.
- */
-export function firstLineIsChannel(item) {
-  const tile = item.tileRenderer;
-  const parts = tile
-    ? tile.metadata?.tileMetadataRenderer?.lines?.[0]?.lineRenderer?.items
-    : item.lockupViewModel?.metadata?.lockupMetadataViewModel?.metadata?.contentMetadataViewModel?.metadataRows?.[0]?.metadataParts;
-  if (!Array.isArray(parts)) return true;
-  for (let i = 0; i < parts.length; i++) {
-    const text = textOf(tile ? parts[i]?.lineItemRenderer?.text : parts[i]?.text);
-    // The first text only when it holds more than one part ("1.2M views • 3 days ago").
-    if (text && (i > 0 || text.indexOf('•') !== -1) && daysIn(text) !== null) return false;
-  }
-  return true;
-}
-
 export function itemChannel(item) {
   if (item.tileRenderer || item.lockupViewModel) return textOf(channelText(item));
   const video = videoRendererOf(item);
