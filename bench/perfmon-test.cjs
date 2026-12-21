@@ -126,9 +126,11 @@ run(async () => {
     `${keysBefore && keysBefore.state} ${keysAfter && keysAfter.state}`);
 
   // The monitor's own load is counted with the cluster closed too.
+  // (Counted from here: nothing navigates meanwhile, so no sweep adds to it.)
+  const selfBefore = win.__PERF.stats.selfMeter.count;
   await wait(1200);
-  t('the tick counts in the monitor\'s own load while the cluster is closed', !visible() && win.__PERF.stats.selfMeter.count > 0,
-    String(win.__PERF.stats.selfMeter.count));
+  t('the tick counts in the monitor\'s own load while the cluster is closed', !visible() && win.__PERF.stats.selfMeter.count > selfBefore,
+    `${selfBefore} -> ${win.__PERF.stats.selfMeter.count}`);
 
   // calibrate() parses through the hook itself: the live rate it reports is the one from before.
   {

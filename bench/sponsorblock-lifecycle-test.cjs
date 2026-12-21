@@ -102,6 +102,12 @@ run(async () => {
     env.net.segments = null;
     await env.fireRefresh();
     t(n('an answer for the video with no list in it: the segment and its mark stay'), env.lefts() === '50', env.lefts());
+    env.net.segments = [{ category: 'sponsor', segment: null }];
+    await env.fireRefresh();
+    t(n('...and for a list with nothing usable in it'), env.lefts() === '50', env.lefts());
+    await env.seekTo(290);
+    await env.playTo(300.2);
+    t(n('...and the segment is still skipped'), env.state.time === 330, env.state.seeks.join(','));
 
     env.net.segments = [];
     await env.fireRefresh();

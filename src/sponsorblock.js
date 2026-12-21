@@ -1336,7 +1336,8 @@ class SponsorBlockHandler {
         // one started from the shared settings; any other never had them.
         this.boundProfileChange = (evt) => {
             const detail = evt && evt.detail ? evt.detail : {};
-            if (!(detail.from === null && (detail.restored || detail.seeded))) this.lastAutoSkip = null;
+            // (Nor for the same account's settings read from the copy: the skip was this account's.)
+            if (detail.from !== detail.to && !(detail.from === null && (detail.restored || detail.seeded))) this.lastAutoSkip = null;
         };
         window.addEventListener('foxtended-profile-change', this.boundProfileChange);
 
@@ -2367,6 +2368,8 @@ class SponsorBlockHandler {
             // not "no segments": what is here stays.
             if (videoData && !Array.isArray(videoData.segments)) return;
             const segments = videoData ? normalizeSegments(videoData.segments) : [];
+            // A list with nothing usable in it is a broken answer too.
+            if (videoData && videoData.segments.length > 0 && segments.length === 0) return;
             if (segments.length === 0) {
                 this.consecutiveEmptyChecks++;
                 // The video's segments were all removed on the server: they

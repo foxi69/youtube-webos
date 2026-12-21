@@ -820,8 +820,9 @@ function checkSeedAgainstCopy(profile) {
     if (!askAgain) {
       delete seedChanges[key];
       delete seedCounted[key];
+      // Kept over a failed read: the account comes back as it was left.
+      delete seedLeft[key];
     }
-    delete seedLeft[key];
     scheduleWrite();
   };
   // read: the copy's record, null with none there, undefined when the read failed.
@@ -1255,8 +1256,12 @@ function switchProfile(profile, restored = false) {
     // refused to take it back (quota), so the account is not seeded afresh.
     const key = profileStorageKey(profile);
     // Back before the copy answered about its seed: as it was left (seedLeft).
-    incoming = unwrittenRecords[key] || loadStored(key) || (restoredRecords && restoredRecords[key]) ||
-      (seedsUnchecked.has(key) && seedLeft[key]) || null;
+    incoming = unwrittenRecords[key] || loadStored(key) || (restoredRecords && restoredRecords[key]) || null;
+    if (!incoming && seedLeft[key]) {
+      incoming = seedLeft[key];
+      // The read failed meanwhile: the copy is asked about this account again.
+      if (!seedsUnchecked.has(key) && backupChecked) checkSeedAgainstCopy(profile);
+    }
   }
   if (!incoming && profile === GUEST_PROFILE) {
     // Every guest session starts from the defaults: the shared settings are

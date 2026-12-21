@@ -73,8 +73,8 @@ function installGlobals() {
       }
     });
   }
-  class MediaSource {
-    constructor() { this.readyState = 'open'; this._sbs = []; this._duration = 0; }
+  class MediaSource extends EventTarget {
+    constructor() { super(); this.readyState = 'open'; this._sbs = []; this._duration = 0; }
     get duration() { return this._duration; }
     set duration(v) {
       if (this._sbs.some((b) => b.updating)) throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' });
@@ -250,6 +250,19 @@ run(async () => {
     ms.duration = 700;
     t('trim: a duration dropped because the stream ended does not shadow the next write',
       ms._duration === 700 && ms.duration === 700, `${ms._duration} ${ms.duration}`);
+
+    // The source is taken off its video during the trim: no updateend comes,
+    // and the waiting duration must not wait for ever.
+    sb._buf = [[0, 320]];
+    g.tick();
+    ms.duration = 800;
+    ms.readyState = 'closed';
+    ms.dispatchEvent(new Event('sourceclose'));
+    ms.readyState = 'open';
+    sb.finish();
+    ms.duration = 900;
+    t('trim: a source closed during the trim drops what waited, and the next write goes straight in',
+      ms._duration === 900 && ms.duration === 900, `${ms._duration} ${ms.duration}`);
 
     // A duration written from the player's own updateend listener, which runs
     // before ours: it stays behind the one still waiting, and is the last one in.

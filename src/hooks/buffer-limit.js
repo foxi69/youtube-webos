@@ -160,9 +160,12 @@ function holdOnSource(ms, op) {
   var waitFor = function (sb) {
     var onDone = function () {
       sb.removeEventListener('updateend', onDone);
+      ms.removeEventListener('sourceclose', onDone);
       drain();
     };
     sb.addEventListener('updateend', onDone);
+    // A source taken off its video ends no update: the calls are dropped then.
+    ms.addEventListener('sourceclose', onDone);
   };
   drain();
   return true;
