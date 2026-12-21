@@ -6,6 +6,7 @@
  */
 import { escapeText } from './markup.js';
 import { configGetDesc } from './config.js';
+import { entryName, getSidebarEntries } from './sidebar.js';
 import { skipKeyName } from './sponsorblock-skip-button.js';
 import { VERSION_LABEL } from './version.js';
 import qrKofiUrl from './icons/qr-kofi.svg';
@@ -36,20 +37,27 @@ const TILES = [
   ['removeUpcomingVideos', 'Premiere on Friday', 'Soon'], ['removeMembersOnly', 'Behind the scenes', 'Members'],
   ['hideDuplicateVideos', 'A week in the Dolomites by train', '18:24'], ['minVideoLength', 'Trailer', '0:48'],
   ['maxVideoAge', 'Our first video, 2014', '7:21'], ['', 'Night train to Bucharest', '24:50'], ['', 'Fixing the old boat', '16:33'],
-  ['', 'Soup for ten', '13:05']
+  ['', 'Soup for ten', '13:05'], ['removeTopLiveGames', 'Boss fight, live', 'LIVE'], ['removeMostRelevant', 'Most relevant for you', '6:15'],
+  ['blockedChannels', 'From a channel you block', '10:10'], ['blockedKeywords', 'A title with your word', '8:30']
 ];
 
 function gone(key) {
   if (!key) return false;
   const value = look.get(key);
+  if (Array.isArray(value)) return value.length > 0;
   if (key === 'aiVideos') return value === 'remove';
   return value !== '0' && !!value;
 }
 
 const CLOCK = { time: '20:15', datetime: '18 Dec, 20:15', daydatetime: 'Fri, 18 Dec, 20:15', fulldaydatetime: 'Friday, 18 December, 20:15' };
 
+const clockBox = (mode) => (CLOCK[mode] ? `<span style="font-size:18px;font-weight:600;padding:2px 8px;border-radius:5px;background:rgba(255,255,255,${look.get('clockBackground') === 'faint' ? 0.04 : 0.14})">` +
+  `${CLOCK[mode]}${on('showWatchTime') ? ' (1 h 5 min)' : ''}</span>` : '');
+
 function home(key) {
-  let keep = TILES.map((tile, i) => ({ tile, i })).filter((x) => !gone(x.tile[0]));
+  // Too short goes whatever its kind, but for the tile this row is about.
+  const short = (x) => x.tile[0] !== key && parseInt(x.tile[2], 10) < look.get('minVideoLength');
+  let keep = TILES.map((tile, i) => ({ tile, i })).filter((x) => !gone(x.tile[0]) && !short(x));
   // The kind this row is about comes to the front, so its tile is in the picture.
   const hit = keep.filter((x) => x.tile[0] === key)[0];
   if (hit) {
@@ -58,7 +66,9 @@ function home(key) {
   }
   const bright = key === 'uiBrightness' ? look.get('uiBrightness') / 100 : 1;
   const logo = look.get('logoStyle');
-  const clock = look.get('clockMode');
+  // A row greyed out until something else is on is drawn as with that on: here, and for DeArrow and SponsorBlock.
+  const clock = key === 'clockHiddenInMenus' && on(key) ? 'off' :
+    !CLOCK[look.get('clockMode')] && /^(?:clockHiddenInMenus|showWatchTime|clockBackground)$/.test(key) ? 'time' : look.get('clockMode');
   const tiles = keep.slice(0, 6).map((x) => {
     const [kind, title, badge] = x.tile;
     return `<div class="t${x === hit ? ' hit' : ''}"><div class="p">${art(x.i)}${kind === 'hideWatchedVideos' ? '<span class="wb"></span>' : ''}` +
@@ -67,8 +77,7 @@ function home(key) {
   }).join('');
   return `<div class="yt" style="opacity:${bright}${on('enableOledCareMode') ? ';background:#000' : ''}"><div class="top">` +
     `<span class="logo" style="visibility:${logo === 'hidden' ? 'hidden' : 'visible'}"><i></i>${logo === 'premium' ? 'Premium' : 'YouTube'}</span>` +
-    (CLOCK[clock] ? `<span style="font-size:18px;font-weight:600;padding:2px 8px;border-radius:5px;background:rgba(255,255,255,${look.get('clockBackground') === 'faint' ? 0.04 : 0.14})">` +
-      `${CLOCK[clock]}${on('showWatchTime') ? ' (1 h 5 min)' : ''}</span>` : '') +
+    clockBox(clock) +
     `</div><div class="menu"><i></i><i></i><i></i><i></i><i></i></div><div class="grid">${tiles}</div></div>`;
 }
 
@@ -86,7 +95,8 @@ function film(zoom, narrow) {
 
 const note = (text) => `<div class="note">${text}</div>`;
 const bar = (inside) => `<div class="bar">${inside}</div>`;
-const times = (right) => `<div class="tm"><span>7:42</span><span>${right}</span></div>`;
+const times = (right, box) => `<div class="tm"><span style="${box || ''}">7:42</span><span style="${box || ''}">${right}</span></div>`;
+const thumbs = (list, width) => list.map((i) => `<div class="t" style="width:${width}px;margin-left:12px"><div class="p">${art(i)}</div></div>`).join('');
 
 function quality() {
   const mode = look.get('forceQuality');
@@ -112,16 +122,30 @@ function subtitles() {
     (look.get('subtitleDelay') !== 'off' ? note(escapeText(look.text('subtitleDelay'))) : '');
 }
 
+const at = (style, inside) => `<div style="position:absolute;${style}">${inside || ''}</div>`;
+const searchBar = (text) => at('left:24px;right:24px;top:26px;height:46px;line-height:46px;padding-left:20px;border-radius:23px;background:rgba(255,255,255,.16);font-size:21px;font-weight:600', text);
+
 function player(key, scene) {
   const narrow = key === 'videoZoom';
   if (key === 'audioOnlyStream') {
     return '<div class="vid"><svg viewBox="0 0 592 333">' + [40, 90, 150, 70, 190, 120, 60, 160, 100, 50, 130, 80]
-      .map((b, i) => `<rect x="${92 + i * 35}" y="${166 - b / 2}" width="18" height="${b}" rx="9" fill="#fbefdd"/>`).join('') + '</svg></div>';
+      .map((b, i) => `<rect x="${92 + i * 35}" y="${166 - b / 2}" width="18" height="${b}" rx="9" fill="#fbefdd"/>`).join('') + `</svg>${note(on(key) ? 'Only the sound is downloaded' : 'The unseen picture is downloaded too')}</div>`;
   }
   if (key === 'shrinkVideoBesideMenus') {
     return on(key) ? `<div class="vid" style="background:#0f0f0f"><div style="position:absolute;left:18px;top:62px;width:360px;height:203px;overflow:hidden;border-radius:6px">${film(1)}</div>${commentsMenu()}</div>` :
       `<div class="vid">${film(1)}${commentsMenu()}</div>`;
   }
+  if (key === 'searchOverVideo') {
+    return `<div class="vid" style="background:#0f0f0f">${on(key) ? film(1) + '<div style="position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.62)"></div>' : ''}` +
+      searchBar('sunset') +
+      `<div style="position:absolute;left:12px;top:104px;display:flex">${thumbs([1, 2, 3], 172)}</div>` +
+      `<div style="position:absolute;left:12px;top:214px;display:flex">${thumbs([4, 5, 0], 172)}</div></div>`;
+  }
+  if (key === 'openCommentsAtEnd') {
+    return `<div class="vid">${film(1)}<div class="shade"></div><div class="vt">The lake at sundown</div>${bar('<i class="pl" style="width:100%"></i>')}<div class="tm"><span>18:24</span></div>${on(key) ? commentsMenu() : ''}</div>`;
+  }
+  // The boxes YouTube's memory saving style puts behind the text.
+  const box = key === 'removeLowMemoryStyle' && !on(key) ? 'background:#000;padding:2px 8px' : '';
   let h = '<div class="vid">' + film(narrow && look.get('videoZoom') === 'fill' ? 1.34 : 1, narrow);
   if (scene === 'subs') return h + subtitles() + '</div>';
 
@@ -130,18 +154,21 @@ function player(key, scene) {
   if (key === 'showVideoQuality' && (shown === 'title' || shown === 'both')) about.push(quality());
   if (key === 'enableReturnYouTubeDislike' && on(key)) about.push('12K likes, 214 dislikes');
   if (key === 'hidePromoButtons' && !on(key)) about.push('Ask &nbsp; Thanks &nbsp; Shop');
-  h += `<div class="shade"></div><div class="vt">The lake at sundown</div><div class="vm">${about.join(' ')}</div>${bar('<i class="pl" style="width:42%"></i>')}`;
+  h += `<div class="shade"></div><div class="vt" style="${box}">The lake at sundown</div><div class="vm">${about.join(' ')}</div>${bar('<i class="pl" style="width:42%"></i>')}`;
   if (key === 'showMostReplayed' && on(key)) {
     h += '<svg viewBox="0 0 544 44" style="left:24px;right:24px;bottom:48px;top:auto;width:544px;height:44px"><path d="M0 44V34c40-4 60-24 96-20s50 22 90 20 44-34 84-32 46 34 90 30 60-18 96-14 52 14 88 16v10z" fill="rgba(255,255,255,.62)"/></svg>';
   }
   const left = key === 'timeRemainingMode' ? look.get(key) : 'off';
-  h += times(left === 'remaining' ? '10:42 left' : left === 'end' ? 'ends at 20:26' : left === 'both' ? '10:42 left, ends at 20:26' : '18:24');
+  h += times(left === 'remaining' ? '10:42 left' : left === 'end' ? 'ends at 20:26' : left === 'both' ? '10:42 left, ends at 20:26' : '18:24', box);
+  if (key === 'enableScrollSeek' && on(key)) {
+    h += note('Wheel: back or forward') + '<div style="position:absolute;left:42%;bottom:33px;width:22px;height:22px;border-radius:11px;background:#f03;box-shadow:0 0 0 4px #fff"></div>';
+  }
   if (key === 'forceQuality' || (key === 'showVideoQuality' && (shown === 'start' || shown === 'both'))) h += note(quality());
   if (key === 'enablePlaybackSpeed' && on(key)) h += note('0.25x to 2x');
   if (key === 'rememberPlaybackSpeed') h += note(on(key) ? 'Starts at 1.5x' : 'Starts at 1x');
   if (key === 'seekStep') h += note(look.get(key) === '0' ? 'Jumps as YouTube does' : 'Jumps ' + escapeText(look.text(key)));
   if (key === 'hideEndcards' && !on(key)) {
-    h += '<div style="position:absolute;right:24px;top:40px;display:flex">' + [1, 2].map((i) => `<div class="t" style="width:150px;margin-left:12px"><div class="p">${art(i)}</div></div>`).join('') + '</div>';
+    h += `<div style="position:absolute;right:24px;top:40px;display:flex">${thumbs([1, 2], 150)}</div>`;
   }
   return h + '</div>';
 }
@@ -153,7 +180,7 @@ const PARTS = [['hook', 0, 2.4, 'Hook'], ['intro', 3.4, 6, 'Intro'], ['sponsor',
 
 function sponsor(key) {
   const part = PARTS.filter((p) => 'sbMode_' + p[0] === key)[0] || PARTS[2];
-  const sb = on('enableSponsorBlock');
+  const sb = key !== 'enableSponsorBlock' || on(key);
   const marks = !sb ? '' : PARTS.filter((p) => look.get('sbMode_' + p[0]) !== 'disable').map((p) =>
     `<i style="left:${p[1]}%;width:${p[2]}%;background:${look.colour('sbMode_' + p[0])}${p === part ? ';top:-8px;height:24px;border-radius:4px' : ''}"></i>`).join('');
   const skipKey = skipKeyName();
@@ -161,25 +188,41 @@ function sponsor(key) {
     auto_skip: part[0] === 'highlight' ? 'Starts at the highlight' : part[3] + ' skipped',
     ask: 'Go to the highlight?', manual_skip: skipKey ? `Press ${skipKey} to skip` : 'Shows a Skip button', seek_bar: 'Plays, marked in colour'
   }[look.get('sbMode_' + part[0])] || 'Plays, not marked';
-  return `<div class="vid">${film(1)}<div class="shade"></div>${note(sb ? says : 'Every part plays')}<div class="vt">${part[3]}</div>${bar(marks)}` +
+  const chapters = key !== 'sbCommunityChapters' ? '' : on(key) ? [16, 33, 52, 71].map((x) => `<i style="left:${x}%;width:5px;background:#000"></i>`).join('') : ' ';
+  const told = {
+    sbMinSegmentLength: look.get('sbMinSegmentLength') === '0' ? 'Short parts are skipped too' : `Parts under ${escapeText(look.text('sbMinSegmentLength'))} play`,
+    skipSegmentsOnce: on('skipSegmentsOnce') ? 'Gone back to: it plays' : 'Gone back to: skipped again',
+    enableMutedSegments: on('enableMutedSegments') ? 'Sound off in this part' : 'Plays with its sound',
+    sbPeriodicRefresh: on('sbPeriodicRefresh') ? 'Marked just now: skipped too' : 'Only parts known at the start',
+    sbFullVideoLabel: on('sbFullVideoLabel') ? 'The whole video is an ad' : 'Not marked',
+    sbCommunityChapters: on('sbCommunityChapters') ? 'Chapters from the viewers' : 'No chapters',
+    sbWhitelistChannels: look.get('sbWhitelistChannels').length ? 'Nothing is skipped on these' : 'Skips on every channel'
+  }[key];
+  return `<div class="vid">${film(1)}<div class="shade"></div>${note(sb ? told || says : 'Every part plays')}<div class="vt">${told ? (key === 'sbFullVideoLabel' && on(key) ? '<span style="padding:1px 9px;margin-right:9px;border-radius:5px;background:#00d400;color:#000">Ad</span>' : '') + 'The lake at sundown' : part[3]}</div>${bar(chapters || marks)}` +
     times('18:24' + (key === 'sbShowTimeWithSkips' && on(key) ? ' (13:52)' : '')) + '</div>';
 }
 
-function dearrow() {
-  const da = on('enableDeArrow');
-  const voted = da && on('dearrowCrowdTitles');
+const ARROW = (px, style) => `<svg viewBox="0 0 36 36" style="width:${px}px;height:${px}px;${style}"><circle cx="18" cy="18" r="18" fill="#1213bd"/><circle cx="18" cy="18" r="13" fill="#88c9f9"/><circle cx="18" cy="18" r="7" fill="#0a62a5"/></svg>`;
+
+function dearrow(key) {
+  const da = key !== 'enableDeArrow' || on(key);
+  const kept = key === 'dearrowCasualMode' && on(key);
+  const voted = da && on('dearrowCrowdTitles') && !kept;
+  const spare = key === 'dearrowThumbnailFallback' ? look.get(key) : '';
+  const badge = key === 'dearrowShowBadge' && on(key);
   const format = da ? look.get('dearrowTitleFormatting') : 'disable';
   const title = {
-    title_case: ['You Won\'t Believe What This Lake Did', 'What Happens When a Frozen Lake Melts'],
-    sentence_case: ['You won\'t believe what this lake did', 'What happens when a frozen lake melts'],
-    lower_case: ['you won\'t believe what this lake did!!!', 'what happens when a frozen lake melts'],
-    first_letter_uppercase: ['You won\'t believe what this lake did', 'What happens when a frozen lake melts'],
-    capitalize_words: ['You Won\'t Believe What This Lake Did', 'What Happens When A Frozen Lake Melts']
-  }[format] || ['You WON\'T BELIEVE what this LAKE did!!!', 'what happens when a frozen lake melts'];
-  const shot = da && on('dearrowCrowdThumbnails') ? film(1) :
+    title_case: ['You Won\'t Believe What NASA Found in a Lake', 'What NASA Found in a Frozen Lake'],
+    sentence_case: ['You won\'t believe what NASA found in a lake', 'What NASA found in a frozen lake'],
+    lower_case: ['you won\'t believe what nasa found in a lake', 'what nasa found in a frozen lake'],
+    first_letter_uppercase: ['You won\'t believe what nasa found in a lake', 'What nasa found in a frozen lake'],
+    capitalize_words: ['You Won\'t Believe What NASA Found In A Lake', 'What NASA Found In A Frozen Lake']
+  }[format] || ['You WON\'T BELIEVE what NASA found in a LAKE!!!', 'what NASA found in a frozen lake'];
+  const shot = spare === 'blank' ? '' : da && (spare ? spare !== 'original' : on('dearrowCrowdThumbnails')) ? film({ start: 1, middle: 1.25, end: 1.5 }[spare] || 1) :
     '<svg viewBox="0 0 300 169"><rect width="300" height="169" fill="#ffd400"/><path d="M300 0v169H150z" fill="#e3262e"/><circle cx="112" cy="84" r="52" fill="#f6c79c"/><circle cx="94" cy="74" r="10" fill="#fff"/><circle cx="130" cy="74" r="10" fill="#fff"/><circle cx="95" cy="75" r="5"/><circle cx="131" cy="75" r="5"/><ellipse cx="112" cy="108" rx="15" ry="19" fill="#5d1218"/><path d="M182 62h54V44l44 34-44 34V94h-54z" fill="#fff"/></svg>';
-  return `<div class="big"><div class="t" style="width:300px;flex:none"><div class="p" style="height:169px">${shot}<span class="bdg">18:24</span></div></div>` +
-    `<div style="font-size:30px;line-height:1.15;font-weight:600">${title[voted ? 1 : 0]}<div style="margin-top:12px;font-size:20px;font-weight:500;color:#aaa">${da ? 'With DeArrow' : 'As on YouTube'}</div></div></div>`;
+  return `<div class="big"><div class="t" style="width:300px;flex:none"><div class="p" style="height:169px">${shot}${badge ? ARROW(34, 'left:8px;top:8px;right:auto;bottom:auto') : ''}<span class="bdg">${spare ? escapeText(look.text(key)) : '18:24'}</span></div></div>` +
+    `<div style="font-size:30px;line-height:1.15;font-weight:600">${badge ? ARROW(28, 'position:static;margin-right:8px;vertical-align:-4px') : ''}${title[voted ? 1 : 0]}${key === 'dearrowCleanEmojis' && !on(key) ? ' \u2605\u2605 \u2665' : ''}` +
+    `<div style="margin-top:12px;font-size:20px;font-weight:500;color:#aaa">${kept ? 'Voters found it funny: it stays' : da ? 'With DeArrow' : 'As on YouTube'}</div></div></div>`;
 }
 
 const COLOUR_KEYS = { red: '#e5383b', green: '#2fae4e', yellow: '#f5c518', blue: '#2f6fe0' };
@@ -205,13 +248,139 @@ function app(key) {
       `<img alt="" style="width:176px;height:176px" src="${look.logo}"/><span class="foxtended-about-version">YouTube Foxtended ${escapeText(VERSION_LABEL)}</span>`) + '</div>';
 }
 
-// In a topic without a drawing beside its rows: the settings whose choices can be seen in one.
-export const PICTURED = ['aiVideos', 'minVideoLength', 'maxVideoAge', 'forceQuality', 'uiBrightness', 'logoStyle', 'clockMode'];
+// ---- A page of YouTube, for the settings of Browsing ----
+
+const NAMES = TILES.filter((x) => !x[0]);
+const page = (inside) => `<div class="yt"><div class="top"><span class="logo"><i></i>YouTube</span></div><div class="menu"><i></i><i></i><i></i><i></i><i></i></div>${inside}</div>`;
+
+/** One video: `o` has its width, what is in it, its badge and the style of its title. */
+function tile(i, title, o) {
+  return `<div class="t${o.hit ? ' hit' : ''}" style="flex:none;width:${o.w}px;margin:0 ${o.gap || 12}px ${o.gap || 12}px 0"><div class="p" style="height:${Math.round(o.w * 0.537)}px;${o.frame || ''}">${o.body || art(i)}` +
+    `${o.badge ? `<span class="bdg${o.badge === 'LIVE' ? ' red' : ''}">${o.badge}</span>` : ''}</div>${title ? `<div class="n" style="${o.text || ''}">${title}</div>` : ''}</div>`;
+}
+
+// A row goes on past the right edge, as on YouTube.
+const row = (from, count, o) => '<div style="display:flex">' + Array.apply(null, Array(count)).map((x, n) => {
+  const i = from + n;
+  return tile(i, NAMES[i % NAMES.length][1], Object.assign({}, o, { hit: o.hit && n === 0, badge: NAMES[i % NAMES.length][2] }));
+}).join('') + '</div>';
+
+/** Thumbnails at `size` percent, the text under them with them or full size. */
+function sized(size, full) {
+  const k = size / 100;
+  const text = full ? '' : `font-size:${15 * k}px;height:${34 * k}px`;
+  const high = 100 * k + 5 + (full ? 34 : 34 * k);
+  return page([0, 1, 2, 3].filter((r) => r * high < 290).map((r) => row(r * 5, Math.ceil(528 / (176 * k)), { w: Math.round(164 * k), gap: Math.round(12 * k), text })).join(''));
+}
+
+// Eight names fit; more of them are drawn smaller, so that the last one is seen too.
+const guide = (names, chosen) => {
+  const k = Math.min(1, 8 / names.length);
+  return at(`left:0;top:0;bottom:0;width:178px;padding:42px 10px 0;background:#181818;font-size:${18 * k}px;font-weight:600`, names.map((name) =>
+    `<div style="margin-bottom:${4 * k}px;padding:${6 * k}px 10px;border-radius:8px;white-space:nowrap;overflow:hidden;${name === chosen ? 'background:#f1f1f1;color:#0f0f0f' : ''}">${escapeText(name)}</div>`).join(''));
+};
+const besideGuide = (w, inside) => `<div style="margin-left:132px">${inside || ''}${row(0, 3, { w })}${row(3, 3, { w })}</div>`;
+
+const menuBox = (lines, added) => at('right:22px;top:34px;width:268px;padding:8px 0;border-radius:10px;background:#282828;font-size:19px;font-weight:600', lines.map((line, i) =>
+  `<div style="padding:6px 16px;${added && i >= added ? 'color:var(--fox)' : ''}">${line}</div>`).join(''));
+
+/** A video the viewer stopped on, with what it does. */
+const stopped = (body, says, badge) => page(`<div style="display:flex">${tile(1, says, { w: 372, hit: true, body, badge, text: 'font-size:21px' })}${tile(4, NAMES[1][1], { w: 164 })}</div>`);
+
+const big = (i, title, under) => `<div class="big">${tile(i, '', { w: 300 })}<div style="font-size:30px;line-height:1.15;font-weight:600">${title}<div style="margin-top:12px;font-size:20px;font-weight:500;color:#aaa">${under}</div></div></div>`;
+
+/** Search with six results: [badge, text under it, the frame's style] for each, gone through again. */
+const found = (list) => '<div class="vid" style="background:#0f0f0f">' + searchBar('sunset') + [0, 3].map((from) => at(`left:24px;top:${from ? 212 : 92}px;display:flex`,
+  [0, 1, 2].map((n) => { const [badge, text, frame] = list[(from + n) % list.length]; return tile(from + n, text || '', { w: 172, gap: 13, badge, frame, text: 'height:18px' }); }).join(''))).join('') + '</div>';
+
+const watch = (inside) => `<div class="vid">${film(1)}<div class="shade"></div><div class="vt">The lake at sundown</div>${bar('<i class="pl" style="width:42%"></i>')}${times('18:24')}${inside || ''}</div>`;
+const rowsUnder = (black) => `<div class="vid">${film(1)}${at(`left:0;right:0;bottom:0;height:142px;background:rgba(0,0,0,${black})`)}${at('left:12px;bottom:22px;display:flex', thumbs([1, 2, 3], 172))}</div>`;
+const overHome = (inside) => home().slice(0, -6) + inside + '</div>';
+
+const AGES = {
+  any: ['3 years ago', '2 hours ago', '5 months ago'], hour: ['20 min ago', '5 min ago', '41 min ago'], today: ['3 hours ago', '1 hour ago', '8 hours ago'],
+  week: ['2 days ago', '6 days ago', '4 days ago'], month: ['2 weeks ago', '5 days ago', '3 weeks ago'], year: ['5 months ago', '2 months ago', '10 months ago']
+};
+const LENGTHS = { any: ['3:10', '12:08', '48:20'], short: ['3:10', '1:45', '2:32'], medium: ['12:08', '7:21', '18:24'], long: ['48:20', '31:15', '1:24:50'] };
+const CHANNEL = ['', 'Channel', 'width:92px;margin:0 40px;border-radius:46px'];
+const PLAYLIST = ['12 videos', 'Playlist', 'box-shadow:0 -5px 0 -2px #777'];
+const KINDS = { any: [['18:24', 'Video'], CHANNEL, PLAYLIST], video: [['18:24', 'Video'], ['11:02', 'Video'], ['7:21', 'Video']], channel: [CHANNEL], playlist: [PLAYLIST], movie: [['1:42:10', 'Movie'], ['2:05:33', 'Movie']] };
+const HAS = { any: ['18:24', '4K', 'LIVE'], '4k': ['4K'], hdr: ['HDR'], live: ['LIVE'], subtitles: ['CC'] };
+
+// A stored value that is no choice (also a name on Object.prototype) is drawn as Any.
+const pick = (map, v) => (Object.prototype.hasOwnProperty.call(map, v) ? map[v] : map.any);
+
+const who = () => '<div class="vid" style="background:#0f0f0f;text-align:center;padding-top:62px;font-size:28px;font-weight:600">Who is watching?<div style="margin-top:34px;font-size:18px">' +
+  ['#d9683a', '#3f8f96', '#7a5fb0'].map((c, i) => `<div style="display:inline-block;margin:0 18px"><div style="width:96px;height:96px;margin-bottom:10px;border-radius:48px;background:${c};${i ? '' : 'box-shadow:0 0 0 4px #fff'}"></div>${['Anna', 'Ben', 'Guest'][i]}</div>`).join('') + '</div></div>';
+
+/** The settings with a drawing of their own: what they look like on (or which choice). */
+const OWN = {
+  hideRecommendedVideos: (is) => (is ? watch() : rowsUnder(0.6)),
+  startPage: () => {
+    const name = look.text('startPage');
+    return page(guide(['Home', 'Subscriptions', 'Library', 'History'], name) + besideGuide(164, `<div style="margin-bottom:10px;font-size:24px;font-weight:600">${escapeText(name)}</div>`));
+  },
+  hiddenSidebarEntries: (is, hidden) => {
+    const known = getSidebarEntries();
+    const names = known.length ? known.filter((e) => hidden.indexOf(e.id) === -1).map(entryName) : ['Search', 'Subscriptions', 'Library'];
+    return page(guide(['Home'].concat(names), 'Home') + besideGuide(164));
+  },
+  fitPageBesideGuide: (is) => page(guide(['Home', 'Subscriptions', 'Library', 'History'], 'Home') + besideGuide(is ? 116 : 164)),
+  extendLongPressMenu: (is) => page(row(0, 3, { w: 164, hit: true }) + row(3, 3, { w: 164 }) + menuBox(['Play', 'Save to playlist'].concat(is ? ['Add to queue', 'Not interested', 'Don\'t recommend channel', 'Block channel'] : []), 2)),
+  thumbnailQuality: (is, mode) => {
+    const blur = { off: 3, sd: 1.2 }[mode] || 0;
+    return page(tile(1, mode === 'off' ? 'As YouTube loads them' : escapeText(look.text('thumbnailQuality')), { w: 430, text: 'font-size:23px', body: blur ? `<div style="height:100%;-webkit-filter:blur(${blur}px);filter:blur(${blur}px)">${art(1)}</div>` : '' }));
+  },
+  thumbnailSize: (is, size) => sized(Number(size), look.get('thumbnailTextSize') === 'full'),
+  // Nothing to see at 100%: drawn at 70% then.
+  thumbnailTextSize: (is, mode) => sized(Math.min(Number(look.get('thumbnailSize')) || 100, 70), mode === 'full'),
+  keepFocusedRowSize: (is) => page(row(0, 4, { w: is ? 164 : 232, hit: true }) + row(3, 3, { w: 164 })),
+  scrollLongTitles: (is) => page(tile(1, `<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="${is ? 'margin-left:-150px' : ''}">A week in the Dolomites by train, without a plan</span></div>`, { w: 380, hit: true, text: 'font-size:25px' })),
+  dearrowUntranslatedTitles: (is) => big(0, is ? 'Una settimana nelle Dolomiti in treno' : 'A week in the Dolomites by train', is ? 'As the uploader wrote it' : 'Translated by YouTube'),
+  videoPreviews: (is, mode) => stopped(mode === 'off' ? '' : film(1), { off: 'Stays a picture', muted: 'Plays without sound', sound: 'Plays with sound' }[mode] || 'Plays as set in YouTube', mode === 'off' ? '18:24' : ''),
+  continuePreviews: (is) => (is ? `<div class="vid">${film(1)}<div class="shade"></div>${note('Goes on full screen')}${bar('<i class="pl" style="width:6%"></i>')}<div class="tm"><span>0:12</span><span>18:24</span></div></div>` :
+    `<div class="vid">${note('Loads again')}${at('left:266px;top:136px;width:60px;height:60px;box-sizing:border-box;border-radius:30px;border:7px solid #444;border-top-color:#fff')}</div>`),
+  previewsOpenVideo: (is) => stopped(film(1), is ? 'Opens by itself after about 40 s' : 'Plays in its tile'),
+  playlistPreviews: (is) => page([0, 1, 2].map((i) => `<div style="display:flex">${tile(i, '', { w: 158, hit: i === 1, body: is && i === 1 ? film(1) : '', badge: is && i === 1 ? 'Preview' : NAMES[i][2] })}<div style="padding:14px 8px;font-size:20px;font-weight:600">${NAMES[i][1]}</div></div>`).join('')),
+  fixBlackPreviews: (is) => stopped(is ? film(1) : '<div style="height:100%;background:#000"></div>', is ? 'Picture and sound' : 'Sound, but a black tile'),
+  searchUploadDate: (is, v) => found(pick(AGES, v).map((text) => ['', text])),
+  searchDuration: (is, v) => found(pick(LENGTHS, v).map((time) => [time])),
+  searchType: (is, v) => found(pick(KINDS, v)),
+  searchFeature: (is, v) => found(pick(HAS, v).map((mark) => [mark])),
+  keyboardSearch: (is) => '<div class="vid" style="background:#0f0f0f">' + searchBar(is ? 'sunset over the lake|' : '<span style="color:#999">Search</span>') +
+    '<svg viewBox="0 0 592 333"><rect x="96" y="126" width="400" height="160" rx="14" fill="#2b2b2b"/>' + [0, 1, 2].map((r) => Array.apply(null, Array(10)).map((x, n) =>
+    `<rect x="${112 + n * 37}" y="${140 + r * 34}" width="31" height="28" rx="5" fill="${is && (r * 10 + n) % 7 === 3 ? 'var(--fox)' : '#555'}"/>`).join('')).join('') + '<rect x="196" y="244" width="200" height="28" rx="5" fill="#555"/></svg></div>',
+
+  removeUpscaledFormats: (is) => watch(menuBox((is ? [] : ['2160p Super resolution', '1440p Super resolution']).concat(['1080p', '720p', '480p']))),
+  forceVideoCodec: () => watch(note('Codec: ' + escapeText(look.text('forceVideoCodec')))),
+  forceOriginalAudio: (is) => watch(note(is ? 'Sound: the original' : 'Sound: may be dubbed')),
+  noSubtitlesSpokenLanguage: (is) => `<div class="vid">${film(1)}${note('Already in your language')}${is ? '' : '<div class="sub" style="bottom:22px"><span style="background:rgba(0,0,0,.6)">Every evening, time stops here.</span></div>'}</div>`,
+
+  uiTheme: () => '<div class="rem" style="padding:26px 34px;font-size:22px;font-weight:600;color:var(--ink)">' + ['Ads', 'Shorts', 'SponsorBlock', 'Clock'].map((name, i) =>
+    `<div style="height:56px;line-height:56px;margin-bottom:12px;padding:0 20px;border-radius:12px;position:relative;${i === 1 ? 'box-shadow:0 0 0 4px var(--fox)' : ''}">${name}` +
+    at(`right:20px;top:13px;width:58px;height:30px;border-radius:15px;background:${i === 3 ? '#666' : 'var(--fox)'}`, at(`${i === 3 ? 'left' : 'right'}:3px;top:3px;width:24px;height:24px;border-radius:12px;background:#fff`)) + '</div>').join('') + '</div>',
+  removeBlackBorders: (is) => watch(at('left:0;right:0;top:96px;text-align:center', ['M30 20v26l-20-13z', 'M16 14v38l32-19z', 'M22 20v26l20-13z'].map((d) =>
+    `<div style="display:inline-block;width:78px;height:78px;margin:0 12px;box-sizing:border-box;border-radius:39px;${is ? 'background:rgba(255,255,255,.26);border:2px solid rgba(255,255,255,.6)' : 'background:rgba(0,0,0,.86)'}"><svg viewBox="0 0 60 66" style="width:50px;height:55px;margin:10px 0 0 4px"><path d="${d}" fill="#fff"/></svg></div>`).join(''))),
+  videoShelfOpacity: (is, strength) => rowsUnder(Number(strength) / 100),
+  // True is Off here.
+  disableAnimations: (off) => page((off ? '' : [[70, 0.25], [35, 0.5]].map(([x, seen]) => at(`left:${58 + x}px;top:40px;opacity:${seen}`, row(0, 3, { w: 164, text: 'visibility:hidden' }))).join('')) + `<div style="position:relative">${row(0, 3, { w: 164 })}${row(3, 3, { w: 164 })}</div>`),
+  clockDuringPlayback: (is) => watch(is ? at('right:22px;top:18px;display:flex;border-radius:5px;background:rgba(0,0,0,.5)', clockBox(CLOCK[look.get('clockMode')] ? look.get('clockMode') : 'time')) : ''),
+
+  enableAutoLogin: (is) => (is ? home() : who()),
+  autoSelectAccount: (is) => (is ? home() : who()),
+  // True is Off here.
+  disableNotifications: (off) => overHome(off ? '' : at('right:18px;bottom:18px;padding:12px 18px;border-radius:10px;background:#f1f1f1;color:#0f0f0f;font-size:20px;font-weight:600', 'Added to the queue')),
+  pointerSettingsButton: (is) => overHome(is ? at('right:18px;bottom:18px;width:62px;height:62px;border-radius:31px;background:rgba(0,0,0,.8);box-shadow:0 0 0 3px var(--fox)', `<img alt="" style="width:46px;height:46px;margin:8px" src="${look.logo}"/>`) : ''),
+  keepAppOpenWhenPaused: (is) => watch(note(is ? 'Still here after 20 min' : 'Closes after 20 min') + at('left:268px;top:120px;width:18px;height:66px;background:#fff;box-shadow:38px 0 0 #fff')),
+  showWhatsNew: (is) => overHome(is ? at('left:118px;top:64px;width:356px;height:206px;padding:20px 24px;box-sizing:border-box;border-radius:14px;background:#282828;font-size:24px;font-weight:600', 'What is new' +
+    [270, 220, 290, 180].map((w) => `<div style="margin-top:20px;width:${w}px;height:11px;border-radius:6px;background:#777"></div>`).join('')) : '')
+};
 
 export function picture(key, scene, view) {
   look = view;
+  if (OWN[key]) return OWN[key](on(key), look.get(key));
   if (scene === 'sponsor') return sponsor(key);
-  if (scene === 'dearrow') return dearrow();
+  if (scene === 'dearrow') return dearrow(key);
   if (scene === 'remote') return remote(key);
   if (scene === 'app') return app(key);
   if (scene === 'video' || scene === 'subs' || scene === 'player') return player(key, scene);
