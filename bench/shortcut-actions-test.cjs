@@ -1186,7 +1186,7 @@ run(async () => {
     t(n('previous chapter: the notice names it'), /Previous Chapter: The build/.test(env.toasts()), env.toasts());
     env.vs.time = 400;
     await env.press(D(5));
-    t(n('a chapter with no name: the plain notice'), env.vs.time === 480 && /Next Chapter(?!:)/.test(env.toasts()), env.toasts());
+    t(n('a chapter with no name: the plain notice'), env.vs.time === 480 && /Next Chapter$/.test(env.toasts()), env.toasts());
   }
   {
     // A bar with no chapter markers on it.
