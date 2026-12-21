@@ -796,6 +796,8 @@ const unwrittenRecords = {};
 const seedsUnchecked = new Set();
 const seedChanges = {};
 const seedLeft = {};
+// What the counters grew by meanwhile, by account: added to the copy's totals.
+const seedCounted = {};
 /** Stores an account's record, and copies it, whichever account is loaded. */
 function storeRecord(key, values) {
   const text = JSON.stringify(values);
@@ -815,7 +817,10 @@ function checkSeedAgainstCopy(profile) {
   let askAgain = false;
   const done = () => {
     seedsUnchecked.delete(key);
-    if (!askAgain) delete seedChanges[key];
+    if (!askAgain) {
+      delete seedChanges[key];
+      delete seedCounted[key];
+    }
     delete seedLeft[key];
     scheduleWrite();
   };
@@ -832,6 +837,7 @@ function checkSeedAgainstCopy(profile) {
     const found = !!read;
     if (found) {
       record = Object.assign(pickAccountValues(record), seedChanges[key]);
+      for (const k of Object.keys(seedCounted[key] || {})) record[k] = (Number(record[k]) || 0) + seedCounted[key][k];
       console.info('[Config] Account settings found in the backup copy');
     }
     if (activeProfile !== profile) {
@@ -1139,6 +1145,10 @@ export function configWrite(key, value) {
   const sinceSeed = activeProfile ? seedChanges[profileStorageKey(activeProfile)] : null;
   // A counter only once its reset is in there (configResetCounters): what is counted after it.
   if (sinceSeed && !DEVICE_KEYS.has(key) && (!COUNTERS.has(key) || key in sinceSeed)) sinceSeed[key] = value;
+  else if (sinceSeed && COUNTERS.has(key)) {
+    const counted = seedCounted[profileStorageKey(activeProfile)] || (seedCounted[profileStorageKey(activeProfile)] = {});
+    counted[key] = (counted[key] || 0) + (Number(value) || 0) - (Number(oldValue) || 0);
+  }
   localConfig[key] = value;
   scheduleWrite();
   notifyChange(key, value, oldValue);
@@ -1154,7 +1164,10 @@ export function configResetCounters() {
   for (const key of COUNTERS) {
     configWrite(key, 0);
     // An account whose copy is still being read: the copy's totals do not come back.
-    if (sinceSeed) sinceSeed[key] = 0;
+    if (sinceSeed) {
+      sinceSeed[key] = 0;
+      if (seedCounted[profileStorageKey(activeProfile)]) delete seedCounted[profileStorageKey(activeProfile)][key];
+    }
     if (countersJournaled()) {
       countBeforeRestore(key, 0, true);
       // Counters already at zero: configWrite scheduled nothing to store this.
