@@ -240,9 +240,12 @@ run(async () => {
     // the next one must not read back as the dropped value.
     sb._buf = [[0, 320]];
     g.tick();
+    const durationWas = ms._duration;
     ms.duration = 600;
     ms.readyState = 'ended';
     sb.finish();
+    t('trim: a duration that waited when the stream ended is dropped, not set and not read back',
+      ms._duration === durationWas && ms.duration === durationWas, `${ms._duration} ${ms.duration}`);
     ms.readyState = 'open';
     ms.duration = 700;
     t('trim: a duration dropped because the stream ended does not shadow the next write',
