@@ -201,6 +201,20 @@ run(async () => {
     win.close();
   }
   {
+    // The next video starts within the wait, at 1x (the speed after the
+    // error), and then the speed is picked again: the reload is still done, on
+    // that video, or it would go on at 1x with 1.5x shown.
+    const { win, p, speed, log } = boot();
+    speed.setSpeed(1.5, { immediate: true });
+    speed.onError(new Error('decoder failed'));
+    p.videoId = 'nextvideo01';
+    speed.setSpeed(1.5);
+    await wait(AFTER_DELAY_MS);
+    t('an engine error\'s reload, the next video started meanwhile at 1x, reloads that one at the speed picked',
+      log.loads.length === 2 && /^nextvideo01@/.test(log.loads[1]) && speed.getSpeed() === 1.5, `${speed.getSpeed()} ${log.loads.join()}`);
+    win.close();
+  }
+  {
     const { win, p, speed, log } = boot();
     speed.setSpeed(1.5, { immediate: true });
     // The next video is a live stream: it plays at 1x, the speed is only remembered.

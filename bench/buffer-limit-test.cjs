@@ -436,6 +436,17 @@ run(async () => {
       sb.appended.length === 1, threw || `${sb.removed.length} removes, ${sb.appended.length} appends`);
     t('speed hook: the trim is in element time (content 120 s is 80 s)', sb.removed.length === 1 &&
       sb.removed[0][1] === 80, JSON.stringify(sb.removed));
+    // The first video's remove and timestampOffset during a trim wait for it
+    // too: the speed hook calls the prototype's, which the limit wraps.
+    sb._buf = [[0, 120]];
+    g.tick();
+    let held = null;
+    try { sb.timestampOffset = 30; sb.remove(150, 165); } catch (e) { held = e.name; }
+    const whileTrim = sb.removed.length;
+    sb.finish();
+    t('speed hook: the first video\'s remove and offset during a trim wait for it, in element time', held === null && whileTrim === 2 &&
+      sb.removed.length === 3 && sb.removed[2].join() === '100,110' && sb._timestampOffset === 20,
+      `${held} ${whileTrim} ${JSON.stringify(sb.removed)} ${sb._timestampOffset}`);
     hook.uninstall();
 
     // A SourceBuffer without one of the properties the hook converts: left

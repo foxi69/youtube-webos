@@ -356,7 +356,12 @@ export function installMseHook(
       const own = proto && proto.appendBuffer;
       return (typeof own === 'function' ? own : kept).call(this, data);
     };
-    const origRemove = sb.remove;
+    // remove and the converted properties too: the limit holds them back as well.
+    const keptRemove = sb.remove;
+    const origRemove = function (start, end) {
+      const own = proto && proto.remove;
+      return (typeof own === 'function' ? own : keptRemove).call(this, start, end);
+    };
 
     const isMp4 = mime.includes('mp4');
     const isWebm = mime.includes('webm');
@@ -406,9 +411,9 @@ export function installMseHook(
       origRemove.call(this, start / speed, end / speed);
     };
 
-    /** The accessor `prop` on sb or its prototype chain; null when there is none. */
-    const findAccessor = (prop) => {
-      for (let o = sb; o; o = Object.getPrototypeOf(o)) {
+    /** The accessor `prop` on `from` (sb) or its prototype chain; null when there is none. */
+    const findAccessor = (prop, from = sb) => {
+      for (let o = from; o; o = Object.getPrototypeOf(o)) {
         const desc = Object.getOwnPropertyDescriptor(o, prop);
         if (desc) return desc.get ? desc : null;
       }
@@ -418,15 +423,20 @@ export function installMseHook(
     // A property this SourceBuffer lacks is left alone: walking past the end of
     // the chain threw out of addSourceBuffer, and no video played at all.
     const defineAccessor = (prop, scale) => {
-      const desc = findAccessor(prop);
-      if (!desc || !desc.set) return;
+      const first = findAccessor(prop);
+      if (!first || !first.set) return;
+      // From the prototype at each use (not sb, where this one is), as appendBuffer.
+      const current = () => {
+        const desc = proto && findAccessor(prop, proto);
+        return desc && desc.set ? desc : first;
+      };
       Object.defineProperty(sb, prop, {
         get() {
-          const val = desc.get.call(this);
+          const val = current().get.call(this);
           return val * scale;
         },
         set(val) {
-          desc.set.call(this, val / scale);
+          current().set.call(this, val / scale);
         }
       });
     };
