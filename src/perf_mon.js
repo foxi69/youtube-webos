@@ -2373,7 +2373,7 @@ export {};
         // so it is not in the ledger: its note of the range it set is read.
         var applied = null;
         try {
-          var note = JSON.parse(window.localStorage.getItem('foxtended-force-record') || 'null');
+          var note = nativeParse(window.localStorage.getItem('foxtended-force-record') || 'null');
           if (note && note.at >= BOOT_WALL) applied = { calls: 1, level: note.level };
         } catch {
           /* storage denied, or not JSON */
@@ -2537,7 +2537,7 @@ export {};
         // dated days ahead.
         var ran = false;
         try {
-          var actions = JSON.parse(window.localStorage.getItem('yt.leanback.default::recurring_actions') || 'null');
+          var actions = nativeParse(window.localStorage.getItem('yt.leanback.default::recurring_actions') || 'null');
           actions = actions && actions.data && actions.data.data;
           for (var a in actions) {
             if (actions[a] && actions[a].lastFired > Date.now() + 24 * 60 * 60 * 1000) ran = true;

@@ -99,6 +99,10 @@ run(async () => {
     await env.playTo(30.2);
     t(n('...and it is no longer skipped'), env.state.time === 30.2, env.state.seeks.join(','));
 
+    env.net.segments = null;
+    await env.fireRefresh();
+    t(n('an answer for the video with no list in it: the segment and its mark stay'), env.lefts() === '50', env.lefts());
+
     env.net.segments = [];
     await env.fireRefresh();
     t(n('the last segment taken out too: no mark is left'), env.marks().length === 0, env.lefts());

@@ -132,26 +132,39 @@ function busyBuffer(ms, any) {
  * too, or the call would throw with nobody to hear it.
  */
 function holdOnSource(ms, op) {
+  var queue = ms['__foxtendedQueued'];
+  // Behind the calls already waiting, so that they go in as they were asked.
+  if (queue) {
+    queue.push(op);
+    return true;
+  }
   if (!busyBuffer(ms, false)) return false;
-  var retry = function () {
-    // Ended or closed meanwhile: the call is dropped, and told so.
-    if (ms.readyState !== 'open') return op(true);
-    var sb = busyBuffer(ms, true);
-    if (!sb) {
+  queue = ms['__foxtendedQueued'] = [op];
+  var drain = function () {
+    while (queue.length) {
+      // Ended or closed meanwhile: the call is dropped, and told so.
+      var dropped = ms.readyState !== 'open';
+      var sb = dropped ? null : busyBuffer(ms, true);
+      if (sb) {
+        waitFor(sb);
+        return;
+      }
       try {
-        op();
+        queue.shift()(dropped);
       } catch (e) {
         log('held-back call failed', e && e.message);
       }
-      return;
     }
+    ms['__foxtendedQueued'] = null;
+  };
+  var waitFor = function (sb) {
     var onDone = function () {
       sb.removeEventListener('updateend', onDone);
-      retry();
+      drain();
     };
     sb.addEventListener('updateend', onDone);
   };
-  retry();
+  drain();
   return true;
 }
 

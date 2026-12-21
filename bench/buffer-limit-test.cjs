@@ -251,6 +251,17 @@ run(async () => {
     t('trim: a duration dropped because the stream ended does not shadow the next write',
       ms._duration === 700 && ms.duration === 700, `${ms._duration} ${ms.duration}`);
 
+    // A duration written from the player's own updateend listener, which runs
+    // before ours: it stays behind the one still waiting, and is the last one in.
+    const late = () => { sb.removeEventListener('updateend', late); ms.duration = 200; };
+    sb.addEventListener('updateend', late);
+    sb._buf = [[0, 320]];
+    g.tick();
+    ms.duration = 100;
+    sb.finish();
+    t('trim: a duration written as the trim ends does not go in before the one that waited',
+      ms._duration === 200 && ms.duration === 200, `${ms._duration} ${ms.duration}`);
+
     // In the order they were asked: an offset written between two appends is
     // in for the second only; append window bounds are set in their order
     // (start 15 before end 20 would be refused: the window is 0 to 10).

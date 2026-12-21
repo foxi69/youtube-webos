@@ -2363,7 +2363,10 @@ class SponsorBlockHandler {
             this.consecutiveFailures = 0;
             this.unanswered = false;
             const videoData = Array.isArray(data) ? data.find(x => x && x.videoID === videoID) : data;
-            const segments = videoData && Array.isArray(videoData.segments) ? normalizeSegments(videoData.segments) : [];
+            // An answer for this video with no list in it is a broken answer,
+            // not "no segments": what is here stays.
+            if (videoData && !Array.isArray(videoData.segments)) return;
+            const segments = videoData ? normalizeSegments(videoData.segments) : [];
             if (segments.length === 0) {
                 this.consecutiveEmptyChecks++;
                 // The video's segments were all removed on the server: they
