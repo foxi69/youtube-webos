@@ -4,6 +4,7 @@ import { isShortsPage, isSearchPage } from './utils';
 import { getWebOSVersion } from './webos-utils';
 import { noteFormatsCut } from './speed/player-state.js';
 import { FetchRegistry } from './hooks/fetch';
+import { emptyUrl } from './hooks/empty-url.js';
 import { upgradeResponseThumbnails } from './thumbnail-quality.js';
 import { raiseRowsAhead } from './rows-ahead.js';
 import { itemTitle, itemChannel, itemDurationSeconds, itemWatchedPercent, itemAgeDays, keepsWatchedVideos, playingPlaylistId, isMixItem } from './feed-filters.js';
@@ -696,9 +697,9 @@ export function initTrackingBlock() {
 
       if (this.__adblockBlocked) {
         if (DEBUG) console.info('[AdBlock] Blocked telemetry XHR request:', urlStr);
-        // Point the request at an empty data: URL instead of refusing to send.
+        // Point the request at an empty answer instead of refusing to send.
         const isAsync = arguments.length > 2 ? arguments[2] : true;
-        return originalXHROpen.call(this, 'GET', 'data:text/plain,', isAsync);
+        return originalXHROpen.call(this, 'GET', emptyUrl(), isAsync);
       }
 
       // Use standard 'arguments' instead of spread syntax (...args) for webOS 3 compatibility

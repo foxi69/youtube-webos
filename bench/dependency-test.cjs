@@ -28,7 +28,8 @@ function boot(cfg) {
     // The frames wait until the test runs them (pump), each called with 0.
     raf: 'manual',
     frameTime: 0,
-    setup(win) { NS = win.JSON.stringify; },
+    // jsdom has no createObjectURL; a blocked request is sent to an empty Blob's address.
+    setup(win) { NS = win.JSON.stringify; win.URL.createObjectURL = () => 'blob:empty'; },
     // The page stays without Element#remove, as before this test moved to the
     // harness.
     restoreRemove: false
