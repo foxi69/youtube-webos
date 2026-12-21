@@ -639,7 +639,10 @@ async function skipChapter(direction = 'next') {
 
   if (targetTime !== -1 && targetTime < video.duration) {
     video.currentTime = targetTime;
-    showNotification(direction === 'next' ? 'Next Chapter' : 'Previous Chapter');
+    // Named from the bar's data, as Show Chapters does; none from the widths.
+    const chapter = rendererChapters().find((c) => c.start === targetTime);
+    const label = direction === 'next' ? 'Next Chapter' : 'Previous Chapter';
+    showNotification(chapter && chapter.name ? `${label}: ${chapter.name}` : label);
     if (wasForcedNow) closeForcedControls();
   } else {
     showNotification(direction === 'next' ? 'No next chapter' : 'Start of video');

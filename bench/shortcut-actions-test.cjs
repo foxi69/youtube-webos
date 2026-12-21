@@ -1170,13 +1170,23 @@ run(async () => {
       '<div idomkey="playhead"></div></div></ytlr-multi-markers-player-bar-renderer>';
     const env = await boot({ shortcut_key_0: 'chapter_skip_prev' }, { html: bar });
     env.doc.querySelector('ytlr-multi-markers-player-bar-renderer').__instance =
-      { props: { data: { chapters: [0, 70, 333, 480].map((start) => ({ start, title: { simpleText: 'c' } })) } } };
+      { props: { data: { chapters: [
+        { start: 0, title: { simpleText: 'Intro' } },
+        { start: 70, title: { simpleText: 'Setup' } },
+        { start: 333, title: { runs: [{ text: 'The ' }, { text: 'build' }] } },
+        { start: 480 }
+      ] } } };
     env.vs.time = 100;
     await env.press(D(5));
     t(n('next chapter: the start the data gives (5:33), not the bar\'s 5:00'), env.vs.time === 333, String(env.vs.time));
+    t(n('next chapter: the notice names it'), /Next Chapter: The build/.test(env.toasts()), env.toasts());
     env.vs.time = 400;
     await env.press(D(0));
     t(n('previous chapter: back to the data\'s start too'), env.vs.time === 333, String(env.vs.time));
+    t(n('previous chapter: the notice names it'), /Previous Chapter: The build/.test(env.toasts()), env.toasts());
+    env.vs.time = 400;
+    await env.press(D(5));
+    t(n('a chapter with no name: the plain notice'), env.vs.time === 480 && /Next Chapter(?!:)/.test(env.toasts()), env.toasts());
   }
   {
     // A bar with no chapter markers on it.
