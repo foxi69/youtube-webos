@@ -1,5 +1,5 @@
 /**
- * Babel config for the legacy (webOS 3+) build.
+ * Babel config for the one build, for every webOS from 3 on (Chromium 38).
  *
  * Deliberately does NOT use babel-plugin-polyfill-corejs3. See the header of
  * src/polyfills.js for the reasoning: core-js considers Chromium 38 to need
