@@ -746,6 +746,35 @@ run(async () => {
       JSON.stringify(stored(page.win, PROFILE_KEY)));
   }
 
+  // ---- ...and when the read fails again on its return, the change is still kept ----
+  {
+    const shared = JSON.stringify({ perAccountSettings: true, foxThemeApplied: true, minVideoLength: '1', removeUpscaledFormats: true });
+    const backup = savedCopy([[KEY, shared]]);
+    let release;
+    const idb = { gate: new Promise((r) => { release = r; }) };
+    const page = boot({ data: backup, log: [], storage: Object.assign({ [KEY]: shared }, IDENTITY), idb });
+    const moveTo = (accountId) => {
+      page.win.localStorage.setItem('yt.leanback.default::last-identity-used', JSON.stringify({ data: { accountId } }));
+      page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
+      page.win.dispatchEvent(new page.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
+    };
+    await wait(300);
+    setting(page.win, 'removeUpscaledFormats').click();
+    await wait(300);
+    moveTo('xyz');
+    await wait(300);
+    idb.failAfter = 0;
+    release();
+    t('two failed reads: precondition: the first reads failed', await until(() => idb.cursorFailed >= 2, 3000), String(idb.cursorFailed));
+    await wait(300);
+    const failedBefore = idb.cursorFailed;
+    moveTo('abc');
+    t('...precondition: the read on its return failed too', await until(() => idb.cursorFailed > failedBefore, 3000), String(idb.cursorFailed));
+    const kept = await until(() => !!stored(page.win, PROFILE_KEY), 3000);
+    t('...the account is stored with the change made in it before', kept && stored(page.win, PROFILE_KEY).removeUpscaledFormats === false &&
+      setting(page.win, 'removeUpscaledFormats').checked === false, JSON.stringify(stored(page.win, PROFILE_KEY)));
+  }
+
   // ---- localStorage refuses the account's record (quota) ----
   {
     const backup = savedCopy([

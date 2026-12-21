@@ -67,6 +67,8 @@ function installGlobals() {
       // As a real one: not while the buffer is updating.
       set(v) {
         if (this.updating) throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' });
+        // The append window's start stays under its end, as in a browser.
+        if (prop === 'appendWindowStart' && v >= (this._appendWindowEnd || Infinity)) throw new TypeError('appendWindowStart');
         this['_' + prop] = v;
       }
     });
@@ -233,6 +235,29 @@ run(async () => {
       order.join() === 'append@42', `${sb._timestampOffset} ${ms._duration} ${order.join()}`);
     sb.timestampOffset = 7;
     t('trim: a later write goes straight in', sb._timestampOffset === 7 && sb.timestampOffset === 7);
+
+    // In the order they were asked: an offset written between two appends is
+    // in for the second only; append window bounds are set in their order
+    // (start 15 before end 20 would be refused: the window is 0 to 10).
+    sb.appendUpdates = true;
+    sb._appendWindowEnd = 10;
+    sb._buf = [[0, 320]];
+    g.videos[0].currentTime = 320;
+    order.length = 0;
+    g.tick();
+    sb.appendBuffer('first');
+    sb.timestampOffset = 10;
+    sb.appendBuffer('second');
+    sb.appendWindowStart = 5; sb.appendWindowEnd = 20; sb.appendWindowStart = 15;
+    const readBack = `${sb.timestampOffset} ${sb.appendWindowStart} ${sb.appendWindowEnd}`;
+    sb.finish(); // the trim ends: the first append starts
+    const mid = `${order.join()} ${sb._timestampOffset}`;
+    sb.finish(); // the first ends: the offset, then the second
+    sb.finish();
+    t('trim: held-back appends and writes are done in the order they were asked', readBack === '10 15 20' && mid === 'append@7 7' &&
+      order.join() === 'append@7,append@10' && sb._appendWindowStart === 15 && sb._appendWindowEnd === 20,
+      `${readBack} | ${mid} | ${order.join()} | ${sb._appendWindowStart}-${sb._appendWindowEnd}`);
+    sb.appendUpdates = false;
     ms.readyState = 'closed';
   }
 
@@ -253,10 +278,11 @@ run(async () => {
     g.tick();
     let threw = null;
     try { sb.appendBuffer('A'); } catch (e) { threw = e.name; }
-    sb.finish(); // the trim ends: the player's B goes first
-    sb.finish(); // B ends: the held-back A goes in
-    t('trim: a held-back append waits for the player\'s own append, and is not lost',
-      sb.removed.length === 1 && threw === null && sb.appended.join() === 'B,A',
+    sb.finish(); // the trim ends: the player's listener asks for B, behind A
+    const first = sb.appended.join();
+    sb.finish(); // A ends: B goes in
+    t('trim: a held-back append goes in before what the player appends when the trim ends, and neither is lost',
+      sb.removed.length === 1 && threw === null && first === 'A' && sb.appended.join() === 'A,B',
       threw || `${sb.removed.length} removes, appended ${sb.appended.join()}`);
   }
 

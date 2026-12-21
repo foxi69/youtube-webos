@@ -83,7 +83,8 @@
 
   Promise.all([
     fetch('https://raw.githubusercontent.com/foxi69/youtube-webos/main/CHANGELOG.md').then(r => (r.ok ? r.text() : Promise.reject(r.status))),
-    stats.then(s => s.latest, () => undefined)
+    // Not waited for longer than this: the changelog is shown without it then.
+    Promise.race([stats.then(s => s.latest, () => undefined), new Promise(r => setTimeout(r, 3000))])
   ])
     .then(([md, tag]) => {
       const rel = published(parse(md, 4), tag).slice(0, 3);

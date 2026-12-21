@@ -61,9 +61,8 @@ for (const [params, expects, forbidden] of cases) {
   `);
 
   // Downgrade only after the Proxy shim is built (Proxy itself is Chrome 49).
+  // Without url.searchParams too: polyfills.js adds its own.
   applyChrome38Downgrade(w);
-  // Chrome 38 has no url.searchParams either: polyfills.js adds its own.
-  delete w.URL.prototype.searchParams;
 
   try {
     // The newline ends a trailing //# sourceMappingURL comment (coverage builds).
@@ -94,7 +93,7 @@ for (const [params, expects, forbidden] of cases) {
     var __href = null;
     var __fakeLocation = { get href() { return 'https://example.com/'; }, set href(v) { __href = v; } };
     var __fakeWindow = new Proxy(window, {
-      get: function (t, k) { if (k === 'location') return __fakeLocation; var v = t[k]; return typeof v === 'function' ? v.bind(t) : v; },
+      get: function (t, k) { if (k === 'location') return __fakeLocation; var v = t[k]; return typeof v === 'function' && k !== 'URL' ? v.bind(t) : v; },
       set: function (t, k, v) { t[k] = v; return true; }
     });
   `);

@@ -819,18 +819,27 @@ function checkSeedAgainstCopy(profile) {
     delete seedLeft[key];
     scheduleWrite();
   };
+  // read: the copy's record, null with none there, undefined when the read failed.
   backupReadAll(key).then((entries) => {
     let record = null;
     for (const [k, text] of entries) {
       if (k !== key) continue;
       try { record = JSON.parse(text); } catch { /* not a settings record */ }
     }
-    const found = isRecord(record);
+    return isRecord(record) ? record : null;
+  }, () => undefined).then((read) => {
+    let record = read;
+    const found = !!read;
     if (found) {
       record = Object.assign(pickAccountValues(record), seedChanges[key]);
       console.info('[Config] Account settings found in the backup copy');
     }
     if (activeProfile !== profile) {
+      // A failed read says nothing of the copy: asked again on its return.
+      if (read === undefined) {
+        askAgain = true;
+        return;
+      }
       // Left meanwhile: its record is stored from here, the copy's with what
       // was changed since, or (no copy) the settings it was left with.
       const values = found ? record : seedLeft[key] && Object.assign(seedLeft[key], seedChanges[key]);
@@ -840,8 +849,8 @@ function checkSeedAgainstCopy(profile) {
       storeRecord(key, values);
       return;
     }
-    // No copy: a new account, whose seed the write below stores, with what was
-    // changed in it before an earlier read failed.
+    // No copy, or none that could be read: the seed the write below stores,
+    // with what was changed in the account before an earlier read failed.
     const values = pickAccountValues(Object.assign(pickAccountValues(found ? defaultConfig : localConfig), found ? record : seedChanges[key]));
     for (const k of Object.keys(values)) {
       const oldValue = localConfig[k];
@@ -850,8 +859,6 @@ function checkSeedAgainstCopy(profile) {
       notifyChange(k, values[k], oldValue, true);
     }
     if (found) window.dispatchEvent(new CustomEvent('foxtended-profile-change', { detail: { from: profile, to: profile, restored: true, seeded: false } }));
-  }, () => {
-    askAgain = activeProfile !== profile;
   }).then(done, done);
 }
 
