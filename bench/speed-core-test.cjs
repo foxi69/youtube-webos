@@ -432,6 +432,16 @@ async function webmTests() {
       ids === 'D7,86,EC' && inside(video)[2].end === video.end && audio.id === 'AE' && data.length === from.length &&
         c.audioConfigFromWebmInit(data).codec === 'opus', ids);
   }
+  {
+    // The same frame length, FE 50 2A, with only its FE in this append: made a Void, the
+    // two bytes of the next append would be read as an element of their own.
+    const from = webmInit({ frameNs: 16666666, frameNsSize: 3 });
+    const at = from.findIndex((b, i) => b === 0x23 && from[i + 1] === 0xe3 && from[i + 2] === 0x83);
+    const { data } = c.rewriteTimecodeScale(from.subarray(0, at + 5), 0.5);
+    const tail = Array.from(data.subarray(at), (b) => b.toString(16)).join(' ');
+    t('WebM 0.5x: a frame length cut by the end of the append is left alone',
+      c.findTimecodeScale(data).value === 2000000 && tail === '23 e3 83 83 fe', tail);
+  }
   for (const segmentSize of [undefined, 'unknown', 'info 120']) {
     // 'info 120': an Info of 120 bytes, 127 with the TimecodeScale added,
     // which a 1-byte size cannot say (0xFF means unknown).

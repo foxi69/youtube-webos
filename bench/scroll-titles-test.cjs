@@ -130,7 +130,7 @@ run(async () => {
     win.document.getElementById('long').focus();
     const state = () => {
       const s = win.getComputedStyle(box(win, 'long'));
-      return `${s.opacity || 1} ${s.transition || 'none'} ${/::after\{transform:translateY\(-144px\)/.test(animCss(win))}`;
+      return `${s.opacity || 1} ${s.transition || 'none'} ${/::after\{transform:translateY\(-144px\);transition:transform 6s linear\}/.test(animCss(win))}`;
     };
     const before = state();
     const timers = held.length;

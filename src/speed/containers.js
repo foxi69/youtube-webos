@@ -592,7 +592,8 @@ function scaleDefaultDuration(data, speed) {
   for (const track of parseElements(data, tracks.dataStart, tracks.end)) {
     if (track.id !== 'AE') continue;
     const el = parseElements(data, track.dataStart, track.end).find((e) => e.id === '23 E3 83');
-    if (!el) continue;
+    // Cut by the end of the append: its other bytes come as they are, so these stay too.
+    if (!el || el.truncated) continue;
     let v = 0;
     for (let i = 0; i < el.size; i++) v = v * 256 + data[el.dataStart + i];
     v = Math.round(v / speed);
