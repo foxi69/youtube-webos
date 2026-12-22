@@ -131,5 +131,5 @@
       stat('stat-downloads', s.downloads, 'Downloads from GitHub');
       stat('stat-stars', s.stars, 'Stars on GitHub ★');
     })
-    .catch(() => {});
+    .catch(() => { });
 })();

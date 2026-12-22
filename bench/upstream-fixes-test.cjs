@@ -36,7 +36,7 @@ function boot(cfg, opts = {}) {
     }, cfg),
     setup(win) {
       win.requestAnimationFrame = (cb) => setTimeout(cb, 0);
-      win.cancelAnimationFrame = () => {};
+      win.cancelAnimationFrame = () => { };
       const RealDate = win.Date;
       const at = () => (clock.frozenAt !== null ? clock.frozenAt : RealDate.now() + clock.offset);
       win.Date = class extends RealDate {
@@ -73,10 +73,25 @@ setTimeout(async () => {
   // ---- Thumbnail test variants ----
   {
     const { parse } = boot({ thumbnailQuality: 'sd' });
-    const tile = (id, name) => ({ tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT', contentId: id, onSelectCommand: { watchEndpoint: { videoId: id } },
-      header: { tileHeaderRenderer: { thumbnail: { thumbnails: [{ url: `https://i.ytimg.com/vi/${id}/${name}.jpg?sqp=signed&rs=signed`, width: 320, height: 180 }] } } } } });
-    const r = parse({ responseContext: { _pad: pad }, contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: {
-      sectionListRenderer: { contents: [{ shelfRenderer: { content: { horizontalListRenderer: { items: [tile('testvariant', 'hqdefault_custom_1'), tile('shortscrop1', 'oar2')] } } } }] } } } } } } });
+    const tile = (id, name) => ({
+      tileRenderer: {
+        style: 'TILE_STYLE_YTLR_DEFAULT', contentId: id, onSelectCommand: { watchEndpoint: { videoId: id } },
+        header: { tileHeaderRenderer: { thumbnail: { thumbnails: [{ url: `https://i.ytimg.com/vi/${id}/${name}.jpg?sqp=signed&rs=signed`, width: 320, height: 180 }] } } }
+      }
+    });
+    const r = parse({
+      responseContext: { _pad: pad }, contents: {
+        tvBrowseRenderer: {
+          content: {
+            tvSurfaceContentRenderer: {
+              content: {
+                sectionListRenderer: { contents: [{ shelfRenderer: { content: { horizontalListRenderer: { items: [tile('testvariant', 'hqdefault_custom_1'), tile('shortscrop1', 'oar2')] } } } }] }
+              }
+            }
+          }
+        }
+      }
+    });
     const items = r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents[0].shelfRenderer.content.horizontalListRenderer.items;
     const url = (i) => items[i].tileRenderer.header.tileHeaderRenderer.thumbnail.thumbnails[0].url;
     t('a thumbnail test variant gets the video\'s own thumbnail', /\/testvariant\/sddefault\.(?:jpg|webp)/.test(url(0)), url(0));
@@ -146,11 +161,11 @@ setTimeout(async () => {
       let onState = null;
       let id = 'abcdefghijk';
       Object.assign(p, {
-        setPlaybackQualityRange() {}, setPlaybackQuality() {},
+        setPlaybackQualityRange() { }, setPlaybackQuality() { },
         getPlaybackQuality: () => 'hd1080', getPlaybackQualityLabel: () => 'hd1080',
         getAvailableQualityLevels: () => ['hd1080', 'auto'],
         getVideoData: () => ({ video_id: id }), getPlayerState: () => -1, getCurrentTime: () => 0,
-        pauseVideo() {}, playVideo() {}, isInline: () => false,
+        pauseVideo() { }, playVideo() { }, isInline: () => false,
         addEventListener(type, fn) { if (type === 'onStateChange') onState = fn; }
       });
       env.win.dispatchEvent(new env.win.CustomEvent('yt-navigate-finish', { detail: { pageType: 'watch' } }));

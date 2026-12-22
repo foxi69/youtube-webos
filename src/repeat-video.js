@@ -90,7 +90,7 @@ function check() {
   // An ended video stays paused at the start without this.
   if (video.paused) {
     const played = video.play();
-    if (played && typeof played.catch === 'function') played.catch(() => {});
+    if (played && typeof played.catch === 'function') played.catch(() => { });
   }
 }
 

@@ -102,39 +102,38 @@ async function ensurePlaybackStarts() {
         hasKickstarted = true;
         kickstartInProgress = false;
         if (DEBUG) console.info('[VideoQuality] ✅ Playback verified! Kickstart complete.');
-        
+
         requestAnimationFrame(() => {
-            const controls = document.querySelector('yt-focus-container[idomkey="controls"]');
-            const isControlsVisible = controls && controls.classList.contains('MFDzfe--focused');
+          const controls = document.querySelector('yt-focus-container[idomkey="controls"]');
+          const isControlsVisible = controls && controls.classList.contains('MFDzfe--focused');
 
-            if (isControlsVisible) {
-                if (DEBUG) console.info('[VideoQuality] 🎮 Controls are focused. Hiding and dismissing...');
+          if (isControlsVisible) {
+            if (DEBUG) console.info('[VideoQuality] 🎮 Controls are focused. Hiding and dismissing...');
 
-                const hideStyle = document.createElement('style');
-                hideStyle.textContent = '.GLc3cc { opacity: 0 !important; transition: opacity 0.1s; }';
-                document.head.appendChild(hideStyle);
+            const hideStyle = document.createElement('style');
+            hideStyle.textContent = '.GLc3cc { opacity: 0 !important; transition: opacity 0.1s; }';
+            document.head.appendChild(hideStyle);
 
-                sendKey(REMOTE_KEYS.UP);                            
-                setTimeout(() => sendKey(REMOTE_KEYS.UP), 250);     
-                setTimeout(() => sendKey(REMOTE_KEYS.UP), 500);     
+            sendKey(REMOTE_KEYS.UP);
+            setTimeout(() => sendKey(REMOTE_KEYS.UP), 250);
+            setTimeout(() => sendKey(REMOTE_KEYS.UP), 500);
 
-                setTimeout(() => {
-                    if (hideStyle.isConnected) hideStyle.remove();
-                }, 750);
-            }
+            setTimeout(() => {
+              if (hideStyle.isConnected) hideStyle.remove();
+            }, 750);
+          }
         });
-        
+
         return;
       }
 
       if (DEBUG) console.log(`[VideoQuality] 👊 Kick attempt ${i + 1}/${MAX_ATTEMPTS} (State: ${currentState})`);
       player.playVideo?.();
-
     } catch (e) {
       if (DEBUG) console.warn('[VideoQuality] Kick attempt failed:', e);
     }
-	
-	// eslint-disable-next-line no-await-in-loop
+
+    // eslint-disable-next-line no-await-in-loop
     await new Promise(resolve => setTimeout(resolve, INTERVAL_MS));
   }
 
@@ -187,15 +186,15 @@ function isQualityAlreadyMax() {
 
 function setLocalStorageQuality() {
   if (!isForceEnabled()) return false;
-  
+
   const now = Date.now();
   if (now - lastWriteTime < 2000) return false;
 
   const isOurs = (q) => q && q.quality === 4320 && q.previousQuality === 4320;
   if (isOurs(cachedQualitySettings) && cachedQualityExpiration - now > RENEW_BEFORE_MS) {
-    return false; 
+    return false;
   }
-  
+
   try {
     if (!cachedQualitySettings) {
       const stored = window.localStorage.getItem(QUALITY_KEY);
@@ -203,33 +202,32 @@ function setLocalStorageQuality() {
         try {
           const parsed = JSON.parse(stored);
           if (parsed && parsed.data) {
-             cachedQualitySettings = JSON.parse(parsed.data);
-             cachedQualityExpiration = Number(parsed.expiration) || 0;
+            cachedQualitySettings = JSON.parse(parsed.data);
+            cachedQualityExpiration = Number(parsed.expiration) || 0;
           }
         } catch { /* ignore */ }
       }
     }
 
     if (isOurs(cachedQualitySettings) && cachedQualityExpiration - now > RENEW_BEFORE_MS) {
-        return false; 
+      return false;
     }
 
     const innerData = { quality: 4320, previousQuality: 4320 };
-      
+
     const qualityObj = {
       data: JSON.stringify(innerData),
       creation: now,
       expiration: now + ONE_YEAR_MS
     };
-    
+
     window.localStorage.setItem(QUALITY_KEY, JSON.stringify(qualityObj));
     cachedQualitySettings = innerData;
     cachedQualityExpiration = qualityObj.expiration;
     lastWriteTime = now;
-    
+
     DEBUG && console.info('[VideoQuality] Set localStorage quality to 4320p');
     return true;
-    
   } catch (e) {
     DEBUG && console.warn('[VideoQuality] Failed to set localStorage quality:', e);
     return false;
@@ -364,7 +362,7 @@ function restorePositionAfterReload() {
   restoreTimer = setInterval(() => {
     try {
       if (isDestroyed || player !== watched || Date.now() - start > RESTORE_WATCH_MS ||
-          watched.getVideoData?.()?.video_id !== videoId) {
+        watched.getVideoData?.()?.video_id !== videoId) {
         stopPositionRestore();
         return;
       }
@@ -395,7 +393,7 @@ function setQualityOnPlayer() {
   if (!player || !isForceEnabled() || isDestroyed) {
     return { success: false, upgraded: false };
   }
-  
+
   // Whether the range call went through: a failure after it (in the calls
   // that follow) leaves the range set, and the video reloading.
   let rangeSet = false;
@@ -403,11 +401,11 @@ function setQualityOnPlayer() {
     if (!player.setPlaybackQualityRange) {
       return { success: false, upgraded: false, rangeSet };
     }
-    
+
     if (isQualityAlreadyMax()) {
       return { success: true, upgraded: false };
     }
-    
+
     const previousQuality = player.getPlaybackQuality?.();
     DEBUG && console.log('[VideoQuality] Upgrading quality from:', previousQuality);
 
@@ -420,19 +418,18 @@ function setQualityOnPlayer() {
     noteForcedRecord(level, true);
     player.setPlaybackQuality?.(level);
     restorePositionAfterReload();
-    
+
     const afterQuality = player.getPlaybackQuality?.();
     const qualityLabel = player.getPlaybackQualityLabel?.();
-    
+
     DEBUG && console.info('[VideoQuality] ✅ Quality upgraded to:', afterQuality, qualityLabel);
-    
+
     return {
       success: true,
       upgraded: true,
       previousQuality,
       newQuality: qualityLabel || afterQuality
     };
-    
   } catch (e) {
     DEBUG && console.warn('[VideoQuality] Error setting quality:', e);
     return { success: false, upgraded: false, rangeSet };
@@ -457,28 +454,28 @@ function notifyIfUpgraded(result) {
 
 function interceptAndUpgradeQuality(videoId) {
   if (!player || !isForceEnabled() || isDestroyed) return;
-  
+
   if (videoBeingProcessed === videoId) return;
-  
+
   if (isQualityAlreadyMax()) {
     qualitySetForVideo.add(videoId);
     return;
   }
-  
+
   videoBeingProcessed = videoId;
   DEBUG && console.info('[VideoQuality] 🛑 Intercepting playback to upgrade quality:', videoId);
-  
+
   const currentState = player.getPlayerState?.();
   const wasPlaying = currentState === STATE_PLAYING;
   // The frames below belong to this player: one let go meanwhile (a player
   // built again, or the page left) leaves them nothing to do, and the next
   // player is never played for this one.
   const owner = player;
-  
+
   try {
     if (wasPlaying) player.pauseVideo?.();
   } catch { /* ignore */ }
-  
+
   requestAnimationFrame(() => {
     if (player !== owner) return;
     // The levels gone by now (a list being rebuilt): no range, as an Up to
@@ -486,13 +483,13 @@ function interceptAndUpgradeQuality(videoId) {
     // video would count as done. Playback goes on; the next state event, with
     // the levels listed, tries again.
     const result = levelsListed() ? setQualityOnPlayer() : { success: false, upgraded: false, rangeSet: false };
-    
+
     // A range that went through counts too: the video reloads at it, and
     // setting it again on the next state change would reload it again.
     if (result.success || result.rangeSet) {
       qualitySetForVideo.add(videoId);
     }
-    
+
     requestAnimationFrame(() => {
       if (player !== owner) return;
       if (wasPlaying) {
@@ -634,50 +631,50 @@ function handleStateChange(state) {
   try {
     const videoData = player.getVideoData?.();
     const videoId = videoData?.video_id;
-    
+
     if (!videoId) return;
-    
+
     const isNewVideo = videoId !== lastVideoId;
-    
+
     if (isNewVideo) {
       lastVideoId = videoId;
       pickSince = Date.now();
       DEBUG && console.info('[VideoQuality] 🎬 New video:', videoId);
-      
+
       if (actualState === STATE_UNSTARTED) {
-          setLocalStorageQuality();
+        setLocalStorageQuality();
       }
     }
-    
+
     if (qualitySetForVideo.has(videoId)) {
       if (actualState === STATE_PLAYING) ensurePlaybackStarts();
       return;
     }
-    
-    switch (actualState) {
-        // On any of these events until a request went through, not only the
-        // video's first: its levels may not be listed yet then.
-        case STATE_UNSTARTED:
-        case STATE_BUFFERING:
-            if (levelsListed()) {
-                const result = isQualityAlreadyMax() ? { success: true } : setQualityOnPlayer();
-                notifyIfUpgraded(result);
-                if (result.success || result.rangeSet) qualitySetForVideo.add(videoId);
-            }
-            break;
 
-        case STATE_PLAYING:
-            // Nothing to compare with yet: pausing to upgrade would be for nothing.
-            if (!levelsListed()) break;
-            if (!isQualityAlreadyMax()) {
-                interceptAndUpgradeQuality(videoId);
-            } else {
-                qualitySetForVideo.add(videoId);
-            }
-            break;
+    switch (actualState) {
+      // On any of these events until a request went through, not only the
+      // video's first: its levels may not be listed yet then.
+      case STATE_UNSTARTED:
+      case STATE_BUFFERING:
+        if (levelsListed()) {
+          const result = isQualityAlreadyMax() ? { success: true } : setQualityOnPlayer();
+          notifyIfUpgraded(result);
+          if (result.success || result.rangeSet) qualitySetForVideo.add(videoId);
+        }
+        break;
+
+      case STATE_PLAYING:
+        // Nothing to compare with yet: pausing to upgrade would be for nothing.
+        if (!levelsListed()) break;
+        if (!isQualityAlreadyMax()) {
+          interceptAndUpgradeQuality(videoId);
+        } else {
+          qualitySetForVideo.add(videoId);
+        }
+        break;
     }
 
-	ensurePlaybackStarts();
+    ensurePlaybackStarts();
   } catch (e) {
     DEBUG && console.warn('[VideoQuality] Error in state change handler:', e);
   }
@@ -685,9 +682,9 @@ function handleStateChange(state) {
 
 function startStatePolling() {
   if (statePollingInterval) return;
-  
+
   DEBUG && console.info('[VideoQuality] Starting state polling (Fallback)');
-  
+
   statePollingInterval = setInterval(() => {
     if (isDestroyed || !player) {
       stopStatePolling();
@@ -712,18 +709,18 @@ function stopStatePolling() {
 
 export function destroyVideoQuality() {
   DEBUG && console.info('[VideoQuality] Destroying');
-  
+
   isDestroyed = true;
   attachGeneration++;
   stopPositionRestore();
-  
+
   if (initTimer) {
     clearTimeout(initTimer);
     initTimer = null;
   }
   clearTimeout(navInitTimer);
   navInitTimer = null;
-  
+
   stopStatePolling();
   clearQualityToast();
   qualityToastVideoId = null;
@@ -733,7 +730,7 @@ export function destroyVideoQuality() {
       player.removeEventListener?.('onStateChange', onPlayerStateChange);
     } catch { /* ignore */ }
   }
-  
+
   player = null;
   lastVideoId = null;
   lastKnownState = null;
@@ -747,49 +744,49 @@ export function destroyVideoQuality() {
 
 export function initVideoQuality() {
   if (initTimer || player) return;
-  
+
   DEBUG && console.info('[VideoQuality] Initializing');
-  
+
   isDestroyed = false;
   _isWatchPageCached = true;
-  
+
   _shouldForce = forceQualityOn(configRead('forceQuality'));
   // Off at the start: a record of ours left from before (the old on/off
   // switch, or a run that ended forcing) goes, or YouTube keeps forcing it.
   if (!_shouldForce) clearLocalStorageQuality();
-  
+
   setLocalStorageQuality();
-  
+
   const attach = () => {
     if (isDestroyed) return true;
-    
+
     const p = document.getElementById(SELECTORS.PLAYER_ID);
     if (!p || !p.setPlaybackQualityRange || !p.isConnected) {
       return false;
     }
-    
+
     try {
       player = p;
       let listenerAttached = false;
-      
+
       try {
         if (player.addEventListener) {
-            player.addEventListener('onStateChange', onPlayerStateChange);
-            listenerAttached = true;
-            DEBUG && console.log('[VideoQuality] Native listener attached');
+          player.addEventListener('onStateChange', onPlayerStateChange);
+          listenerAttached = true;
+          DEBUG && console.log('[VideoQuality] Native listener attached');
         }
       } catch (e) {
         DEBUG && console.warn('[VideoQuality] Event listener failed, falling back to poll:', e);
       }
-      
+
       if (!listenerAttached) {
-          startStatePolling();
+        startStatePolling();
       }
-      
+
       DEBUG && console.info('[VideoQuality] ✅ Attached to player');
-      
+
       handleStateChange(player.getPlayerState?.());
-      
+
       return true;
     } catch (e) {
       DEBUG && console.warn('[VideoQuality] Error attaching:', e);
@@ -817,7 +814,7 @@ export function initVideoQuality() {
       initTimer = setTimeout(poll, attempts > 50 ? 1000 : 200);
     }
   };
-  
+
   poll();
 }
 
@@ -834,19 +831,17 @@ function dropReplacedPlayer() {
 function handleNavigation(event) {
   const isWatch = (event?.detail?.pageType === 'watch') || isWatchPage();
   if (isWatch) dropReplacedPlayer();
-  
+
   // Also when the attach at the start of the app gave up before a player came
   // (a minute on Home with none): the flag was left set, and the first video
   // opened after that got no player, so no state events at all.
   if (isWatch && (!_isWatchPageCached || (!player && !initTimer))) {
     DEBUG && console.info('[VideoQuality] Navigation: Entering watch page');
     if (!navInitTimer) navInitTimer = setTimeout(() => { navInitTimer = null; initVideoQuality(); }, 0);
-    
   } else if (isWatch && player) {
     // Attached since the start of the app: a video opened from its preview
     // plays on in the same player and sends no new PLAYING.
     try { scheduleQualityToast(player.getPlayerState?.()); } catch { /* the next state change */ }
-
   } else if (!isWatch) {
     // Left before the put-off attach ran (Back right away): it must not run.
     clearTimeout(navInitTimer);
@@ -910,62 +905,62 @@ function applyToPlayingVideo() {
 }
 
 function setupListeners() {
-    // Registered once for the session, not per attach: the option is also
-    // switched off from the home screen, where the module is detached, and the
-    // 4320p record it wrote must go then too.
-    configAddChangeListener('forceQuality', (evt) => {
-      const wasForcing = _shouldForce;
-      _shouldForce = forceQualityOn(evt.detail.newValue);
-      if (!_shouldForce) {
-        clearTimeout(applyNowTimer);
-        applyNowTimer = null;
-        if (wasForcing) clearLocalStorageQuality();
-        return;
-      }
-      if (!wasForcing) {
-        pickSince = Date.now();
-        clearSpeedQualityPick();
-        cachedQualitySettings = null;
-        setLocalStorageQuality();
-      }
-      // A new level to force (on, or from Max to Up to and between them):
-      // the video playing now gets it at once, once the row stops moving
-      // (Off steps through Max on the way to an Up to), unless the viewer
-      // picked its quality by hand.
-      qualitySetForVideo.clear();
+  // Registered once for the session, not per attach: the option is also
+  // switched off from the home screen, where the module is detached, and the
+  // 4320p record it wrote must go then too.
+  configAddChangeListener('forceQuality', (evt) => {
+    const wasForcing = _shouldForce;
+    _shouldForce = forceQualityOn(evt.detail.newValue);
+    if (!_shouldForce) {
       clearTimeout(applyNowTimer);
       applyNowTimer = null;
-      raiseOnPlay = null;
-      if (keepViewerPick()) return;
-      applyNowTimer = setTimeout(applyToPlayingVideo, APPLY_NOW_MS);
-    });
-
-    // Capture: a key the page stops on its way is still the viewer's. So is a
-    // press of the Magic Remote's pointer, which picks in the menu with no key.
-    window.addEventListener('keydown', noteKeyAfterForcedRange, true);
-    window.addEventListener('mousedown', noteKeyAfterForcedRange, true);
-    // A paused video whose raise waited plays on (a <video> 'playing', caught on its way down).
-    document.addEventListener('playing', onPlayingAgain, true);
-
-    // The picture's size changed (a <video> 'resize', caught on its way down).
-    document.addEventListener('resize', onVideoResize, true);
-
-    // YouTube's TV app does not send yt-navigate-finish (none came on a webOS
-    // 25 TV over a video opened and left, 2026-11-28; foxtended-page-update below
-    // is what catches its navigation). The tests send it to drive one.
-    window.addEventListener('yt-navigate-finish', handleNavigation);
-
-    // Passed directly: handleNavigation falls back to isWatchPage() when the
-    // event carries no pageType, and foxtended-page-update never does.
-    window.addEventListener('foxtended-page-update', handleNavigation);
-    
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => handleNavigation());
-    } else {
-        handleNavigation();
+      if (wasForcing) clearLocalStorageQuality();
+      return;
     }
-    
-    window.addEventListener('beforeunload', destroyVideoQuality);
+    if (!wasForcing) {
+      pickSince = Date.now();
+      clearSpeedQualityPick();
+      cachedQualitySettings = null;
+      setLocalStorageQuality();
+    }
+    // A new level to force (on, or from Max to Up to and between them):
+    // the video playing now gets it at once, once the row stops moving
+    // (Off steps through Max on the way to an Up to), unless the viewer
+    // picked its quality by hand.
+    qualitySetForVideo.clear();
+    clearTimeout(applyNowTimer);
+    applyNowTimer = null;
+    raiseOnPlay = null;
+    if (keepViewerPick()) return;
+    applyNowTimer = setTimeout(applyToPlayingVideo, APPLY_NOW_MS);
+  });
+
+  // Capture: a key the page stops on its way is still the viewer's. So is a
+  // press of the Magic Remote's pointer, which picks in the menu with no key.
+  window.addEventListener('keydown', noteKeyAfterForcedRange, true);
+  window.addEventListener('mousedown', noteKeyAfterForcedRange, true);
+  // A paused video whose raise waited plays on (a <video> 'playing', caught on its way down).
+  document.addEventListener('playing', onPlayingAgain, true);
+
+  // The picture's size changed (a <video> 'resize', caught on its way down).
+  document.addEventListener('resize', onVideoResize, true);
+
+  // YouTube's TV app does not send yt-navigate-finish (none came on a webOS
+  // 25 TV over a video opened and left, 2026-11-28; foxtended-page-update below
+  // is what catches its navigation). The tests send it to drive one.
+  window.addEventListener('yt-navigate-finish', handleNavigation);
+
+  // Passed directly: handleNavigation falls back to isWatchPage() when the
+  // event carries no pageType, and foxtended-page-update never does.
+  window.addEventListener('foxtended-page-update', handleNavigation);
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => handleNavigation());
+  } else {
+    handleNavigation();
+  }
+
+  window.addEventListener('beforeunload', destroyVideoQuality);
 }
 
 setupListeners();

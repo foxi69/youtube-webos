@@ -219,7 +219,7 @@ export class AudioEngine {
     this.pumpDecoder();
   }
 
-    lowerBound(ptsUs) {
+  lowerBound(ptsUs) {
     let lo = 0;
     let hi = this.chunks.length;
     while (lo < hi) {
@@ -392,7 +392,7 @@ export class AudioEngine {
     if (this.failed || !this.video) return;
     this.prunePcm(
       Math.min(this.video.currentTime, this.stretcher ? this.inPos : Infinity) -
-        2
+      2
     );
     this.pumpDecoder();
 
@@ -639,7 +639,7 @@ export class AudioEngine {
     return Math.min(40, Math.max(4, 3 * median));
   }
 
-    prunePcm(beforeT) {
+  prunePcm(beforeT) {
     if (
       !this.pcm.length ||
       this.pcm[0].t + this.pcm[0].n / this.pcm[0].rate >= beforeT
@@ -654,7 +654,7 @@ export class AudioEngine {
     }
   }
 
-    softCorrect(drift) {
+  softCorrect(drift) {
     if (drift > 0) {
       this.nextWhen += drift / this.speed;
       return;

@@ -139,7 +139,7 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 // start on a tree with changed sources, or it would become the baseline.
 const changed = spawnSync('git', ['status', '--porcelain', '--', 'src'], { cwd: ROOT, encoding: 'utf8' });
 if (changed.status !== 0 || changed.stdout.trim()) {
-  console.error('src/ has changes (a mutant left by a stopped run?); put them back first:\n' +(changed.stdout || changed.stderr));
+  console.error('src/ has changes (a mutant left by a stopped run?); put them back first:\n' + (changed.stdout || changed.stderr));
   process.exit(2);
 }
 

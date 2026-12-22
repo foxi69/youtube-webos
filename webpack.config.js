@@ -112,7 +112,7 @@ const makeConfig = (env) => {
               },
               compress: {
                 drop_console: false,
-                 drop_debugger: true,
+                drop_debugger: true,
                 passes: 4,
                 arrows: false,
                 ecma: 5,

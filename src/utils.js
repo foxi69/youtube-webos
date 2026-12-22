@@ -10,19 +10,19 @@ export const SELECTORS = {
 };
 
 export const REMOTE_KEYS = {
-  ENTER:  { code: 13,  key: 'Enter' },
-  BACK:   { code: 461, key: 'Back' },
-  LEFT:   { code: 37,  key: 'ArrowLeft' },
-  UP:     { code: 38,  key: 'ArrowUp' },
-  RIGHT:  { code: 39,  key: 'ArrowRight' },
-  DOWN:   { code: 40,  key: 'ArrowDown' },
-  RED:    { code: 403, key: 'Red',    alt: [166] },
-  GREEN:  { code: 404, key: 'Green',  alt: [172] },
+  ENTER: { code: 13, key: 'Enter' },
+  BACK: { code: 461, key: 'Back' },
+  LEFT: { code: 37, key: 'ArrowLeft' },
+  UP: { code: 38, key: 'ArrowUp' },
+  RIGHT: { code: 39, key: 'ArrowRight' },
+  DOWN: { code: 40, key: 'ArrowDown' },
+  RED: { code: 403, key: 'Red', alt: [166] },
+  GREEN: { code: 404, key: 'Green', alt: [172] },
   YELLOW: { code: 405, key: 'Yellow', alt: [170] },
   // Secondary yellow keycode emitted by some webOS remotes alongside 405.
   // Used by screensaver-fix.js to send both halves of the keep-alive burst.
   YELLOW_ALT: { code: 170, key: 'Yellow', charCode: 170 },
-  BLUE:   { code: 406, key: 'Blue',   alt: [167, 191] }
+  BLUE: { code: 406, key: 'Blue', alt: [167, 191] }
 };
 
 // Numeric keys 0-9 are mechanical: keyCode 48 + n.
@@ -48,65 +48,65 @@ let _isSearchPage = false;
 let _body = typeof document !== 'undefined' ? document.body : null;
 
 function updatePageState() {
-    if (!_body) {
-        _body = document.body;
-        if (!_body) return;
+  if (!_body) {
+    _body = document.body;
+    if (!_body) return;
+  }
+
+  const cl = _body.classList;
+  const newWatch = cl.contains(SELECTORS.WATCH_PAGE_CLASS);
+  const newShorts = cl.contains(SELECTORS.SHORTS_PAGE_CLASS);
+  const newAccountSelector = cl.contains(SELECTORS.ACCOUNT_SELECTOR);
+  const newSearch = cl.contains(SELECTORS.SEARCH_PAGE_CLASS);
+
+  if (newWatch === _isWatchPage &&
+    newShorts === _isShortsPage &&
+    newAccountSelector === _isAccountSelectorPage &&
+    newSearch === _isSearchPage) return;
+
+  _isWatchPage = newWatch;
+  _isShortsPage = newShorts;
+  _isAccountSelectorPage = newAccountSelector;
+  _isSearchPage = newSearch;
+
+  window.dispatchEvent(new CustomEvent('foxtended-page-update', {
+    detail: {
+      isWatch: _isWatchPage,
+      isShorts: _isShortsPage,
+      isAccountSelector: _isAccountSelectorPage,
+      isSearch: _isSearchPage
     }
-    
-    const cl = _body.classList;
-    const newWatch = cl.contains(SELECTORS.WATCH_PAGE_CLASS);
-    const newShorts = cl.contains(SELECTORS.SHORTS_PAGE_CLASS);
-    const newAccountSelector = cl.contains(SELECTORS.ACCOUNT_SELECTOR);
-    const newSearch = cl.contains(SELECTORS.SEARCH_PAGE_CLASS);
-
-    if (newWatch === _isWatchPage &&
-        newShorts === _isShortsPage &&
-        newAccountSelector === _isAccountSelectorPage &&
-        newSearch === _isSearchPage) return;
-
-    _isWatchPage = newWatch;
-    _isShortsPage = newShorts;
-    _isAccountSelectorPage = newAccountSelector;
-    _isSearchPage = newSearch;
-
-    window.dispatchEvent(new CustomEvent('foxtended-page-update', {
-        detail: {
-            isWatch: _isWatchPage,
-            isShorts: _isShortsPage,
-            isAccountSelector: _isAccountSelectorPage,
-            isSearch: _isSearchPage
-        }
-    }));
+  }));
 }
 
 if (typeof document !== 'undefined') {
-    const initObserver = () => {
-        _body = document.body;
-        const pageObserver = new MutationObserver((mutations) => {
-            for (let m of mutations) {
-                // Cheap pre-filter: only care if a WEB_PAGE_TYPE_ class actually changed.
-                // Body classes flip constantly for focus/animation state.
-                const oldV = m.oldValue || '';
-                const newV = m.target.className || '';
-                if (newV === oldV) continue;
-                if (oldV.indexOf('WEB_PAGE_TYPE_') === -1 && newV.indexOf('WEB_PAGE_TYPE_') === -1) continue;
-                updatePageState();
-                break;
-            }
-        });
-        pageObserver.observe(_body, {
-            attributes: true,
-            attributeFilter: ['class'],
-            attributeOldValue: true
-        });
+  const initObserver = () => {
+    _body = document.body;
+    const pageObserver = new MutationObserver((mutations) => {
+      for (let m of mutations) {
+        // Cheap pre-filter: only care if a WEB_PAGE_TYPE_ class actually changed.
+        // Body classes flip constantly for focus/animation state.
+        const oldV = m.oldValue || '';
+        const newV = m.target.className || '';
+        if (newV === oldV) continue;
+        if (oldV.indexOf('WEB_PAGE_TYPE_') === -1 && newV.indexOf('WEB_PAGE_TYPE_') === -1) continue;
         updatePageState();
-    };
+        break;
+      }
+    });
+    pageObserver.observe(_body, {
+      attributes: true,
+      attributeFilter: ['class'],
+      attributeOldValue: true
+    });
+    updatePageState();
+  };
 
-    if (document.body) {
-        initObserver();
-    } else {
-        document.addEventListener('DOMContentLoaded', initObserver);
-    }
+  if (document.body) {
+    initObserver();
+  } else {
+    document.addEventListener('DOMContentLoaded', initObserver);
+  }
 }
 
 // YouTube's UI language (its own setting, not the TV's), lower case.
@@ -173,8 +173,8 @@ if (typeof window !== 'undefined') {
 
 export function debounce(func, wait) {
   let timeout;
-  return function(...args) {
-    const context = this; 
+  return function (...args) {
+    const context = this;
     clearTimeout(timeout);
     timeout = setTimeout(() => func.apply(context, args), wait);
   };
@@ -196,9 +196,9 @@ export function isGuestMode() {
       if (parsed?.data?.identityType === 'UNAUTHENTICATED_IDENTITY_TYPE_GUEST') {
         return (cachedGuestMode = true);
       }
-      return (cachedGuestMode = false); 
+      return (cachedGuestMode = false);
     }
-    
+
     const autoNav = window.localStorage.getItem('yt.leanback.default::AUTONAV_FOR_LIVING_ROOM');
     if (autoNav) {
       const parsed = JSON.parse(autoNav);
@@ -206,7 +206,7 @@ export function isGuestMode() {
         return (cachedGuestMode = true);
       }
     }
-    
+
     return (cachedGuestMode = false);
   } catch {
     return (cachedGuestMode = false);
@@ -253,20 +253,20 @@ const createDescriptor = (val) => ({ get: () => val });
 let createEventStrategy;
 
 try {
-    // Check if modern constructor works
-    new KeyboardEvent('keydown');
-    createEventStrategy = (type, opts) => new KeyboardEvent(type, opts);
+  // Check if modern constructor works
+  new KeyboardEvent('keydown');
+  createEventStrategy = (type, opts) => new KeyboardEvent(type, opts);
 } catch {
-    // Fallback for webOS 3.0 / Legacy
-    createEventStrategy = (type, opts) => {
-        const evt = document.createEvent('KeyboardEvent');
-        if (evt.initKeyboardEvent) {
-             evt.initKeyboardEvent(type, true, false, window, opts.key, 0, '', false);
-        } else {
-             evt.initEvent(type, true, true);
-        }
-        return evt;
-    };
+  // Fallback for webOS 3.0 / Legacy
+  createEventStrategy = (type, opts) => {
+    const evt = document.createEvent('KeyboardEvent');
+    if (evt.initKeyboardEvent) {
+      evt.initKeyboardEvent(type, true, false, window, opts.key, 0, '', false);
+    } else {
+      evt.initEvent(type, true, true);
+    }
+    return evt;
+  };
 }
 
 // Property stamped onto every KeyboardEvent this module dispatches. Read by
@@ -300,9 +300,9 @@ export function isPointerOk(evt) {
 }
 
 export function sendKey(keyDef, target = document.body) {
-  if (!keyDef?.code) { 
-      if (process.env.NODE_ENV !== 'production') console.warn('[Utils] Invalid key definition');
-      return; 
+  if (!keyDef?.code) {
+    if (process.env.NODE_ENV !== 'production') console.warn('[Utils] Invalid key definition');
+    return;
   }
 
   const eventOpts = {
@@ -326,7 +326,7 @@ export function sendKey(keyDef, target = document.body) {
   const charDesc = createDescriptor(keyDef.charCode || 0);
 
   Object.defineProperties(keyDownEvt, { keyCode: codeDesc, which: codeDesc, charCode: charDesc });
-  Object.defineProperties(keyUpEvt,   { keyCode: codeDesc, which: codeDesc, charCode: charDesc });
+  Object.defineProperties(keyUpEvt, { keyCode: codeDesc, which: codeDesc, charCode: charDesc });
 
   const color = COLOR_CODE_MAP.get(keyDef.code) || null;
   // A key that is no colour (UP from another keep-alive) leaves the record:
@@ -344,11 +344,11 @@ export function sendKey(keyDef, target = document.body) {
 export async function waitForChildAdd(parent, predicate, observeAttributes, abortSignal, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
     let timer = null;
-    
+
     const obs = new MutationObserver((mutations) => {
       for (let i = 0; i < mutations.length; i++) {
         const mut = mutations[i];
-        
+
         if (mut.type === 'attributes') {
           if (predicate(mut.target)) {
             cleanup();
@@ -359,8 +359,8 @@ export async function waitForChildAdd(parent, predicate, observeAttributes, abor
           const addedNodes = mut.addedNodes;
           for (let j = 0; j < addedNodes.length; j++) {
             const node = addedNodes[j];
-            if (node.nodeType !== 1) continue; 
-            
+            if (node.nodeType !== 1) continue;
+
             if (predicate(node)) {
               cleanup();
               resolve(node);
@@ -372,23 +372,23 @@ export async function waitForChildAdd(parent, predicate, observeAttributes, abor
     });
 
     const cleanup = () => {
-        obs.disconnect();
-        if (timer) clearTimeout(timer);
-        if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
+      obs.disconnect();
+      if (timer) clearTimeout(timer);
+      if (abortSignal) abortSignal.removeEventListener('abort', onAbort);
     };
 
     const onAbort = () => {
-        cleanup();
-        reject(new Error('aborted'));
+      cleanup();
+      reject(new Error('aborted'));
     };
 
     if (abortSignal) abortSignal.addEventListener('abort', onAbort);
 
     if (timeoutMs > 0) {
-        timer = setTimeout(() => {
-            cleanup();
-            reject(new Error('waitForChildAdd timed out'));
-        }, timeoutMs);
+      timer = setTimeout(() => {
+        cleanup();
+        reject(new Error('waitForChildAdd timed out'));
+      }, timeoutMs);
     }
 
     obs.observe(parent, {

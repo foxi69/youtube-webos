@@ -21,14 +21,18 @@ const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = 
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
-const pad = 'z'.repeat(600);   // over the filter's 500-byte gate
+const pad = 'z'.repeat(600); // over the filter's 500-byte gate
 const OPEN = '​', CLOSE = '‌';
 const SMILE = '😀';
 
 const { t, run } = createReporter();
 
-const tile = (id, extra = {}) => ({ tileRenderer: Object.assign({ style: 'TILE_STYLE_YTLR_DEFAULT', contentId: id,
-  onSelectCommand: { watchEndpoint: { videoId: id } } }, extra) });
+const tile = (id, extra = {}) => ({
+  tileRenderer: Object.assign({
+    style: 'TILE_STYLE_YTLR_DEFAULT', contentId: id,
+    onSelectCommand: { watchEndpoint: { videoId: id } }
+  }, extra)
+});
 const ad = () => ({ adSlotRenderer: { id: 'ad' } });
 const ids = (items) => (items || []).map((i) => (i.tileRenderer ? i.tileRenderer.contentId : Object.keys(i)[0])).join(',');
 const shelf = (items) => ({ shelfRenderer: { content: { horizontalListRenderer: { items } } } });
@@ -40,7 +44,7 @@ function boot(cfg = {}, opts = {}) {
   const XHR = class XMLHttpRequest {
     open(...args) { xhr.push(['open'].concat(args)); }
     send(...args) { xhr.push(['send'].concat(args)); }
-    setRequestHeader() {} getResponseHeader() { return null; } addEventListener() {}
+    setRequestHeader() { } getResponseHeader() { return null; } addEventListener() { }
   };
   const { win, doc, errors, evaluate } = bootPage({
     code,
@@ -76,13 +80,15 @@ run(async () => {
 
   // ---- The Shorts player's sequence ----
   {
-    const r = P({ responseContext: { _pad: pad }, entries: [
-      { command: { reelWatchEndpoint: { videoId: 'short000001' } } },
-      { command: { reelWatchEndpoint: { videoId: 'adshort0001', adClientParams: { isAd: 'true' } } } },
-      { command: { reelWatchEndpoint: { videoId: 'adshort0002', adClientParams: { isAd: true } } } },
-      { command: { reelWatchEndpoint: { videoId: 'adshort0003', videoType: 'REEL_VIDEO_TYPE_AD' } } },
-      { command: { reelWatchEndpoint: { videoId: 'short000002' } } }
-    ] });
+    const r = P({
+      responseContext: { _pad: pad }, entries: [
+        { command: { reelWatchEndpoint: { videoId: 'short000001' } } },
+        { command: { reelWatchEndpoint: { videoId: 'adshort0001', adClientParams: { isAd: 'true' } } } },
+        { command: { reelWatchEndpoint: { videoId: 'adshort0002', adClientParams: { isAd: true } } } },
+        { command: { reelWatchEndpoint: { videoId: 'adshort0003', videoType: 'REEL_VIDEO_TYPE_AD' } } },
+        { command: { reelWatchEndpoint: { videoId: 'short000002' } } }
+      ]
+    });
     t(n('Shorts sequence: the ads among the Shorts go, the Shorts stay'),
       r.entries.map((e) => e.command.reelWatchEndpoint.videoId).join() === 'short000001,short000002',
       JSON.stringify(r.entries.map((e) => e.command.reelWatchEndpoint.videoId)));
@@ -92,10 +98,16 @@ run(async () => {
 
   // ---- Feed filter lists with junk in them ----
   {
-    const r = P({ responseContext: { _pad: pad }, contents: { sectionListRenderer: { contents: [shelf([
-      tile('keepme00001', { metadata: { tileMetadataRenderer: { title: { simpleText: 'A cooking video' } } } }),
-      tile('spoiler0001', { metadata: { tileMetadataRenderer: { title: { simpleText: 'Big Spoiler inside' } } } })
-    ])] } } });
+    const r = P({
+      responseContext: { _pad: pad }, contents: {
+        sectionListRenderer: {
+          contents: [shelf([
+            tile('keepme00001', { metadata: { tileMetadataRenderer: { title: { simpleText: 'A cooking video' } } } }),
+            tile('spoiler0001', { metadata: { tileMetadataRenderer: { title: { simpleText: 'Big Spoiler inside' } } } })
+          ])]
+        }
+      }
+    });
     const items = r.contents.sectionListRenderer.contents[0].shelfRenderer.content.horizontalListRenderer.items;
     t(n('a blocked-words list with blanks and non-words: the words in it still apply, trimmed and in any case'),
       ids(items) === 'keepme00001', ids(items));
@@ -104,16 +116,18 @@ run(async () => {
   // ---- A large response of no known shape: the fallback search ----
   {
     const big = 'b'.repeat(11000);
-    const r = P({ responseContext: { _pad: big }, wrapper: {
-      sectionListRenderer: { contents: [shelf([ad(), tile('fbshelf0001')]), { adSlotRenderer: {} }] },
-      gridRenderer: { items: [ad(), tile('fbgrid00001'), tile('fbshort0001', { style: 'TILE_STYLE_YTLR_SHORTS' })] },
-      inner: {
-        gridContinuation: { items: [tile('fbgcont0001'), ad()] },
-        sectionListContinuation: { contents: [shelf([tile('fbscont0001'), ad()])] },
-        pivot: { sectionListRenderer: { contents: [shelf([ad(), tile('fbpivot0001')])] } },
-        playerOverlayRenderer: { timelyActionRenderers: [{ qr: 1 }], other: 1 }
-      }
-    }, adPlacements: [{ ad: 1 }], endscreen: { cards: [] } });
+    const r = P({
+      responseContext: { _pad: big }, wrapper: {
+        sectionListRenderer: { contents: [shelf([ad(), tile('fbshelf0001')]), { adSlotRenderer: {} }] },
+        gridRenderer: { items: [ad(), tile('fbgrid00001'), tile('fbshort0001', { style: 'TILE_STYLE_YTLR_SHORTS' })] },
+        inner: {
+          gridContinuation: { items: [tile('fbgcont0001'), ad()] },
+          sectionListContinuation: { contents: [shelf([tile('fbscont0001'), ad()])] },
+          pivot: { sectionListRenderer: { contents: [shelf([ad(), tile('fbpivot0001')])] } },
+          playerOverlayRenderer: { timelyActionRenderers: [{ qr: 1 }], other: 1 }
+        }
+      }, adPlacements: [{ ad: 1 }], endscreen: { cards: [] }
+    });
     const w = r.wrapper;
     t(n('fallback: the section list\'s shelf and bare ad filtered'),
       w.sectionListRenderer.contents.length === 1 && ids(w.sectionListRenderer.contents[0].shelfRenderer.content.horizontalListRenderer.items) === 'fbshelf0001',
@@ -135,8 +149,10 @@ run(async () => {
   {
     // ...with a list met first, higher up: a list's own entries() method,
     // inherited from Array.prototype, is no entries list.
-    const r = P({ responseContext: { _pad: 'b'.repeat(11000) }, list: [1, 2],
-      wrapper: { inner: { entries: [ad(), tile('fbentry0002')] } } });
+    const r = P({
+      responseContext: { _pad: 'b'.repeat(11000) }, list: [1, 2],
+      wrapper: { inner: { entries: [ad(), tile('fbentry0002')] } }
+    });
     t(n('fallback: a nested entries list filtered with a list above it'), ids(r.wrapper.inner.entries) === 'fbentry0002',
       ids(r.wrapper.inner.entries));
   }
@@ -148,24 +164,37 @@ run(async () => {
 
   // ---- Ad Blocking the only filter: the videos beside the player too ----
   {
-    const { P: P2 } = boot({ removeGlobalShorts: false, removeLiveVideos: false, removeUpcomingVideos: false,
-      removeMembersOnly: false, enableLegacyEmojiFix: false });
-    const r = P2({ responseContext: { _pad: pad },
-      contents: { singleColumnWatchNextResults: { pivot: { sectionListRenderer: { contents: [shelf([ad(), tile('onlyad00001')])] } } } } });
+    const { P: P2 } = boot({
+      removeGlobalShorts: false, removeLiveVideos: false, removeUpcomingVideos: false,
+      removeMembersOnly: false, enableLegacyEmojiFix: false
+    });
+    const r = P2({
+      responseContext: { _pad: pad },
+      contents: { singleColumnWatchNextResults: { pivot: { sectionListRenderer: { contents: [shelf([ad(), tile('onlyad00001')])] } } } }
+    });
     const items = r.contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents[0].shelfRenderer.content.horizontalListRenderer.items;
     t(n('only Ad Blocking on: the ad beside the player goes'), ids(items) === 'onlyad00001', ids(items));
   }
 
   // ---- A watch-next page with a continuation and actions beside it ----
   {
-    const r = P({ responseContext: { _pad: pad },
-      contents: { singleColumnWatchNextResults: { results: { title: { simpleText: 'Party ' + SMILE } },
-        pivot: { sectionListRenderer: { contents: [shelf([
-          { compactVideoRenderer: { videoId: 'upcoming001', upcomingEventData: { startTime: '1' } } },
-          { videoRenderer: { videoId: 'members0001', badges: [{ metadataBadgeRenderer: { style: 'BADGE_STYLE_TYPE_MEMBERS_ONLY' } }] } },
-          { gridVideoRenderer: { videoId: 'upcoming002', badges: [{ metadataBadgeRenderer: { style: 'UPCOMING' } }] } },
-          { videoRenderer: { videoId: 'plain000001', badges: [{ metadataBadgeRenderer: { style: 'BADGE_STYLE_TYPE_VERIFIED' } }, null] } }
-        ])] } } } },
+    const r = P({
+      responseContext: { _pad: pad },
+      contents: {
+        singleColumnWatchNextResults: {
+          results: { title: { simpleText: 'Party ' + SMILE } },
+          pivot: {
+            sectionListRenderer: {
+              contents: [shelf([
+                { compactVideoRenderer: { videoId: 'upcoming001', upcomingEventData: { startTime: '1' } } },
+                { videoRenderer: { videoId: 'members0001', badges: [{ metadataBadgeRenderer: { style: 'BADGE_STYLE_TYPE_MEMBERS_ONLY' } }] } },
+                { gridVideoRenderer: { videoId: 'upcoming002', badges: [{ metadataBadgeRenderer: { style: 'UPCOMING' } }] } },
+                { videoRenderer: { videoId: 'plain000001', badges: [{ metadataBadgeRenderer: { style: 'BADGE_STYLE_TYPE_VERIFIED' } }, null] } }
+              ])]
+            }
+          }
+        }
+      },
       playerOverlays: { playerOverlayRenderer: { title: { runs: [{ text: 'Overlay ' + SMILE }] } } },
       engagementPanels: [{ panel: { header: { simpleText: 'Panel ' + SMILE } } }],
       continuationContents: { gridContinuation: { items: [ad(), tile('nextcont001')] } },
@@ -191,17 +220,31 @@ run(async () => {
         !!title.runs && title.runs[1].text === OPEN + SMILE + CLOSE &&
         overlay[1] && overlay[1].text === OPEN + SMILE + CLOSE &&
         !!panelHeader.runs && panelHeader.runs[1].text === OPEN + SMILE + CLOSE,
-      JSON.stringify([title, overlay, panelHeader]));
+        JSON.stringify([title, overlay, panelHeader]));
     }
   }
 
   // ---- Promo shelves and video ad tiles ----
   {
-    const home = () => ({ responseContext: { _pad: pad },
-      contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents: [
-        { promoShelfRenderer: {} },
-        shelf([tile('video000001'), tile('adtile00001', { contentType: 'TILE_CONTENT_TYPE_VIDEO_AD' })])
-      ] } } } } } } });
+    const home = () => ({
+      responseContext: { _pad: pad },
+      contents: {
+        tvBrowseRenderer: {
+          content: {
+            tvSurfaceContentRenderer: {
+              content: {
+                sectionListRenderer: {
+                  contents: [
+                    { promoShelfRenderer: {} },
+                    shelf([tile('video000001'), tile('adtile00001', { contentType: 'TILE_CONTENT_TYPE_VIDEO_AD' })])
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    });
     const rows = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents;
     const row = (x) => ids(x.shelfRenderer?.content.horizontalListRenderer.items);
     const on = rows(P(home()));
@@ -217,9 +260,11 @@ run(async () => {
   // ---- Hide the Ask, Super Thanks and Shopping Buttons ----
   {
     const TYPE = 'TRANSPORT_CONTROLS_BUTTON_TYPE_';
-    const next = (renderer) => ({ responseContext: { _pad: pad },
+    const next = (renderer) => ({
+      responseContext: { _pad: pad },
       contents: { singleColumnWatchNextResults: { results: {} } },
-      playerOverlays: { playerOverlayRenderer: { transportControls: { transportControlsRenderer: renderer } } } });
+      playerOverlays: { playerOverlayRenderer: { transportControls: { transportControlsRenderer: renderer } } }
+    });
     const full = () => next({ engagementActions: ['LIKE_BUTTON', 'YOUCHAT_BUTTON', 'SUPER_THANKS', 'COMMENTS', 'SHOPPING'].map((x) => ({ type: TYPE + x, button: {} })) });
     const types = (r) => r.playerOverlays.playerOverlayRenderer.transportControls.transportControlsRenderer.engagementActions
       .map((x) => x.type.slice(TYPE.length)).join();
@@ -250,9 +295,11 @@ run(async () => {
 
   // ---- Whole rows loaded later ----
   {
-    const r = P({ responseContext: { _pad: pad },
+    const r = P({
+      responseContext: { _pad: pad },
       onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: [shelf([ad(), tile('rowact00001')]), shelf([ad()])] } }],
-      onResponseReceivedEndpoints: [{ reloadContinuationItemsCommand: { continuationItems: [shelf([tile('rowend00001'), ad()])] } }] });
+      onResponseReceivedEndpoints: [{ reloadContinuationItemsCommand: { continuationItems: [shelf([tile('rowend00001'), ad()])] } }]
+    });
     const added = r.onResponseReceivedActions[0].appendContinuationItemsAction.continuationItems;
     const again = r.onResponseReceivedEndpoints[0].reloadContinuationItemsCommand.continuationItems;
     const row = (s) => ids(s.shelfRenderer.content.horizontalListRenderer.items);
@@ -261,8 +308,10 @@ run(async () => {
     t(n('a row loaded later that held only ads goes'), added.length === 1, String(added.length));
     const numbered = shelf([tile('rowact00002')]);
     numbered.shelfRenderer.title = { simpleText: 2026 };
-    const odd = boot({ removeMostRelevant: true }).P({ responseContext: { _pad: pad },
-      onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: [numbered, ad()] } }] })
+    const odd = boot({ removeMostRelevant: true }).P({
+      responseContext: { _pad: pad },
+      onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: [numbered, ad()] } }]
+    })
       .onResponseReceivedActions[0].appendContinuationItemsAction.continuationItems;
     t(n('a row title that is no text does not end the filtering'), odd.length === 1 && !!odd[0].shelfRenderer, JSON.stringify(odd).slice(0, 200));
   }
@@ -305,8 +354,10 @@ run(async () => {
     const { P } = boot({ subtitlesAtStart: mode, subtitleTranslateLang: lang });
     // streamingData: a player response. Over 1000 bytes: Translated is
     // subtitle-translate.js's, which skips smaller blobs.
-    const r = P({ responseContext: { _pad: pad + pad }, streamingData: { adaptiveFormats: [] },
-      captions: { playerCaptionsTracklistRenderer: { audioTracks: [{ defaultCaptionTrackIndex: 0, captionsInitialState: 'CAPTIONS_INITIAL_STATE_ON_REQUIRED' }] } } });
+    const r = P({
+      responseContext: { _pad: pad + pad }, streamingData: { adaptiveFormats: [] },
+      captions: { playerCaptionsTracklistRenderer: { audioTracks: [{ defaultCaptionTrackIndex: 0, captionsInitialState: 'CAPTIONS_INITIAL_STATE_ON_REQUIRED' }] } }
+    });
     const track = r.captions.playerCaptionsTracklistRenderer.audioTracks[0];
     const kept = track.defaultCaptionTrackIndex === 0 && track.captionsInitialState === 'CAPTIONS_INITIAL_STATE_ON_REQUIRED';
     const dropped = track.defaultCaptionTrackIndex === undefined && track.captionsInitialState === 'CAPTIONS_INITIAL_STATE_OFF_RECOMMENDED';
@@ -315,32 +366,46 @@ run(async () => {
   }
   {
     // No xtags: the track marked default is the original.
-    const r = P({ responseContext: { _pad: pad }, streamingData: { adaptiveFormats: [
-      { itag: 1, audioTrack: { id: 'a', audioIsDefault: true } },
-      { itag: 2, audioTrack: { id: 'b', audioIsDefault: false } }
-    ] } });
+    const r = P({
+      responseContext: { _pad: pad }, streamingData: {
+        adaptiveFormats: [
+          { itag: 1, audioTrack: { id: 'a', audioIsDefault: true } },
+          { itag: 2, audioTrack: { id: 'b', audioIsDefault: false } }
+        ]
+      }
+    });
     t(n('original audio without xtags: the default track kept'),
       r.streamingData.adaptiveFormats.map((x) => x.itag).join() === '1');
-    const one = P({ responseContext: { _pad: pad }, streamingData: { adaptiveFormats: [
-      { itag: 1, audioTrack: { id: 'a', audioIsDefault: false } },
-      { itag: 2, audioTrack: { id: 'a', audioIsDefault: false } }
-    ] } });
+    const one = P({
+      responseContext: { _pad: pad }, streamingData: {
+        adaptiveFormats: [
+          { itag: 1, audioTrack: { id: 'a', audioIsDefault: false } },
+          { itag: 2, audioTrack: { id: 'a', audioIsDefault: false } }
+        ]
+      }
+    });
     t(n('original audio with no track said to be the original: all kept'), one.streamingData.adaptiveFormats.length === 2);
   }
 
   // ---- The legacy emoji fix on attributed text ----
   {
     const text = (extra) => Object.assign({ content: 'Hi ' + SMILE + ' @user' }, extra);
-    const r = P({ responseContext: { _pad: pad }, contents: { sectionListRenderer: { contents: [shelf([tile('emojitile01', {
-      header: {
-        mention: text({ commandRuns: [{ startIndex: 6, length: 5 }], styleRuns: [{ startIndex: 3, length: 2 }, { length: 2 }, null] }),
-        plain: { content: 'Plain ' + SMILE },
-        forged: { content: 'a' + OPEN + 'b', commandRuns: [{ startIndex: 2, length: 1 }] },
-        section: { sectionString: 'Sec ' + SMILE },
-        cleaned: { simpleText: 'no emoji' + OPEN + ' here' },
-        runs: { runs: [{ text: 'x' + CLOSE + 'y' }, { text: 'Fun ' + SMILE, bold: true }, null] }
+    const r = P({
+      responseContext: { _pad: pad }, contents: {
+        sectionListRenderer: {
+          contents: [shelf([tile('emojitile01', {
+            header: {
+              mention: text({ commandRuns: [{ startIndex: 6, length: 5 }], styleRuns: [{ startIndex: 3, length: 2 }, { length: 2 }, null] }),
+              plain: { content: 'Plain ' + SMILE },
+              forged: { content: 'a' + OPEN + 'b', commandRuns: [{ startIndex: 2, length: 1 }] },
+              section: { sectionString: 'Sec ' + SMILE },
+              cleaned: { simpleText: 'no emoji' + OPEN + ' here' },
+              runs: { runs: [{ text: 'x' + CLOSE + 'y' }, { text: 'Fun ' + SMILE, bold: true }, null] }
+            }
+          })])]
+        }
       }
-    })])] } } });
+    });
     const h = r.contents.sectionListRenderer.contents[0].shelfRenderer.content.horizontalListRenderer.items[0].tileRenderer.header;
     if (modern) {
       t(n('webOS 23: attributed text and its runs are left as they are'), h.mention.content === 'Hi ' + SMILE + ' @user' &&
@@ -366,15 +431,29 @@ run(async () => {
 
   // ---- A tab placeholder without trackingParams of its own ----
   {
-    const r = P({ responseContext: { _pad: pad }, contents: { tvBrowseRenderer: { content: { tvSecondaryNavRenderer: {
-      sections: [{ tvSecondaryNavSectionRenderer: { tabs: [{ tabRenderer: {
-        content: {
-          tvSurfaceContentRenderer: { continuation: { reloadContinuationData: { continuation: 'c' } } },
-          header: { trackingParams: 'tp-header' }
-        },
-        trackingParams: 'tp-after'
-      } }] } }]
-    } } } }, trackingParams: 'tp-root' });
+    const r = P({
+      responseContext: { _pad: pad }, contents: {
+        tvBrowseRenderer: {
+          content: {
+            tvSecondaryNavRenderer: {
+              sections: [{
+                tvSecondaryNavSectionRenderer: {
+                  tabs: [{
+                    tabRenderer: {
+                      content: {
+                        tvSurfaceContentRenderer: { continuation: { reloadContinuationData: { continuation: 'c' } } },
+                        header: { trackingParams: 'tp-header' }
+                      },
+                      trackingParams: 'tp-after'
+                    }
+                  }]
+                }
+              }]
+            }
+          }
+        }
+      }, trackingParams: 'tp-root'
+    });
     const tab = r.contents.tvBrowseRenderer.content.tvSecondaryNavRenderer.sections[0].tvSecondaryNavSectionRenderer.tabs[0].tabRenderer;
     t(n('a placeholder with none of its own: the trackingParams after it are not taken for its, and blanked'),
       tab.content.header.trackingParams === '' && tab.trackingParams === '' && r.trackingParams === '', JSON.stringify(tab));
@@ -384,8 +463,10 @@ run(async () => {
   {
     env.doc.body.className = 'WEB_PAGE_TYPE_SHORTS';
     await wait(30);
-    const player = P({ responseContext: { _pad: pad }, streamingData: {}, adPlacements: [{ a: 1 }],
-      videoDetails: { title: 'Short ' + SMILE }, frameworkUpdates: { entityBatchUpdate: { title: { simpleText: 'Fw ' + SMILE } } } });
+    const player = P({
+      responseContext: { _pad: pad }, streamingData: {}, adPlacements: [{ a: 1 }],
+      videoDetails: { title: 'Short ' + SMILE }, frameworkUpdates: { entityBatchUpdate: { title: { simpleText: 'Fw ' + SMILE } } }
+    });
     t(n('Shorts page: the player response is left unfiltered (its ads stay)'), player.adPlacements.length === 1);
     const fw = player.frameworkUpdates.entityBatchUpdate.title;
     t(n(modern ? 'Shorts page, webOS 23: no emoji wrapped' : 'Shorts page, webOS 3: the emoji are still wrapped'),
@@ -436,8 +517,19 @@ run(async () => {
 
   // ---- Ad Blocking switched off and on ----
   {
-    const browse = () => P({ responseContext: { _pad: pad }, contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: {
-      sectionListRenderer: { contents: [shelf([ad(), tile('toggle00001')])] } } } } } } });
+    const browse = () => P({
+      responseContext: { _pad: pad }, contents: {
+        tvBrowseRenderer: {
+          content: {
+            tvSurfaceContentRenderer: {
+              content: {
+                sectionListRenderer: { contents: [shelf([ad(), tile('toggle00001')])] }
+              }
+            }
+          }
+        }
+      }
+    });
     const items = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents[0].shelfRenderer.content.horizontalListRenderer.items;
     setting(env.win, 'enableAdBlock').set(false);
     t(n('Ad Blocking off in the panel: the ads stay'), items(browse()).length === 2);

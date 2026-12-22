@@ -30,10 +30,10 @@ class AssertNoBareRequirePlugin {
         compilation.errors.push(
           new Error(
             `[assert-no-bare-require] ${name} contains a bare require() at offset ${at}, ` +
-              'which throws "require is not defined" at runtime.\n' +
-              `  ...${source.slice(Math.max(0, at - 90), at + 90)}...\n` +
-              '  Cause: a src/ file with no import/export is treated as a CommonJS script ' +
-              "by Babel's sourceType:'unambiguous'. Add `export {};` to that file."
+            'which throws "require is not defined" at runtime.\n' +
+            `  ...${source.slice(Math.max(0, at - 90), at + 90)}...\n` +
+            '  Cause: a src/ file with no import/export is treated as a CommonJS script ' +
+            "by Babel's sourceType:'unambiguous'. Add `export {};` to that file."
           )
         );
       }

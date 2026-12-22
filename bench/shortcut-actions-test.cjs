@@ -151,7 +151,6 @@ async function boot(cfg = {}, opts = {}) {
   return { win, doc: win.document, errors, warnings, clearToasts, video, vs, long, sent, sentAt, backs, toasts, press, clicks, playerButton, byHtml };
 }
 
-
 // Holds the page's timeouts of exactly `ms` (the one under test), so the test
 // decides when they run: `count()` of those waiting, `run()` runs them.
 function holdTimeouts(env, ms) {
@@ -184,9 +183,9 @@ run(async () => {
     const env = await boot({}, { gap: 20 });
     const got = [];
     env.win.addEventListener('keydown', (e) => got.push(e.keyCode), true);
-    await env.press(KEY.YELLOW);          // Play/Pause
-    await env.press(D(K.comments));       // a bound number key
-    await env.press(KEY.UP);              // not a bound key
+    await env.press(KEY.YELLOW); // Play/Pause
+    await env.press(D(K.comments)); // a bound number key
+    await env.press(KEY.UP); // not a bound key
     const watched = [KEY.YELLOW, D(K.comments), KEY.UP];
     const seen = got.filter((c) => watched.indexOf(c) !== -1);
     t(n('a bound colour or number key reaches no later window listener; an unbound key still does'),
@@ -258,7 +257,7 @@ run(async () => {
     env.playerButton({ icon: { iconType: 'COMMENT' } }, 'comments');
     env.playerButton({ command: { changeEngagementPanelVisibilityAction: { targetId: 'video-description-ep-identifier' } } }, 'description');
     let rydChecks = 0;
-    env.win.returnYouTubeDislike = { observeBodyForPanel: () => { rydChecks++; }, destroy() {} };
+    env.win.returnYouTubeDislike = { observeBodyForPanel: () => { rydChecks++; }, destroy() { } };
     await env.press(D(K.description));
     t(n('description: the player\'s description button is pressed'), env.clicks.join() === 'description', env.clicks.join());
     await wait(350);
@@ -411,7 +410,7 @@ run(async () => {
     player.getOption = (m, k) => (k === 'track' ? {} : [{ languageCode: 'en', languageName: 'English' },
       { languageCode: 'zh-Hant', languageName: 'Chinese (Traditional)' }, { languageCode: 'zh-Hans', languageName: 'Chinese' }]);
     player.setOption = (m, k, v) => set.push(v);
-    player.toggleSubtitlesOn = () => {};
+    player.toggleSubtitlesOn = () => { };
     await env.press(D(K.subs));
     t(n('subtitles: a set language with a script (zh-Hans) is found'), set.length === 1 && set[0].languageCode === 'zh-Hans', JSON.stringify(set));
   }
@@ -423,9 +422,11 @@ run(async () => {
     const set = [];
     player.getOption = (m, k) => (k === 'track' ? {} : []);
     player.setOption = (m, k, v) => set.push(v);
-    player.getVideoData = () => ({ captionTracks: [{ languageCode: 'en', name: { simpleText: 'English' } },
-      { languageCode: 'hu', name: { simpleText: 'Magyar (auto-translated)' } }] });
-    player.toggleSubtitlesOn = () => {};
+    player.getVideoData = () => ({
+      captionTracks: [{ languageCode: 'en', name: { simpleText: 'English' } },
+        { languageCode: 'hu', name: { simpleText: 'Magyar (auto-translated)' } }]
+    });
+    player.toggleSubtitlesOn = () => { };
     await env.press(D(K.subs));
     t(n('subtitles: no track list yet, the set language from the video\'s tracks, named as text'),
       set.length === 1 && set[0].languageCode === 'hu' && /Subtitles: ON \(Magyar \(auto-translated\)\)/.test(env.toasts()), env.toasts());
@@ -544,7 +545,7 @@ run(async () => {
     player.getOption = (m, k) => (k === 'track' ? {} : [{ languageCode: 'en', languageName: 'English' },
       { languageCode: 'hu', languageName: 'Magyar (auto-translated)' }]);
     player.setOption = (m, k, v) => set.push(v);
-    player.toggleSubtitlesOn = () => {};
+    player.toggleSubtitlesOn = () => { };
     await env.press(D(K.subs));
     t(n('subtitles: the set language\'s auto-translated track when it has no other'),
       set.length === 1 && set[0].languageName === 'Magyar (auto-translated)', JSON.stringify(set));
@@ -555,7 +556,7 @@ run(async () => {
     const env = await boot();
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     const set = [];
-    player.toggleSubtitlesOn = () => {};
+    player.toggleSubtitlesOn = () => { };
     player.getOption = (m, k) => (k === 'track' ? {} : [{ languageCode: 'af', languageName: 'Afrikaans' },
       { languageCode: 'de', languageName: 'Deutsch', is_default: true }, { languageCode: 'en', languageName: 'English' }]);
     player.setOption = (m, k, v) => set.push(v);
@@ -679,7 +680,7 @@ run(async () => {
     const env = await boot();
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     player.getOption = () => { throw new Error('no captions module'); };
-    player.setOption = () => {};
+    player.setOption = () => { };
     await env.press(D(K.subs));
     t(n('subtitles: the API failing and no button: "Subtitles unavailable"'), /Subtitles unavailable/.test(env.toasts()), env.toasts());
   }
@@ -732,7 +733,7 @@ run(async () => {
     const env = await boot({ shortcut_key_5: 'next_video' });
     const sent = [];
     const resolveCommand = (cmd) => { if (refuses) throw new Error('no'); sent.push(cmd); return true; };
-    env.win._yttv = { resolver: Object.assign(function Resolver() {}, { instance: { resolveCommand } }) };
+    env.win._yttv = { resolver: Object.assign(function Resolver() { }, { instance: { resolveCommand } }) };
     await env.press(D(5));
     await until(() => sent.length || /Next video/.test(env.toasts()), 3000);
     t(n(refuses ? 'next video: YouTube refusing is said' : 'next video: YouTube\'s own command, once, with no message'),
@@ -747,7 +748,7 @@ run(async () => {
     await env.press(D(5));
     if (moved) env.win.location.hash = '#/watch?v=anothervid1';
     const resolveCommand = (cmd) => { sent.push(cmd); return true; };
-    env.win._yttv = { resolver: Object.assign(function Resolver() {}, { instance: { resolveCommand } }) };
+    env.win._yttv = { resolver: Object.assign(function Resolver() { }, { instance: { resolveCommand } }) };
     await until(() => sent.length, 2500);
     t(n(moved ? 'next video: another video opened before the command could go out is not skipped'
       : 'next video: the command waits for YouTube\'s resolver'), sent.length === (moved ? 0 : 1), JSON.stringify(sent));
@@ -1104,7 +1105,7 @@ run(async () => {
     await wait(600);
     t(n('...and the controls and clock come back after'), !env.doc.body.classList.contains('foxtended-hide-controls') &&
       clock.style.opacity === '');
-    await wait(600);   // the pause's longer debounce
+    await wait(600); // the pause's longer debounce
     await env.press(KEY.YELLOW);
     t(n('play/pause again: plays'), env.vs.plays === 1 && env.vs.paused === false && /Playing/.test(env.toasts()), env.toasts());
     await wait(150);
@@ -1170,12 +1171,18 @@ run(async () => {
       '<div idomkey="playhead"></div></div></ytlr-multi-markers-player-bar-renderer>';
     const env = await boot({ shortcut_key_0: 'chapter_skip_prev' }, { html: bar });
     env.doc.querySelector('ytlr-multi-markers-player-bar-renderer').__instance =
-      { props: { data: { chapters: [
-        { start: 0, title: { simpleText: 'Intro' } },
-        { start: 70, title: { simpleText: 'Setup' } },
-        { start: 333, title: { runs: [{ text: 'The ' }, { text: 'build' }] } },
-        { start: 480 }
-      ] } } };
+      {
+        props: {
+          data: {
+            chapters: [
+              { start: 0, title: { simpleText: 'Intro' } },
+              { start: 70, title: { simpleText: 'Setup' } },
+              { start: 333, title: { runs: [{ text: 'The ' }, { text: 'build' }] } },
+              { start: 480 }
+            ]
+          }
+        }
+      };
     // The newest notice, whole.
     const notice = () => {
       const messages = env.doc.querySelectorAll('.foxtended-notification-container .message');
@@ -1394,8 +1401,10 @@ run(async () => {
     let id = VIDEO_ID;
     player.getVideoData = () => ({ video_id: id });
     const writes = [];
-    Object.defineProperty(env.video, 'currentTime', { configurable: true, get: () => env.vs.time,
-      set: (v) => { writes.push(v); env.vs.time = v; } });
+    Object.defineProperty(env.video, 'currentTime', {
+      configurable: true, get: () => env.vs.time,
+      set: (v) => { writes.push(v); env.vs.time = v; }
+    });
     const seekTimer = holdTimeouts(env, 200);
     holdTimeouts(env, 1200);
     await env.press(D(1));
@@ -1469,7 +1478,7 @@ run(async () => {
     // On window, in the capture phase, as YouTube's own key handler listens.
     env.win.addEventListener('keydown', (e) => { if (!e.__foxtendedSynthetic && e.keyCode === KEY.BACK) reached.push(e.repeat); }, true);
     await env.press(KEY.GREEN);
-    await wait(500);   // the panel ignores toggles in its first half second
+    await wait(500); // the panel ignores toggles in its first half second
     await env.press(KEY.BACK, {}, 'keydown');
     const panel = env.doc.querySelector('.foxtended-ui-container');
     t(n('Back closes the settings panel'), !!panel && panel.style.display === 'none');

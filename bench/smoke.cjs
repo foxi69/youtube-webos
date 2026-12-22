@@ -62,10 +62,10 @@ const done = () => {
   const bundleSheets = styleTags.filter((s) => s.textContent.indexOf('.foxtended-notification-container') !== -1 ||
     s.textContent.indexOf('#previewbar') !== -1 || s.textContent.indexOf('.webOs-watch{') !== -1);
   push('CSS injected as one <style>', bundleSheets.length === 1 &&
-       bundleSheets[0].textContent.indexOf('.foxtended-notification-container') !== -1 &&
-       bundleSheets[0].textContent.indexOf('#previewbar') !== -1 &&
-       bundleSheets[0].textContent.indexOf('.webOs-watch{') !== -1,
-       'style tags holding bundle CSS: ' + bundleSheets.length);
+    bundleSheets[0].textContent.indexOf('.foxtended-notification-container') !== -1 &&
+    bundleSheets[0].textContent.indexOf('#previewbar') !== -1 &&
+    bundleSheets[0].textContent.indexOf('.webOs-watch{') !== -1,
+  'style tags holding bundle CSS: ' + bundleSheets.length);
   push('Element#matches polyfilled', typeof win.Element.prototype.matches === 'function');
   push('Node#isConnected polyfilled', 'isConnected' in win.Node.prototype);
   // The panel navigates by itself since 0.8.6; the polyfill is no longer shipped.
@@ -76,11 +76,23 @@ const done = () => {
   try {
     const payload = JSON.stringify({
       responseContext: { visitorData: 'x', serviceTrackingParams: [{ service: 'GFEEDBACK' }] },
-      contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents: [
-        { shelfRenderer: { title: { runs: [{ text: 'Shorts' }] }, tvhtml5ShelfRendererType: 'TVHTML5_SHELF_RENDERER_TYPE_SHORTS', content: { horizontalListRenderer: { items: [{ tileRenderer: { style: 'TILE_STYLE_YTLR_SHORTS' } }] } } } },
-        { adSlotRenderer: { x: 1 } },
-        { shelfRenderer: { title: { runs: [{ text: 'Recommended \uD83D\uDE00' }] }, content: { gridRenderer: { items: Array.from ? [] : [] } } } }
-      ] } } } } } },
+      contents: {
+        tvBrowseRenderer: {
+          content: {
+            tvSurfaceContentRenderer: {
+              content: {
+                sectionListRenderer: {
+                  contents: [
+                    { shelfRenderer: { title: { runs: [{ text: 'Shorts' }] }, tvhtml5ShelfRendererType: 'TVHTML5_SHELF_RENDERER_TYPE_SHORTS', content: { horizontalListRenderer: { items: [{ tileRenderer: { style: 'TILE_STYLE_YTLR_SHORTS' } }] } } } },
+                    { adSlotRenderer: { x: 1 } },
+                    { shelfRenderer: { title: { runs: [{ text: 'Recommended \uD83D\uDE00' }] }, content: { gridRenderer: { items: Array.from ? [] : [] } } } }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
       trackingParams: 'abc'.repeat ? 'abcabcabc' : 'abc',
       padding: 'y'.length ? new Array(600).join('y') : ''
     });

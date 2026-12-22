@@ -44,7 +44,7 @@ function boot(cfg, preFocus) {
     setup(w) {
       if (preFocus) w.document.getElementById(preFocus).focus();
       w.requestAnimationFrame = () => 0;
-      w.cancelAnimationFrame = () => {};
+      w.cancelAnimationFrame = () => { };
     },
     fetch: () => Promise.reject(new Error('offline'))
   });
@@ -151,7 +151,7 @@ run(async () => {
     for (const fn of held.splice(0)) fn();
     t('the title box starts a transition of its own with the copy, in the same frame',
       timers === 1 && before === '1 none | nothing | false null' &&
-        state() === '0.999 opacity .05s linear | translateY(-144px), transform 6s linear | true A long title over five lines',
+      state() === '0.999 opacity .05s linear | translateY(-144px), transform 6s linear | true A long title over five lines',
       `${timers} | ${before} | ${state()}`);
     t('same frame: no page errors', errors.length === 0, errors.join(' | '));
   }
@@ -179,7 +179,7 @@ run(async () => {
     const el = box(win, 'emoji');
     t('emoji images: the live text scrolls, no copy',
       el.classList.contains(CLASS) && !el.classList.contains(CLASS + '-copy') && !el.hasAttribute('data-foxtended-title') &&
-        moves(win, 'before', 'margin-top') === '-48px, margin-top 2s linear',
+      moves(win, 'before', 'margin-top') === '-48px, margin-top 2s linear',
       el.className + ' ' + moves(win, 'before', 'margin-top'));
     // A title changed while it scrolls (DeArrow, say): it starts again with the new text.
     win.document.getElementById('long').focus();

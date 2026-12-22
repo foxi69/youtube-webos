@@ -28,7 +28,7 @@ function boot(cfg) {
     setup: (w) => {
       NS = w.JSON.stringify;
       w._yttv = {
-        resolver: Object.assign(function Resolver() {}, {
+        resolver: Object.assign(function Resolver() { }, {
           instance: { resolveCommand: (cmd) => { resolved.push(cmd); return 'original'; } }
         })
       };
@@ -43,8 +43,12 @@ function boot(cfg) {
   return Object.assign(page, { parse, command, action, state, resolved });
 }
 
-const related = () => ({ shelfRenderer: { shelfHeaderRenderer: { title: { simpleText: 'Up next' } },
-  content: { horizontalListRenderer: { items: [] } } } });
+const related = () => ({
+  shelfRenderer: {
+    shelfHeaderRenderer: { title: { simpleText: 'Up next' } },
+    content: { horizontalListRenderer: { items: [] } }
+  }
+});
 const watchNext = () => ({
   responseContext: { _pad: pad },
   contents: { singleColumnWatchNextResults: { pivot: { sectionListRenderer: { contents: [related()] } } } }
@@ -76,7 +80,7 @@ run(async () => {
     const menu = row[2].onLongPressCommand && row[2].onLongPressCommand.showMenuCommand;
     t('...each video has its own long-press menu', !!menu && menu.contentId === 'bbbbbbbbbbb' &&
       menu.menu.menuRenderer.items[0].menuNavigationItemRenderer.navigationEndpoint.watchEndpoint.videoId === 'bbbbbbbbbbb',
-      JSON.stringify(menu && menu.contentId));
+    JSON.stringify(menu && menu.contentId));
     t('...Clear queue has none', !row[0].onLongPressCommand);
 
     // The watch page of a queued video, read before it plays: it is not on its own row.

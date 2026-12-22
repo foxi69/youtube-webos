@@ -34,9 +34,11 @@ run(async () => {
       addEventListener(type, cb) { listenersAdded++; listeners.add(cb); },
       removeEventListener(type, cb) { listeners.delete(cb); }
     };
-    const ctx = { Promise, console, setTimeout() { timersMade++; timers.add(++next); return next; },
+    const ctx = {
+      Promise, console, setTimeout() { timersMade++; timers.add(++next); return next; },
       clearTimeout(handle) { timers.delete(handle); },
-      fetch() { calls++; throw new Error('sync network wrapper error'); } };
+      fetch() { calls++; throw new Error('sync network wrapper error'); }
+    };
     if (modern) ctx.AbortController = AbortController;
     vm.runInNewContext(source('fetch-timeout.js') + '\nthis.fetchJSON = fetchJsonWithTimeout;', ctx);
     await assert.rejects(ctx.fetchJSON('/test', 100, { signal }), { name: 'AbortError' });
@@ -51,15 +53,17 @@ run(async () => {
   // The resolveCommand lookup, with a clock and timers in the test's hands.
   const resolver = () => {
     const env = { now: 0, next: 0, timers: new Map() };
-    const ctx = { exports: {}, window: {}, console: { debug() {}, warn() {} }, Date: { now: () => env.now },
-      setTimeout(fn, ms = 0) { env.timers.set(++env.next, { fn, at: env.now + ms }); return env.next; } };
+    const ctx = {
+      exports: {}, window: {}, console: { debug() { }, warn() { } }, Date: { now: () => env.now },
+      setTimeout(fn, ms = 0) { env.timers.set(++env.next, { fn, at: env.now + ms }); return env.next; }
+    };
     vm.runInNewContext(transpile('app_api/index.ts'), ctx);
     env.ctx = ctx;
     env.Registry = ctx.exports.ResolveCommandRegistry;
     // Moves the clock to `to`, running each timer due by then at its own time,
     // in order (one set by a timer runs too, when due by `to`).
     env.advance = (to) => {
-      for (;;) {
+      for (; ;) {
         let id = null, at = Infinity;
         for (const [k, job] of env.timers) if (job.at <= to && job.at < at) { id = k; at = job.at; }
         if (id === null) break;
@@ -73,7 +77,7 @@ run(async () => {
     // Runs the timers set now (late, when the clock was moved past them).
     env.drain = () => env.advance(Math.max(env.now, ...[...env.timers.values()].map((job) => job.at)));
     env.ready = () => {
-      ctx.window._yttv = { Ready: function () {} };
+      ctx.window._yttv = { Ready: function () { } };
       ctx.window._yttv.Ready.instance = { resolveCommand(command) { return command.test; } };
     };
     return env;
@@ -176,11 +180,13 @@ run(async () => {
     const env = resolver();
     env.ready();
     const ran = [];
-    env.ctx.window._yttv.Ready.instance = { resolveCommand(command) {
-      ran.push(command.test || Object.keys(command)[0]);
-      if (command.boom) throw new Error('resolver failed');
-      return 'ran';
-    } };
+    env.ctx.window._yttv.Ready.instance = {
+      resolveCommand(command) {
+        ran.push(command.test || Object.keys(command)[0]);
+        if (command.boom) throw new Error('resolver failed');
+        return 'ran';
+      }
+    };
     const setting = env.Registry.setHooks({
       early: () => { throw new Error('hook failed'); },
       late: (original) => { original({ test: 'part one' }); return original({ boom: 1 }); }
@@ -225,8 +231,10 @@ run(async () => {
     let release = null;
     const win = new EventTarget();
     win.location = { hash: '#/watch?v=current0001' };
-    const ctx = { window: win, console, setTimeout, clearTimeout, showNotification() {},
-      ResolveCommandRegistry: { getInstance: () => new Promise((resolve) => { release = resolve; }) } };
+    const ctx = {
+      window: win, console, setTimeout, clearTimeout, showNotification() { },
+      ResolveCommandRegistry: { getInstance: () => new Promise((resolve) => { release = resolve; }) }
+    };
     vm.runInNewContext(source('video-queue.js') + '\nthis.addToQueue = addToQueue;', ctx);
     const registry = { dispatchCommand: (command) => { dispatched.push(command.watchEndpoint.videoId); } };
     const state = (s, videoId) => win.dispatchEvent(Object.assign(new Event('yt-player-state-change'), { detail: { state: s, videoId } }));
@@ -256,9 +264,11 @@ run(async () => {
       const env = { lookups: [], dispatched: [], notes: [] };
       const win = new EventTarget();
       win.location = { hash: '#/watch?v=current0001' };
-      env.ctx = { window: win, console: { warn() {} }, setTimeout, clearTimeout,
+      env.ctx = {
+        window: win, console: { warn() { } }, setTimeout, clearTimeout,
         showNotification: (note) => { env.notes.push(note); },
-        ResolveCommandRegistry: { getInstance: () => new Promise((resolve, reject) => { env.lookups.push({ resolve, reject }); }) } };
+        ResolveCommandRegistry: { getInstance: () => new Promise((resolve, reject) => { env.lookups.push({ resolve, reject }); }) }
+      };
       vm.runInNewContext(source('video-queue.js') +
         '\nthis.addToQueue = addToQueue; this.clearQueue = clearQueue; this.playNextInQueue = playNextInQueue;' +
         ' this.noteQueuePlayability = noteQueuePlayability;', env.ctx);
@@ -405,7 +415,7 @@ run(async () => {
     // the timer fires. The clock is the test's: it stands 1 ms short of the
     // settle time first, then at it. Returns what was told and sent then, and
     // just before.
-    const refusal = async (status, { before = () => {}, after = () => {} } = {}) => {
+    const refusal = async (status, { before = () => { }, after = () => { } } = {}) => {
       const env = queueEnv();
       let now = 0;
       const timers = new Map();
@@ -465,7 +475,7 @@ run(async () => {
   {
     // The legacy EventTarget stand-in (no constructible EventTarget, Chrome
     // before 64): once, and one registration per capture mode.
-    const ctx = { exports: {}, console, Map, CustomEvent: class {} };
+    const ctx = { exports: {}, console, Map, CustomEvent: class { } };
     vm.runInNewContext(transpile('custom-event-target.ts'), ctx);
     const target = new ctx.exports.CustomEventTarget();
     let once = 0, both = 0;
@@ -510,10 +520,12 @@ run(async () => {
     doc.getElementById = () => { reads++; return null; };
     let watch = true;
     const win = new EventTarget();
-    const ctx = { document: doc, window: win, SELECTORS: { PLAYER_ID: 'player' },
-      configRead: () => true, configAddChangeListener() {}, isWatchPage: () => watch,
+    const ctx = {
+      document: doc, window: win, SELECTORS: { PLAYER_ID: 'player' },
+      configRead: () => true, configAddChangeListener() { }, isWatchPage: () => watch,
       getVideo: () => null, setInterval(fn) { intervals.set(++next, fn); return next; },
-      clearInterval(handle) { intervals.delete(handle); } };
+      clearInterval(handle) { intervals.delete(handle); }
+    };
     vm.runInNewContext(source(file), ctx);
     t(`${file}: one visible timer`, intervals.size === 1);
     const before = reads;

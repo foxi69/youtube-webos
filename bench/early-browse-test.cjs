@@ -24,7 +24,7 @@ async function reloads({ listed = [BROWSE], pending = false, pages = ['BROWSE'] 
     config: { enableAutoLogin: false, enableSponsorBlock: false, thumbnailQuality: 'off' },
     fetch: () => Promise.reject(new Error('offline')),
     setup: (w) => {
-      w._yttv = { resolver: Object.assign(function Resolver() {}, { instance }) };
+      w._yttv = { resolver: Object.assign(function Resolver() { }, { instance }) };
       w.performance.getEntriesByType = (type) => (type === 'resource' ? listed.map((name) => ({ name })) : []);
       if (pending) w.pendingEarlyBrowse = w.Promise.resolve({ response: { responseContext: {} } });
     }

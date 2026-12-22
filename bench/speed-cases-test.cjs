@@ -62,13 +62,13 @@ function boot(cfg = {}, { live = false, page = 'WEB_PAGE_TYPE_WATCH', userAgent 
     userAgent
   });
   // What the speed feature needs to install.
-  win.AudioDecoder = class {};
+  win.AudioDecoder = class { };
   win.AudioContext = class {
     constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; this.sampleRate = 48000; }
-    createGain() { return { gain: { value: 1 }, connect() {} }; }
+    createGain() { return { gain: { value: 1 }, connect() { } }; }
     close() { this.state = 'closed'; }
   };
-  win.MediaSource = class { addSourceBuffer() {} };
+  win.MediaSource = class { addSourceBuffer() { } };
 
   // YouTube's player, before the bundle: the speed binds its rate a second in.
   const p = win.document.getElementById('ytlr-player__player-container-player');
@@ -81,9 +81,9 @@ function boot(cfg = {}, { live = false, page = 'WEB_PAGE_TYPE_WATCH', userAgent 
     getVideoData() { return { video_id: this.videoId, isLive: this.live }; },
     getCurrentTime: () => 42,
     getPlayerState: () => 1,
-    seekTo() {},
+    seekTo() { },
     getOption() { return {}; },
-    setOption() {},
+    setOption() { },
     loadVideoById(id, at) { log.loads.push(id + '@' + at); },
     setPlaybackQualityRange(a) { log.ranges.push(a); quality = a === 'highres' || a === 'auto' ? 'hd2160' : a; },
     getPlaybackQuality: () => quality,
@@ -310,8 +310,17 @@ run(async () => {
   {
     const { win, parse } = boot();
     const button = () => ({ type: 'TRANSPORT_CONTROLS_BUTTON_TYPE_SPEED_BUTTON', button: { buttonRenderer: { isDisabled: true } } });
-    const overlays = parse({ playerOverlays: { playerOverlayRenderer: { transportControls: { transportControlsRenderer: {
-      bottomActions: [button(), { type: 'OTHER', button: { buttonRenderer: { isDisabled: true } } }], label: 'x' } } } } });
+    const overlays = parse({
+      playerOverlays: {
+        playerOverlayRenderer: {
+          transportControls: {
+            transportControlsRenderer: {
+              bottomActions: [button(), { type: 'OTHER', button: { buttonRenderer: { isDisabled: true } } }], label: 'x'
+            }
+          }
+        }
+      }
+    });
     const actions = overlays.playerOverlays.playerOverlayRenderer.transportControls.transportControlsRenderer.bottomActions;
     t('the speed button is enabled and opens the speed menu',
       actions[0].button.buttonRenderer.isDisabled === false &&
@@ -320,8 +329,16 @@ run(async () => {
     const bare = parse({ transportControls: { transportControlsRenderer: { actions: [button()] } } });
     t('also where the controls come on their own',
       bare.transportControls.transportControlsRenderer.actions[0].button.buttonRenderer.isDisabled === false);
-    const theirs = parse({ transportControls: { transportControlsRenderer: { actions: [{ type: 'TRANSPORT_CONTROLS_BUTTON_TYPE_SPEED_BUTTON',
-      button: { buttonRenderer: { isDisabled: true, command: { showUnavailableMessageCommand: { text: 'Not available' } } } } }] } } });
+    const theirs = parse({
+      transportControls: {
+        transportControlsRenderer: {
+          actions: [{
+            type: 'TRANSPORT_CONTROLS_BUTTON_TYPE_SPEED_BUTTON',
+            button: { buttonRenderer: { isDisabled: true, command: { showUnavailableMessageCommand: { text: 'Not available' } } } }
+          }]
+        }
+      }
+    });
     const theirsButton = theirs.transportControls.transportControlsRenderer.actions[0].button.buttonRenderer;
     t('a button sent with a "not available" command opens the speed menu instead',
       theirsButton.isDisabled === false &&
@@ -334,8 +351,14 @@ run(async () => {
   }
   {
     const { win, parse } = boot({ enablePlaybackSpeed: false });
-    const off = parse({ transportControls: { transportControlsRenderer: { actions: [
-      { type: 'TRANSPORT_CONTROLS_BUTTON_TYPE_SPEED_BUTTON', button: { buttonRenderer: { isDisabled: true } } }] } } });
+    const off = parse({
+      transportControls: {
+        transportControlsRenderer: {
+          actions: [
+            { type: 'TRANSPORT_CONTROLS_BUTTON_TYPE_SPEED_BUTTON', button: { buttonRenderer: { isDisabled: true } } }]
+        }
+      }
+    });
     t('switched off: the speed button stays as YouTube sent it',
       off.transportControls.transportControlsRenderer.actions[0].button.buttonRenderer.isDisabled === true);
     win.close();
@@ -377,16 +400,24 @@ run(async () => {
   // ---- The audio offer off 1x, the cap on the next video ----
   {
     const { win, p, speed, log, parse, quality } = boot();
-    const offer = () => ({ streamingData: { adaptiveFormats: [
-      { mimeType: 'video/mp4; codecs="avc1.640028"' },
-      { mimeType: 'audio/mp4; codecs="mp4a.40.2"' },
-      { mimeType: 'audio/mp4; codecs="ac-3"' }
-    ] } });
+    const offer = () => ({
+      streamingData: {
+        adaptiveFormats: [
+          { mimeType: 'video/mp4; codecs="avc1.640028"' },
+          { mimeType: 'audio/mp4; codecs="mp4a.40.2"' },
+          { mimeType: 'audio/mp4; codecs="ac-3"' }
+        ]
+      }
+    });
     const mimes = (r) => r.streamingData.adaptiveFormats.map((f) => f.mimeType).join(' | ');
     t('at 1x the audio offer is left as it is', /ac-3/.test(mimes(parse(offer()))), mimes(parse(offer())));
-    const av1Offer = () => ({ streamingData: { adaptiveFormats: [
-      { mimeType: 'video/mp4; codecs="av01.0.08M.08"' }, { mimeType: 'video/webm; codecs="vp9"' },
-      { mimeType: 'audio/mp4; codecs="mp4a.40.2"' }] } });
+    const av1Offer = () => ({
+      streamingData: {
+        adaptiveFormats: [
+          { mimeType: 'video/mp4; codecs="av01.0.08M.08"' }, { mimeType: 'video/webm; codecs="vp9"' },
+          { mimeType: 'audio/mp4; codecs="mp4a.40.2"' }]
+      }
+    });
     t('at 1x AV1 is kept on every TV', /av01/.test(mimes(parse(av1Offer()))), mimes(parse(av1Offer())));
     speed.setSpeed(1.5, { immediate: true });
     const fast = parse(offer());
@@ -411,9 +442,13 @@ run(async () => {
   {
     const { win, speed, parse } = boot({}, { userAgent: UA.webos23.replace('webOS.TV-2023', 'webOS.TV-2021') });
     const mimes = (r) => r.streamingData.adaptiveFormats.map((f) => f.mimeType).join(' | ');
-    const offer = () => ({ streamingData: { adaptiveFormats: [
-      { mimeType: 'video/mp4; codecs="av01.0.08M.08"' }, { mimeType: 'video/webm; codecs="vp9"' },
-      { mimeType: 'audio/mp4; codecs="mp4a.40.2"' }] } });
+    const offer = () => ({
+      streamingData: {
+        adaptiveFormats: [
+          { mimeType: 'video/mp4; codecs="av01.0.08M.08"' }, { mimeType: 'video/webm; codecs="vp9"' },
+          { mimeType: 'audio/mp4; codecs="mp4a.40.2"' }]
+      }
+    });
     t('webOS 6 at 1x: AV1 kept', /av01/.test(mimes(parse(offer()))), mimes(parse(offer())));
     // Below 1x the decoder shows fewer frames a second: AV1 stays.
     speed.setSpeed(0.5, { immediate: true });

@@ -22,13 +22,12 @@ const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, dispat
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
-
 const { t, run } = createReporter();
 
 // The TV app's command resolver: what reaches it is recorded.
 function fakeResolver() {
   const seen = [];
-  function Resolver() {}
+  function Resolver() { }
   Resolver.instance = { resolveCommand(command, extra) { seen.push({ command, extra, self: this }); return 'resolved'; } };
   return { Resolver, seen, original: Resolver.instance.resolveCommand };
 }
@@ -189,9 +188,11 @@ run(async () => {
   {
     // Found at once, past a constructor whose instance is not made yet (null, which typeof calls 'object').
     const r = fakeResolver();
-    const env = boot({}, { before: (win) => {
-      win._yttv = { notAFunction: { instance: {} }, noInstance() {}, notYet: Object.assign(function () {}, { instance: null }), resolver: r.Resolver };
-    } });
+    const env = boot({}, {
+      before: (win) => {
+        win._yttv = { notAFunction: { instance: {} }, noInstance() { }, notYet: Object.assign(function () { }, { instance: null }), resolver: r.Resolver };
+      }
+    });
     await wait(30);
     const resolve = r.Resolver.instance.resolveCommand;
     t(n('the resolver in window._yttv is taken over'), resolve !== r.original);

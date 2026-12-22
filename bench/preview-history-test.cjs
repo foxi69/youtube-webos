@@ -28,7 +28,7 @@ function boot(bodyClass, config, fetchResponse) {
       const done = this.onloadend;
       if (done) Promise.resolve().then(done);
     }
-    abort() {}
+    abort() { }
     setRequestHeader(name, value) {
       const key = String(name).toLowerCase();
       this.headers[key] = this.headers[key] ? this.headers[key] + ', ' + String(value) : String(value);
@@ -38,8 +38,10 @@ function boot(bodyClass, config, fetchResponse) {
   };
   const { win, doc, errors } = bootPage({
     bodyClass,
-    config: Object.assign({ enableAdBlock: false, enableTrackingBlock: false, enableSponsorBlock: false,
-      enableReturnYouTubeDislike: false, enableAutoLogin: false }, config),
+    config: Object.assign({
+      enableAdBlock: false, enableTrackingBlock: false, enableSponsorBlock: false,
+      enableReturnYouTubeDislike: false, enableAutoLogin: false
+    }, config),
     xhr: XHR,
     consoleErrors: false,
     // jsdom has no Request; the TV's fetch comes with one.
@@ -341,7 +343,7 @@ run(async () => {
   {
     // A retained start that never answers: the playback's pings wait 5 s at most.
     const env = boot('WEB_PAGE_TYPE_BROWSE', {}, (url) =>
-      url === start('hung') ? new Promise(() => {}) : Promise.resolve({ ok: true, status: 204 }));
+      url === start('hung') ? new Promise(() => { }) : Promise.resolve({ ok: true, status: 204 }));
     env.viaFetch(start('hung'));
     env.doc.body.className = 'WEB_PAGE_TYPE_WATCH';
     const timers = [];

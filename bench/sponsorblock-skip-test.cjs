@@ -167,7 +167,7 @@ run(async () => {
   }
   {
     const env = await boot({ enableMutedSegments: true }, [seg('sponsor', 30, 60, 'mute')]);
-    env.state.muted = true;   // the viewer's own mute
+    env.state.muted = true; // the viewer's own mute
     await env.playTo(35);
     await env.playTo(61);
     t(n('the viewer\'s own mute stays after a mute segment'), env.state.muted === true);
@@ -178,7 +178,7 @@ run(async () => {
     const env = await boot({ skipSegmentsOnce: once }, [seg('sponsor', 30, 60)]);
     await env.playTo(10);
     await env.playTo(30.2);
-    env.video.currentTime = 20;   // the viewer goes back
+    env.video.currentTime = 20; // the viewer goes back
     await wait(40);
     await env.playTo(30.2);
     t(n(`Skip Segments Once ${once ? 'on: the second time it plays' : 'off: skipped again'}`),

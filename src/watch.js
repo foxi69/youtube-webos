@@ -23,16 +23,16 @@ class Watch {
     this._watch = null;
     this._timer = null;
     this._globalListeners = [];
-    
+
     // Constants
     this._PLAYER_SELECTOR = 'ytlr-watch-default';
     this._DEBOUNCE_DELAY = 50;
-	this._cachedPlayer = null;
+    this._cachedPlayer = null;
     this._cachedOverlay = null;
 
     // Bind methods
     this.updateVisibility = this.updateVisibility.bind(this);
-    
+
     // Use shared debounce
     this.debouncedUpdate = debounce(this.updateVisibility, this._DEBOUNCE_DELAY);
 
@@ -41,7 +41,7 @@ class Watch {
     this.setMode(mode);
     this.startClock();
     this.setupGlobalListeners();
-    
+
     configAddChangeListener('clockDuringPlayback', this.updateVisibility);
     configAddChangeListener('clockHiddenInMenus', this.updateVisibility);
     window.addEventListener('foxtended-page-update', this.updateVisibility);
@@ -122,18 +122,18 @@ class Watch {
     }
 
     if (!this._cachedPlayer || !this._cachedPlayer.isConnected) {
-        this._cachedPlayer = document.querySelector(this._PLAYER_SELECTOR);
+      this._cachedPlayer = document.querySelector(this._PLAYER_SELECTOR);
     }
-    
+
     if (!this._cachedPlayer) {
       if (this._watch.style.display !== 'block') {
-         this._watch.style.display = 'block';
+        this._watch.style.display = 'block';
       }
       return;
     }
 
     if (!this._cachedOverlay || !this._cachedOverlay.isConnected) {
-        this._cachedOverlay = document.querySelector('.AmQJbe');
+      this._cachedOverlay = document.querySelector('.AmQJbe');
     }
 
     const isHybridFocused = this._cachedPlayer.getAttribute('hybridnavfocusable') === 'true';
@@ -141,9 +141,9 @@ class Watch {
     const isOverlayActive = !!this._cachedOverlay;
 
     const shouldHide = isHybridFocused || isPlayerElementActive || isOverlayActive;
-    
+
     const newDisplay = shouldHide ? 'none' : 'block';
-    
+
     if (this._watch.style.display !== newDisplay) {
       this._watch.style.display = newDisplay;
     }
@@ -153,7 +153,7 @@ class Watch {
     this.boundStateChange = (e) => {
       const state = e.detail.state;
       if (state === 1 || state === 2 || state === -1) {
-          this.debouncedUpdate();
+        this.debouncedUpdate();
       }
     };
     window.addEventListener('yt-player-state-change', this.boundStateChange);
@@ -176,7 +176,7 @@ class Watch {
       clearTimeout(this._timer);
       this._timer = null;
     }
-    
+
     // A debounced visibility check still pending runs once more: harmless.
 
     configRemoveChangeListener('clockDuringPlayback', this.updateVisibility);
@@ -185,16 +185,16 @@ class Watch {
     configRemoveChangeListener('showWatchTime', this.refreshText);
     configRemoveChangeListener('clockBackground', this.setBackground);
     window.removeEventListener('hashchange', this.placeByPage);
-    
+
     if (this.boundStateChange) {
-        window.removeEventListener('yt-player-state-change', this.boundStateChange);
+      window.removeEventListener('yt-player-state-change', this.boundStateChange);
     }
-    
+
     this._globalListeners.forEach(l => {
       document.removeEventListener(l.type, l.fn, true);
     });
     this._globalListeners = [];
-    
+
     if (this._watch) {
       this._watch.remove();
       this._watch = null;

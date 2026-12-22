@@ -8,9 +8,9 @@
 const HAS_ABORT_CONTROLLER = typeof AbortController !== 'undefined';
 
 function abortError() {
-    const error = new Error('aborted');
-    error.name = 'AbortError';
-    return error;
+  const error = new Error('aborted');
+  error.name = 'AbortError';
+  return error;
 }
 
 /**
@@ -31,54 +31,54 @@ function abortError() {
  * @param {{ signal?: AbortSignal, bodyOn?: number[] }} [opts] caller's signal, to cancel early
  */
 export function fetchJsonWithTimeout(url, timeoutMs, opts) {
-    const outer = opts && opts.signal ? opts.signal : null;
-    if (outer && outer.aborted) return Promise.reject(abortError());
-    const controller = HAS_ABORT_CONTROLLER ? new AbortController() : null;
-    let timer = null;
-    let onOuterAbort = null;
+  const outer = opts && opts.signal ? opts.signal : null;
+  if (outer && outer.aborted) return Promise.reject(abortError());
+  const controller = HAS_ABORT_CONTROLLER ? new AbortController() : null;
+  let timer = null;
+  let onOuterAbort = null;
 
-    const cutoff = new Promise((_, reject) => {
-        // Rejected before the controller aborts: the request's own AbortError
-        // would otherwise win the race and a timeout would read as an abort.
-        timer = setTimeout(() => {
-            timer = null;
-            reject(new Error('timeout'));
-            if (controller) controller.abort();
-        }, timeoutMs);
+  const cutoff = new Promise((_, reject) => {
+    // Rejected before the controller aborts: the request's own AbortError
+    // would otherwise win the race and a timeout would read as an abort.
+    timer = setTimeout(() => {
+      timer = null;
+      reject(new Error('timeout'));
+      if (controller) controller.abort();
+    }, timeoutMs);
 
-        if (outer) {
-            onOuterAbort = () => {
-                reject(abortError());
-                if (controller) controller.abort();
-            };
-            outer.addEventListener('abort', onOuterAbort);
-        }
-    });
+    if (outer) {
+      onOuterAbort = () => {
+        reject(abortError());
+        if (controller) controller.abort();
+      };
+      outer.addEventListener('abort', onOuterAbort);
+    }
+  });
 
-    const bodyOn = opts && opts.bodyOn ? opts.bodyOn : null;
-    // A wrapper can throw before returning a promise. Keep that rejection in
-    // the race too, so the deadline and outer abort listener are cleaned up.
-    const request = Promise.resolve().then(() => {
-        if (outer && outer.aborted) throw abortError();
-        return controller ? fetch(url, { signal: controller.signal }) : fetch(url);
-    }).then(
-        response => (response.ok || (bodyOn && bodyOn.indexOf(response.status) !== -1)
-            ? response.json().then(data => ({ ok: response.ok, status: response.status, data }))
-            : { ok: false, status: response.status, data: null })
-    );
-    // The losing side of the race must not surface as an unhandled rejection.
-    request.catch(() => {});
+  const bodyOn = opts && opts.bodyOn ? opts.bodyOn : null;
+  // A wrapper can throw before returning a promise. Keep that rejection in
+  // the race too, so the deadline and outer abort listener are cleaned up.
+  const request = Promise.resolve().then(() => {
+    if (outer && outer.aborted) throw abortError();
+    return controller ? fetch(url, { signal: controller.signal }) : fetch(url);
+  }).then(
+    response => (response.ok || (bodyOn && bodyOn.indexOf(response.status) !== -1)
+      ? response.json().then(data => ({ ok: response.ok, status: response.status, data }))
+      : { ok: false, status: response.status, data: null })
+  );
+  // The losing side of the race must not surface as an unhandled rejection.
+  request.catch(() => { });
 
-    const cleanup = () => {
-        if (timer) {
-            clearTimeout(timer);
-            timer = null;
-        }
-        if (outer && onOuterAbort) outer.removeEventListener('abort', onOuterAbort);
-    };
+  const cleanup = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    if (outer && onOuterAbort) outer.removeEventListener('abort', onOuterAbort);
+  };
 
-    return Promise.race([request, cutoff]).then(
-        (result) => { cleanup(); return result; },
-        (error) => { cleanup(); throw error; }
-    );
+  return Promise.race([request, cutoff]).then(
+    (result) => { cleanup(); return result; },
+    (error) => { cleanup(); throw error; }
+  );
 }

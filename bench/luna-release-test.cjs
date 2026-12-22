@@ -22,7 +22,7 @@ let cancelled = 0;
 globalThis.window = {
   navigator: { userAgent: '' },
   PalmServiceBridge: function PalmServiceBridge() {
-    this.call = () => {};
+    this.call = () => { };
     this.cancel = () => { cancelled++; };
   }
 };

@@ -60,21 +60,44 @@ function lockupItem(id, live, extraOverlayFirst) {
   const overlays = [];
   // Deliberately put a non-badge overlay first: the badge is not always [0].
   if (extraOverlayFirst) overlays.push({ thumbnailOverlayProgressBarViewModel: { p: 1 } });
-  overlays.push({ thumbnailBottomOverlayViewModel: { badges: [
-    { thumbnailBadgeViewModel: { badgeStyle: live
-        ? 'THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE'
-        : 'THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT', text: live ? 'LIVE' : '12:34' } }
-  ] } });
+  overlays.push({
+    thumbnailBottomOverlayViewModel: {
+      badges: [
+        {
+          thumbnailBadgeViewModel: {
+            badgeStyle: live
+              ? 'THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE'
+              : 'THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT', text: live ? 'LIVE' : '12:34'
+          }
+        }
+      ]
+    }
+  });
   return { lockupViewModel: { contentId: id, contentImage: { thumbnailViewModel: { overlays } } } };
 }
 
 function browse(items, extra) {
   const o = { responseContext: { _pad: pad } };
-  o.contents = { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: {
-    sectionListRenderer: { contents: [
-      { shelfRenderer: { title: { runs: [{ text: 'Recommended' }] },
-        content: { horizontalListRenderer: { items } } } }
-    ] } } } } } };
+  o.contents = {
+    tvBrowseRenderer: {
+      content: {
+        tvSurfaceContentRenderer: {
+          content: {
+            sectionListRenderer: {
+              contents: [
+                {
+                  shelfRenderer: {
+                    title: { runs: [{ text: 'Recommended' }] },
+                    content: { horizontalListRenderer: { items } }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  };
   if (extra) Object.assign(o, extra);
   return o;
 }
@@ -163,7 +186,7 @@ reporter.run(async () => {
     await wait(300);
     const out = win.JSON.parse(NS(browse([
       lockupItem('a', false), lockupItem('b', true),
-      lockupItem('c', true, true),           // badge NOT at overlays[0]
+      lockupItem('c', true, true), // badge NOT at overlays[0]
       lockupItem('d', false)
     ])));
     const ids = shelfItems(out).map((i) => i.lockupViewModel.contentId);
@@ -182,8 +205,16 @@ reporter.run(async () => {
     await wait(300);
     const out = win.JSON.parse(NS(browse([
       { tileRenderer: { contentType: 'TILE_CONTENT_TYPE_VIDEO', x: 1 } },
-      { tileRenderer: { header: { tileHeaderRenderer: { thumbnailOverlays: [
-        { thumbnailOverlayTimeStatusRenderer: { style: 'LIVE' } }] } } } },
+      {
+        tileRenderer: {
+          header: {
+            tileHeaderRenderer: {
+              thumbnailOverlays: [
+                { thumbnailOverlayTimeStatusRenderer: { style: 'LIVE' } }]
+            }
+          }
+        }
+      },
       { tileRenderer: { contentType: 'TILE_CONTENT_TYPE_LIVE' } }
     ])));
     t('[live] tileRenderer fallbacks also filtered', shelfItems(out).length === 1,
@@ -194,12 +225,25 @@ reporter.run(async () => {
   {
     const { win, NS } = boot({ removeGlobalShorts: true });
     await wait(300);
-    const guide = { responseContext: { _pad: pad }, contents: { tvBrowseRenderer: { content: {
-      tvSecondaryNavRenderer: { sections: [{ tvSecondaryNavSectionRenderer: { tabs: [
-        { tabRenderer: { title: 'Home', endpoint: { browseEndpoint: { browseId: 'FEwhat_to_watch' } } } },
-        { tabRenderer: { title: 'Shorts', endpoint: { browseEndpoint: { browseId: 'FEshorts' } } } },
-        { tabRenderer: { title: 'Subscriptions', endpoint: { browseEndpoint: { browseId: 'FEsubscriptions' } } } }
-      ] } }] } } } } };
+    const guide = {
+      responseContext: { _pad: pad }, contents: {
+        tvBrowseRenderer: {
+          content: {
+            tvSecondaryNavRenderer: {
+              sections: [{
+                tvSecondaryNavSectionRenderer: {
+                  tabs: [
+                    { tabRenderer: { title: 'Home', endpoint: { browseEndpoint: { browseId: 'FEwhat_to_watch' } } } },
+                    { tabRenderer: { title: 'Shorts', endpoint: { browseEndpoint: { browseId: 'FEshorts' } } } },
+                    { tabRenderer: { title: 'Subscriptions', endpoint: { browseEndpoint: { browseId: 'FEsubscriptions' } } } }
+                  ]
+                }
+              }]
+            }
+          }
+        }
+      }
+    };
     const out = win.JSON.parse(NS(guide));
     const tabs = out.contents.tvBrowseRenderer.content.tvSecondaryNavRenderer
       .sections[0].tvSecondaryNavSectionRenderer.tabs.map((x) => x.tabRenderer.title);
@@ -210,12 +254,18 @@ reporter.run(async () => {
     const { win, NS } = boot({ removeGlobalShorts: true });
     await wait(300);
     // guideEntryRenderer shape, identified by endpoint rather than title.
-    const guide = { responseContext: { _pad: pad }, items: [
-      { guideEntryRenderer: { title: { simpleText: 'Home' } } },
-      { guideEntryRenderer: { title: { simpleText: 'Kurzfilme' },
-        navigationEndpoint: { browseEndpoint: { browseId: 'FEshorts' } } } },
-      { guideEntryRenderer: { title: { simpleText: 'Library' } } }
-    ] };
+    const guide = {
+      responseContext: { _pad: pad }, items: [
+        { guideEntryRenderer: { title: { simpleText: 'Home' } } },
+        {
+          guideEntryRenderer: {
+            title: { simpleText: 'Kurzfilme' },
+            navigationEndpoint: { browseEndpoint: { browseId: 'FEshorts' } }
+          }
+        },
+        { guideEntryRenderer: { title: { simpleText: 'Library' } } }
+      ]
+    };
     const out = win.JSON.parse(NS(guide));
     const titles = out.items.map((x) => x.guideEntryRenderer.title.simpleText);
     t('[guide] localized Shorts entry removed by endpoint',
@@ -226,12 +276,20 @@ reporter.run(async () => {
     // for it: counted again at each meeting, it used to fill the count early.
     const { win, NS } = boot({ removeGlobalShorts: true });
     await wait(300);
-    const guide = { responseContext: { _pad: pad },
+    const guide = {
+      responseContext: { _pad: pad },
       a: { items: null, sections: null }, b: { items: null, sections: null }, c: { items: null, sections: null },
-      d: { e: { guideRenderer: { items: [
-        { guideEntryRenderer: { title: { simpleText: 'Home' } } },
-        { guideEntryRenderer: { title: { simpleText: 'Shorts' }, navigationEndpoint: { browseEndpoint: { browseId: 'FEshorts' } } } }
-      ] } } } };
+      d: {
+        e: {
+          guideRenderer: {
+            items: [
+              { guideEntryRenderer: { title: { simpleText: 'Home' } } },
+              { guideEntryRenderer: { title: { simpleText: 'Shorts' }, navigationEndpoint: { browseEndpoint: { browseId: 'FEshorts' } } } }
+            ]
+          }
+        }
+      }
+    };
     const out = win.JSON.parse(NS(guide));
     const titles = out.d.e.guideRenderer.items.map((x) => x.guideEntryRenderer.title.simpleText);
     t('[guide] nulls on the way do not stop the search for the guide: Shorts goes, Home stays',
@@ -242,11 +300,17 @@ reporter.run(async () => {
     // filtered: the null is not kept in its place.
     const { win, NS } = boot({ removeGlobalShorts: true });
     await wait(300);
-    const guide = { responseContext: { _pad: pad }, a: { items: null },
-      b: { c: { items: [
-        { guideEntryRenderer: { title: { simpleText: 'Home' } } },
-        { guideEntryRenderer: { title: { simpleText: 'Shorts' }, navigationEndpoint: { browseEndpoint: { browseId: 'FEshorts' } } } }
-      ] } } };
+    const guide = {
+      responseContext: { _pad: pad }, a: { items: null },
+      b: {
+        c: {
+          items: [
+            { guideEntryRenderer: { title: { simpleText: 'Home' } } },
+            { guideEntryRenderer: { title: { simpleText: 'Shorts' }, navigationEndpoint: { browseEndpoint: { browseId: 'FEshorts' } } } }
+          ]
+        }
+      }
+    };
     const out = win.JSON.parse(NS(guide));
     const titles = out.b.c.items.map((x) => x.guideEntryRenderer.title.simpleText);
     t('[guide] a flat items list after an items: null is filtered: Shorts goes, Home stays',
@@ -255,34 +319,56 @@ reporter.run(async () => {
   {
     const { win, NS } = boot({ removeGlobalShorts: false });
     await wait(300);
-    const guide = { responseContext: { _pad: pad }, items: [
-      { guideEntryRenderer: { title: { simpleText: 'Shorts' },
-        navigationEndpoint: { browseEndpoint: { browseId: 'FEshorts' } } } }
-    ] };
+    const guide = {
+      responseContext: { _pad: pad }, items: [
+        {
+          guideEntryRenderer: {
+            title: { simpleText: 'Shorts' },
+            navigationEndpoint: { browseEndpoint: { browseId: 'FEshorts' } }
+          }
+        }
+      ]
+    };
     const out = win.JSON.parse(NS(guide));
     t('[guide] left alone when Remove Shorts is off', out.items.length === 1);
   }
 
   // ---------- Hide Left Menu Entries ----------
   // The guide in the shape MickLesk's fork filters: sections of entries.
-  const navEntry = (title, endpoint, extra) => ({ guideEntryRenderer: Object.assign(
-    { formattedTitle: { simpleText: title }, navigationEndpoint: endpoint }, extra) });
+  const navEntry = (title, endpoint, extra) => ({
+    guideEntryRenderer: Object.assign(
+      { formattedTitle: { simpleText: title }, navigationEndpoint: endpoint }, extra)
+  });
   const browseTo = (id) => ({ browseEndpoint: { browseId: id } });
-  const sideGuide = () => ({ responseContext: { _pad: pad }, items: [
-    { guideSectionRenderer: { items: [
-      navEntry('Search', { searchEndpoint: {} }),
-      navEntry('Home', browseTo('FEwhat_to_watch')),
-      navEntry('Subscriptions', browseTo('FEsubscriptions'))
-    ] } },
-    { guideSectionRenderer: { items: [
-      navEntry('Some Channel', browseTo('UCabcdefghijklmnopqrstuv'),
-        { thumbnail: { thumbnails: [{ url: 'https://yt3.ggpht.com/x' }] } })
-    ] } },
-    { guideSectionRenderer: { items: [
-      navEntry('Music', browseTo('FEtopics_music')),
-      navEntry('Gaming', browseTo('FEtopics_gaming'))
-    ] } }
-  ] });
+  const sideGuide = () => ({
+    responseContext: { _pad: pad }, items: [
+      {
+        guideSectionRenderer: {
+          items: [
+            navEntry('Search', { searchEndpoint: {} }),
+            navEntry('Home', browseTo('FEwhat_to_watch')),
+            navEntry('Subscriptions', browseTo('FEsubscriptions'))
+          ]
+        }
+      },
+      {
+        guideSectionRenderer: {
+          items: [
+            navEntry('Some Channel', browseTo('UCabcdefghijklmnopqrstuv'),
+              { thumbnail: { thumbnails: [{ url: 'https://yt3.ggpht.com/x' }] } })
+          ]
+        }
+      },
+      {
+        guideSectionRenderer: {
+          items: [
+            navEntry('Music', browseTo('FEtopics_music')),
+            navEntry('Gaming', browseTo('FEtopics_gaming'))
+          ]
+        }
+      }
+    ]
+  });
   const sideTitles = (r) => r.items.map((s) => s.guideSectionRenderer.items
     .map((x) => x.guideEntryRenderer.formattedTitle.simpleText));
   const LEARNT = JSON.stringify([
@@ -296,7 +382,7 @@ reporter.run(async () => {
     const out = win.JSON.parse(NS(sideGuide()));
     t('[sidebar] nothing hidden by default', JSON.stringify(sideTitles(out)) ===
       JSON.stringify([['Search', 'Home', 'Subscriptions'], ['Some Channel'], ['Music', 'Gaming']]),
-      JSON.stringify(sideTitles(out)));
+    JSON.stringify(sideTitles(out)));
     const stored = win.localStorage.getItem('foxtended-sidebar-entries');
     t('[sidebar] the entries are learnt for the panel, without Home and the channels',
       stored === LEARNT, stored);
@@ -306,10 +392,17 @@ reporter.run(async () => {
     // webOS 25's Home is FEtopics: never listed, so it cannot be hidden; a
     // list saved by an older version, with Home switched off, loses it.
     const { win, NS } = boot({ enableAdBlock: false, hiddenSidebarEntries: ['FEtopics'] }, '', {
-      'foxtended-sidebar-entries': JSON.stringify([{ id: 'FEtopics', title: 'Home' }, { id: 'FEtopics_music', title: 'Music' }]) });
+      'foxtended-sidebar-entries': JSON.stringify([{ id: 'FEtopics', title: 'Home' }, { id: 'FEtopics_music', title: 'Music' }])
+    });
     await wait(300);
-    const out = win.JSON.parse(NS({ responseContext: { _pad: pad }, items: [{ guideSectionRenderer: { items: [
-      navEntry('Home', browseTo('FEtopics')), navEntry('Music', browseTo('FEtopics_music'))] } }] }));
+    const out = win.JSON.parse(NS({
+      responseContext: { _pad: pad }, items: [{
+        guideSectionRenderer: {
+          items: [
+            navEntry('Home', browseTo('FEtopics')), navEntry('Music', browseTo('FEtopics_music'))]
+        }
+      }]
+    }));
     const stored = win.localStorage.getItem('foxtended-sidebar-entries');
     t('[sidebar] webOS 25 Home (FEtopics) stays and is not listed, also from an older saved list',
       JSON.stringify(sideTitles(out)) === '[["Home","Music"]]' &&
@@ -317,8 +410,10 @@ reporter.run(async () => {
     win.close();
   }
   {
-    const { win, NS } = boot({ enableAdBlock: false,
-      hiddenSidebarEntries: ['FEtopics_music', 'FEtopics_gaming', 'search'] });
+    const { win, NS } = boot({
+      enableAdBlock: false,
+      hiddenSidebarEntries: ['FEtopics_music', 'FEtopics_gaming', 'search']
+    });
     await wait(300);
     const out = win.JSON.parse(NS(sideGuide()));
     t('[sidebar] hidden entries, and the section they empty, are taken out',
@@ -327,13 +422,17 @@ reporter.run(async () => {
     t('[sidebar] the hidden ones stay listed for the panel',
       win.localStorage.getItem('foxtended-sidebar-entries') === LEARNT, win.localStorage.getItem('foxtended-sidebar-entries'));
     // A flat list of entries, the shape the Shorts tests use.
-    const flat = win.JSON.parse(NS({ responseContext: { _pad: pad }, items: [
-      navEntry('Home', browseTo('FEwhat_to_watch')), navEntry('Music', browseTo('FEtopics_music'))] }));
+    const flat = win.JSON.parse(NS({
+      responseContext: { _pad: pad }, items: [
+        navEntry('Home', browseTo('FEwhat_to_watch')), navEntry('Music', browseTo('FEtopics_music'))]
+    }));
     t('[sidebar] a flat guide is filtered too', flat.items.length === 1 &&
       flat.items[0].guideEntryRenderer.formattedTitle.simpleText === 'Home');
     // Hidden ids are only looked for in the guide.
-    const other = win.JSON.parse(NS({ responseContext: { _pad: pad }, items: [
-      { tileRenderer: { onSelectCommand: browseTo('FEtopics_music') } }] }));
+    const other = win.JSON.parse(NS({
+      responseContext: { _pad: pad }, items: [
+        { tileRenderer: { onSelectCommand: browseTo('FEtopics_music') } }]
+    }));
     t('[sidebar] other responses are left alone', other.items.length === 1);
     win.close();
   }
@@ -372,8 +471,14 @@ reporter.run(async () => {
     const { win, NS } = boot({ enableAdBlock: false, hiddenSidebarEntries: ['FEtopics_music'] }, '',
       { 'foxtended-sidebar-entries': LEARNT });
     await wait(300);
-    win.JSON.parse(NS({ responseContext: { _pad: pad }, items: [{ guideSectionRenderer: { items: [
-      navEntry('Search', { searchEndpoint: {} }), navEntry('Subscriptions', browseTo('FEsubscriptions'))] } }] }));
+    win.JSON.parse(NS({
+      responseContext: { _pad: pad }, items: [{
+        guideSectionRenderer: {
+          items: [
+            navEntry('Search', { searchEndpoint: {} }), navEntry('Subscriptions', browseTo('FEsubscriptions'))]
+        }
+      }]
+    }));
     const list = JSON.parse(win.localStorage.getItem('foxtended-sidebar-entries')).map((e) => e.id).join(',');
     t('[sidebar] a smaller menu keeps the hidden entry listed, and drops the others',
       list === 'search,FEsubscriptions,FEtopics_music', list);

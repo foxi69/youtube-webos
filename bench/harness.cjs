@@ -146,22 +146,22 @@ function readBundle(bundlePath = flavorFromArgs().bundlePath) {
 /** An XMLHttpRequest that never answers. */
 function silentXHR() {
   return class {
-    open() {}
-    send() {}
-    setRequestHeader() {}
+    open() { }
+    send() { }
+    setRequestHeader() { }
     getResponseHeader() { return null; }
-    addEventListener() {}
+    addEventListener() { }
   };
 }
 
 /** An XMLHttpRequest that fails at once (onerror), as with no network. */
 function failingXHR() {
   return class {
-    open() {}
+    open() { }
     send() { if (this.onerror) this.onerror(); if (this.onloadend) this.onloadend(); }
-    setRequestHeader() {}
+    setRequestHeader() { }
     getResponseHeader() { return null; }
-    addEventListener() {}
+    addEventListener() { }
   };
 }
 
@@ -235,7 +235,7 @@ function manualFrames(time) {
   return {
     install(win) {
       win.requestAnimationFrame = (cb) => { queue.push(cb); return queue.length; };
-      win.cancelAnimationFrame = () => {};
+      win.cancelAnimationFrame = () => { };
     },
     pump() {
       const q = queue;
@@ -347,22 +347,22 @@ function bootPage(opts = {}) {
   if (opts.launchParams !== null) win.launchParams = opts.launchParams === undefined ? '{}' : opts.launchParams;
   if (opts.webOS) {
     win.webOS = opts.webOS === true ?
-      { deviceInfo: (cb) => cb({ modelName: 'sim' }), platformBack: () => {} } : opts.webOS;
+      { deviceInfo: (cb) => cb({ modelName: 'sim' }), platformBack: () => { } } : opts.webOS;
   }
   if (opts.xhr !== false) win.XMLHttpRequest = opts.xhr || silentXHR();
   let frames = null;
   if (opts.raf === 'timer') {
     win.requestAnimationFrame = (cb) => win.setTimeout(() => cb(Date.now()), 0);
-    win.cancelAnimationFrame = () => {};
+    win.cancelAnimationFrame = () => { };
   } else if (opts.raf === 'manual') {
     frames = manualFrames(opts.frameTime);
     frames.install(win);
   } else if (opts.raf === 'none') {
     win.requestAnimationFrame = () => 0;
-    win.cancelAnimationFrame = () => {};
+    win.cancelAnimationFrame = () => { };
   } else if (typeof opts.raf === 'function') {
     win.requestAnimationFrame = opts.raf;
-    win.cancelAnimationFrame = () => {};
+    win.cancelAnimationFrame = () => { };
   }
 
   // 4. localStorage
@@ -377,7 +377,7 @@ function bootPage(opts = {}) {
     applyEnvironment(win, modern, { userAgent: false, restoreRemove: opts.restoreRemove });
 
   // 7. fetch
-  if (opts.fetch === 'pending') win.fetch = () => new Promise(() => {});
+  if (opts.fetch === 'pending') win.fetch = () => new Promise(() => { });
   else if (opts.fetch) win.fetch = opts.fetch;
 
   // 8. just before the bundle

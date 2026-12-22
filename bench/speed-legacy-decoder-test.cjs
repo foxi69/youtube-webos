@@ -151,7 +151,7 @@ run(async () => {
     t('an AAC LC label over another object type is not', !(await ok({ codec: 'mp4a.40.2', sampleRate: 44100, numberOfChannels: 2, description: new Uint8Array([0x2a, 0x10]) })));
     t('no description: not', !(await ok({ codec: 'mp4a.40.2', sampleRate: 44100, numberOfChannels: 2 })));
     const noSlice = setup(1).win;
-    noSlice.Float32Array = function () {};
+    noSlice.Float32Array = function () { };
     t('webOS 3 (Chromium 38: no typed array slice): off', mod.legacyAudioCodecs(noSlice) === null);
     t('no OfflineAudioContext: off', mod.legacyAudioCodecs({ Float32Array }) === null);
   }
@@ -288,15 +288,15 @@ run(async () => {
     const win = Object.assign({}, env.win, {
       AudioContext: class {
         constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; }
-        createGain() { return { gain: { value: 1 }, connect() {} }; }
+        createGain() { return { gain: { value: 1 }, connect() { } }; }
         close() { this.state = 'closed'; }
       },
       setInterval: () => 1,
-      clearInterval: () => {}
+      clearInterval: () => { }
     });
     const errors = [];
     const engine = new AudioEngine({ win, speed: 1.5, onError: (e) => errors.push(e), codecs: mod.legacyAudioCodecs(win) });
-    engine.attachVideo({ currentTime: 0, paused: true, addEventListener() {}, removeEventListener() {} });
+    engine.attachVideo({ currentTime: 0, paused: true, addEventListener() { }, removeEventListener() { } });
     engine.configure(CFG);
     await settle();
     const chunks = [];
@@ -310,7 +310,7 @@ run(async () => {
     // Two whole pieces; the third waits for the frames after it.
     t('the engine decodes through it: whole pieces, in order, at their times',
       errors.length === 0 && got === 86 * 1024 &&
-        engine.pcm[0].t === 0 && engine.pcm[1].t === (43 * DUR) / 1e6 && engine.pcm[0].ch[0][1025] === 1025,
+      engine.pcm[0].t === 0 && engine.pcm[1].t === (43 * DUR) / 1e6 && engine.pcm[0].ch[0][1025] === 1025,
       `${errors[0] || ''} ${got / 1024} frames, starts ${engine.pcm.map((p) => p.t).join(',')}`);
     engine.destroy();
   }
@@ -322,14 +322,14 @@ run(async () => {
     const win = Object.assign({}, env.win, {
       AudioContext: class {
         constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; }
-        createGain() { return { gain: { value: 1 }, connect() {} }; }
+        createGain() { return { gain: { value: 1 }, connect() { } }; }
         close() { this.state = 'closed'; }
       },
       setInterval: () => 1,
-      clearInterval: () => {}
+      clearInterval: () => { }
     });
-    const engine = new AudioEngine({ win, speed: 1.5, onError: () => {}, codecs: mod.legacyAudioCodecs(win) });
-    engine.attachVideo({ currentTime: 0, paused: true, addEventListener() {}, removeEventListener() {} });
+    const engine = new AudioEngine({ win, speed: 1.5, onError: () => { }, codecs: mod.legacyAudioCodecs(win) });
+    engine.attachVideo({ currentTime: 0, paused: true, addEventListener() { }, removeEventListener() { } });
     engine.configure(CFG);
     await settle();
     const chunks = [];
@@ -355,13 +355,15 @@ run(async () => {
   // ---- The player's offer without WebCodecs ----
   {
     const { keepStretchableAudio, LEGACY_STRETCHABLE_AUDIO_RE } = await import(CONTAINERS);
-    const sd = { adaptiveFormats: [
-      { mimeType: 'video/mp4; codecs="avc1.640028"' },
-      { mimeType: 'audio/mp4; codecs="mp4a.40.2"' },
-      { mimeType: 'audio/mp4; codecs="mp4a.40.5"' },
-      { mimeType: 'audio/webm; codecs="opus"' },
-      { mimeType: 'audio/mp4; codecs="ac-3"' }
-    ] };
+    const sd = {
+      adaptiveFormats: [
+        { mimeType: 'video/mp4; codecs="avc1.640028"' },
+        { mimeType: 'audio/mp4; codecs="mp4a.40.2"' },
+        { mimeType: 'audio/mp4; codecs="mp4a.40.5"' },
+        { mimeType: 'audio/webm; codecs="opus"' },
+        { mimeType: 'audio/mp4; codecs="ac-3"' }
+      ]
+    };
     keepStretchableAudio(sd, LEGACY_STRETCHABLE_AUDIO_RE);
     const mimes = sd.adaptiveFormats.map((f) => f.mimeType);
     t('off 1x the offer keeps AAC LC only, and the video',

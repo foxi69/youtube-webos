@@ -253,7 +253,7 @@ run(async () => {
       track.appendChild(item);
     }
     list.appendChild(track);
-    list.__instance = { A() {}, props: { size: 80, layout: 'horizontal', items: [1, 2, 3], getSize: () => 1, selectedIndex: 0 } };
+    list.__instance = { A() { }, props: { size: 80, layout: 'horizontal', items: [1, 2, 3], getSize: () => 1, selectedIndex: 0 } };
     shelf.appendChild(list);
     doc.querySelector('ytlr-section-list-renderer > yt-virtual-list').appendChild(shelf);
     await sleep(120);

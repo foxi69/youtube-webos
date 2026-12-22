@@ -31,7 +31,7 @@ if (pending && typeof pending.then === 'function') {
       if (early && filterParsedResponse(early.response)) console.info('[EarlyBrowse] Filtered the first home screen');
     },
     // The page handles its own failure.
-    () => {}
+    () => { }
   );
 } else if (homeCameFirst()) {
   askAgain();

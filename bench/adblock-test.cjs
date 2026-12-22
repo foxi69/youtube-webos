@@ -24,18 +24,40 @@ const { win } = bootPage({
   },
   setup(win) {
     nativeStringify = win.JSON.stringify;
-    earlyBrowse = { response: win.JSON.parse(nativeStringify({
-      responseContext: { visitorData: 'x' },
-      contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents: [
-        { shelfRenderer: { title: { runs: [{ text: 'Keep me' }] }, content: { horizontalListRenderer: { items: [
-          { adSlotRenderer: {} },
-          { tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT' } },
-          { tileRenderer: { style: 'TILE_STYLE_YTLR_SHORTS' } }
-        ] } } } },
-        { shelfRenderer: { tvhtml5ShelfRendererType: 'TVHTML5_SHELF_RENDERER_TYPE_SHORTS' } },
-        { tvMastheadRenderer: {} }
-      ] } } } } } }
-    })) };
+    earlyBrowse = {
+      response: win.JSON.parse(nativeStringify({
+        responseContext: { visitorData: 'x' },
+        contents: {
+          tvBrowseRenderer: {
+            content: {
+              tvSurfaceContentRenderer: {
+                content: {
+                  sectionListRenderer: {
+                    contents: [
+                      {
+                        shelfRenderer: {
+                          title: { runs: [{ text: 'Keep me' }] }, content: {
+                            horizontalListRenderer: {
+                              items: [
+                                { adSlotRenderer: {} },
+                                { tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT' } },
+                                { tileRenderer: { style: 'TILE_STYLE_YTLR_SHORTS' } }
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      { shelfRenderer: { tvhtml5ShelfRendererType: 'TVHTML5_SHELF_RENDERER_TYPE_SHORTS' } },
+                      { tvMastheadRenderer: {} }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }))
+    };
     win.pendingEarlyBrowse = win.Promise.resolve(earlyBrowse);
   },
   // The legacy page stays without Element#remove, as before this test moved
@@ -62,23 +84,43 @@ run(async () => {
   // --- HOME_BROWSE: ads, Shorts shelves, titled shelves ---
   const browse = {
     responseContext: { visitorData: 'x', _pad: pad },
-    contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents: [
-      { shelfRenderer: { title: { runs: [{ text: 'Keep me' }] }, content: { horizontalListRenderer: { items: [
-        { tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT', trackingParams: 'tp-tile' } },
-        { tileRenderer: { style: 'TILE_STYLE_YTLR_SHORTS' } },
-        { lockupViewModel: { contentType: 'LOCKUP_CONTENT_TYPE_SHORT' } },
-        { adSlotRenderer: {} }
-      ] } } } },
-      { shelfRenderer: { title: { runs: [{ text: 'Shorts' }] } } },
-      { shelfRenderer: { tvhtml5ShelfRendererType: 'TVHTML5_SHELF_RENDERER_TYPE_SHORTS' } },
-      { shelfRenderer: { title: { runs: [{ text: 'Top live games' }] } } },
-      { shelfRenderer: { title: { runs: [{ text: 'Most relevant' }] } } },
-      // Hungarian, in the header shape the TV sends.
-      { shelfRenderer: { headerRenderer: { shelfHeaderRenderer: { avatarLockup: { avatarLockupRenderer: { title: { runs: [{ text: 'Legrelevánsabb' }] } } } } } } },
-      { shelfRenderer: { headerRenderer: { shelfHeaderRenderer: { avatarLockup: { avatarLockupRenderer: { title: { runs: [{ text: 'Népszerű élő játékok' }] } } } } } } },
-      { adSlotRenderer: {} },
-      { tvMastheadRenderer: {} }
-    ] } } } } } },
+    contents: {
+      tvBrowseRenderer: {
+        content: {
+          tvSurfaceContentRenderer: {
+            content: {
+              sectionListRenderer: {
+                contents: [
+                  {
+                    shelfRenderer: {
+                      title: { runs: [{ text: 'Keep me' }] }, content: {
+                        horizontalListRenderer: {
+                          items: [
+                            { tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT', trackingParams: 'tp-tile' } },
+                            { tileRenderer: { style: 'TILE_STYLE_YTLR_SHORTS' } },
+                            { lockupViewModel: { contentType: 'LOCKUP_CONTENT_TYPE_SHORT' } },
+                            { adSlotRenderer: {} }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  { shelfRenderer: { title: { runs: [{ text: 'Shorts' }] } } },
+                  { shelfRenderer: { tvhtml5ShelfRendererType: 'TVHTML5_SHELF_RENDERER_TYPE_SHORTS' } },
+                  { shelfRenderer: { title: { runs: [{ text: 'Top live games' }] } } },
+                  { shelfRenderer: { title: { runs: [{ text: 'Most relevant' }] } } },
+                  // Hungarian, in the header shape the TV sends.
+                  { shelfRenderer: { headerRenderer: { shelfHeaderRenderer: { avatarLockup: { avatarLockupRenderer: { title: { runs: [{ text: 'Legrelevánsabb' }] } } } } } } },
+                  { shelfRenderer: { headerRenderer: { shelfHeaderRenderer: { avatarLockup: { avatarLockupRenderer: { title: { runs: [{ text: 'Népszerű élő játékok' }] } } } } } } },
+                  { adSlotRenderer: {} },
+                  { tvMastheadRenderer: {} }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     trackingParams: 'tp-root'
   };
   const b = P(nativeStringify(browse));
@@ -94,22 +136,38 @@ run(async () => {
   // continuation fills later, matched by their trackingParams, which must
   // survive. Everything else is still blanked ---
   {
-    const placeholder = (n) => ({ tabRenderer: {
-      title: 'Channel ' + n,
-      content: { tvSurfaceContentRenderer: {
-        continuation: { reloadContinuationData: { continuation: 'cont-' + n, clickTrackingParams: 'ctp-' + n } },
-        trackingParams: 'tp-tab-' + n
-      } },
-      trackingParams: 'tp-tabrenderer-' + n
-    } });
+    const placeholder = (n) => ({
+      tabRenderer: {
+        title: 'Channel ' + n,
+        content: {
+          tvSurfaceContentRenderer: {
+            continuation: { reloadContinuationData: { continuation: 'cont-' + n, clickTrackingParams: 'ctp-' + n } },
+            trackingParams: 'tp-tab-' + n
+          }
+        },
+        trackingParams: 'tp-tabrenderer-' + n
+      }
+    });
     const page = P(nativeStringify({
       responseContext: { _pad: pad },
-      contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: {
-        content: { tvSecondaryNavRenderer: { sections: [{ tvSecondaryNavSectionRenderer: {
-          tabs: [placeholder(1), placeholder(2)]
-        } }] } },
-        trackingParams: 'tp-page'
-      } } } },
+      contents: {
+        tvBrowseRenderer: {
+          content: {
+            tvSurfaceContentRenderer: {
+              content: {
+                tvSecondaryNavRenderer: {
+                  sections: [{
+                    tvSecondaryNavSectionRenderer: {
+                      tabs: [placeholder(1), placeholder(2)]
+                    }
+                  }]
+                }
+              },
+              trackingParams: 'tp-page'
+            }
+          }
+        }
+      },
       trackingParams: 'tp-root'
     }));
     const tabs = page.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content
@@ -124,12 +182,26 @@ run(async () => {
 
     const fill = P(nativeStringify({
       responseContext: { _pad: pad },
-      continuationContents: { tvSurfaceContentContinuation: {
-        content: { sectionListRenderer: { contents: [{ shelfRenderer: { content: { horizontalListRenderer: { items: [
-          { tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT', title: 'say "trackingParams" {', trackingParams: 'tp-tile' } }
-        ] } } } }] } },
-        trackingParams: 'tp-tab-2'
-      } },
+      continuationContents: {
+        tvSurfaceContentContinuation: {
+          content: {
+            sectionListRenderer: {
+              contents: [{
+                shelfRenderer: {
+                  content: {
+                    horizontalListRenderer: {
+                      items: [
+                        { tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT', title: 'say "trackingParams" {', trackingParams: 'tp-tile' } }
+                      ]
+                    }
+                  }
+                }
+              }]
+            }
+          },
+          trackingParams: 'tp-tab-2'
+        }
+      },
       trackingParams: 'tp-root'
     }));
     const cont = fill.continuationContents.tvSurfaceContentContinuation;
@@ -170,15 +242,36 @@ run(async () => {
 
     // Positive case: a runs[] title in a browse shelf must get sentinel-wrapped
     // so emoji-font.js can find it.
-    const emojiShelf = { shelfRenderer: {
-      title: { runs: [{ text: 'Music \uD83D\uDE00 mix' }] },
-      content: { horizontalListRenderer: { items: [
-        { tileRenderer: { tileMetadata: { tileMetadataRenderer: {
-          title: { simpleText: 'Song \uD83C\uDFB5 one' } } } } }
-      ] } } } };
+    const emojiShelf = {
+      shelfRenderer: {
+        title: { runs: [{ text: 'Music \uD83D\uDE00 mix' }] },
+        content: {
+          horizontalListRenderer: {
+            items: [
+              {
+                tileRenderer: {
+                  tileMetadata: {
+                    tileMetadataRenderer: {
+                      title: { simpleText: 'Song \uD83C\uDFB5 one' }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    };
     const emojiBrowse = { responseContext: { _pad: pad } };
-    emojiBrowse.contents = { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: {
-      content: { sectionListRenderer: { contents: [emojiShelf] } } } } } };
+    emojiBrowse.contents = {
+      tvBrowseRenderer: {
+        content: {
+          tvSurfaceContentRenderer: {
+            content: { sectionListRenderer: { contents: [emojiShelf] } }
+          }
+        }
+      }
+    };
     const eb = P(nativeStringify(emojiBrowse));
     const shelf = eb.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents[0].shelfRenderer;
     const runsText = (shelf.title.runs || []).map((r) => r.text).join('');
@@ -191,12 +284,16 @@ run(async () => {
   // --- CONTINUATION grid ---
   const cont = {
     responseContext: { _pad: pad },
-    continuationContents: { gridContinuation: { items: [
-      { tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT' } },
-      { tileRenderer: { style: 'TILE_STYLE_YTLR_SHORTS' } },
-      { adSlotRenderer: {} },
-      { tileRenderer: { onSelectCommand: { reelWatchEndpoint: {} } } }
-    ] } }
+    continuationContents: {
+      gridContinuation: {
+        items: [
+          { tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT' } },
+          { tileRenderer: { style: 'TILE_STYLE_YTLR_SHORTS' } },
+          { adSlotRenderer: {} },
+          { tileRenderer: { onSelectCommand: { reelWatchEndpoint: {} } } }
+        ]
+      }
+    }
   };
   const c = P(nativeStringify(cont));
   t('continuation: shorts + ads filtered from grid',
@@ -206,9 +303,13 @@ run(async () => {
   // --- ACTION: appended continuation items ---
   const action = {
     responseContext: { _pad: pad },
-    onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: [
-      { tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT' } }, { adSlotRenderer: {} }
-    ] } }]
+    onResponseReceivedActions: [{
+      appendContinuationItemsAction: {
+        continuationItems: [
+          { tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT' } }, { adSlotRenderer: {} }
+        ]
+      }
+    }]
   };
   const a = P(nativeStringify(action));
   t('action: ads filtered from appended items',
@@ -232,15 +333,36 @@ run(async () => {
     // caller then stripped the sentinels, so a single pass was destructive and
     // only an accidental second walk made it correct.
     const mk = () => {
-      const sh = { shelfRenderer: {
-        title: { runs: [{ text: 'Music \uD83D\uDE00 mix' }] },
-        content: { horizontalListRenderer: { items: [
-          { tileRenderer: { tileMetadata: { tileMetadataRenderer: {
-            title: { simpleText: 'Song \uD83C\uDFB5 one' } } } } }
-        ] } } } };
+      const sh = {
+        shelfRenderer: {
+          title: { runs: [{ text: 'Music \uD83D\uDE00 mix' }] },
+          content: {
+            horizontalListRenderer: {
+              items: [
+                {
+                  tileRenderer: {
+                    tileMetadata: {
+                      tileMetadataRenderer: {
+                        title: { simpleText: 'Song \uD83C\uDFB5 one' }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      };
       const o = { responseContext: { _pad: pad } };
-      o.contents = { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: {
-        content: { sectionListRenderer: { contents: [sh] } } } } } };
+      o.contents = {
+        tvBrowseRenderer: {
+          content: {
+            tvSurfaceContentRenderer: {
+              content: { sectionListRenderer: { contents: [sh] } }
+            }
+          }
+        }
+      };
       return o;
     };
     const once = P(nativeStringify(mk()));
@@ -252,25 +374,51 @@ run(async () => {
 
     // A title that ships the sentinels verbatim must not be able to forge an
     // already-wrapped region: the forged chars are stripped before output.
-    const forged = { responseContext: { _pad: pad },
-      contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents: [
-        { shelfRenderer: { title: { runs: [{ text: '\u200Bnot-an-emoji\u200C plain' }] } } }
-      ] } } } } } } };
+    const forged = {
+      responseContext: { _pad: pad },
+      contents: {
+        tvBrowseRenderer: {
+          content: {
+            tvSurfaceContentRenderer: {
+              content: {
+                sectionListRenderer: {
+                  contents: [
+                    { shelfRenderer: { title: { runs: [{ text: '\u200Bnot-an-emoji\u200C plain' }] } } }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    };
     const f = P(nativeStringify(forged));
     const ftxt = f.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents[0]
       .shelfRenderer.title.runs.map((r) => r.text).join('');
     t('forged sentinels stripped, not honoured', ftxt === 'not-an-emoji plain', JSON.stringify(ftxt));
   }
 
-
   // A browse page whose content is a bare grid (History) is filtered too.
   {
-    const grid = P(nativeStringify({ responseContext: { _pad: pad },
-      contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { gridRenderer: { items: [
-        { tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT' } },
-        { tileRenderer: { style: 'TILE_STYLE_YTLR_SHORTS' } },
-        { adSlotRenderer: {} }
-      ] } } } } } }
+    const grid = P(nativeStringify({
+      responseContext: { _pad: pad },
+      contents: {
+        tvBrowseRenderer: {
+          content: {
+            tvSurfaceContentRenderer: {
+              content: {
+                gridRenderer: {
+                  items: [
+                    { tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT' } },
+                    { tileRenderer: { style: 'TILE_STYLE_YTLR_SHORTS' } },
+                    { adSlotRenderer: {} }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
     })).contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.gridRenderer.items;
     t('browse grid: ad and Shorts tile removed', grid.length === 1, 'got ' + grid.length + ' items');
   }

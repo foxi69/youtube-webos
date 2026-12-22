@@ -48,13 +48,13 @@ function load(setting, platform) {
   let current = setting;
 
   const MediaSource = { isTypeSupported: (t) => platform(t) };
-  class HTMLMediaElement {}
+  class HTMLMediaElement { }
   HTMLMediaElement.prototype.canPlayType = function (t) {
     return platform(t) ? 'probably' : '';
   };
 
   const sandbox = {
-    console: { info: () => {}, warn: (m) => warnings.push(m), log: () => {} },
+    console: { info: () => { }, warn: (m) => warnings.push(m), log: () => { } },
     // Its own JSON, not the host's: the module hooks JSON.parse in place, so a
     // shared object would leave every earlier test's hook in the chain.
     JSON: { parse: JSON.parse.bind(JSON), stringify: JSON.stringify.bind(JSON) },

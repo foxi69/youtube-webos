@@ -104,7 +104,7 @@ function applyCaptions(player, saved) {
  * Another video, viewer input or explicit cancellation ends the cycle.
  */
 export function keepCaptions(win, player, saved, userKeyAt, { videoId, keyAt }) {
-  if (!saved || !videoId) return () => {};
+  if (!saved || !videoId) return () => { };
   let stopped = false;
   const timers = [];
   const stop = () => {

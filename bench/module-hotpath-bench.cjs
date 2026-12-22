@@ -16,18 +16,20 @@ const ROOT = path.resolve(__dirname, '..');
 const bundlePath = process.argv[2] || ROOT + '/dist/webOSUserScripts/userScript.js';
 
 function boot(cfg, html, url) {
-  const dom = new JSDOM(html, { runScripts: 'outside-only', url: url || 'https://www.youtube.com/tv',
-    virtualConsole: new VirtualConsole(), pretendToBeVisual: true });
+  const dom = new JSDOM(html, {
+    runScripts: 'outside-only', url: url || 'https://www.youtube.com/tv',
+    virtualConsole: new VirtualConsole(), pretendToBeVisual: true
+  });
   const win = dom.window;
   setUserAgent(win, UA.webos3);
   win.launchParams = '{}';
   win.XMLHttpRequest = class {
-    open(){} send(){ this.onerror && this.onerror(); } setRequestHeader(){}
-    getResponseHeader(){ return null; } addEventListener(){}
+    open() { } send() { this.onerror && this.onerror(); } setRequestHeader() { }
+    getResponseHeader() { return null; } addEventListener() { }
   };
   let rafQ = [];
   win.requestAnimationFrame = (cb) => { rafQ.push(cb); return rafQ.length; };
-  win.cancelAnimationFrame = () => {};
+  win.cancelAnimationFrame = () => { };
   win.fetch = () => Promise.reject(new Error('offline'));
 
   win.localStorage.setItem('foxtended-configuration', win.JSON.stringify(Object.assign({
@@ -47,13 +49,15 @@ function boot(cfg, html, url) {
     obj[name] = function (...a) { c[key]++; return orig.apply(this, a); };
   };
   wrap(P, 'querySelectorAll', 'qsa'); wrap(P, 'querySelector', 'qs');
-  wrap(P, 'matches', 'matches');      wrap(P, 'closest', 'closest');
-  P.getBoundingClientRect = function () { c.rect++; return { top:0,left:0,right:100,bottom:40,width:100,height:40,x:0,y:0 }; };
+  wrap(P, 'matches', 'matches'); wrap(P, 'closest', 'closest');
+  P.getBoundingClientRect = function () { c.rect++; return { top: 0, left: 0, right: 100, bottom: 40, width: 100, height: 40, x: 0, y: 0 }; };
   const gcs = win.getComputedStyle;
   win.getComputedStyle = function (...a) { c.style++; return gcs.apply(win, a); };
 
-  return { win, c, pump: () => { const q = rafQ; rafQ = []; for (const cb of q) cb(0); },
-           reset: () => { for (const k in c) c[k] = 0; } };
+  return {
+    win, c, pump: () => { const q = rafQ; rafQ = []; for (const cb of q) cb(0); },
+    reset: () => { for (const k in c) c[k] = 0; }
+  };
 }
 
 const APP = '<!doctype html><html><body class="WEB_PAGE_TYPE_BROWSE"><ytlr-app></ytlr-app></body></html>';

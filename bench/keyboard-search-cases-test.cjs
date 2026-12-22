@@ -162,8 +162,10 @@ async function boot(yt = {}, cfg = {}) {
   };
   const typeAll = (s) => { for (const ch of s) press(ch); };
   const setPage = async (cls) => { doc.body.className = cls; await wait(20); };
-  return { win, doc, errors, state, press, typeAll, query: getQuery, addBox, removeBox, setPage,
-    setSkew: (ms) => { skew = ms; } };
+  return {
+    win, doc, errors, state, press, typeAll, query: getQuery, addBox, removeBox, setPage,
+    setSkew: (ms) => { skew = ms; }
+  };
 }
 
 run(async () => {
@@ -219,7 +221,7 @@ run(async () => {
     // Keys that stay the remote's.
     state.ytSaw.length = 0;
     const before = b.query();
-    b.setSkew(4000);   // more than three seconds since anything was typed
+    b.setSkew(4000); // more than three seconds since anything was typed
     t(n('a digit on its own is a remote shortcut, not typed'), b.press('7') === true && b.query() === before);
     t(n('an arrow is left alone'), b.press('ArrowLeft') === true);
     t(n('Ctrl+a is left alone'), b.press('a', { ctrl: true }) === true && b.query() === before);
@@ -245,7 +247,7 @@ run(async () => {
   {
     const b = await boot({ press: 'pointer' });
     b.typeAll('ab');
-    await until(() => b.query() === 'ab');   // click() tried for 400 ms, then pointer events
+    await until(() => b.query() === 'ab'); // click() tried for 400 ms, then pointer events
     // A pointer press ends in a click event as well.
     t(n('pointer-only keys: found after click() fails, both letters typed'),
       b.query() === 'ab' && b.state.presses.join() === 'a:click,a:pointer,a:click,b:pointer,b:click', b.state.presses.join());
@@ -264,7 +266,7 @@ run(async () => {
     t(n('instance-only keys: the third way works, both letters typed'),
       b.query() === 'ok' && b.state.presses.join() === 'o:click,o:pointer,o:click,o:instance,k:instance', b.state.presses.join());
     b.state.ytSaw.length = 0;
-    const through = b.press('!');   // no such key on this keyboard
+    const through = b.press('!'); // no such key on this keyboard
     t(n('a character with no on-screen key is let through to YouTube'),
       through === true && b.state.ytSaw.join() === '!' && b.query() === 'ok', `${through} ${b.state.ytSaw.join()} ${b.query()}`);
   }
@@ -298,7 +300,7 @@ run(async () => {
     t(n('then keys are left alone'), b.press('w') === true && b.state.presses.join() === tried);
     await b.setPage('WEB_PAGE_TYPE_BROWSE');
     t(n('off the search page, keys are left alone'), b.press('w') === true && b.state.presses.join() === tried);
-    b.state.works = 'click';   // the keyboard is up this time
+    b.state.works = 'click'; // the keyboard is up this time
     await b.setPage('WEB_PAGE_TYPE_SEARCH');
     b.press('w');
     await until(() => b.query() === 'w');
@@ -308,7 +310,7 @@ run(async () => {
   // ---- A character with no key, during the probe ----
   {
     const b = await boot({ press: 'click' });
-    b.press('é');   // no such key on this keyboard
+    b.press('é'); // no such key on this keyboard
     b.press('a');
     await until(() => b.query() === 'a');
     t(n('a probed character with no key is dropped, the next one decides'), b.query() === 'a', JSON.stringify(b.query()));

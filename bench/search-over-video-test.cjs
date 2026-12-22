@@ -24,7 +24,7 @@ async function boot(config = {}, lateResolver = false) {
   const sent = [];
   const loads = [];
   const resolveCommand = (cmd) => { sent.push(cmd); return true; };
-  const resolver = Object.assign(function Resolver() {}, { instance: { resolveCommand } });
+  const resolver = Object.assign(function Resolver() { }, { instance: { resolveCommand } });
   const { win, doc, errors } = bootPage({
     code,
     html: `<!doctype html><html><head></head><body class="WEB_PAGE_TYPE_BROWSE"><ytlr-app><ytlr-player>
@@ -35,7 +35,7 @@ async function boot(config = {}, lateResolver = false) {
       checkForUpdates: false, showWhatsNew: false
     }, config),
     setup(w) {
-      w.fetch = () => new Promise(() => {});
+      w.fetch = () => new Promise(() => { });
       w.Date.now = () => clock;
       // YouTube's player: a stop unloads the video.
       w._yttv = {

@@ -11,10 +11,12 @@ function tile(i, withEmoji) {
           lines: [{ lineRenderer: { items: [{ lineItemRenderer: { text: { simpleText: 'Channel ' + i } } }] } }]
         }
       },
-      header: { tileHeaderRenderer: {
-        thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/vid' + i + '/hqdefault.jpg', width: 480, height: 360 }] },
-        trackingParams: 'CBQQ_____wEYACITCP' + i
-      } },
+      header: {
+        tileHeaderRenderer: {
+          thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/vid' + i + '/hqdefault.jpg', width: 480, height: 360 }] },
+          trackingParams: 'CBQQ_____wEYACITCP' + i
+        }
+      },
       onSelectCommand: { watchEndpoint: { videoId: 'vid00000' + i }, clickTrackingParams: 'CBQQ' + i },
       style: 'TILE_STYLE_YTLR_DEFAULT',
       contentType: 'TILE_CONTENT_TYPE_VIDEO',
@@ -50,9 +52,15 @@ function makeBrowse({ shelves = 12, tilesPer = 20, withEmoji = false } = {}) {
       mainAppWebResponseContext: { loggedOut: true },
       webResponseContextExtensionData: { hasDecorated: true }
     },
-    contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: {
-      content: { sectionListRenderer: { contents, trackingParams: 'sec' } }
-    } } } },
+    contents: {
+      tvBrowseRenderer: {
+        content: {
+          tvSurfaceContentRenderer: {
+            content: { sectionListRenderer: { contents, trackingParams: 'sec' } }
+          }
+        }
+      }
+    },
     trackingParams: 'CAAQ_____wEYACITCA'
   };
 }
@@ -87,9 +95,11 @@ function makePlayer() {
 function makeStringifyBody() {
   return {
     context: {
-      client: { hl: 'en', gl: 'US', clientName: 'TVHTML5', clientVersion: '7.20240101', platform: 'TV',
-                deviceMake: 'LG', deviceModel: 'webOS', userAgent: 'Mozilla/5.0', screenPixelDensity: 1,
-                screenDensityFloat: 1, utcOffsetMinutes: 0, tvAppInfo: { livingRoomAppMode: 'LIVING_ROOM_APP_MODE_UNSPECIFIED' } },
+      client: {
+        hl: 'en', gl: 'US', clientName: 'TVHTML5', clientVersion: '7.20240101', platform: 'TV',
+        deviceMake: 'LG', deviceModel: 'webOS', userAgent: 'Mozilla/5.0', screenPixelDensity: 1,
+        screenDensityFloat: 1, utcOffsetMinutes: 0, tvAppInfo: { livingRoomAppMode: 'LIVING_ROOM_APP_MODE_UNSPECIFIED' }
+      },
       user: { lockedSafetyMode: false },
       request: { useSsl: true, internalExperimentFlags: Array.from({ length: 40 }, (_, i) => ({ key: 'flag' + i, value: 'true' })) },
       clickTracking: { clickTrackingParams: 'CAAQ' }

@@ -29,7 +29,7 @@ async function boot(cfg, opts = {}) {
   const infos = [];
   // jsdom's "Not implemented: navigation": a reload (or a load of another address).
   const navs = [];
-  const Resolver = function Resolver() {};
+  const Resolver = function Resolver() { };
   Resolver.instance = { resolveCommand: (command, extra) => { seen.push({ command, extra }); return 'app'; } };
   const { win } = bootPage({
     url: opts.url || 'https://www.youtube.com/tv#/',
@@ -42,7 +42,7 @@ async function boot(cfg, opts = {}) {
     // Before the environment, which takes fetch away again in a legacy run.
     // opts.session: sessionStorage as an earlier page of the app session left it.
     setup: (w) => {
-      w.fetch = () => new Promise(() => {});
+      w.fetch = () => new Promise(() => { });
       for (const [k, v] of Object.entries(opts.session || {})) w.sessionStorage.setItem(k, v);
       // opts.local: localStorage as YouTube left it.
       for (const [k, v] of Object.entries(opts.local || {})) w.localStorage.setItem(k, v);
@@ -150,8 +150,10 @@ run(async () => {
     cast.win.close();
 
     // A video still held back when a cast comes: the cast wins (CodeRabbit on #264).
-    const castOver = await boot(ASK, { session: { [PENDING]: 'https://www.youtube.com/tv?v=old#/' },
-      url: 'https://www.youtube.com/tv?dialLaunch=watch&v=abc#/' });
+    const castOver = await boot(ASK, {
+      session: { [PENDING]: 'https://www.youtube.com/tv?v=old#/' },
+      url: 'https://www.youtube.com/tv?dialLaunch=watch&v=abc#/'
+    });
     castOver.resolve({ onIdentityChanged: { isSameIdentity: false } });
     await wait(1300);
     t(n('a cast over a held video: the held one dropped, the cast stays'), !castOver.win.sessionStorage.getItem(PENDING) &&

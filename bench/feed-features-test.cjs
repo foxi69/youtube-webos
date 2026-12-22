@@ -60,37 +60,73 @@ function tile(id, { title = 'Video ' + id, channel = 'Some Channel', watched, du
   const overlays = [];
   if (duration) overlays.push({ thumbnailOverlayTimeStatusRenderer: { text: { simpleText: duration } } });
   if (watched !== undefined) overlays.push({ thumbnailOverlayResumePlaybackRenderer: { percentDurationWatched: watched } });
-  return { tileRenderer: {
-    style, contentId: id,
-    onSelectCommand: { watchEndpoint: { videoId: id } },
-    header: { tileHeaderRenderer: { thumbnailOverlays: overlays, thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg' }] } } },
-    metadata: { tileMetadataRenderer: { title: { simpleText: title }, lines: [
-      { lineRenderer: { items: [{ lineItemRenderer: { text: { runs: [{ text: channel }] } } }] } }
-    ] } },
-    onLongPressCommand: longPress
-  } };
+  return {
+    tileRenderer: {
+      style, contentId: id,
+      onSelectCommand: { watchEndpoint: { videoId: id } },
+      header: { tileHeaderRenderer: { thumbnailOverlays: overlays, thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg' }] } } },
+      metadata: {
+        tileMetadataRenderer: {
+          title: { simpleText: title }, lines: [
+            { lineRenderer: { items: [{ lineItemRenderer: { text: { runs: [{ text: channel }] } } }] } }
+          ]
+        }
+      },
+      onLongPressCommand: longPress
+    }
+  };
 }
 
 function lockup(id, { title = 'Video ' + id, channel = 'Some Channel', watched, duration = '10:00', longPress } = {}) {
   const badges = duration ? [{ thumbnailBadgeViewModel: { text: duration, badgeStyle: 'THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT' } }] : [];
   const bottom = { badges };
   if (watched !== undefined) bottom.progressBar = { thumbnailOverlayProgressBarViewModel: { startPercent: watched } };
-  return { lockupViewModel: {
-    contentId: id, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
-    contentImage: { thumbnailViewModel: { image: { sources: [{ url: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg' }] },
-      overlays: [{ thumbnailBottomOverlayViewModel: bottom }] } },
-    metadata: { lockupMetadataViewModel: { title: { content: title }, metadata: { contentMetadataViewModel: {
-      metadataRows: [{ metadataParts: [{ text: { content: channel } }] }] } } } },
-    rendererContext: { commandContext: { onTap: { innertubeCommand: { watchEndpoint: { videoId: id } } }, onLongPress: longPress } }
-  } };
+  return {
+    lockupViewModel: {
+      contentId: id, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
+      contentImage: {
+        thumbnailViewModel: {
+          image: { sources: [{ url: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg' }] },
+          overlays: [{ thumbnailBottomOverlayViewModel: bottom }]
+        }
+      },
+      metadata: {
+        lockupMetadataViewModel: {
+          title: { content: title }, metadata: {
+            contentMetadataViewModel: {
+              metadataRows: [{ metadataParts: [{ text: { content: channel } }] }]
+            }
+          }
+        }
+      },
+      rendererContext: { commandContext: { onTap: { innertubeCommand: { watchEndpoint: { videoId: id } } }, onLongPress: longPress } }
+    }
+  };
 }
 
 function browse(items, browseId) {
   const responseContext = { _pad: pad };
   if (browseId) responseContext.serviceTrackingParams = [{ service: 'GFEEDBACK', params: [{ key: 'browse_id', value: browseId }] }];
-  return { responseContext, contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: {
-    sectionListRenderer: { contents: [{ shelfRenderer: { title: { runs: [{ text: 'Recommended' }] },
-      content: { horizontalListRenderer: { items } } } }] } } } } } } };
+  return {
+    responseContext, contents: {
+      tvBrowseRenderer: {
+        content: {
+          tvSurfaceContentRenderer: {
+            content: {
+              sectionListRenderer: {
+                contents: [{
+                  shelfRenderer: {
+                    title: { runs: [{ text: 'Recommended' }] },
+                    content: { horizontalListRenderer: { items } }
+                  }
+                }]
+              }
+            }
+          }
+        }
+      }
+    }
+  };
 }
 const itemsOf = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content
   .sectionListRenderer.contents[0].shelfRenderer.content.horizontalListRenderer.items;
@@ -142,9 +178,17 @@ run(async () => {
 
     const watchNext = {
       responseContext: { _pad: pad },
-      contents: { singleColumnWatchNextResults: { pivot: { sectionListRenderer: { contents: [
-        { shelfRenderer: { content: { horizontalListRenderer: { items: [lockup('pivotspam__', { channel: 'Spam Channel' }), lockup('pivotok____')] } } } }
-      ] } } } }
+      contents: {
+        singleColumnWatchNextResults: {
+          pivot: {
+            sectionListRenderer: {
+              contents: [
+                { shelfRenderer: { content: { horizontalListRenderer: { items: [lockup('pivotspam__', { channel: 'Spam Channel' }), lockup('pivotok____')] } } } }
+              ]
+            }
+          }
+        }
+      }
     };
     const next = parse(watchNext);
     const pivotIds = next.contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents[0]
@@ -250,11 +294,20 @@ run(async () => {
     };
     const next = (how) => {
       const shelf = (items) => ({ shelfRenderer: { content: { horizontalListRenderer: { items } } } });
-      const r = { responseContext: { _pad: pad }, contents: { singleColumnWatchNextResults: {
-        pivot: { sectionListRenderer: { contents: [
-          shelf([inList(dated('listold____', '3 years ago')), inList(dated('listnew____', '2 days ago'))]),
-          shelf([dated('recold_____', '3 years ago'), dated('recnew_____', '2 days ago')])
-        ] } } } } };
+      const r = {
+        responseContext: { _pad: pad }, contents: {
+          singleColumnWatchNextResults: {
+            pivot: {
+              sectionListRenderer: {
+                contents: [
+                  shelf([inList(dated('listold____', '3 years ago')), inList(dated('listnew____', '2 days ago'))]),
+                  shelf([dated('recold_____', '3 years ago'), dated('recnew_____', '2 days ago')])
+                ]
+              }
+            }
+          }
+        }
+      };
       if (how === 'panel') r.contents.singleColumnWatchNextResults.playlist = { playlist: { playlistId: 'PLmine' } };
       if (how === 'endpoint') r.currentVideoEndpoint = { watchEndpoint: { videoId: 'listnew____', playlistId: 'PLmine' } };
       return r;
@@ -296,8 +349,15 @@ run(async () => {
     const twoShelves = (browseId) => {
       const r = browse([tile('aaaaaaaaaaa'), lockup('bbbbbbbbbbb')], browseId);
       r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents.push(
-        { shelfRenderer: { title: { runs: [{ text: 'Again' }] }, content: { horizontalListRenderer: {
-          items: [tile('bbbbbbbbbbb'), tile('ccccccccccc'), lockup('aaaaaaaaaaa'), tile('ccccccccccc')] } } } });
+        {
+          shelfRenderer: {
+            title: { runs: [{ text: 'Again' }] }, content: {
+              horizontalListRenderer: {
+                items: [tile('bbbbbbbbbbb'), tile('ccccccccccc'), lockup('aaaaaaaaaaa'), tile('ccccccccccc')]
+              }
+            }
+          }
+        });
       return r;
     };
     const shelf = (r, i) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer
@@ -323,12 +383,22 @@ run(async () => {
       return item;
     };
     const row = (items) => ({ shelfRenderer: { content: { horizontalListRenderer: { items } } } });
-    const watchNext = parse({ responseContext: { _pad: pad },
+    const watchNext = parse({
+      responseContext: { _pad: pad },
       currentVideoEndpoint: { watchEndpoint: { videoId: 'listfirst__', playlistId: 'PLmine' } },
-      contents: { singleColumnWatchNextResults: { pivot: { sectionListRenderer: { contents: [
-        row([tile('sharedvideo'), tile('recommended')]),
-        row([inPlaylist('listfirst__'), inPlaylist('sharedvideo'), inPlaylist('listfirst__')])
-      ] } } } } });
+      contents: {
+        singleColumnWatchNextResults: {
+          pivot: {
+            sectionListRenderer: {
+              contents: [
+                row([tile('sharedvideo'), tile('recommended')]),
+                row([inPlaylist('listfirst__'), inPlaylist('sharedvideo'), inPlaylist('listfirst__')])
+              ]
+            }
+          }
+        }
+      }
+    });
     const pivotRow = (i) => watchNext.contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents[i]
       .shelfRenderer.content.horizontalListRenderer.items.map((x) => x.tileRenderer.contentId).join(',');
     t('under a playlist, a recommendation of one of its videos is the repeat, and the playlist stays whole',
@@ -336,11 +406,21 @@ run(async () => {
     // A playlist row that goes by its title shows none of its videos.
     const titled = row([inPlaylist('listfirst__'), inPlaylist('sharedvideo')]);
     titled.shelfRenderer.title = { simpleText: 'Most Relevant' };
-    const rowGone = boot({ hideDuplicateVideos: true, removeMostRelevant: true }).parse({ responseContext: { _pad: pad },
+    const rowGone = boot({ hideDuplicateVideos: true, removeMostRelevant: true }).parse({
+      responseContext: { _pad: pad },
       currentVideoEndpoint: { watchEndpoint: { videoId: 'listfirst__', playlistId: 'PLmine' } },
-      contents: { singleColumnWatchNextResults: { pivot: { sectionListRenderer: { contents: [
-        row([tile('sharedvideo'), tile('recommended')]), titled
-      ] } } } } }).contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents;
+      contents: {
+        singleColumnWatchNextResults: {
+          pivot: {
+            sectionListRenderer: {
+              contents: [
+                row([tile('sharedvideo'), tile('recommended')]), titled
+              ]
+            }
+          }
+        }
+      }
+    }).contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents;
     t('a playlist row removed as "Most Relevant" does not hide its videos elsewhere',
       rowGone.length === 1 && rowGone[0].shelfRenderer.content.horizontalListRenderer.items.map((x) => x.tileRenderer.contentId).join(',') === 'sharedvideo,recommended', JSON.stringify(rowGone).slice(0, 300));
     t('no jsdomError (Hide Repeated Videos)', errors.length === 0, errors[0]);
@@ -359,12 +439,20 @@ run(async () => {
       // A Mix id only in the tile's own id; a Mix page without a type; a lockup whose tap opens the Mix.
       { tileRenderer: { contentId: 'RDEMtileid', contentType: 'TILE_CONTENT_TYPE_PLAYLIST', onSelectCommand: { watchEndpoint: { videoId: 'eeeeeeeeeee' } } } },
       { tileRenderer: { contentId: 'tilenotype_', onSelectCommand: { browseEndpoint: { browseId: 'VLRDfffffffffff' } } } },
-      { lockupViewModel: { contentId: 'opaquelock_', contentType: 'LOCKUP_CONTENT_TYPE_PLAYLIST',
-        rendererContext: { commandContext: { onTap: { innertubeCommand: { browseEndpoint: { browseId: 'VLRDggggggggggg' } } } } } } },
+      {
+        lockupViewModel: {
+          contentId: 'opaquelock_', contentType: 'LOCKUP_CONTENT_TYPE_PLAYLIST',
+          rendererContext: { commandContext: { onTap: { innertubeCommand: { browseEndpoint: { browseId: 'VLRDggggggggggg' } } } } }
+        }
+      },
       // These stay: a YouTube Music album (RDCLAK), an ordinary playlist, and a video playing inside a Mix.
       { lockupViewModel: { contentId: 'RDCLAK5uy_album', contentType: 'LOCKUP_CONTENT_TYPE_PLAYLIST' } },
-      { lockupViewModel: { contentId: 'opaquealbum', contentType: 'LOCKUP_CONTENT_TYPE_PLAYLIST',
-        rendererContext: { commandContext: { onTap: { innertubeCommand: { browseEndpoint: { browseId: 'VLRDCLAK5uy_x' } } } } } } },
+      {
+        lockupViewModel: {
+          contentId: 'opaquealbum', contentType: 'LOCKUP_CONTENT_TYPE_PLAYLIST',
+          rendererContext: { commandContext: { onTap: { innertubeCommand: { browseEndpoint: { browseId: 'VLRDCLAK5uy_x' } } } } }
+        }
+      },
       { tileRenderer: { contentId: 'notypepl___', onSelectCommand: { browseEndpoint: { browseId: 'VLPLordinary' } } } },
       { tileRenderer: { contentId: 'PLordinary_', contentType: 'TILE_CONTENT_TYPE_PLAYLIST', onSelectCommand: { watchEndpoint: { videoId: 'ddddddddddd', playlistId: 'PLordinary' } } } },
       { tileRenderer: { contentId: 'videoinmix_', contentType: 'TILE_CONTENT_TYPE_VIDEO', onSelectCommand: { watchEndpoint: { videoId: 'videoinmix_', playlistId: 'RDvideoinmix_' } } } },
@@ -375,9 +463,17 @@ run(async () => {
       ids(parse(mixFeed())) === 'RDCLAK5uy_album,opaquealbum,notypepl___,PLordinary_,videoinmix_,plainvideo_', ids(parse(mixFeed())));
     const watchNext = {
       responseContext: { _pad: pad },
-      contents: { singleColumnWatchNextResults: { pivot: { sectionListRenderer: { contents: [
-        { shelfRenderer: { content: { horizontalListRenderer: { items: [{ lockupViewModel: { contentId: 'RDpivotmix_', contentType: 'LOCKUP_CONTENT_TYPE_MIX' } }, lockup('pivotok____')] } } } }
-      ] } } } }
+      contents: {
+        singleColumnWatchNextResults: {
+          pivot: {
+            sectionListRenderer: {
+              contents: [
+                { shelfRenderer: { content: { horizontalListRenderer: { items: [{ lockupViewModel: { contentId: 'RDpivotmix_', contentType: 'LOCKUP_CONTENT_TYPE_MIX' } }, lockup('pivotok____')] } } } }
+              ]
+            }
+          }
+        }
+      }
     };
     const pivotIds = parse(watchNext).contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents[0]
       .shelfRenderer.content.horizontalListRenderer.items.map((i) => i.lockupViewModel.contentId).join(',');
@@ -428,8 +524,10 @@ run(async () => {
       itags(parse(player([video, audio(251, 'en.4', false, 'original'), audio(140, 'en.4', false), audio(141, 'de.3', true, 'dubbed-auto'), audio(139, 'de.3', true)]))) === '137,251,140');
     t('original audio: formats without tracks are left alone',
       itags(parse(player([video, { itag: 140, mimeType: 'audio/mp4' }]))) === '137,140');
-    const wrapped = parse({ responseContext: { _pad: pad }, playerResponse: player([video, audio(140, 'en.4', true), audio(141, 'de.3', false)]),
-      contents: { singleColumnWatchNextResults: {} } });
+    const wrapped = parse({
+      responseContext: { _pad: pad }, playerResponse: player([video, audio(140, 'en.4', true), audio(141, 'de.3', false)]),
+      contents: { singleColumnWatchNextResults: {} }
+    });
     t('original audio: a playerResponse inside a watch response',
       itags(wrapped.playerResponse) === '137,140', itags(wrapped.playerResponse));
 
@@ -444,17 +542,33 @@ run(async () => {
     const feedback = [];
     let blockItem;
     const yttv = (_win) => ({
-      resolver: Object.assign(function Resolver() {}, { instance: { resolveCommand: (cmd) => { resolved.push(cmd); return 'original'; } } }),
-      services: { mappings: {}, get: (name) => (name === 'KabukiInnerTubeClient' ? { fetch: ({ path, payload }) => ({ subscribe: (next) => {
-        feedback.push({ path, payload });
-        if (path === '/youtubei/v1/get_panel') {
-          next({ content: { engagementPanelSectionListRenderer: { content: { listViewModel: { listItems: [
-            { listItemViewModel: { rendererContext: { commandContext: { onTap: { innertubeCommand: { feedbackEndpoint: { feedbackToken: 'TOKEN_NOT_INTERESTED' } } } } } } },
-            { listItemViewModel: { title: 'Save' } },
-            { listItemViewModel: { rendererContext: { commandContext: { onTap: { innertubeCommand: { feedbackEndpoint: { feedbackToken: 'TOKEN_NO_CHANNEL' } } } } } } }
-          ] } } } } });
-        } else next({});
-      } }) } : null) }
+      resolver: Object.assign(function Resolver() { }, { instance: { resolveCommand: (cmd) => { resolved.push(cmd); return 'original'; } } }),
+      services: {
+        mappings: {}, get: (name) => (name === 'KabukiInnerTubeClient' ? {
+          fetch: ({ path, payload }) => ({
+            subscribe: (next) => {
+              feedback.push({ path, payload });
+              if (path === '/youtubei/v1/get_panel') {
+                next({
+                  content: {
+                    engagementPanelSectionListRenderer: {
+                      content: {
+                        listViewModel: {
+                          listItems: [
+                            { listItemViewModel: { rendererContext: { commandContext: { onTap: { innertubeCommand: { feedbackEndpoint: { feedbackToken: 'TOKEN_NOT_INTERESTED' } } } } } } },
+                            { listItemViewModel: { title: 'Save' } },
+                            { listItemViewModel: { rendererContext: { commandContext: { onTap: { innertubeCommand: { feedbackEndpoint: { feedbackToken: 'TOKEN_NO_CHANNEL' } } } } } } }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                });
+              } else next({});
+            }
+          })
+        } : null)
+      }
     });
     const { win, parse, config } = boot({ extendLongPressMenu: true }, { yttv });
     await wait(50);
@@ -478,13 +592,21 @@ run(async () => {
       builtTexts.join('|'));
     // A search result's row of a channel's videos: a cluster shelf, with its
     // videos by cluster and again as plain contents (webOS 25, 2026-11-18).
-    const search = parse({ responseContext: { _pad: pad }, contents: { sectionListRenderer: { contents: [
-      { shelfRenderer: { content: { horizontalListRenderer: { items: [lockup('searchtop01', { longPress: { innertubeCommand: menu } })] } } } },
-      { clusterShelfRenderer: {
-        clusters: [{ clusterRenderer: { items: [lockup('cluster0001', { longPress: { innertubeCommand: menu } })] } }],
-        contents: [{ contents: [lockup('cluster0001', { longPress: { innertubeCommand: menu } })] }]
-      } }
-    ] } } });
+    const search = parse({
+      responseContext: { _pad: pad }, contents: {
+        sectionListRenderer: {
+          contents: [
+            { shelfRenderer: { content: { horizontalListRenderer: { items: [lockup('searchtop01', { longPress: { innertubeCommand: menu } })] } } } },
+            {
+              clusterShelfRenderer: {
+                clusters: [{ clusterRenderer: { items: [lockup('cluster0001', { longPress: { innertubeCommand: menu } })] } }],
+                contents: [{ contents: [lockup('cluster0001', { longPress: { innertubeCommand: menu } })] }]
+              }
+            }
+          ]
+        }
+      }
+    });
     const menuTexts = (item) => item.lockupViewModel.rendererContext.commandContext.onLongPress.innertubeCommand
       .showMenuCommand.menu.menuRenderer.items.map((i) => i.menuServiceItemRenderer.text.runs[0].text).join('|');
     const [top, cluster] = search.contents.sectionListRenderer.contents;
@@ -542,9 +664,19 @@ run(async () => {
       // A response no schema knows goes through the fallback walk, which finds
       // the watch-next rows twice: as the pivot's section list and as the
       // first section list. The menu met again keeps one set of our entries.
-      const moved = parse({ responseContext: { _pad: 'z'.repeat(11000) }, contents: { movedWatchNextResults: { pivot: { sectionListRenderer: { contents: [
-        { shelfRenderer: { content: { horizontalListRenderer: { items: [lockup('fallback001', { longPress: { innertubeCommand: menu } })] } } } }
-      ] } } } } });
+      const moved = parse({
+        responseContext: { _pad: 'z'.repeat(11000) }, contents: {
+          movedWatchNextResults: {
+            pivot: {
+              sectionListRenderer: {
+                contents: [
+                  { shelfRenderer: { content: { horizontalListRenderer: { items: [lockup('fallback001', { longPress: { innertubeCommand: menu } })] } } } }
+                ]
+              }
+            }
+          }
+        }
+      });
       const texts = menuTexts(moved.contents.movedWatchNextResults.pivot.sectionListRenderer.contents[0].shelfRenderer.content.horizontalListRenderer.items[0]);
       t('long press: a menu the fallback walk meets twice gets our entries once', texts === 'Save|Add to queue|Block channel: Some Channel', texts);
     }
@@ -581,11 +713,17 @@ run(async () => {
   // ---- Video queue ----
   {
     const played = [];
-    const yttv = () => ({ resolver: Object.assign(function Resolver() {}, { instance: { resolveCommand: (cmd) => {
-      if (cmd.watchEndpoint?.videoId === 'failing0001') throw new Error('refused');
-      if (cmd.watchEndpoint) played.push(cmd.watchEndpoint.videoId);
-      return 'original';
-    } } }) });
+    const yttv = () => ({
+      resolver: Object.assign(function Resolver() { }, {
+        instance: {
+          resolveCommand: (cmd) => {
+            if (cmd.watchEndpoint?.videoId === 'failing0001') throw new Error('refused');
+            if (cmd.watchEndpoint) played.push(cmd.watchEndpoint.videoId);
+            return 'original';
+          }
+        }
+      })
+    });
     const { win, parse } = boot({ extendLongPressMenu: true, shortcut_key_1: 'queue_clear' },
       { yttv, url: 'https://www.youtube.com/tv#/watch?v=current0001', bodyClass: 'WEB_PAGE_TYPE_WATCH' });
     await wait(50);
@@ -684,13 +822,17 @@ run(async () => {
       return {
         responseContext: { _pad: pad },
         currentVideoEndpoint: { watchEndpoint: playlistId ? { videoId: 'playing0001', playlistId } : { videoId: 'playing0001' } },
-        contents: { singleColumnWatchNextResults: {
-          autoplay: { autoplay: { sets: [{ nextVideoRenderer: {} }] } },
-          pivot: { sectionListRenderer: {
-            contents: [row('Up next', [inList('queue000001'), inList('queue000002')]), row('Recommended', [tile('recommend01')]), row('From the channel', [lockup('channel0001')])],
-            continuations: [{ nextContinuationData: { continuation: 'more' } }]
-          } }
-        } }
+        contents: {
+          singleColumnWatchNextResults: {
+            autoplay: { autoplay: { sets: [{ nextVideoRenderer: {} }] } },
+            pivot: {
+              sectionListRenderer: {
+                contents: [row('Up next', [inList('queue000001'), inList('queue000002')]), row('Recommended', [tile('recommend01')]), row('From the channel', [lockup('channel0001')])],
+                continuations: [{ nextContinuationData: { continuation: 'more' } }]
+              }
+            }
+          }
+        }
       };
     };
     const on = boot({ hideRecommendedVideos: true }, { bodyClass: 'WEB_PAGE_TYPE_WATCH' });
@@ -776,11 +918,17 @@ run(async () => {
   {
     const resolved = [];
     let refuse = false;
-    const yttv = () => ({ resolver: Object.assign(function Resolver() {}, { instance: { resolveCommand: (cmd) => {
-      if (refuse) throw new Error('refused');
-      resolved.push(cmd);
-      return 'original';
-    } } }) });
+    const yttv = () => ({
+      resolver: Object.assign(function Resolver() { }, {
+        instance: {
+          resolveCommand: (cmd) => {
+            if (refuse) throw new Error('refused');
+            resolved.push(cmd);
+            return 'original';
+          }
+        }
+      })
+    });
     const html = '<ytlr-tile-renderer id="tile"><div id="inner" tabindex="0"></div></ytlr-tile-renderer>' +
       '<yt-lockup-view-model id="lockup"></yt-lockup-view-model>' +
       '<ytlr-playlist-panel-video-wrapper-renderer id="row"></ytlr-playlist-panel-video-wrapper-renderer>' +
@@ -856,7 +1004,7 @@ run(async () => {
   // ---- Language setting (lang-settings-fix.ts) ----
   {
     const resolved = [];
-    const yttv = () => ({ resolver: Object.assign(function Resolver() {}, { instance: { resolveCommand: (cmd) => { resolved.push(cmd); return 'original'; } } }) });
+    const yttv = () => ({ resolver: Object.assign(function Resolver() { }, { instance: { resolveCommand: (cmd) => { resolved.push(cmd); return 'original'; } } }) });
     const { win } = boot({}, { yttv });
     await wait(50);
     const resolve = win._yttv.resolver.instance.resolveCommand;

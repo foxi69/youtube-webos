@@ -17,8 +17,8 @@ export function enableSpeedButton(response) {
     response && response.transportControls
       ? response
       : response &&
-        response.playerOverlays &&
-        response.playerOverlays.playerOverlayRenderer;
+      response.playerOverlays &&
+      response.playerOverlays.playerOverlayRenderer;
   const renderer =
     holder &&
     holder.transportControls &&
@@ -254,7 +254,7 @@ const KEY_TIMES = 16;
  */
 function createSpeedController({
   win, getPlayer, notify, configRead, codecs, userKeyAt = () => 0, keyPressedBetween = () => true,
-  onSpeed = () => {}
+  onSpeed = () => { }
 }) {
   let currentSpeed = 1;
   // Another account's speed, loaded while a video played: set once it is left.
@@ -271,7 +271,7 @@ function createSpeedController({
   // position check ends without the video having played.
   let keptCaptions = null;
   // Stops the caption checks of the last reload (player-state.js).
-  let stopCaptions = () => {};
+  let stopCaptions = () => { };
   // The check that puts YouTube's own speed menu in line after a reload.
   let rateTimer = null;
   // When this controller asked for each quality level ({ from, last, until }
@@ -357,7 +357,7 @@ function createSpeedController({
     return true;
   }
 
-    function position(player) {
+  function position(player) {
     try {
       return player.getCurrentTime();
     } catch {
@@ -715,7 +715,7 @@ function createSpeedController({
     // No position to restore (null): a seek the viewer makes as it starts is
     // theirs. The raise's own reload starting the video over is undone by the
     // watch (where the cap was set), unless the viewer pressed a key since.
-    stopPositionWatch = watchPosition(win, player, null, () => {}, {
+    stopPositionWatch = watchPosition(win, player, null, () => { }, {
       isLow: () => currentSpeed > CAP_ABOVE && belowCap(player),
       setCap() {
         const target = capFor(player);
@@ -836,7 +836,7 @@ function createSpeedController({
     scheduleReload(pending ? pending.fromSpeed : previousSpeed, true);
   }
 
-    function onRateRequest() {}
+  function onRateRequest() { }
 
   function onError(_err) {
     if (currentSpeed !== 1) {
@@ -850,7 +850,7 @@ function createSpeedController({
     }
   }
 
-    function releaseAudioSink() {
+  function releaseAudioSink() {
     if (!activeSink) return;
     activeSink.engine.destroy();
     if (activeSink.element)
@@ -876,7 +876,7 @@ function createSpeedController({
       stopPositionWatch = null;
     }
     stopCaptions();
-    stopCaptions = () => {};
+    stopCaptions = () => { };
   }
 
   function createAudioSink({ speed, element }) {
@@ -898,7 +898,7 @@ function createSpeedController({
   }
 
   return {
-        activeEngine: () => (activeSink ? activeSink.engine : null),
+    activeEngine: () => (activeSink ? activeSink.engine : null),
     lastReloadAt: () => lastReloadAt,
     isSupported,
     isLive,
@@ -1046,7 +1046,7 @@ export function installSpeedFeature(win, { notify, configRead: cfgRead, getPlaye
   // the time this event comes.
   const onRateChange = ({ target }) => {
     if (isOn() && ctrl.isSupported() && ctrl.getSpeed() === 1 &&
-        target.playbackRate !== 1 && isSupportedSpeed(target.playbackRate)) target.playbackRate = 1;
+      target.playbackRate !== 1 && isSupportedSpeed(target.playbackRate)) target.playbackRate = 1;
   };
   if (win.document) {
     win.document.addEventListener('playing', resume, true);

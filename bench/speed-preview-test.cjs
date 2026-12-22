@@ -35,17 +35,17 @@ function boot() {
     beforeEval(win) {
       // Frames on node's own timer, as a 0 ms timeout.
       win.requestAnimationFrame = (cb) => setTimeout(cb, 0);
-      win.cancelAnimationFrame = () => {};
+      win.cancelAnimationFrame = () => { };
 
       // WebCodecs, Web Audio and MSE, faked.
-      win.AudioDecoder = class { configure() {} decode() {} flush() { return Promise.resolve(); } close() {} };
+      win.AudioDecoder = class { configure() { } decode() { } flush() { return Promise.resolve(); } close() { } };
       win.AudioDecoder.isConfigSupported = () => Promise.resolve({ supported: true });
       win.AudioContext = class {
         constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; this.sampleRate = 48000; }
-        createGain() { return { gain: { value: 1 }, connect() {} }; }
+        createGain() { return { gain: { value: 1 }, connect() { } }; }
         close() { this.state = 'closed'; }
       };
-      const realSb = () => ({ updating: false, appendBuffer() {}, remove() {}, abort() {}, buffered: { length: 0 } });
+      const realSb = () => ({ updating: false, appendBuffer() { }, remove() { }, abort() { }, buffered: { length: 0 } });
       win.MediaSource = class {
         constructor() { this.readyState = 'open'; this.onClosed = []; }
         addEventListener(type, fn) { if (type === 'sourceclose') this.onClosed.push(fn); }
@@ -56,7 +56,7 @@ function boot() {
       };
       win.MediaSource.isTypeSupported = () => true;
       win.URL.createObjectURL = () => 'blob:fake';
-      win.URL.revokeObjectURL = () => {};
+      win.URL.revokeObjectURL = () => { };
     }
   });
   return { win, errors };
@@ -72,8 +72,8 @@ function addPlayer(win, videoId) {
   el.getPlayerState = () => 1;
   el.getPlaybackQuality = () => 'hd1080';
   el.getAvailableQualityLevels = () => ['hd1080'];
-  el.setPlaybackQualityRange = () => {};
-  el.seekTo = () => {};
+  el.setPlaybackQualityRange = () => { };
+  el.seekTo = () => { };
   el.loadVideoById = (id, at) => el.loads.push(id + '@' + at);
   win.document.body.appendChild(el);
   return el;

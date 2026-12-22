@@ -28,10 +28,10 @@ const UA_WEBOS5 = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML,
 
 const { t, run } = createReporter();
 
-const W = (e) => '\u200B' + e + '\u200C';   // as adblock.js wraps an emoji
+const W = (e) => '\u200B' + e + '\u200C'; // as adblock.js wraps an emoji
 const GRIN = '\uD83D\uDE00';
 const FIRE = '\uD83D\uDD25';
-const HEART_ON_FIRE = '\u2764\u200D\uD83D\uDD25';   // without the U+FE0F after the heart
+const HEART_ON_FIRE = '\u2764\u200D\uD83D\uDD25'; // without the U+FE0F after the heart
 const CDN = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/16.0.1/72x72/';
 
 function boot(opts = {}) {
@@ -233,7 +233,7 @@ async function legacyCases() {
     const names = [];
     // 600 distinct emoji: U+1F300 on (surrogates D83C DF00 on, then D83D).
     for (let cp = 0x1F300; names.length < 600; cp++) {
-      if (cp >= 0x1F3FB && cp <= 0x1F3FF) continue;   // skin tones: modifiers, not emoji
+      if (cp >= 0x1F3FB && cp <= 0x1F3FF) continue; // skin tones: modifiers, not emoji
       text += W(String.fromCodePoint(cp)) + ' ';
       names.push(cp.toString(16));
     }

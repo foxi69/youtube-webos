@@ -26,7 +26,7 @@ const { win, doc, errors } = bootPage({
   // Before the environment is applied: the Chrome 38 one takes this fetch
   // away again, so only a modern run has it.
   setup(w) {
-    w.fetch = () => new Promise(() => {});
+    w.fetch = () => new Promise(() => { });
     w.Element.prototype.getBoundingClientRect = function () {
       return { top: 0, left: 0, right: 40, bottom: 40, width: 40, height: 40, x: 0, y: 0 };
     };

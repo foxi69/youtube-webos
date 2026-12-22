@@ -35,13 +35,22 @@ const until = async (check, ms) => {
 };
 
 const wrapBody = (contents) => JSON.stringify({ contents: { twoColumnWatchNextResults: { results: { results: { contents } } } } });
-const AI_BODY = wrapBody([{ videoPrimaryInfoRenderer: { badges: [{ metadataBadgeRenderer: {
-  icon: { iconType: 'INFO' }, label: 'AI', accessibilityData: { label: 'AI: Content was made with AI' } } }] } }]);
+const AI_BODY = wrapBody([{
+  videoPrimaryInfoRenderer: {
+    badges: [{
+      metadataBadgeRenderer: {
+        icon: { iconType: 'INFO' }, label: 'AI', accessibilityData: { label: 'AI: Content was made with AI' }
+      }
+    }]
+  }
+}]);
 const PLAIN_BODY = wrapBody([{ videoPrimaryInfoRenderer: {} }]);
 
 const tileData = (id) => ({ contentType: 'TILE_CONTENT_TYPE_VIDEO', onSelectCommand: { watchEndpoint: { videoId: id } } });
-const lockupData = (id) => ({ contentId: id, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
-  rendererContext: { commandContext: { onTap: { innertubeCommand: { watchEndpoint: { videoId: id } } } } } });
+const lockupData = (id) => ({
+  contentId: id, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
+  rendererContext: { commandContext: { onTap: { innertubeCommand: { watchEndpoint: { videoId: id } } } } }
+});
 const vid = (n) => 'vid' + String(n).padStart(8, '0');
 
 function boot(cfg, opts = {}) {
@@ -54,10 +63,10 @@ function boot(cfg, opts = {}) {
   const held = [];
   let holding = !!opts.hold;
   const Player = class {
-    open() {}
-    setRequestHeader() {}
+    open() { }
+    setRequestHeader() { }
     getResponseHeader() { return null; }
-    addEventListener() {}
+    addEventListener() { }
     send(body) {
       const id = JSON.parse(body).videoId;
       requests.push(id);

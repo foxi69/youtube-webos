@@ -93,7 +93,7 @@ function start(el) {
     // alone: one of a real element, begun in the same frame, starts both.
     anim.textContent = copy
       ? `.${CLASS}{opacity:.999;transition:opacity .05s linear}` +
-        `.${CLASS}::after{transform:translateY(-${d}px);transition:transform ${secs}s linear}`
+      `.${CLASS}::after{transform:translateY(-${d}px);transition:transform ${secs}s linear}`
       : `.${CLASS}::before{margin-top:-${d}px;transition:margin-top ${secs}s linear}`;
     timer = setTimeout(() => {
       anim.textContent = '';

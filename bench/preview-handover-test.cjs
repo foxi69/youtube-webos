@@ -10,7 +10,6 @@
  */
 const { createReporter, bootPage, wait, UA, setting } = require('./harness.cjs');
 
-
 // Everything that needs the JSON.parse hook off, so a case can show the
 // switch keeps the hook by itself. With the left menu's entries learnt
 // (LEARNT): until then Hide Left Menu Entries keeps the hook too.
@@ -58,11 +57,22 @@ const tile = (id, flag, wrap) => {
 function browse(flag) {
   return {
     responseContext: { _pad: pad },
-    contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: {
-      sectionListRenderer: { contents: [
-        { shelfRenderer: { content: { horizontalListRenderer: { items: [tile('aaaaaaaaaa1', flag, 0), tile('aaaaaaaaaa2', flag, 3)] } } } },
-        { shelfRenderer: { content: { horizontalListRenderer: { items: [tile('aaaaaaaaaa3', flag, 12)] } } } }
-      ] } } } } } },
+    contents: {
+      tvBrowseRenderer: {
+        content: {
+          tvSurfaceContentRenderer: {
+            content: {
+              sectionListRenderer: {
+                contents: [
+                  { shelfRenderer: { content: { horizontalListRenderer: { items: [tile('aaaaaaaaaa1', flag, 0), tile('aaaaaaaaaa2', flag, 3)] } } } },
+                  { shelfRenderer: { content: { horizontalListRenderer: { items: [tile('aaaaaaaaaa3', flag, 12)] } } } }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     frameworkUpdates: { previewConfig: { blockAdoption: flag } }
   };
 }

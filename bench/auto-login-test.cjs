@@ -70,7 +70,7 @@ async function boot(cfg, opts = {}) {
     }, cfg),
     storage,
     // Set before the environment, which takes it away again in a legacy run.
-    setup(win) { win.fetch = () => new Promise(() => {}); },
+    setup(win) { win.fetch = () => new Promise(() => { }); },
     evaluate: false
   });
   const store = win.localStorage;
@@ -125,8 +125,10 @@ async function boot(cfg, opts = {}) {
   const toggle = (key) => setting(win, key).click();
   /** One step of a setting with choices, or one back. */
   const cycle = (key, back = false) => setting(win, key).step(back ? -1 : 1);
-  return { win, store, errors, warnings, held, keys, read, lastFired, firedNear, alwaysAsk, intervals, bypassing, openSelector,
-    pressGreen, toggle, cycle };
+  return {
+    win, store, errors, warnings, held, keys, read, lastFired, firedNear, alwaysAsk, intervals, bypassing, openSelector,
+    pressGreen, toggle, cycle
+  };
 }
 
 run(async () => {
@@ -348,7 +350,7 @@ run(async () => {
     await wait(20);
     env.toggle('enableAutoLogin');
     t(n('Bypass Nag Screens switched on: dated ahead'), env.firedNear(Date.now() + 7 * DAY), JSON.stringify(env.read(RECURRING).data.data));
-    env.pressGreen();   // the panel closed
+    env.pressGreen(); // the panel closed
     await wait(20);
     env.openSelector();
     await pageMs(1000);
@@ -491,7 +493,7 @@ run(async () => {
       env.store.getItem(INLINE));
     env.pressGreen();
     await wait(20);
-    env.cycle('videoPreviews', true);   // Without sound
+    env.cycle('videoPreviews', true); // Without sound
     const off = env.cycle('videoPreviews', true);
     t(n('...then Off'), off === 'Off' && JSON.stringify(env.read(INLINE)) === '{"data":false}',
       `${off} ${env.store.getItem(INLINE)}`);

@@ -55,8 +55,10 @@ function rowsFromDetail(detail, summary) {
     let covered = 0;
     for (const hits of lines.values()) if (hits > 0) covered++;
     const better = (m) => keys.map((k) => summary[k][m]).sort((a, b) => b.pct - a.pct)[0];
-    rows.push({ name, joined: keys.length > 1, lines: metric(covered, lines.size),
-      functions: better('functions'), branches: better('branches') });
+    rows.push({
+      name, joined: keys.length > 1, lines: metric(covered, lines.size),
+      functions: better('functions'), branches: better('branches')
+    });
   }
   return rows;
 }

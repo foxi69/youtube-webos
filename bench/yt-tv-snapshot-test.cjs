@@ -19,9 +19,15 @@ const command = (over = {}) => Object.assign({
 }, over);
 const browse = (cmd) => ({
   responseContext: { visitorData: 'SECRETVISITOR' },
-  contents: { tvBrowseRenderer: { content: { items: [
-    { tileRenderer: { contentId: 'vvvvvvvvvv1', header: { title: 'A private title' }, onFocusCommand: { startInlinePlaybackCommand: cmd } } }
-  ] } } }
+  contents: {
+    tvBrowseRenderer: {
+      content: {
+        items: [
+          { tileRenderer: { contentId: 'vvvvvvvvvv1', header: { title: 'A private title' }, onFocusCommand: { startInlinePlaybackCommand: cmd } } }
+        ]
+      }
+    }
+  }
 });
 const CODE = 'x;a.blockAdoption&&b();c.forceSeamlessAutotransition;d.autotransitionDelayMs;e.graftPlayback(f);';
 
@@ -37,7 +43,7 @@ const base = build(capture('base', command()));
 const text = JSON.stringify(base);
 t('the preview command\'s values are kept', base.previewCommands.length === 1 &&
   base.previewCommands[0].fields.autotransitionDelayMs === 39000 && base.previewCommands[0].fields.blockAdoption === true,
-  JSON.stringify(base.previewCommands));
+JSON.stringify(base.previewCommands));
 t('where it sits is kept', JSON.stringify(Object.keys(base.previewCommandPaths)) === '["items.[].tileRenderer.onFocusCommand"]',
   JSON.stringify(base.previewCommandPaths));
 t('the names in the code are counted', base.code.anchors.blockAdoption.count === 1 && base.code.anchors.graftPlayback.count === 1 &&
@@ -58,8 +64,14 @@ const renamed = diff(base, build(capture('code', command(), CODE.replace('blockA
 t('a name gone from the code is named', renamed.some((c) => /"blockAdoption" is gone/.test(c)), renamed.join(' | '));
 
 const movedDir = capture('moved', command());
-fs.writeFileSync(path.join(movedDir, '01.json'), JSON.stringify({ responseContext: {}, contents: { x: { items: [
-  { lockupViewModel: { onFocusCommand: { startInlinePlaybackCommand: command() } } }] } } }));
+fs.writeFileSync(path.join(movedDir, '01.json'), JSON.stringify({
+  responseContext: {}, contents: {
+    x: {
+      items: [
+        { lockupViewModel: { onFocusCommand: { startInlinePlaybackCommand: command() } } }]
+    }
+  }
+}));
 const moved = diff(base, build(movedDir));
 t('the command at a new place is named', moved.some((c) => /new place: .*lockupViewModel/.test(c)) &&
   moved.some((c) => /no longer at: items/.test(c)), moved.join(' | '));
@@ -148,7 +160,7 @@ run(async () => {
   const changed = await watchCode(snapshotFile(true), { fetchFn: stub(PAGE, changedBundle) });
   t('watch: a changed bundle is status 1 and names each change', changed.status === 1 &&
     /"blockAdoption" is gone/.test(changed.report) && /"graftPlayback" found 1 -> 2 times/.test(changed.report),
-    changed.report);
+  changed.report);
 
   const down = await watchCode(snapshotFile(true), { fetchFn: async () => { throw new Error('network down'); } });
   t('watch: a fetch that fails is status 2, not a change', down.status === 2 && /network down/.test(down.report), down.report);

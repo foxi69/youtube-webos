@@ -53,10 +53,14 @@ const tile = (id, delay, seamless, wrap) => {
   return { tileRenderer: { contentId: id, onFocusCommand: focus } };
 };
 
-const shelves = (tiles) => ({ sectionListRenderer: { contents: [
-  { shelfRenderer: { content: { horizontalListRenderer: { items: tiles.slice(0, 2) } } } },
-  { shelfRenderer: { content: { horizontalListRenderer: { items: tiles.slice(2) } } } }
-] } });
+const shelves = (tiles) => ({
+  sectionListRenderer: {
+    contents: [
+      { shelfRenderer: { content: { horizontalListRenderer: { items: tiles.slice(0, 2) } } } },
+      { shelfRenderer: { content: { horizontalListRenderer: { items: tiles.slice(2) } } } }
+    ]
+  }
+});
 
 const browse = (tiles) => ({
   responseContext: { _pad: pad },
@@ -77,13 +81,27 @@ function commands(node, out = []) {
 // the other button's focus command holds something else.
 const channelPage = (id) => ({
   responseContext: { _pad: pad },
-  header: { tvSurfaceHeaderRenderer: { content: { channelHeaderRenderer: { buttons: [
-    { buttonRenderer: {
-      navigationEndpoint: { watchEndpoint: { videoId: id } },
-      onFocusCommand: { clickTrackingParams: 'ct', startInlinePlaybackCommand: {
-        muted: false, delayMs: 3000, blockAdoption: false, playbackEndpoint: { watchEndpoint: { videoId: id } } } } } },
-    { buttonRenderer: { onFocusCommand: { updateEntityButtonDetailsCommand: { selectedIndex: 1 } } } }
-  ] } } } }
+  header: {
+    tvSurfaceHeaderRenderer: {
+      content: {
+        channelHeaderRenderer: {
+          buttons: [
+            {
+              buttonRenderer: {
+                navigationEndpoint: { watchEndpoint: { videoId: id } },
+                onFocusCommand: {
+                  clickTrackingParams: 'ct', startInlinePlaybackCommand: {
+                    muted: false, delayMs: 3000, blockAdoption: false, playbackEndpoint: { watchEndpoint: { videoId: id } }
+                  }
+                }
+              }
+            },
+            { buttonRenderer: { onFocusCommand: { updateEntityButtonDetailsCommand: { selectedIndex: 1 } } } }
+          ]
+        }
+      }
+    }
+  }
 });
 
 function boot(cfg, early) {
@@ -142,8 +160,13 @@ async function responses() {
     deep[0].forceSeamlessAutotransition === true, JSON.stringify(deep[0]));
 
   // A continuation (the next rows) goes through the same filter.
-  const cont = P({ responseContext: { _pad: pad }, continuationContents: { horizontalListContinuation: {
-    items: [tile('cccccccccc1', 39000, true, 0)] } } });
+  const cont = P({
+    responseContext: { _pad: pad }, continuationContents: {
+      horizontalListContinuation: {
+        items: [tile('cccccccccc1', 39000, true, 0)]
+      }
+    }
+  });
   const c = commands(cont);
   t('continuation: the delay is -1 and the seamless flag false', c.length === 1 &&
     c[0].autotransitionDelayMs === -1 && c[0].forceSeamlessAutotransition === false, JSON.stringify(c[0]));
@@ -154,11 +177,17 @@ async function responses() {
   const row = (id) => Object.assign(tile(id, 39000, true, 0).tileRenderer, { onSelectCommand: { watchEndpoint: { videoId: id } } });
   const mixed = row('wwwwwwwwww3');
   mixed.onFocusCommand.logFocusCommand = { kept: true };
-  const list = { playlistVideoListRenderer: { playlistId: 'WL',
-    contents: [{ tileRenderer: row('wwwwwwwwww1') }, { tileRenderer: row('wwwwwwwwww2') }, { tileRenderer: mixed }] } };
+  const list = {
+    playlistVideoListRenderer: {
+      playlistId: 'WL',
+      contents: [{ tileRenderer: row('wwwwwwwwww1') }, { tileRenderer: row('wwwwwwwwww2') }, { tileRenderer: mixed }]
+    }
+  };
   const twoColumn = { twoColumnRenderer: { leftColumn: { entityMetadataRenderer: {} }, rightColumn: list } };
-  const wlRaw = { responseContext: { _pad: pad },
-    contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: twoColumn } } } } };
+  const wlRaw = {
+    responseContext: { _pad: pad },
+    contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: twoColumn } } } }
+  };
   t('precondition: the playlist rows carry three preview commands', commands(wlRaw).length === 3);
   const wl = P(wlRaw);
   const rows = wl.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.twoColumnRenderer.rightColumn.playlistVideoListRenderer.contents;
@@ -167,15 +196,25 @@ async function responses() {
   t('...a focus command with more in it keeps the rest', JSON.stringify(rows[2].tileRenderer.onFocusCommand) === '{"logFocusCommand":{"kept":true}}',
     JSON.stringify(rows[2].tileRenderer.onFocusCommand));
   t('...and each row still opens its video', rows.every((r, i) => r.tileRenderer.onSelectCommand.watchEndpoint.videoId === ['wwwwwwwwww1', 'wwwwwwwwww2', 'wwwwwwwwww3'][i]));
-  const wlMore = P({ responseContext: { _pad: pad }, continuationContents: { playlistVideoListContinuation: {
-    contents: [{ tileRenderer: row('wwwwwwwwww4') }] } } });
+  const wlMore = P({
+    responseContext: { _pad: pad }, continuationContents: {
+      playlistVideoListContinuation: {
+        contents: [{ tileRenderer: row('wwwwwwwwww4') }]
+      }
+    }
+  });
   t('playlist continuation: its rows lose the preview too', commands(wlMore).length === 0 &&
     !('onFocusCommand' in wlMore.continuationContents.playlistVideoListContinuation.contents[0].tileRenderer));
   // A preview command without autotransitionDelayMs: the page is walked all the same.
   const bare = row('wwwwwwwwww5');
   delete bare.onFocusCommand.startInlinePlaybackCommand.autotransitionDelayMs;
-  const bareRaw = { responseContext: { _pad: pad }, continuationContents: { playlistVideoListContinuation: {
-    contents: [{ tileRenderer: bare }] } } };
+  const bareRaw = {
+    responseContext: { _pad: pad }, continuationContents: {
+      playlistVideoListContinuation: {
+        contents: [{ tileRenderer: bare }]
+      }
+    }
+  };
   t('precondition: that row has a preview command and no autotransitionDelayMs',
     commands(bareRaw).length === 1 && !JSON.stringify(bareRaw).includes('autotransitionDelayMs'));
   t('playlist: a preview command without autotransitionDelayMs is dropped too',
@@ -291,10 +330,22 @@ async function mute() {
 }
 
 // A Watch Later page whose rows carry a preview command each.
-const playlistPage = (ids) => ({ responseContext: { _pad: pad },
-  contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { twoColumnRenderer: {
-    rightColumn: { playlistVideoListRenderer: { playlistId: 'WL', contents: ids.map((id) => tile(id, 39000, true, 0)) } }
-  } } } } } } });
+const playlistPage = (ids) => ({
+  responseContext: { _pad: pad },
+  contents: {
+    tvBrowseRenderer: {
+      content: {
+        tvSurfaceContentRenderer: {
+          content: {
+            twoColumnRenderer: {
+              rightColumn: { playlistVideoListRenderer: { playlistId: 'WL', contents: ids.map((id) => tile(id, 39000, true, 0)) } }
+            }
+          }
+        }
+      }
+    }
+  }
+});
 
 // Previews Open the Video and Previews on Playlist Rows switched on.
 async function switches() {

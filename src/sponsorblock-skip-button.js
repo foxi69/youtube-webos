@@ -51,7 +51,7 @@ function place(button) {
   const viewH = window.innerHeight || document.documentElement.clientHeight || (rect && rect.bottom);
   let place = 'none';
   if (rect && rect.width >= 1 && rect.height >= 1 &&
-      rect.right > 0 && rect.bottom > 0 && rect.left < viewW && rect.top < viewH) {
+    rect.right > 0 && rect.bottom > 0 && rect.left < viewW && rect.top < viewH) {
     place = `${Math.max(0, viewW - rect.right + rect.width * RIGHT_OF_WIDTH)}px ` +
       `${Math.max(0, viewH - rect.bottom + rect.height * UP_OF_HEIGHT)}px`;
   }

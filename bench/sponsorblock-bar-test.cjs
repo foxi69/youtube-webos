@@ -73,8 +73,10 @@ async function boot(cfg, segments, opts = {}) {
     doc.querySelector(`.sws button[aria-label="Colour ${hex}"]`).click();
     await wait(30);
   };
-  return Object.assign(env, { pickColor, polls: () => polls.size,
-    measureTick: () => { if (measure.fn) measure.fn(); }, measuring: () => !!measure.fn });
+  return Object.assign(env, {
+    pickColor, polls: () => polls.size,
+    measureTick: () => { if (measure.fn) measure.fn(); }, measuring: () => !!measure.fn
+  });
 }
 
 run(async () => {
@@ -86,11 +88,11 @@ run(async () => {
     const env = await boot({ selfpromoColor: '#123456', sbMode_intro: 'disable' }, [
       seg('sponsor', 30, 60),
       seg('selfpromo', 120, 150),
-      seg('intro', 200, 210),            // its category switched off
-      seg('preview', 300, 320),          // Show in Seek Bar (the default)
+      seg('intro', 200, 210), // its category switched off
+      seg('preview', 300, 320), // Show in Seek Bar (the default)
       seg('poi_highlight', 400, 400, 'poi'),
-      seg('sponsor', 0, 0, 'full'),      // a full-video label
-      seg('sponsor', 500, 510, 'mute')   // muting is off
+      seg('sponsor', 0, 0, 'full'), // a full-video label
+      seg('sponsor', 500, 510, 'mute') // muting is off
     ]);
     const o = env.overlay();
     const host = env.doc.querySelector('.bar-host');
@@ -113,12 +115,11 @@ run(async () => {
     t(n('the highlight: a point mark above the others'), !!highlight && highlight.classList.contains('highlight') &&
       near(parseFloat(highlight.style.left), 400 / 6) && highlight.style.width === '' &&
       highlight.style.zIndex === '2001' && highlight.style.backgroundColor === rgb('#ff1684'),
-      highlight && highlight.style.cssText);
+    highlight && highlight.style.cssText);
     t(n('segment marks are see-through, the highlight is not'), !!sponsor && sponsor.style.opacity === '0.7' &&
       sponsor.style.zIndex === '2000' && !!highlight && highlight.style.opacity === '');
     t(n('marks: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
-
 
   // ---- The overlay follows the bar's track ----
   {
@@ -203,9 +204,9 @@ run(async () => {
     const env = await boot({ sbFullVideoLabel: true, sbShowTimeWithSkips: true, sbMode_intro: 'disable' }, [
       seg('selfpromo', 0, 0, 'full'),
       seg('sponsor', 30, 60),
-      seg('selfpromo', 50, 90),          // overlaps the sponsor read
-      seg('preview', 300, 320),          // Show in Seek Bar counts too
-      seg('intro', 400, 460)             // switched off: plays
+      seg('selfpromo', 50, 90), // overlaps the sponsor read
+      seg('preview', 300, 320), // Show in Seek Bar counts too
+      seg('intro', 400, 460) // switched off: plays
     ]);
     const css = env.labelsCss();
     t(n('a self-promo video: the badge before the title says so'), /title-text"\]::before\{content:"Self Promo";background-color:#ffff00;color:#000;\}/.test(css), css);
@@ -216,10 +217,10 @@ run(async () => {
     await env.toggle('sbFullVideoLabel');
     t(n('the badge switched off in the settings: gone at once'), !/::before/.test(env.labelsCss()) &&
       /\(8:40\)/.test(env.labelsCss()), env.labelsCss());
-    await env.cycle('sbMode_preview', true);   // Show in seek bar -> Ask first
+    await env.cycle('sbMode_preview', true); // Show in seek bar -> Ask first
     t(n('...the time follows a category\'s setting'), /\(8:40\)/.test(env.labelsCss()), env.labelsCss());
-    await env.cycle('sbMode_preview', true);   // Ask first -> Skip
-    await env.cycle('sbMode_preview', true);   // Skip -> Off
+    await env.cycle('sbMode_preview', true); // Ask first -> Skip
+    await env.cycle('sbMode_preview', true); // Skip -> Off
     t(n('...a category switched off plays, and is not taken off'), /\(9:00\)/.test(env.labelsCss()), env.labelsCss());
   }
   {
@@ -309,7 +310,7 @@ run(async () => {
     await env.playTo(100);
     await env.playTo(210);
     t(n('...and it mutes'), env.state.muted === true && env.state.time === 210);
-    await env.cycle('sbMode_sponsor', true);   // Skip -> Off
+    await env.cycle('sbMode_sponsor', true); // Skip -> Off
     t(n('every segment\'s category switched off: the bar is left clean'), env.overlay() === null &&
       env.doc.querySelector('.bar-host').children.length === 1);
   }
@@ -386,7 +387,7 @@ run(async () => {
     const sponsor = plain.filter((m) => m.style.backgroundColor === rgb('#00d400'));
     t(n('chapters: a segment across the gap is one mark per chapter, each in its chapter'),
       sponsor.length === 2 && near(parseFloat(sponsor[0].style.left), pct(50)) && near(parseFloat(sponsor[0].style.width), pct(50)) &&
-        near(parseFloat(sponsor[1].style.left), pct(110)) && near(parseFloat(sponsor[1].style.width), pct(50)),
+      near(parseFloat(sponsor[1].style.left), pct(110)) && near(parseFloat(sponsor[1].style.width), pct(50)),
       marks.map(at).join(' '));
     const other = plain.filter((m) => m.style.backgroundColor !== rgb('#00d400'));
     t(n('chapters: a segment inside the first chapter keeps to its pixels'),
@@ -463,11 +464,11 @@ run(async () => {
       Object.defineProperty(el, 'offsetWidth', { configurable: true, get: () => 100 });
     }
     await wait(600);
-    await env.playTo(10);   // the overlay's own sync, at most every 500 ms
+    await env.playTo(10); // the overlay's own sync, at most every 500 ms
     const marks = env.marks();
     t(n('unmeasured chapters: once measurable, drawn again by the chapters'),
       marks.length === 2 && near(parseFloat(marks[0].style.left), (50 / 210) * 100) && near(parseFloat(marks[0].style.width), (50 / 210) * 100) &&
-        near(parseFloat(marks[1].style.left), (110 / 210) * 100) && near(parseFloat(marks[1].style.width), (50 / 210) * 100),
+      near(parseFloat(marks[1].style.left), (110 / 210) * 100) && near(parseFloat(marks[1].style.width), (50 / 210) * 100),
       marks.map(at).join(' '));
     // Measured now: the next sync keeps the overlay (the wait is over).
     const drawn = env.doc.getElementById('previewbar');
@@ -490,18 +491,18 @@ run(async () => {
     const at = (m) => `${parseFloat(m.style.left).toFixed(2)}/${parseFloat(m.style.width).toFixed(2)}`;
     t(n('hidden inline widths: precondition: placed by the inline widths'),
       env.marks().length === 2 && near(parseFloat(env.marks()[0].style.left), (50 / 210) * 100) &&
-        near(parseFloat(env.marks()[1].style.left), (110 / 210) * 100) && !env.sb()._chapterUnmeasured,
+      near(parseFloat(env.marks()[1].style.left), (110 / 210) * 100) && !env.sb()._chapterUnmeasured,
       env.marks().map(at).join(' '));
     const [a, b] = env.doc.querySelectorAll('[idomkey^="chapter-"]');
     Object.defineProperty(a, 'offsetWidth', { configurable: true, get: () => 100 });
     Object.defineProperty(b, 'offsetWidth', { configurable: true, get: () => 200 });
     await wait(600);
-    await env.playTo(10);   // the overlay's own sync, at most every 500 ms
+    await env.playTo(10); // the overlay's own sync, at most every 500 ms
     const marks = env.marks();
     // Chapter 0 spans 0-200 s (100 of 300 px), chapter 1 200-600 s.
     t(n('hidden inline widths: the first laid-out sync places them by the measured widths'),
       marks.length === 2 && near(parseFloat(marks[0].style.left), (75 / 310) * 100) && near(parseFloat(marks[0].style.width), (25 / 310) * 100) &&
-        near(parseFloat(marks[1].style.left), (110 / 310) * 100) && near(parseFloat(marks[1].style.width), (125 / 310) * 100),
+      near(parseFloat(marks[1].style.left), (110 / 310) * 100) && near(parseFloat(marks[1].style.width), (125 / 310) * 100),
       marks.map(at).join(' '));
     const drawn = env.doc.getElementById('previewbar');
     await wait(600);
@@ -583,7 +584,7 @@ run(async () => {
     const marks = env.marks();
     t(n('relative chapter width: once laid out, the marks follow the measured pieces'),
       marks.length === 2 && near(parseFloat(marks[0].style.left), pct(75)) && near(parseFloat(marks[0].style.width), pct(25)) &&
-        near(parseFloat(marks[1].style.left), pct(110)) && near(parseFloat(marks[1].style.width), pct(125)),
+      near(parseFloat(marks[1].style.left), pct(110)) && near(parseFloat(marks[1].style.width), pct(125)),
       marks.map(at).join(' '));
   }
   {
@@ -610,8 +611,8 @@ run(async () => {
     const marks = env.marks();
     t(n('0% piece: laid out, the marks follow the other pieces, with no page error'),
       env.errors.length === 0 && marks.length === 2 && near(parseFloat(marks[0].style.left), pct(50)) &&
-        near(parseFloat(marks[0].style.width), pct(50)) && near(parseFloat(marks[1].style.left), pct(110)) &&
-        near(parseFloat(marks[1].style.width), pct(50)),
+      near(parseFloat(marks[0].style.width), pct(50)) && near(parseFloat(marks[1].style.left), pct(110)) &&
+      near(parseFloat(marks[1].style.width), pct(50)),
       env.errors.join(' | ') + ' ' + marks.map(at).join(' '));
   }
   {
@@ -654,7 +655,7 @@ run(async () => {
     await wait(50);
     t(n('renderer row replaced: the same pieces, the marks unchanged'),
       env.sb().progressBar === renderer && !row.isConnected && env.marks().length === 2 &&
-        near(parseFloat(env.marks()[1].style.left), (110 / 210) * 100), env.marks().map(at).join(' '));
+      near(parseFloat(env.marks()[1].style.left), (110 / 210) * 100), env.marks().map(at).join(' '));
     fresh.querySelector('[idomkey="chapter-0"]').style.marginRight = '30px';
     await wait(300);
     t(n('renderer row replaced: the new row is watched, its new gap moves the marks'),
@@ -825,7 +826,7 @@ run(async () => {
     await env.playTo(20);
     t(n('resized bar: shown again at its width, still not drawn again'),
       env.doc.getElementById('previewbar') === drawn && env.marks().length === 2 &&
-        near(parseFloat(env.marks()[1].style.left), (210 / 410) * 100), env.marks().map((m) => m.style.left).join());
+      near(parseFloat(env.marks()[1].style.left), (210 / 410) * 100), env.marks().map((m) => m.style.left).join());
   }
   {
     // A first piece YouTube keeps at 0 px, with its start time in the
@@ -869,7 +870,7 @@ run(async () => {
     const marks = env.marks();
     t(n('start times: each chapter spans its own times'),
       marks.length === 2 && near(parseFloat(marks[0].style.left), pct(75)) && near(parseFloat(marks[0].style.width), pct(25)) &&
-        near(parseFloat(marks[1].style.left), pct(110)) && near(parseFloat(marks[1].style.width), pct(62.5)),
+      near(parseFloat(marks[1].style.left), pct(110)) && near(parseFloat(marks[1].style.width), pct(62.5)),
       marks.map(at).join(' '));
     // The same number of chapters, other start times: drawn again by the new times.
     env.doc.querySelector('ytlr-multi-markers-player-bar-renderer').__instance =
@@ -897,7 +898,7 @@ run(async () => {
     const left = env.marks();
     t(n('start times: a chapter the bar leaves out is skipped, the others keep their pieces'),
       left.length === 2 && near(parseFloat(left[0].style.left), pct(75)) && near(parseFloat(left[0].style.width), pct(25)) &&
-        near(parseFloat(left[1].style.left), pct(110)) && near(parseFloat(left[1].style.width), pct(62.5)),
+      near(parseFloat(left[1].style.left), pct(110)) && near(parseFloat(left[1].style.width), pct(62.5)),
       left.map(at).join(' '));
   }
   {
@@ -959,10 +960,10 @@ run(async () => {
   {
     const env = await boot({}, [seg('sponsor', 30, 60)], { fastPoll: true });
     t(n('replay: drawn before the end'), !!env.overlay());
-    env.playerState(0);   // ENDED
+    env.playerState(0); // ENDED
     env.doc.querySelector('.bar-host').remove();
     await wait(50);
-    env.playerState(1);   // PLAYING again
+    env.playerState(1); // PLAYING again
     // Past the poll's tries: only an observer re-armed on PLAYING sees the new bar.
     const pollEnd = Date.now() + 5000;
     while (env.polls() > 0 && Date.now() < pollEnd) await wait(25);

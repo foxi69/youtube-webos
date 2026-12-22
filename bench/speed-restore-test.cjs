@@ -39,7 +39,7 @@ function setup(start) {
   };
   const run = (ms) => {
     const end = clock + ms;
-    for (;;) {
+    for (; ;) {
       let next = null;
       for (const v of timers.values()) if (v.at <= end && (!next || v.at < next.at)) next = v;
       if (!next) break;
@@ -63,7 +63,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
   {
     // The picture at 0, the player buffering at 11.2 s.
     const s = setup({ state: 3, t: AT, vt: 0 });
-    const watch = watchPosition(s.win, s.player, AT, () => {});
+    const watch = watchPosition(s.win, s.player, AT, () => { });
     t('the check says it runs', watch.running() === true);
     s.run(2000);
     t('not at once: the player may still seek by itself', s.player.seeks.length === 0, s.player.seeks.join());
@@ -94,27 +94,27 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
   {
     // Never recovers: a couple of tries, not a seek every few seconds for ever.
     const s = setup({ state: 3, t: AT, vt: 0 });
-    watchPosition(s.win, s.player, AT, () => {});
+    watchPosition(s.win, s.player, AT, () => { });
     s.run(60000);
     t('gives up after two tries', s.player.seeks.length === 2, s.player.seeks.join());
     t('and stops its timer', s.timers.size === 0, s.timers.size);
   }
   {
     const s = setup({ state: 3, t: AT, vt: AT });
-    watchPosition(s.win, s.player, AT, () => {});
+    watchPosition(s.win, s.player, AT, () => { });
     s.run(30000);
     t('buffering at the right place is left alone', s.player.seeks.length === 0, s.player.seeks.join());
   }
   {
     const s = setup({ state: 3, t: AT, vt: 0 });
     s.video.seeking = true;
-    watchPosition(s.win, s.player, AT, () => {});
+    watchPosition(s.win, s.player, AT, () => { });
     s.run(30000);
     t('a seek under way is left alone', s.player.seeks.length === 0, s.player.seeks.join());
   }
   {
     const s = setup({ state: 3, t: 1, vt: 0 });
-    watchPosition(s.win, s.player, 1, () => {});
+    watchPosition(s.win, s.player, 1, () => { });
     s.run(30000);
     t('the very start of a video is left alone', s.player.seeks.length === 0, s.player.seeks.join());
   }
@@ -122,21 +122,21 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     // No position to restore (a next video's quality check): the viewer seeked
     // to 60 s as it started, before the first tick.
     const s = setup({ state: 1, t: 60, vt: 60 });
-    watchPosition(s.win, s.player, null, () => {});
+    watchPosition(s.win, s.player, null, () => { });
     s.run(1000);
     t('no position to restore: a seek made as it starts is not undone', s.player.seeks.length === 0,
       s.player.seeks.join());
   }
   {
     const s = setup({ state: 3, t: AT, vt: 0 });
-    watchPosition(s.win, s.player, null, () => {});
+    watchPosition(s.win, s.player, null, () => { });
     s.run(4000);
     t('no position to restore: a stall is still started', s.player.seeks.join() === '10.7', s.player.seeks.join());
   }
   {
     // webOS 25 starts the reload up to 25 s early: back to the position, once.
     const s = setup({ state: -1, t: AT, vt: AT });
-    watchPosition(s.win, s.player, AT, () => {});
+    watchPosition(s.win, s.player, AT, () => { });
     s.player.state = 1;
     s.player.time = 2;
     s.video.currentTime = 2;
@@ -150,7 +150,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
   {
     // A second speed change stops the first one's check.
     const s = setup({ state: 3, t: AT, vt: 0 });
-    const stop = watchPosition(s.win, s.player, AT, () => {});
+    const stop = watchPosition(s.win, s.player, AT, () => { });
     stop();
     t('stop() ends the check', s.timers.size === 0, s.timers.size);
     s.run(10000);
@@ -161,7 +161,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     const s = setup({ state: 1, t: AT, vt: AT });
     let isLow = false;
     let caps = 0;
-    watchPosition(s.win, s.player, AT, () => {}, { isLow: () => isLow, setCap: () => { caps++; } });
+    watchPosition(s.win, s.player, AT, () => { }, { isLow: () => isLow, setCap: () => { caps++; } });
     s.run(3000);
     t('at the cap: nothing to do', caps === 0, caps);
     isLow = true;
@@ -182,7 +182,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     // cap's reload starts it again from 0 (webOS 25), so it is put back.
     const s = setup({ state: 1, t: 0.5, vt: 0.5 });
     let caps = 0;
-    watchPosition(s.win, s.player, null, () => {}, { isLow: () => caps === 0, setCap: () => { caps++; return true; } });
+    watchPosition(s.win, s.player, null, () => { }, { isLow: () => caps === 0, setCap: () => { caps++; return true; } });
     s.run(1750);
     s.player.time = 3;
     s.run(250);
@@ -201,7 +201,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     // Raised 1.5 s in: also put back, not played again from 0.
     const s = setup({ state: 1, t: 0.2, vt: 0.2 });
     let caps = 0;
-    watchPosition(s.win, s.player, null, () => {}, { isLow: () => caps === 0, setCap: () => { caps++; return true; } });
+    watchPosition(s.win, s.player, null, () => { }, { isLow: () => caps === 0, setCap: () => { caps++; return true; } });
     s.run(1750);
     s.player.time = 1.5;
     s.run(250);
@@ -215,7 +215,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     const s = setup({ state: 1, t: 0.5, vt: 0.5 });
     let caps = 0;
     let keys = 0;
-    watchPosition(s.win, s.player, null, () => {}, { isLow: () => caps === 0, setCap: () => { caps++; return true; }, keys: () => keys });
+    watchPosition(s.win, s.player, null, () => { }, { isLow: () => caps === 0, setCap: () => { caps++; return true; }, keys: () => keys });
     s.run(1750);
     s.player.time = 3;
     s.run(250);
@@ -239,14 +239,14 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     // Below the cap, the call sets no range (setCap: nothing); it loops.
     const s = setup({ state: 1, t: 0.2, vt: 0.2 });
     let caps = 0;
-    watchPosition(s.win, s.player, null, () => {}, { isLow: () => caps === 0, setCap: () => { caps++; }, keys: () => 0 }, 'abcdefghijk');
+    watchPosition(s.win, s.player, null, () => { }, { isLow: () => caps === 0, setCap: () => { caps++; }, keys: () => 0 }, 'abcdefghijk');
     loopRun(s, 26);
     t('a cap call that set no range: a loop is not moved on', s.player.seeks.length === 0, s.player.seeks.join());
   }
   {
     // A speed change 4 s into it, no cap at all; it loops.
     const s = setup({ state: 1, t: 4, vt: 4 });
-    watchPosition(s.win, s.player, 4, () => {}, { isLow: () => false, setCap: () => {}, keys: () => 0 }, 'abcdefghijk');
+    watchPosition(s.win, s.player, 4, () => { }, { isLow: () => false, setCap: () => { }, keys: () => 0 }, 'abcdefghijk');
     loopRun(s, 20);
     t('no cap set: a loop after a speed change is not moved on', s.player.seeks.length === 0, s.player.seeks.join());
   }
@@ -255,7 +255,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     // it: a wait that was started all the same would move it now.
     const s = setup({ state: 1, t: 3, vt: 3 });
     let caps = 0;
-    watchPosition(s.win, s.player, null, () => {}, { isLow: () => caps === 0, setCap: () => { caps++; }, keys: () => 0 }, 'abcdefghijk');
+    watchPosition(s.win, s.player, null, () => { }, { isLow: () => caps === 0, setCap: () => { caps++; }, keys: () => 0 }, 'abcdefghijk');
     s.run(2250);
     s.player.state = 3;
     s.player.time = 0;
@@ -263,7 +263,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     t('a cap call that set no range: buffering at 0 after it is not moved', caps === 1 && s.player.seeks.length === 0,
       `caps ${caps}, seeks ${s.player.seeks.join()}`);
     const b = setup({ state: 1, t: 40, vt: 40 });
-    watchPosition(b.win, b.player, 40, () => {}, { isLow: () => false, setCap: () => {}, keys: () => 0 }, 'abcdefghijk');
+    watchPosition(b.win, b.player, 40, () => { }, { isLow: () => false, setCap: () => { }, keys: () => 0 }, 'abcdefghijk');
     b.run(500);
     b.player.state = 3;
     b.player.time = 0;
@@ -275,7 +275,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     // buffering: the wait ran out meanwhile.
     const s = setup({ state: 1, t: 3, vt: 3 });
     let caps = 0;
-    watchPosition(s.win, s.player, null, () => {}, { isLow: () => caps === 0, setCap: () => { caps++; return true; }, keys: () => 0 }, 'abcdefghijk');
+    watchPosition(s.win, s.player, null, () => { }, { isLow: () => caps === 0, setCap: () => { caps++; return true; }, keys: () => 0 }, 'abcdefghijk');
     s.run(2250);
     const id = s.player.videoId;
     s.player.videoId = null;
@@ -289,7 +289,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     // Not named for a second only: the reload within the wait is still put back.
     const b = setup({ state: 1, t: 3, vt: 3 });
     let capsB = 0;
-    watchPosition(b.win, b.player, null, () => {}, { isLow: () => capsB === 0, setCap: () => { capsB++; return true; }, keys: () => 0 }, 'abcdefghijk');
+    watchPosition(b.win, b.player, null, () => { }, { isLow: () => capsB === 0, setCap: () => { capsB++; return true; }, keys: () => 0 }, 'abcdefghijk');
     b.run(2250);
     const at = b.player.time;
     b.player.videoId = null;
@@ -307,7 +307,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     let asked = 0;
     s.player.seekTo = () => { asked++; throw new Error('no seek'); };
     let threw = null;
-    const watch = watchPosition(s.win, s.player, null, () => {}, { isLow: () => caps === 0, setCap: () => { caps++; return true; }, keys: () => 0 }, 'abcdefghijk');
+    const watch = watchPosition(s.win, s.player, null, () => { }, { isLow: () => caps === 0, setCap: () => { caps++; return true; }, keys: () => 0 }, 'abcdefghijk');
     s.run(2250);
     s.player.state = 3;
     s.player.time = 0;
@@ -397,7 +397,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     // The wait (3 s) is over by the clock: nothing is moved.
     const s = setup({ state: 1, t: 0.5, vt: 0.5 });
     let caps = 0;
-    watchPosition(s.win, s.player, null, () => {}, { isLow: () => caps === 0, setCap: () => { caps++; return true; }, keys: () => 0 }, 'abcdefghijk');
+    watchPosition(s.win, s.player, null, () => { }, { isLow: () => caps === 0, setCap: () => { caps++; return true; }, keys: () => 0 }, 'abcdefghijk');
     s.run(1750);
     s.player.time = 3;
     s.run(250);
@@ -410,7 +410,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     // The same 1 s late only: the start over is still put back (within the wait).
     const b = setup({ state: 1, t: 0.5, vt: 0.5 });
     let capsB = 0;
-    watchPosition(b.win, b.player, null, () => {}, { isLow: () => capsB === 0, setCap: () => { capsB++; return true; }, keys: () => 0 }, 'abcdefghijk');
+    watchPosition(b.win, b.player, null, () => { }, { isLow: () => capsB === 0, setCap: () => { capsB++; return true; }, keys: () => 0 }, 'abcdefghijk');
     b.run(1750);
     b.player.time = 3;
     b.run(250);
@@ -424,7 +424,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     // The cap set (a range really asked for), no reload, then it loops on playing.
     const s = setup({ state: 1, t: 0.2, vt: 0.2 });
     let caps = 0;
-    watchPosition(s.win, s.player, null, () => {}, { isLow: () => caps === 0, setCap: () => { caps++; return true; }, keys: () => 0 }, 'abcdefghijk');
+    watchPosition(s.win, s.player, null, () => { }, { isLow: () => caps === 0, setCap: () => { caps++; return true; }, keys: () => 0 }, 'abcdefghijk');
     loopRun(s, 26);
     t('the cap set, the video loops while playing: not moved on', caps === 1 && s.player.seeks.length === 0, `caps ${caps}, seeks ${s.player.seeks.join()}`);
   }
@@ -433,7 +433,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     const s = setup({ state: 1, t: 5.6, vt: 5.6 });
     s.player.getDuration = () => 7;
     let caps = 0;
-    watchPosition(s.win, s.player, null, () => {}, { isLow: () => caps === 0, setCap: () => { caps++; return true; }, keys: () => 0 }, 'abcdefghijk');
+    watchPosition(s.win, s.player, null, () => { }, { isLow: () => caps === 0, setCap: () => { caps++; return true; }, keys: () => 0 }, 'abcdefghijk');
     s.run(2000);
     t('raised near the end', caps === 1, caps);
     s.player.time = 6.6;
@@ -449,7 +449,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     const b = setup({ state: 1, t: 5.6, vt: 5.6 });
     b.player.getDuration = () => 7;
     let capsB = 0;
-    watchPosition(b.win, b.player, null, () => {}, { isLow: () => capsB === 0, setCap: () => { capsB++; return true; }, keys: () => 0 }, 'abcdefghijk');
+    watchPosition(b.win, b.player, null, () => { }, { isLow: () => capsB === 0, setCap: () => { capsB++; return true; }, keys: () => 0 }, 'abcdefghijk');
     b.run(2000);
     b.stall(1000);
     b.player.state = 3;
@@ -465,7 +465,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     const s = setup({ state: 1, t: 2.5, vt: 2.5 });
     s.player.getDuration = () => 60;
     let caps = 0;
-    watchPosition(s.win, s.player, null, () => {}, { isLow: () => caps === 0, setCap: () => { caps++; return true; }, keys: () => 0 }, 'abcdefghijk');
+    watchPosition(s.win, s.player, null, () => { }, { isLow: () => caps === 0, setCap: () => { caps++; return true; }, keys: () => 0 }, 'abcdefghijk');
     s.run(1750);
     s.player.time = 3;
     s.run(250);
@@ -478,7 +478,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     // While playing, 0 is never taken for the reload (it reads 0 buffering).
     const s = setup({ state: 1, t: 0.5, vt: 0.5 });
     let caps = 0;
-    watchPosition(s.win, s.player, null, () => {}, { isLow: () => caps === 0, setCap: () => { caps++; return true; } });
+    watchPosition(s.win, s.player, null, () => { }, { isLow: () => caps === 0, setCap: () => { caps++; return true; } });
     s.run(1750);
     s.player.time = 3;
     s.run(250);
@@ -490,7 +490,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     // The cap set without a reload: nothing to put back.
     const s = setup({ state: 1, t: 0.5, vt: 0.5 });
     let caps = 0;
-    watchPosition(s.win, s.player, null, () => {}, { isLow: () => caps === 0, setCap: () => { caps++; return true; } });
+    watchPosition(s.win, s.player, null, () => { }, { isLow: () => caps === 0, setCap: () => { caps++; return true; } });
     s.run(2000);
     s.player.time = 4;
     s.run(12000);
@@ -505,7 +505,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     // The viewer's own seek back right after the cap (not to the start) stays.
     const s = setup({ state: 1, t: 30, vt: 30 });
     let caps = 0;
-    watchPosition(s.win, s.player, null, () => {}, { isLow: () => caps === 0, setCap: () => { caps++; return true; } });
+    watchPosition(s.win, s.player, null, () => { }, { isLow: () => caps === 0, setCap: () => { caps++; return true; } });
     s.run(2000);
     s.player.state = 3;
     s.player.time = 20;
@@ -518,7 +518,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     // The speed reload's own cap (onPlaying) at a position a few seconds in.
     const s = setup({ state: 3, t: 3.5, vt: 3.5 });
     let sets = 0;
-    watchPosition(s.win, s.player, 3.5, () => { sets++; return true; }, { isLow: () => false, setCap: () => {} });
+    watchPosition(s.win, s.player, 3.5, () => { sets++; return true; }, { isLow: () => false, setCap: () => { } });
     s.run(250);
     s.player.state = 1;
     s.run(250);
@@ -534,7 +534,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
   {
     const s = setup({ state: 3, t: AT, vt: 0 });
     s.player.getCurrentTime = () => { throw new Error('player gone'); };
-    watchPosition(s.win, s.player, AT, () => {});
+    watchPosition(s.win, s.player, AT, () => { });
     s.run(1000);
     t('a player that went away ends the check', s.timers.size === 0, s.timers.size);
   }
@@ -557,7 +557,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
   {
     // While the reload loads, the player may name no video yet.
     const s = setup({ state: -1, t: AT, vt: AT });
-    watchPosition(s.win, s.player, AT, () => {});
+    watchPosition(s.win, s.player, AT, () => { });
     s.player.videoId = '';
     s.run(1000);
     s.player.videoId = 'abcdefghijk';
@@ -608,14 +608,14 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     // onEnd: the check ending by itself, not stopped by the caller.
     const ends = [];
     const a = setup({ state: 3, t: AT, vt: AT });
-    watchPosition(a.win, a.player, AT, () => {}, null, 'abcdefghijk', () => ends.push('25 s'));
+    watchPosition(a.win, a.player, AT, () => { }, null, 'abcdefghijk', () => ends.push('25 s'));
     a.run(30000);
     const b = setup({ state: 3, t: AT, vt: AT });
-    watchPosition(b.win, b.player, AT, () => {}, null, 'abcdefghijk', () => ends.push('other video'));
+    watchPosition(b.win, b.player, AT, () => { }, null, 'abcdefghijk', () => ends.push('other video'));
     b.player.videoId = 'otherother1';
     b.run(500);
     const c = setup({ state: 3, t: AT, vt: AT });
-    const stop = watchPosition(c.win, c.player, AT, () => {}, null, 'abcdefghijk', () => ends.push('stopped'));
+    const stop = watchPosition(c.win, c.player, AT, () => { }, null, 'abcdefghijk', () => ends.push('stopped'));
     stop();
     c.run(30000);
     t('onEnd runs when the check ends by itself, not when it is stopped',

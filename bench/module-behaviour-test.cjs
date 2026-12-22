@@ -17,7 +17,7 @@ function boot(cfg, html, url) {
     url,
     xhr: class {
       open(m, u) { this._u = u; } send() { probed.push(this._u); if (this.onerror) this.onerror(); }
-      setRequestHeader() {} getResponseHeader() { return null; } addEventListener() {}
+      setRequestHeader() { } getResponseHeader() { return null; } addEventListener() { }
     },
     config: Object.assign({
       enableAdBlock: true, enableLegacyEmojiFix: false, enableSponsorBlock: false,
@@ -33,7 +33,7 @@ function boot(cfg, html, url) {
       win.Element.prototype.getBoundingClientRect = function () {
         return { top: 0, left: 0, right: 200, bottom: 100, width: 200, height: 100, x: 0, y: 0 };
       };
-      win.Element.prototype.scrollIntoView = function () {};
+      win.Element.prototype.scrollIntoView = function () { };
       // jsdom never loads images, so the module's WebP feature-detect would await a
       // promise that never settles and no upgrade would ever run. Resolve it as
       // "no webp", which is the Chromium 38 answer anyway. Tiles on screen are
@@ -59,9 +59,19 @@ run(async () => {
   const pad = 'z'.repeat(600);
   const tileResponse = (NS, ids) => NS({
     responseContext: { _pad: pad },
-    contents: { anything: { items: ids.map((id) => ({ tileRenderer: { header: { tileHeaderRenderer: {
-      thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg', width: 480, height: 360 }] }
-    } } } })) } }
+    contents: {
+      anything: {
+        items: ids.map((id) => ({
+          tileRenderer: {
+            header: {
+              tileHeaderRenderer: {
+                thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg', width: 480, height: 360 }] }
+              }
+            }
+          }
+        }))
+      }
+    }
   });
   const urlsOf = (out) => out.contents.anything.items.map(
     (it) => it.tileRenderer.header.tileHeaderRenderer.thumbnail.thumbnails[0].url);
@@ -146,7 +156,7 @@ run(async () => {
       const it = d.createElement('div');
       it.setAttribute('role', 'menuitem');
       it.setAttribute('tabindex', '0');
-      const inner = d.createElement('span');       // focus lands on a child
+      const inner = d.createElement('span'); // focus lands on a child
       inner.setAttribute('tabindex', '0');
       it.appendChild(inner);
       panel.appendChild(it); items.push({ it, inner });
@@ -170,15 +180,17 @@ run(async () => {
     // with a plain object for the "real press" cases; the dispatch path is still
     // exercised by the synthetic-marker case below.
     const key = (code, synthetic) => {
-      const e = { isTrusted: true, keyCode: code,
-                  key: code === 40 ? 'ArrowDown' : code === 38 ? 'ArrowUp' : 'Enter',
-                  preventDefault() {}, stopPropagation() {} };
+      const e = {
+        isTrusted: true, keyCode: code,
+        key: code === 40 ? 'ArrowDown' : code === 38 ? 'ArrowUp' : 'Enter',
+        preventDefault() { }, stopPropagation() { }
+      };
       if (synthetic) e.__foxtendedSynthetic = true;
       ryd.handleNavigation(e);
       return e;
     };
     const before = ryd.focusedIndex;
-    key(40);   // ArrowDown
+    key(40); // ArrowDown
     await tick();
     t('ArrowDown advances the focused item', ryd.focusedIndex === (before + 1) % 4,
       `${before} -> ${ryd.focusedIndex}`);
@@ -218,11 +230,11 @@ run(async () => {
     const p = win.document.getElementById('ytlr-player__player-container-player');
     let q = start, set = 0;
     Object.assign(p, {
-      setPlaybackQualityRange() { set++; q = 'hd1440'; }, setPlaybackQuality() {},
+      setPlaybackQualityRange() { set++; q = 'hd1440'; }, setPlaybackQuality() { },
       getPlaybackQuality: () => q, getPlaybackQualityLabel: () => q,
       getAvailableQualityLevels: () => ['hd1440', 'hd1080', 'hd720', 'auto'],
       getVideoData: () => ({ video_id: 'abc' }), getPlayerState: () => 1,
-      pauseVideo() {}, playVideo() {}, isInline: () => false, addEventListener() {}
+      pauseVideo() { }, playVideo() { }, isInline: () => false, addEventListener() { }
     });
     win.dispatchEvent(new win.CustomEvent('yt-navigate-finish', { detail: { pageType: 'watch' } }));
     await wait(300);
@@ -239,11 +251,11 @@ run(async () => {
     const p = win.document.getElementById('ytlr-player__player-container-player');
     let q = 'hd720', set = 0, paused = 0;
     Object.assign(p, {
-      setPlaybackQualityRange() { set++; if (moves) q = 'hd1440'; }, setPlaybackQuality() {},
+      setPlaybackQualityRange() { set++; if (moves) q = 'hd1440'; }, setPlaybackQuality() { },
       getPlaybackQuality: () => q, getPlaybackQualityLabel: () => q,
       getAvailableQualityLevels: () => levels,
       getVideoData: () => ({ video_id: 'abc' }), getPlayerState: () => 1,
-      pauseVideo() { paused++; }, playVideo() {}, isInline: () => false, addEventListener() {}
+      pauseVideo() { paused++; }, playVideo() { }, isInline: () => false, addEventListener() { }
     });
     win.dispatchEvent(new win.CustomEvent('yt-navigate-finish', { detail: { pageType: 'watch' } }));
     await wait(300);

@@ -100,7 +100,7 @@ export class ResolveCommandRegistry {
       typeof target.instance === 'object' &&
       target.instance !== null &&
       typeof (target.instance as Record<string, unknown>).resolveCommand ===
-        'function'
+      'function'
     );
   }
 

@@ -46,10 +46,10 @@ function boot(cfg, { copySize = 1000 } = {}) {
     evaluate: false
   });
   const win = page.win;
-  win.XMLHttpRequest = class { open() {} send() {} setRequestHeader() {} getResponseHeader() { return null; } addEventListener() {} };
+  win.XMLHttpRequest = class { open() { } send() { } setRequestHeader() { } getResponseHeader() { return null; } addEventListener() { } };
   let rafQ = [];
   win.requestAnimationFrame = (cb) => { rafQ.push(cb); return rafQ.length; };
-  win.cancelAnimationFrame = () => {};
+  win.cancelAnimationFrame = () => { };
   win.localStorage.setItem('foxtended-configuration', JSON.stringify(Object.assign({
     enableAdBlock: true, enableLegacyEmojiFix: false, enableSponsorBlock: false,
     enableReturnYouTubeDislike: false, thumbnailQuality: 'off', enableAutoLogin: false,
@@ -105,7 +105,7 @@ function boot(cfg, { copySize = 1000 } = {}) {
       setTimeout(() => done({ size: copySize, src }), 0);
     };
     win.URL.createObjectURL = (b) => 'blob:https://www.youtube.com/COPY#' + encodeURIComponent(b.src);
-    win.URL.revokeObjectURL = () => {};
+    win.URL.revokeObjectURL = () => { };
   } else {
     win.HTMLCanvasElement.prototype.toBlob = undefined;
     win.HTMLCanvasElement.prototype.toDataURL = function () {
@@ -123,16 +123,33 @@ function boot(cfg, { copySize = 1000 } = {}) {
 }
 
 function tile(id, title) {
-  return { tileRenderer: {
-    contentId: id, contentType: 'TILE_CONTENT_TYPE_VIDEO',
-    onSelectCommand: { watchEndpoint: { videoId: id } },
-    header: { tileHeaderRenderer: { thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg' }] } } },
-    metadata: { tileMetadataRenderer: { title: { simpleText: title },
-      lines: [{ lineRenderer: { items: [{ lineItemRenderer: { text: { runs: [{ text: 'Channel' }] } } }] } }] } }
-  } };
+  return {
+    tileRenderer: {
+      contentId: id, contentType: 'TILE_CONTENT_TYPE_VIDEO',
+      onSelectCommand: { watchEndpoint: { videoId: id } },
+      header: { tileHeaderRenderer: { thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg' }] } } },
+      metadata: {
+        tileMetadataRenderer: {
+          title: { simpleText: title },
+          lines: [{ lineRenderer: { items: [{ lineItemRenderer: { text: { runs: [{ text: 'Channel' }] } } }] } }]
+        }
+      }
+    }
+  };
 }
-const browse = (items) => ({ responseContext: { _pad: pad }, contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: {
-  sectionListRenderer: { contents: [{ shelfRenderer: { content: { horizontalListRenderer: { items } } } }] } } } } } } });
+const browse = (items) => ({
+  responseContext: { _pad: pad }, contents: {
+    tvBrowseRenderer: {
+      content: {
+        tvSurfaceContentRenderer: {
+          content: {
+            sectionListRenderer: { contents: [{ shelfRenderer: { content: { horizontalListRenderer: { items } } } }] }
+          }
+        }
+      }
+    }
+  }
+});
 const itemsOf = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content
   .sectionListRenderer.contents[0].shelfRenderer.content.horizontalListRenderer.items;
 const tileTitle = (item) => item.tileRenderer.metadata.tileMetadataRenderer.title.simpleText;

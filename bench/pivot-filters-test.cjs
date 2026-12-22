@@ -42,17 +42,37 @@ function boot(cfg, aiIds) {
 }
 
 function tile(id) {
-  return { tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT', contentType: 'TILE_CONTENT_TYPE_VIDEO', contentId: id,
-    onSelectCommand: { watchEndpoint: { videoId: id } },
-    header: { tileHeaderRenderer: { thumbnailOverlays: [{ thumbnailOverlayTimeStatusRenderer: { text: { simpleText: '10:00' } } }] } },
-    metadata: { tileMetadataRenderer: { title: { simpleText: 'Video ' + id }, lines: [
-      { lineRenderer: { items: [{ lineItemRenderer: { text: { runs: [{ text: 'Some Channel' }] } } }] } }] } } } };
+  return {
+    tileRenderer: {
+      style: 'TILE_STYLE_YTLR_DEFAULT', contentType: 'TILE_CONTENT_TYPE_VIDEO', contentId: id,
+      onSelectCommand: { watchEndpoint: { videoId: id } },
+      header: { tileHeaderRenderer: { thumbnailOverlays: [{ thumbnailOverlayTimeStatusRenderer: { text: { simpleText: '10:00' } } }] } },
+      metadata: {
+        tileMetadataRenderer: {
+          title: { simpleText: 'Video ' + id }, lines: [
+            { lineRenderer: { items: [{ lineItemRenderer: { text: { runs: [{ text: 'Some Channel' }] } } }] } }]
+        }
+      }
+    }
+  };
 }
 function liveLockup(id) {
-  return { lockupViewModel: { contentId: id, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
-    contentImage: { thumbnailViewModel: { overlays: [{ thumbnailBottomOverlayViewModel: { badges: [
-      { thumbnailBadgeViewModel: { text: 'LIVE', badgeStyle: 'THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE' } }] } }] } },
-    rendererContext: { commandContext: { onTap: { innertubeCommand: { watchEndpoint: { videoId: id } } } } } } };
+  return {
+    lockupViewModel: {
+      contentId: id, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
+      contentImage: {
+        thumbnailViewModel: {
+          overlays: [{
+            thumbnailBottomOverlayViewModel: {
+              badges: [
+                { thumbnailBadgeViewModel: { text: 'LIVE', badgeStyle: 'THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE' } }]
+            }
+          }]
+        }
+      },
+      rendererContext: { commandContext: { onTap: { innertubeCommand: { watchEndpoint: { videoId: id } } } } }
+    }
+  };
 }
 function short(id) {
   return { reelItemRenderer: { videoId: id, navigationEndpoint: { reelWatchEndpoint: { videoId: id } } } };
@@ -65,10 +85,22 @@ function upcomingTile(id) {
 }
 // A members-only video: the badge in the lockup's metadata row.
 function membersLockup(id) {
-  return { lockupViewModel: { contentId: id, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
-    metadata: { lockupMetadataViewModel: { metadata: { contentMetadataViewModel: { metadataRows: [
-      { badges: [{ badgeViewModel: { badgeStyle: 'BADGE_STYLE_TYPE_MEMBERS_ONLY' } }] }] } } } },
-    rendererContext: { commandContext: { onTap: { innertubeCommand: { watchEndpoint: { videoId: id } } } } } } };
+  return {
+    lockupViewModel: {
+      contentId: id, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
+      metadata: {
+        lockupMetadataViewModel: {
+          metadata: {
+            contentMetadataViewModel: {
+              metadataRows: [
+                { badges: [{ badgeViewModel: { badgeStyle: 'BADGE_STYLE_TYPE_MEMBERS_ONLY' } }] }]
+            }
+          }
+        }
+      },
+      rendererContext: { commandContext: { onTap: { innertubeCommand: { watchEndpoint: { videoId: id } } } } }
+    }
+  };
 }
 
 // A watch-next response: a row of videos beside the player.
@@ -76,12 +108,28 @@ function next() {
   return {
     responseContext: { _pad: pad },
     currentVideoEndpoint: { watchEndpoint: { videoId: 'current0001' } },
-    contents: { singleColumnWatchNextResults: { pivot: { sectionListRenderer: { contents: [
-      { shelfRenderer: { title: { runs: [{ text: 'Up next' }] }, content: { horizontalListRenderer: { items: [
-        tile('plainvideo1'), tile('aivideo0001'), short('shortvideo1'), liveLockup('livevideo01'),
-        upcomingTile('upcoming001'), membersLockup('members0001'), tile('plainvideo2')
-      ] } } } }
-    ] } } } }
+    contents: {
+      singleColumnWatchNextResults: {
+        pivot: {
+          sectionListRenderer: {
+            contents: [
+              {
+                shelfRenderer: {
+                  title: { runs: [{ text: 'Up next' }] }, content: {
+                    horizontalListRenderer: {
+                      items: [
+                        tile('plainvideo1'), tile('aivideo0001'), short('shortvideo1'), liveLockup('livevideo01'),
+                        upcomingTile('upcoming001'), membersLockup('members0001'), tile('plainvideo2')
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
   };
 }
 const idsBeside = (r) => r.contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents[0]
@@ -112,8 +160,10 @@ for (const [name, cfg, gone] of cases) {
   t('with these filters off every video beside the player stays', JSON.stringify(ids) === JSON.stringify(ALL), ids.join(','));
 }
 {
-  const { parse } = boot({ enableAdBlock: false, aiVideos: 'remove', removeGlobalShorts: true, removeLiveVideos: true,
-    removeUpcomingVideos: true, removeMembersOnly: true }, ['aivideo0001']);
+  const { parse } = boot({
+    enableAdBlock: false, aiVideos: 'remove', removeGlobalShorts: true, removeLiveVideos: true,
+    removeUpcomingVideos: true, removeMembersOnly: true
+  }, ['aivideo0001']);
   const ids = idsBeside(parse(next()));
   t('with Ad Blocking off they do nothing, as elsewhere', JSON.stringify(ids) === JSON.stringify(ALL), ids.join(','));
 }

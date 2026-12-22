@@ -9,7 +9,6 @@
  */
 const { createReporter, flavorFromArgs, bootPage, wait, UA, setting } = require('./harness.cjs');
 
-
 // `modern`: the bundle, in a Chrome 87 environment.
 // A legacy run has no environment applied (see boot); the user agent
 // is webOS 23 on both.

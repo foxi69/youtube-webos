@@ -76,7 +76,7 @@ run(async () => {
     const { win, pump } = boot(() => new Promise((res) => { resolveFetch = res; }));
     await wait(800); pump();
     openPanel(win);
-    await wait(700); pump(); await wait(100);   // observeBodyForPanel polls at 500ms
+    await wait(700); pump(); await wait(100); // observeBodyForPanel polls at 500ms
 
     t('slow API: factoid injected before the fetch returns', !!factoid(win),
       'instance=' + !!win.returnYouTubeDislike +
@@ -119,7 +119,8 @@ run(async () => {
   // ---- 3. Healthy API: unchanged behaviour ----
   {
     const { win, pump } = boot(() => Promise.resolve({
-      ok: true, status: 200, json: () => Promise.resolve({ dislikes: 12 }) }));
+      ok: true, status: 200, json: () => Promise.resolve({ dislikes: 12 })
+    }));
     await wait(800); pump();
     openPanel(win);
     await wait(700); pump(); await wait(100);
@@ -131,7 +132,8 @@ run(async () => {
   // ---- 4. A genuine zero must still read as 0 ----
   {
     const { win, pump } = boot(() => Promise.resolve({
-      ok: true, status: 200, json: () => Promise.resolve({ dislikes: 0 }) }));
+      ok: true, status: 200, json: () => Promise.resolve({ dislikes: 0 })
+    }));
     await wait(800); pump();
     openPanel(win);
     await wait(700); pump(); await wait(100);
@@ -141,7 +143,8 @@ run(async () => {
   // ---- 5. YouTube in Hungarian: Hungarian label and number format ----
   {
     const { win, pump } = boot(() => Promise.resolve({
-      ok: true, status: 200, json: () => Promise.resolve({ dislikes: 4321 }) }), 'hu');
+      ok: true, status: 200, json: () => Promise.resolve({ dislikes: 4321 })
+    }), 'hu');
     await wait(800); pump();
     openPanel(win);
     await wait(700); pump(); await wait(100);

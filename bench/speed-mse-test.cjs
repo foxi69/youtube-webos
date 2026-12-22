@@ -88,12 +88,12 @@ function makeWin() {
   accessor(HTMLMediaElement.prototype, 'playbackRate', '_rate');
   Object.defineProperty(HTMLMediaElement.prototype, 'buffered', { configurable: true, get() { return ranges(this._buf); } });
   Object.defineProperty(HTMLMediaElement.prototype, 'seekable', { configurable: true, get() { return ranges([[0, 30]]); } });
-  class HTMLVideoElement extends HTMLMediaElement {}
+  class HTMLVideoElement extends HTMLMediaElement { }
 
   let n = 0;
   const URL = {
     createObjectURL: () => `blob:${++n}`,
-    revokeObjectURL: () => {}
+    revokeObjectURL: () => { }
   };
   return { MediaSource, HTMLMediaElement, HTMLVideoElement, SourceBuffer, URL, EventTarget, Event };
 }
@@ -213,7 +213,7 @@ run(async () => {
     v.appendBuffer(init.subarray(0, 30));
     t('video: an init split across appends is reported and appended unchanged',
       env.errors.length === 2 && /split/.test(env.errors[0].message) && /mdhd/.test(env.errors[1].message) &&
-        v.appends[2].length === 20 && v.appends[3].length === 30, env.errors.map((e) => e.message).join(' | '));
+      v.appends[2].length === 20 && v.appends[3].length === 30, env.errors.map((e) => e.message).join(' | '));
     // webOS 5 (#97): a piece from the middle of a WebM cluster or an MP4
     // fragment, whose bytes read as an element or box too big for a number.
     // Media to append unchanged, not an error that drops the speed to 1x.
@@ -224,7 +224,7 @@ run(async () => {
     v.appendBuffer(midMp4);
     t('video: a mid-segment piece is appended unchanged, with no error',
       env.errors.length === 0 && webm.appends[1].length === midWebm.length && webm.appends[1].every((b, i) => b === midWebm[i]) &&
-        v.appends[4].length === midMp4.length && v.appends[4].every((b, i) => b === midMp4[i]),
+      v.appends[4].length === midMp4.length && v.appends[4].every((b, i) => b === midMp4[i]),
       env.errors.map((e) => e.message).join(' | '));
     v.timestampOffset = 15;
     t('video: timestampOffset in content time (15 s is 10 s of element time)', v._tso === 10 && v.timestampOffset === 15);
@@ -312,7 +312,7 @@ run(async () => {
     const opus = sink.pushed.slice(-3);
     t('audio WebM: Opus configured, frames with durations from the next frame (the last as the one before)',
       sink.configs[1].codec === 'opus' && opus.map((f) => f.pts).join() === '1,1.02,1.04' &&
-        opus.every((f) => Math.abs(f.duration - 0.02) < 1e-9), opus.map((f) => `${f.pts}/${f.duration}`).join(' '));
+      opus.every((f) => Math.abs(f.duration - 0.02) < 1e-9), opus.map((f) => `${f.pts}/${f.duration}`).join(' '));
 
     // Init and media in one append, as the first append can be.
     a.changeType(AUDIO_MP4);
@@ -323,7 +323,7 @@ run(async () => {
     const both = sink.pushed.slice(before);
     t('audio: init and media in one append: configured, and the frames at their time plus timestampOffset',
       sink.configs.length === 3 && both.length === 2 && both[0].pts === 50 &&
-        Math.abs(both[1].pts - (50 + 1024 / MP4_TIMESCALE)) < 1e-9, both.map((f) => f.pts).join());
+      Math.abs(both[1].pts - (50 + 1024 / MP4_TIMESCALE)) < 1e-9, both.map((f) => f.pts).join());
 
     // A video init on the audio SourceBuffer: not audio the engine can play.
     env.errors.length = 0;

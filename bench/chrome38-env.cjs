@@ -16,61 +16,61 @@ function applyChrome38Downgrade(win) {
   };
 
   // --- Statics added after Chrome 38 ---
-  rm(win.Object, 'assign', 'Object.assign');              // Chrome 45
-  rm(win.Object, 'entries', 'Object.entries');            // Chrome 54
-  rm(win.Object, 'values', 'Object.values');              // Chrome 54
-  rm(win.Object, 'fromEntries', 'Object.fromEntries');    // Chrome 73
+  rm(win.Object, 'assign', 'Object.assign'); // Chrome 45
+  rm(win.Object, 'entries', 'Object.entries'); // Chrome 54
+  rm(win.Object, 'values', 'Object.values'); // Chrome 54
+  rm(win.Object, 'fromEntries', 'Object.fromEntries'); // Chrome 73
   rm(win.Object, 'getOwnPropertyDescriptors', 'Object.getOwnPropertyDescriptors'); // 54
-  rm(win.Object, 'hasOwn', 'Object.hasOwn');              // Chrome 93
-  rm(win.Array, 'from', 'Array.from');                    // Chrome 45
-  rm(win.Array, 'of', 'Array.of');                        // Chrome 45
-  rm(win.String, 'raw', 'String.raw');                    // Chrome 41
+  rm(win.Object, 'hasOwn', 'Object.hasOwn'); // Chrome 93
+  rm(win.Array, 'from', 'Array.from'); // Chrome 45
+  rm(win.Array, 'of', 'Array.of'); // Chrome 45
+  rm(win.String, 'raw', 'String.raw'); // Chrome 41
 
   // --- Array.prototype ---
-  rm(win.Array.prototype, 'find', 'Array#find');          // Chrome 45
+  rm(win.Array.prototype, 'find', 'Array#find'); // Chrome 45
   rm(win.Array.prototype, 'findIndex', 'Array#findIndex');// Chrome 45
-  rm(win.Array.prototype, 'includes', 'Array#includes');  // Chrome 47
-  rm(win.Array.prototype, 'flat', 'Array#flat');          // Chrome 69
-  rm(win.Array.prototype, 'flatMap', 'Array#flatMap');    // Chrome 69
-  rm(win.Array.prototype, 'at', 'Array#at');              // Chrome 92
+  rm(win.Array.prototype, 'includes', 'Array#includes'); // Chrome 47
+  rm(win.Array.prototype, 'flat', 'Array#flat'); // Chrome 69
+  rm(win.Array.prototype, 'flatMap', 'Array#flatMap'); // Chrome 69
+  rm(win.Array.prototype, 'at', 'Array#at'); // Chrome 92
 
   // --- String.prototype ---
   rm(win.String.prototype, 'startsWith', 'String#startsWith'); // Chrome 41
-  rm(win.String.prototype, 'endsWith', 'String#endsWith');     // Chrome 41
-  rm(win.String.prototype, 'includes', 'String#includes');     // Chrome 41
-  rm(win.String.prototype, 'repeat', 'String#repeat');         // Chrome 41
-  rm(win.String.prototype, 'padStart', 'String#padStart');     // Chrome 57
-  rm(win.String.prototype, 'padEnd', 'String#padEnd');         // Chrome 57
-  rm(win.String.prototype, 'trimStart', 'String#trimStart');   // Chrome 66
-  rm(win.String.prototype, 'trimEnd', 'String#trimEnd');       // Chrome 66
-  rm(win.String.prototype, 'matchAll', 'String#matchAll');     // Chrome 73
+  rm(win.String.prototype, 'endsWith', 'String#endsWith'); // Chrome 41
+  rm(win.String.prototype, 'includes', 'String#includes'); // Chrome 41
+  rm(win.String.prototype, 'repeat', 'String#repeat'); // Chrome 41
+  rm(win.String.prototype, 'padStart', 'String#padStart'); // Chrome 57
+  rm(win.String.prototype, 'padEnd', 'String#padEnd'); // Chrome 57
+  rm(win.String.prototype, 'trimStart', 'String#trimStart'); // Chrome 66
+  rm(win.String.prototype, 'trimEnd', 'String#trimEnd'); // Chrome 66
+  rm(win.String.prototype, 'matchAll', 'String#matchAll'); // Chrome 73
   rm(win.String.prototype, 'replaceAll', 'String#replaceAll'); // Chrome 85
-  rm(win.String.prototype, 'at', 'String#at');                 // Chrome 92
+  rm(win.String.prototype, 'at', 'String#at'); // Chrome 92
 
   // --- Promise combinators after 38 (base Promise exists in Chrome 32) ---
-  rm(win.Promise, 'allSettled', 'Promise.allSettled');    // Chrome 76
-  rm(win.Promise, 'any', 'Promise.any');                  // Chrome 85
+  rm(win.Promise, 'allSettled', 'Promise.allSettled'); // Chrome 76
+  rm(win.Promise, 'any', 'Promise.any'); // Chrome 85
   rm(win.Promise.prototype, 'finally', 'Promise#finally');// Chrome 63
 
   // --- Object/other ---
-  rm(win, 'globalThis', 'globalThis');                    // Chrome 71
-  rm(win, 'queueMicrotask', 'queueMicrotask');            // Chrome 71
-  rm(win, 'BigInt', 'BigInt');                            // Chrome 67
-  rm(win, 'Proxy', 'Proxy');                              // Chrome 49
-  rm(win, 'Reflect', 'Reflect');                          // Chrome 49
-  rm(win, 'AbortController', 'AbortController');          // Chrome 66
-  rm(win, 'AbortSignal', 'AbortSignal');                  // Chrome 66
+  rm(win, 'globalThis', 'globalThis'); // Chrome 71
+  rm(win, 'queueMicrotask', 'queueMicrotask'); // Chrome 71
+  rm(win, 'BigInt', 'BigInt'); // Chrome 67
+  rm(win, 'Proxy', 'Proxy'); // Chrome 49
+  rm(win, 'Reflect', 'Reflect'); // Chrome 49
+  rm(win, 'AbortController', 'AbortController'); // Chrome 66
+  rm(win, 'AbortSignal', 'AbortSignal'); // Chrome 66
   rm(win, 'IntersectionObserver', 'IntersectionObserver');// Chrome 51
-  rm(win, 'ResizeObserver', 'ResizeObserver');            // Chrome 64
-  rm(win, 'URLSearchParams', 'URLSearchParams');          // Chrome 49
+  rm(win, 'ResizeObserver', 'ResizeObserver'); // Chrome 64
+  rm(win, 'URLSearchParams', 'URLSearchParams'); // Chrome 49
   rm(win.URL && win.URL.prototype, 'searchParams', 'URL#searchParams'); // Chrome 51
-  rm(win, 'fetch', 'fetch');                              // Chrome 42
+  rm(win, 'fetch', 'fetch'); // Chrome 42
   rm(win, 'Headers', 'Headers'); rm(win, 'Request', 'Request'); rm(win, 'Response', 'Response');
   rm(win, 'CustomElementRegistry', 'CustomElementRegistry');
-  rm(win, 'customElements', 'customElements');            // Chrome 54
+  rm(win, 'customElements', 'customElements'); // Chrome 54
   rm(win.Element.prototype, 'closest', 'Element#closest');// Chrome 41
   rm(win.Element.prototype, 'matches', 'Element#matches');// Chrome 34 (prefixed <34)
-  rm(win.Element.prototype, 'append', 'Element#append');  // Chrome 54
+  rm(win.Element.prototype, 'append', 'Element#append'); // Chrome 54
   rm(win.Element.prototype, 'remove', 'Element#remove');
   rm(win.Element.prototype, 'toggleAttribute', 'Element#toggleAttribute');
   rm(win.Node.prototype, 'isConnected', 'Node#isConnected'); // Chrome 51
@@ -85,7 +85,7 @@ function applyChrome38Downgrade(win) {
   // core-js's web.dom-collections.iterator used to paper over this.
   if (win.Symbol && win.Symbol.iterator) {
     for (const ctor of ['NodeList', 'HTMLCollection', 'DOMTokenList', 'DOMStringList',
-                        'FileList', 'NamedNodeMap', 'CSSRuleList', 'StyleSheetList']) {
+      'FileList', 'NamedNodeMap', 'CSSRuleList', 'StyleSheetList']) {
       const C = win[ctor];
       if (C && C.prototype && C.prototype[win.Symbol.iterator]) {
         try { delete C.prototype[win.Symbol.iterator]; del.push(ctor + '[Symbol.iterator]'); }
@@ -160,32 +160,32 @@ function applyChrome87Downgrade(win) {
     }
   };
   const A = win.Array.prototype;
-  rm(A, 'at', 'Array#at');                                // Chrome 92
-  rm(A, 'findLast', 'Array#findLast');                    // Chrome 97
-  rm(A, 'findLastIndex', 'Array#findLastIndex');          // Chrome 97
-  rm(A, 'toSorted', 'Array#toSorted');                    // Chrome 110
-  rm(A, 'toReversed', 'Array#toReversed');                // Chrome 110
-  rm(A, 'toSpliced', 'Array#toSpliced');                  // Chrome 110
-  rm(A, 'with', 'Array#with');                            // Chrome 110
-  rm(win.Array, 'fromAsync', 'Array.fromAsync');          // Chrome 121
-  rm(win.String.prototype, 'at', 'String#at');            // Chrome 92
+  rm(A, 'at', 'Array#at'); // Chrome 92
+  rm(A, 'findLast', 'Array#findLast'); // Chrome 97
+  rm(A, 'findLastIndex', 'Array#findLastIndex'); // Chrome 97
+  rm(A, 'toSorted', 'Array#toSorted'); // Chrome 110
+  rm(A, 'toReversed', 'Array#toReversed'); // Chrome 110
+  rm(A, 'toSpliced', 'Array#toSpliced'); // Chrome 110
+  rm(A, 'with', 'Array#with'); // Chrome 110
+  rm(win.Array, 'fromAsync', 'Array.fromAsync'); // Chrome 121
+  rm(win.String.prototype, 'at', 'String#at'); // Chrome 92
   rm(win.String.prototype, 'isWellFormed', 'String#isWellFormed'); // Chrome 111
   rm(win.String.prototype, 'toWellFormed', 'String#toWellFormed'); // Chrome 111
-  rm(win.Object, 'hasOwn', 'Object.hasOwn');              // Chrome 93
-  rm(win.Object, 'groupBy', 'Object.groupBy');            // Chrome 117
-  rm(win.Map, 'groupBy', 'Map.groupBy');                  // Chrome 117
+  rm(win.Object, 'hasOwn', 'Object.hasOwn'); // Chrome 93
+  rm(win.Object, 'groupBy', 'Object.groupBy'); // Chrome 117
+  rm(win.Map, 'groupBy', 'Map.groupBy'); // Chrome 117
   rm(win.Promise, 'withResolvers', 'Promise.withResolvers'); // Chrome 119
   for (const m of ['union', 'intersection', 'difference', 'symmetricDifference', 'isSubsetOf', 'isSupersetOf', 'isDisjointFrom']) {
-    rm(win.Set.prototype, m, 'Set#' + m);                 // Chrome 122
+    rm(win.Set.prototype, m, 'Set#' + m); // Chrome 122
   }
   const typed = win.Uint8Array && Object.getPrototypeOf(win.Uint8Array.prototype);
   for (const m of ['at', 'findLast', 'findLastIndex', 'toSorted', 'toReversed', 'with']) {
-    rm(typed, m, 'TypedArray#' + m);                      // Chrome 92-110
+    rm(typed, m, 'TypedArray#' + m); // Chrome 92-110
   }
-  rm(win, 'structuredClone', 'structuredClone');          // Chrome 98
+  rm(win, 'structuredClone', 'structuredClone'); // Chrome 98
   if (win.AbortSignal) {
     rm(win.AbortSignal, 'timeout', 'AbortSignal.timeout'); // Chrome 103
-    rm(win.AbortSignal, 'any', 'AbortSignal.any');         // Chrome 116
+    rm(win.AbortSignal, 'any', 'AbortSignal.any'); // Chrome 116
     rm(win.AbortSignal.prototype, 'throwIfAborted', 'AbortSignal#throwIfAborted'); // Chrome 100
   }
   // jsdom has it on Crypto.prototype, not on the instance.

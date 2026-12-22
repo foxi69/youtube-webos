@@ -139,10 +139,12 @@ export function closeSearchOverVideo(repeat) {
     if (!active || turn !== closeTurn) return;
     // shortcut: a playlist is not carried along, add its id when someone misses it.
     const command = watchPageGone
-      ? { watchEndpoint: {
-        videoId: document.getElementById(SELECTORS.PLAYER_ID).getVideoData().video_id,
-        startTimeSeconds: Math.floor(getVideo().currentTime)
-      } }
+      ? {
+        watchEndpoint: {
+          videoId: document.getElementById(SELECTORS.PLAYER_ID).getVideoData().video_id,
+          startTimeSeconds: Math.floor(getVideo().currentTime)
+        }
+      }
       : { signalAction: { signal: 'HISTORY_BACK' } };
     sentAt = Date.now();
     openedAgain = watchPageGone ? command.watchEndpoint.videoId : '';

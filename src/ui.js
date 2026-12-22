@@ -106,24 +106,24 @@ const shortcutCache = {};
 const shortcutKeys = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'red', 'green', 'yellow', 'blue'];
 
 const cachedSelectors = {
-    comments: null,
-    description: null,
-    save: null
+  comments: null,
+  description: null,
+  save: null
 };
 
 // Candidate lists hoisted to module scope so they aren't rebuilt per keypress.
 const COMMENT_SELECTORS = [
-    'yt-button-container[aria-label="Comments"]',
-    'yt-icon.qHxFAf.ieYpu.nGYLgf',
-    'yt-icon.qHxFAf.ieYpu.wFZPnb',
-    'ytlr-button-renderer[idomkey="item-1"] ytlr-button',
-    '[idomkey="TRANSPORT_CONTROLS_BUTTON_TYPE_COMMENTS"] ytlr-button',
-    'ytlr-redux-connect-ytlr-like-button-renderer + ytlr-button-renderer ytlr-button',
-    'ytlr-button-renderer[idomkey="1"] yt-button-container'
+  'yt-button-container[aria-label="Comments"]',
+  'yt-icon.qHxFAf.ieYpu.nGYLgf',
+  'yt-icon.qHxFAf.ieYpu.wFZPnb',
+  'ytlr-button-renderer[idomkey="item-1"] ytlr-button',
+  '[idomkey="TRANSPORT_CONTROLS_BUTTON_TYPE_COMMENTS"] ytlr-button',
+  'ytlr-redux-connect-ytlr-like-button-renderer + ytlr-button-renderer ytlr-button',
+  'ytlr-button-renderer[idomkey="1"] yt-button-container'
 ];
 const SAVE_SELECTORS = [
-    'yt-button-container[aria-label="Save"]',
-    'yt-icon.p9sZp'
+  'yt-button-container[aria-label="Save"]',
+  'yt-icon.p9sZp'
 ];
 const DESCRIPTION_FALLBACK_SELECTOR = 'ytlr-button-renderer yt-formatted-string.XGffTd.OqGroe';
 
@@ -132,19 +132,19 @@ const DESCRIPTION_FALLBACK_SELECTOR = 'ytlr-button-renderer yt-formatted-string.
 // behaviour. If a cached selector stops matching we now always fall through to
 // the full walk instead of returning null.
 function resolveCached(cacheKey, selectors) {
-    const cached = cachedSelectors[cacheKey];
-    if (cached) {
-        const hit = document.querySelector(cached);
-        if (hit) return hit;
+  const cached = cachedSelectors[cacheKey];
+  if (cached) {
+    const hit = document.querySelector(cached);
+    if (hit) return hit;
+  }
+  for (let i = 0; i < selectors.length; i++) {
+    const el = document.querySelector(selectors[i]);
+    if (el) {
+      cachedSelectors[cacheKey] = selectors[i];
+      return el;
     }
-    for (let i = 0; i < selectors.length; i++) {
-        const el = document.querySelector(selectors[i]);
-        if (el) {
-            cachedSelectors[cacheKey] = selectors[i];
-            return el;
-        }
-    }
-    return null;
+  }
+  return null;
 }
 
 // A player button found by what it does (its icon or the panel it opens), not
@@ -158,71 +158,71 @@ const isDescriptionButton = (d) => panelTargetOf(d) === 'video-description-ep-id
 const isSaveButton = (d) => iconTypeOf(d).indexOf('BOOKMARK') === 0;
 
 function findPlayerButton(match) {
-    const renderers = document.querySelectorAll('ytlr-player-actions-container ytlr-button-renderer');
-    for (let i = 0; i < renderers.length; i++) {
-        const inst = renderers[i].__instance;
-        const data = inst && inst.props && inst.props.data;
-        if (data && match(data)) return renderers[i].querySelector('yt-button-container, ytlr-button');
-    }
-    return null;
+  const renderers = document.querySelectorAll('ytlr-player-actions-container ytlr-button-renderer');
+  for (let i = 0; i < renderers.length; i++) {
+    const inst = renderers[i].__instance;
+    const data = inst && inst.props && inst.props.data;
+    if (data && match(data)) return renderers[i].querySelector('yt-button-container, ytlr-button');
+  }
+  return null;
 }
 
 window.addEventListener('foxtended-page-update', (e) => {
-    if (e.detail.isWatch) {
-        cachedSelectors.comments = null;
-        cachedSelectors.description = null;
-        cachedSelectors.save = null;
-    }
+  if (e.detail.isWatch) {
+    cachedSelectors.comments = null;
+    cachedSelectors.description = null;
+    cachedSelectors.save = null;
+  }
 });
 
 const ACTION_SCOPES = {
-    config_menu: 'GLOBAL',
-    oled_toggle: 'GLOBAL',
-    sleep_timer: 'GLOBAL',
-    refresh_page: 'NON_VIDEO',
-    chapter_skip: 'VIDEO',
-    chapter_skip_prev: 'VIDEO',
-    chapter_list: 'VIDEO',
-    seek_15_fwd: 'VIDEO',
-    seek_15_back: 'VIDEO',
-    play_pause: 'VIDEO',
-    toggle_subs: 'VIDEO',
-    toggle_comments: 'VIDEO',
-    toggle_description: 'VIDEO',
-    save_to_playlist: 'VIDEO',
-    sb_skip_prev: 'VIDEO',
-    sb_manual_skip: 'VIDEO',
-    audio_only: 'VIDEO',
-    video_zoom: 'VIDEO',
-    repeat_video: 'VIDEO',
-    jump_to_live: 'VIDEO',
-    next_video: 'VIDEO',
-    toggle_stats: 'VIDEO',
-    speed_up: 'VIDEO',
-    speed_down: 'VIDEO',
-    speed_reset: 'VIDEO',
-    speed_toggle: 'VIDEO',
-    speed_1_25: 'VIDEO',
-    speed_1_5: 'VIDEO',
-    speed_1_75: 'VIDEO',
-    speed_2: 'VIDEO',
-    like_video: 'VIDEO',
-    sb_whitelist_channel: 'VIDEO',
-    // From any page: the queue is filled on Home, and can be started there.
-    queue_next: 'GLOBAL',
-    queue_clear: 'GLOBAL',
-    // Tiles are on the browse pages and below the player too.
-    long_press_menu: 'GLOBAL'
+  config_menu: 'GLOBAL',
+  oled_toggle: 'GLOBAL',
+  sleep_timer: 'GLOBAL',
+  refresh_page: 'NON_VIDEO',
+  chapter_skip: 'VIDEO',
+  chapter_skip_prev: 'VIDEO',
+  chapter_list: 'VIDEO',
+  seek_15_fwd: 'VIDEO',
+  seek_15_back: 'VIDEO',
+  play_pause: 'VIDEO',
+  toggle_subs: 'VIDEO',
+  toggle_comments: 'VIDEO',
+  toggle_description: 'VIDEO',
+  save_to_playlist: 'VIDEO',
+  sb_skip_prev: 'VIDEO',
+  sb_manual_skip: 'VIDEO',
+  audio_only: 'VIDEO',
+  video_zoom: 'VIDEO',
+  repeat_video: 'VIDEO',
+  jump_to_live: 'VIDEO',
+  next_video: 'VIDEO',
+  toggle_stats: 'VIDEO',
+  speed_up: 'VIDEO',
+  speed_down: 'VIDEO',
+  speed_reset: 'VIDEO',
+  speed_toggle: 'VIDEO',
+  speed_1_25: 'VIDEO',
+  speed_1_5: 'VIDEO',
+  speed_1_75: 'VIDEO',
+  speed_2: 'VIDEO',
+  like_video: 'VIDEO',
+  sb_whitelist_channel: 'VIDEO',
+  // From any page: the queue is filled on Home, and can be started there.
+  queue_next: 'GLOBAL',
+  queue_clear: 'GLOBAL',
+  // Tiles are on the browse pages and below the player too.
+  long_press_menu: 'GLOBAL'
 };
 
 function updateShortcutCache(key) {
-    shortcutCache[key] = configRead(`shortcut_key_${key}`);
+  shortcutCache[key] = configRead(`shortcut_key_${key}`);
 }
 
 // Initialize cache and listeners
 shortcutKeys.forEach(key => {
-    updateShortcutCache(key);
-    configAddChangeListener(`shortcut_key_${key}`, () => updateShortcutCache(key));
+  updateShortcutCache(key);
+  configAddChangeListener(`shortcut_key_${key}`, () => updateShortcutCache(key));
 });
 
 // --- Helpers ---
@@ -236,18 +236,18 @@ const simulateBack = () => { sendKey(REMOTE_KEYS.BACK); };
 // panels); we query both and return whichever exists. Centralized here because
 // the same chain was inlined in three shortcut handlers.
 const ENGAGEMENT_PANEL_SELECTOR =
-    'ytlr-engagement-panel-section-list-renderer, ytlr-engagement-panel-title-header-renderer';
+  'ytlr-engagement-panel-section-list-renderer, ytlr-engagement-panel-title-header-renderer';
 const getEngagementPanel = () => document.querySelector(ENGAGEMENT_PANEL_SELECTOR);
 const isEngagementPanelVisible = () => {
-    const panel = getEngagementPanel();
-    return !!(panel && window.getComputedStyle(panel).display !== 'none');
+  const panel = getEngagementPanel();
+  return !!(panel && window.getComputedStyle(panel).display !== 'none');
 };
 
-const ARROW_KEY_CODE = { 
-  [REMOTE_KEYS.LEFT.code]: 'left', 
-  [REMOTE_KEYS.UP.code]: 'up', 
-  [REMOTE_KEYS.RIGHT.code]: 'right', 
-  [REMOTE_KEYS.DOWN.code]: 'down' 
+const ARROW_KEY_CODE = {
+  [REMOTE_KEYS.LEFT.code]: 'left',
+  [REMOTE_KEYS.UP.code]: 'up',
+  [REMOTE_KEYS.RIGHT.code]: 'right',
+  [REMOTE_KEYS.DOWN.code]: 'down'
 };
 
 // Built from REMOTE_KEYS in utils.js — one source of truth for color codes
@@ -258,25 +258,25 @@ const getKeyColor = (charCode) => COLOR_CODE_MAP.get(charCode) || null;
 
 const createElement = (tag, props = {}, ...children) => {
   const el = document.createElement(tag);
-  
+
   for (const [key, val] of Object.entries(props)) {
-      if (key === 'style' && typeof val === 'object') {
-          for (const [styleKey, styleVal] of Object.entries(val)) {
-              el.style[styleKey] = styleVal;
-          }
+    if (key === 'style' && typeof val === 'object') {
+      for (const [styleKey, styleVal] of Object.entries(val)) {
+        el.style[styleKey] = styleVal;
       }
-      else if (key === 'events' && typeof val === 'object') {
-          for (const [evt, handler] of Object.entries(val)) {
-              el.addEventListener(evt, handler);
-          }
+    }
+    else if (key === 'events' && typeof val === 'object') {
+      for (const [evt, handler] of Object.entries(val)) {
+        el.addEventListener(evt, handler);
       }
-      else if (key === 'text') el.textContent = val;
-      else el[key] = val;
+    }
+    else if (key === 'text') el.textContent = val;
+    else el[key] = val;
   }
 
   for (let i = 0; i < children.length; i++) {
-      const child = children[i];
-      el.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+    const child = children[i];
+    el.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
   }
   return el;
 };
@@ -309,7 +309,7 @@ function endOledBlackout() {
 
 function showOptionsPanel(visible) {
   if (panelInitBlock) {
-      return;
+    return;
   }
   if (visible === undefined || visible === null) visible = true;
 
@@ -317,7 +317,7 @@ function showOptionsPanel(visible) {
   // account's settings loaded: a change there would land in that account's,
   // not in the one chosen next. Opened once an account (or guest) is chosen.
   if (visible && !optionsPanelVisible && configRead('perAccountSettings') &&
-      document.body && document.body.classList.contains(SELECTORS.ACCOUNT_SELECTOR)) {
+    document.body && document.body.classList.contains(SELECTORS.ACCOUNT_SELECTOR)) {
     showNotification('Choose an account first: settings are kept per account');
     return;
   }
@@ -331,20 +331,20 @@ function showOptionsPanel(visible) {
 
     // Lazy Initialization
     if (!optionsPanel) {
-		panelInitBlock = true;
-        setTimeout(() => { panelInitBlock = false; }, 500);
-        optionsPanel = createSettingsPanel({
-          // Its own X and Back work at once; the half second is for the key that opened it.
-          close: () => { panelInitBlock = false; showOptionsPanel(false); },
-          videoChannel: currentVideoChannel,
-          logo: () => LOGO_URLS[currentLogoVariant()],
-          // The first coloured one, also when a number opens them too.
-          menuKey: () => {
-            const colours = { red: '#e5383b', green: '#2fae4e', yellow: '#f5c518', blue: '#2f6fe0' };
-            return colours[shortcutKeys.find((k) => colours[k] && shortcutCache[k] === 'config_menu')] || '';
-          }
-        });
-        document.body.appendChild(optionsPanel);
+      panelInitBlock = true;
+      setTimeout(() => { panelInitBlock = false; }, 500);
+      optionsPanel = createSettingsPanel({
+        // Its own X and Back work at once; the half second is for the key that opened it.
+        close: () => { panelInitBlock = false; showOptionsPanel(false); },
+        videoChannel: currentVideoChannel,
+        logo: () => LOGO_URLS[currentLogoVariant()],
+        // The first coloured one, also when a number opens them too.
+        menuKey: () => {
+          const colours = { red: '#e5383b', green: '#2fae4e', yellow: '#f5c518', blue: '#2f6fe0' };
+          return colours[shortcutKeys.find((k) => colours[k] && shortcutCache[k] === 'config_menu')] || '';
+        }
+      });
+      document.body.appendChild(optionsPanel);
     }
 
     console.info('Showing and focusing options panel!');
@@ -489,7 +489,7 @@ function chapterStarts(chapterEls, duration) {
 /** The community's chapters (sponsorblock.js communityChapters) with Use Community Chapters on; [] otherwise. */
 function communityChapterList() {
   if (!configRead('sbCommunityChapters') || !window.sponsorblock ||
-      typeof window.sponsorblock.communityChapters !== 'function') return [];
+    typeof window.sponsorblock.communityChapters !== 'function') return [];
   return window.sponsorblock.communityChapters();
 }
 
@@ -538,7 +538,7 @@ const chapterLoad = { loading: null, hasForced: false, lastBase: null, lastId: n
  * `closeForcedControls` puts the controls that Enter opened away again.
  */
 async function loadChapters() {
-  if(isShortsPage()) return null;
+  if (isShortsPage()) return null;
   // A press during the wait below would find no chapters yet.
   if (chapterLoad.loading) return null;
   const video = getVideo();
@@ -553,7 +553,7 @@ async function loadChapters() {
     setTimeout(() => { if (isCurrent() && !optionsPanelVisible) simulateBack(); }, 250);
   };
   let wasForcedNow = false;
-  
+
   if (chapterLoad.lastBase !== base || (id && chapterLoad.lastId && id !== chapterLoad.lastId)) {
     chapterLoad.lastBase = base;
     chapterLoad.lastId = id;
@@ -563,7 +563,7 @@ async function loadChapters() {
   const getChapterEls = () => {
     const bar = document.querySelector('ytlr-multi-markers-player-bar-renderer [idomkey="progress-bar"]');
     if (!bar) return [];
-    // Avoid creating an array copy if possible, but structure might require it. 
+    // Avoid creating an array copy if possible, but structure might require it.
     // Using bar.children directly in loop below.
     return bar.children;
   };
@@ -616,27 +616,27 @@ async function skipChapter(direction = 'next') {
   let prevChapterStart = 0;
 
   for (let i = 0; i < starts.length; i++) {
-      const startTimestamp = starts[i];
+    const startTimestamp = starts[i];
 
-      if (direction === 'next') {
-        if (startTimestamp > currentTime + 1) {
-            targetTime = startTimestamp;
-            break;
-        }
-      } else if (currentTime >= startTimestamp) {
-        // Prev logic
-        prevChapterStart = currentChapterStart;
-        currentChapterStart = startTimestamp;
-      } else {
-        // Passed current time
+    if (direction === 'next') {
+      if (startTimestamp > currentTime + 1) {
+        targetTime = startTimestamp;
         break;
       }
+    } else if (currentTime >= startTimestamp) {
+      // Prev logic
+      prevChapterStart = currentChapterStart;
+      currentChapterStart = startTimestamp;
+    } else {
+      // Passed current time
+      break;
+    }
   }
-  
+
   // Finalize Previous Target
   if (direction !== 'next') {
-      if (currentTime - currentChapterStart > 3) targetTime = currentChapterStart;
-      else targetTime = prevChapterStart;
+    if (currentTime - currentChapterStart > 3) targetTime = currentChapterStart;
+    else targetTime = prevChapterStart;
   }
 
   if (targetTime !== -1 && targetTime < video.duration) {
@@ -715,13 +715,13 @@ function openChapterList(video, items) {
     className: 'foxtended-chapter-row' + (i === current ? ' current' : ''),
     events: { click: () => { if (chapterList) pickChapter(i); } }
   }, createElement('span', { className: 'foxtended-chapter-time', text: formatTime(item.start) }),
-     createElement('span', { className: 'foxtended-chapter-name', text: item.name || `Chapter ${i + 1}` })));
+  createElement('span', { className: 'foxtended-chapter-name', text: item.name || `Chapter ${i + 1}` })));
   const box = createElement('div', {
     className: 'foxtended-chapter-list' +
       (configRead('enableOledCareMode') ? ' oled-care' : '') +
       (theme === 'classic-red' || theme === 'fox' ? ` theme-${theme}` : '')
   }, createElement('div', { className: 'foxtended-chapter-title', text: 'Chapters' }),
-     createElement('div', { className: 'foxtended-chapter-rows' }, ...rows));
+  createElement('div', { className: 'foxtended-chapter-rows' }, ...rows));
   document.body.appendChild(box);
   // The mark follows the playback while the list is open; the selection stays.
   let marked = current;
@@ -793,53 +793,53 @@ function handleChapterListWheel(evt) {
 window.addEventListener('wheel', handleChapterListWheel, { passive: false, capture: true });
 
 function performBurstSeek(seconds, video) {
-    if (!video) video = getVideo();
-    if (!video) return;
-    if (seekContext && !seekContext()) resetPendingSeek();
-    if (!seekContext) seekContext = capturePlaybackContext(video);
-	
-    // Reset accumulators if direction changes (e.g. going from +15 to -15)
-	if ((seekAccumulator > 0 && seconds < 0) || (seekAccumulator < 0 && seconds > 0)) {
-        // Only the toast's running total restarts; the part not applied to
-        // the video yet still counts (+5, +5, -5 must move +5, not -5).
-        seekAccumulator = 0;
+  if (!video) video = getVideo();
+  if (!video) return;
+  if (seekContext && !seekContext()) resetPendingSeek();
+  if (!seekContext) seekContext = capturePlaybackContext(video);
+
+  // Reset accumulators if direction changes (e.g. going from +15 to -15)
+  if ((seekAccumulator > 0 && seconds < 0) || (seekAccumulator < 0 && seconds > 0)) {
+    // Only the toast's running total restarts; the part not applied to
+    // the video yet still counts (+5, +5, -5 must move +5, not -5).
+    seekAccumulator = 0;
+  }
+
+  seekAccumulator += seconds;
+  pendingSeekOffset += seconds; // Add to the queue, don't apply to video yet
+
+  // Reset the "UI Fade Out" timer
+  if (seekResetTimer) clearTimeout(seekResetTimer);
+
+  // Update UI immediately (lightweight operation)
+  const directionSymbol = seekAccumulator > 0 ? '+' : '';
+  const msg = `Skipped ${directionSymbol}${seekAccumulator}s`;
+
+  if (activeSeekNotification) {
+    activeSeekNotification.update(msg);
+  } else {
+    activeSeekNotification = showNotification(msg);
+  }
+
+  // Debounce the heavy video seek operation
+  if (seekApplyTimer) clearTimeout(seekApplyTimer);
+
+  seekApplyTimer = setTimeout(() => {
+    seekApplyTimer = null;
+    if (!seekContext || !seekContext()) { resetPendingSeek(); return; }
+    if (pendingSeekOffset !== 0) {
+      // Apply the total calculated seek in one single operation
+      video.currentTime += pendingSeekOffset;
+      pendingSeekOffset = 0;
     }
+  }, 200); // 200ms buffer allows rapid key presses without freezing the UI
 
-    seekAccumulator += seconds;
-    pendingSeekOffset += seconds; // Add to the queue, don't apply to video yet
-
-    // Reset the "UI Fade Out" timer
-    if (seekResetTimer) clearTimeout(seekResetTimer);
-
-    // Update UI immediately (lightweight operation)
-    const directionSymbol = seekAccumulator > 0 ? '+' : '';
-    const msg = `Skipped ${directionSymbol}${seekAccumulator}s`;
-
-    if (activeSeekNotification) {
-         activeSeekNotification.update(msg);
-    } else {
-         activeSeekNotification = showNotification(msg);
-    }
-
-    // Debounce the heavy video seek operation
-    if (seekApplyTimer) clearTimeout(seekApplyTimer);
-
-    seekApplyTimer = setTimeout(() => {
-        seekApplyTimer = null;
-        if (!seekContext || !seekContext()) { resetPendingSeek(); return; }
-        if (pendingSeekOffset !== 0) {
-            // Apply the total calculated seek in one single operation
-            video.currentTime += pendingSeekOffset;
-            pendingSeekOffset = 0;
-        }
-    }, 200); // 200ms buffer allows rapid key presses without freezing the UI
-
-    seekResetTimer = setTimeout(() => {
-        seekAccumulator = 0;
-        activeSeekNotification = null;
-        seekResetTimer = null;
-        seekContext = null;
-    }, 1200);
+  seekResetTimer = setTimeout(() => {
+    seekAccumulator = 0;
+    activeSeekNotification = null;
+    seekResetTimer = null;
+    seekContext = null;
+  }, 1200);
 }
 
 // --- Magic Remote scroll-wheel seeking ---
@@ -852,13 +852,13 @@ const SCROLL_SEEK_STEP_S = 10;
 const isProgressBarFocused = () => !!document.querySelector('ytlr-progress-bar.ytLrProgressBarFocused, ytlr-progress-bar[focused], ytlr-progress-bar.zylon-focus');
 
 function handleScrollSeek(evt) {
-    if (!configRead('enableScrollSeek') || optionsPanelVisible) return;
-    if (!isWatchPage() || !evt.deltaY || !isProgressBarFocused()) return;
-    const video = getVideo();
-    if (!video || !video.duration) return;
-    evt.preventDefault();
-    evt.stopPropagation();
-    performBurstSeek(evt.deltaY > 0 ? -SCROLL_SEEK_STEP_S : SCROLL_SEEK_STEP_S, video);
+  if (!configRead('enableScrollSeek') || optionsPanelVisible) return;
+  if (!isWatchPage() || !evt.deltaY || !isProgressBarFocused()) return;
+  const video = getVideo();
+  if (!video || !video.duration) return;
+  evt.preventDefault();
+  evt.stopPropagation();
+  performBurstSeek(evt.deltaY > 0 ? -SCROLL_SEEK_STEP_S : SCROLL_SEEK_STEP_S, video);
 }
 
 window.addEventListener('wheel', handleScrollSeek, { passive: false, capture: true });
@@ -915,14 +915,14 @@ window.addEventListener('keyup', handleSeekStepKey, true);
 function triggerInternal(element, name) {
   if (!element) return false;
   let success = false;
-  try { element.click(); success = true; } 
+  try { element.click(); success = true; }
   catch (e) { console.warn(`[Shortcut] Standard click failed for ${name}:`, e); }
-  
+
   // Try to access internal React/Polymer instance for robust clicking
   const instance = element.__instance;
   if (instance && typeof instance.onSelect === 'function') {
     try {
-      const mockEvent = { type: 'click', stopPropagation: () => {}, preventDefault: () => {}, target: element, currentTarget: element, bubbles: true, cancelable: true };
+      const mockEvent = { type: 'click', stopPropagation: () => { }, preventDefault: () => { }, target: element, currentTarget: element, bubbles: true, cancelable: true };
       instance.onSelect(mockEvent);
       success = true;
     } catch (e) { console.warn(`[Shortcut] Internal call failed for ${name}:`, e); }
@@ -936,48 +936,48 @@ function triggerInternal(element, name) {
 // A name's text: a string, { simpleText } or { runs }, as YouTube gives it
 // (subtitle-translate.js's own tracks too); '' when it has none.
 function nameText(name) {
-    if (typeof name === 'string') return name;
-    if (name && typeof name.simpleText === 'string') return name.simpleText;
-    if (name && Array.isArray(name.runs)) return name.runs.map((run) => (run && typeof run.text === 'string' ? run.text : '')).join('');
-    return '';
+  if (typeof name === 'string') return name;
+  if (name && typeof name.simpleText === 'string') return name.simpleText;
+  if (name && Array.isArray(name.runs)) return name.runs.map((run) => (run && typeof run.text === 'string' ? run.text : '')).join('');
+  return '';
 }
 
 // The notice for a track switched on: its first name with text, else its
 // language code, else no name at all.
 function subtitlesOnNotice(track) {
-    const names = [track.languageName, track.name, track.trackName, track.languageCode];
-    for (let i = 0; i < names.length; i++) {
-        const text = nameText(names[i]);
-        if (text) return `Subtitles: ON (${text})`;
-    }
-    return 'Subtitles: ON';
+  const names = [track.languageName, track.name, track.trackName, track.languageCode];
+  for (let i = 0; i < names.length; i++) {
+    const text = nameText(names[i]);
+    if (text) return `Subtitles: ON (${text})`;
+  }
+  return 'Subtitles: ON';
 }
 
 // A list entry that can be switched on as it is: a track that names itself
 // (a language code or a vss id), not a translation entry (as pickTrack takes
 // them). An empty object is what switches the subtitles off.
 function usableTrack(track) {
-    if (!track || typeof track !== 'object' || Array.isArray(track) || track.translationLanguage) return false;
-    const ids = [track.languageCode, track.vssId, track.vss_id];
-    return ids.some((id) => typeof id === 'string' && id !== '');
+  if (!track || typeof track !== 'object' || Array.isArray(track) || track.translationLanguage) return false;
+  const ids = [track.languageCode, track.vssId, track.vss_id];
+  return ids.some((id) => typeof id === 'string' && id !== '');
 }
 
 // The video's own caption tracks that can be switched on (the player's list
 // can lack one, such as the auto-translated copy subtitle-translate.js adds).
 function videoCaptionTracks(player) {
-    // A player still starting can throw here: no tracks then, and the
-    // player's own choice (toggleSubtitlesOn) is still tried.
-    let videoData = null;
-    try { videoData = typeof player.getVideoData === 'function' ? player.getVideoData() : null; } catch { /* not ready */ }
-    return videoData && Array.isArray(videoData.captionTracks) ? videoData.captionTracks.filter(usableTrack) : [];
+  // A player still starting can throw here: no tracks then, and the
+  // player's own choice (toggleSubtitlesOn) is still tried.
+  let videoData = null;
+  try { videoData = typeof player.getVideoData === 'function' ? player.getVideoData() : null; } catch { /* not ready */ }
+  return videoData && Array.isArray(videoData.captionTracks) ? videoData.captionTracks.filter(usableTrack) : [];
 }
 
 // The tracks to choose from, only those that can be switched on: the
 // player's list, else the video's caption tracks (the captions API can answer
 // before it has a list, or one with no track in it that can be switched on).
 function captionTracks(player, trackList) {
-    if (Array.isArray(trackList) && trackList.some(usableTrack)) return trackList.filter(usableTrack);
-    return videoCaptionTracks(player);
+  if (Array.isArray(trackList) && trackList.some(usableTrack)) return trackList.filter(usableTrack);
+  return videoCaptionTracks(player);
 }
 
 // A track to switch on when the player cannot choose one itself: in the TV's
@@ -988,14 +988,14 @@ function captionTracks(player, trackList) {
 // order (Afrikaans first on a TED talk with many translations, measured on
 // the TV).
 function pickCaptionTrack(tracks) {
-    if (!tracks || !tracks.length) return null;
-    const tag = String((typeof navigator !== 'undefined' && navigator.language) || '').toLowerCase();
-    const base = tag.split('-')[0];
-    const inTvLanguage = (tag ? pickTrack(tracks, tag) : null) || (base && base !== tag ? pickTrack(tracks, base) : null);
-    if (inTvLanguage) return inTvLanguage;
-    for (let i = 0; i < tracks.length; i++) if (usableTrack(tracks[i]) && (tracks[i].is_default || tracks[i].isDefault)) return tracks[i];
-    for (let i = 0; i < tracks.length; i++) if (usableTrack(tracks[i])) return tracks[i];
-    return null;
+  if (!tracks || !tracks.length) return null;
+  const tag = String((typeof navigator !== 'undefined' && navigator.language) || '').toLowerCase();
+  const base = tag.split('-')[0];
+  const inTvLanguage = (tag ? pickTrack(tracks, tag) : null) || (base && base !== tag ? pickTrack(tracks, base) : null);
+  if (inTvLanguage) return inTvLanguage;
+  for (let i = 0; i < tracks.length; i++) if (usableTrack(tracks[i]) && (tracks[i].is_default || tracks[i].isDefault)) return tracks[i];
+  for (let i = 0; i < tracks.length; i++) if (usableTrack(tracks[i])) return tracks[i];
+  return null;
 }
 
 // The track in the viewer's subtitle language (Auto-Translate Subtitles), or
@@ -1004,102 +1004,102 @@ function pickCaptionTrack(tracks) {
 // else speech recognition, else the auto-translated copy subtitle-translate.js
 // adds to a video with no track in that language.
 function preferredCaptionTrack(tracks) {
-    const lang = currentTarget();
-    return lang ? pickTrack(tracks, lang) : null;
+  const lang = currentTarget();
+  return lang ? pickTrack(tracks, lang) : null;
 }
 
 function toggleSubtitlesLogic(player) {
-    let toggledViaApi = false;
-    if (player) {
-        // Try API first
-        if (typeof player.loadModule === 'function') player.loadModule('captions');
-        if (typeof player.getOption === 'function' && typeof player.setOption === 'function') {
-          try {
-            const currentTrack = player.getOption('captions', 'track');
-            // The player's own track objects name it vss_id, ours vssId.
-            const isOn = (track) => !!track && !!(track.languageCode || track.vssId || track.vss_id);
-            if (isOn(currentTrack)) { player.setOption('captions', 'track', {}); showNotification('Subtitles: OFF'); toggledViaApi = true; }
-            else {
-              const list = player.getOption('captions', 'tracklist');
-              const tracks = captionTracks(player, list);
-              const switchOn = (track) => {
-                player.setOption('captions', 'track', track);
-                showNotification(subtitlesOnNotice(track));
-                toggledViaApi = true;
-              };
-              // The viewer's subtitle language, when one is set.
-              // Also among the video's own tracks, before the player's choice:
-              // the list can lack the one in that language.
-              const preferred = preferredCaptionTrack(tracks) || preferredCaptionTrack(videoCaptionTracks(player));
-              if (preferred) switchOn(preferred);
-              // Else the player's own choice, as its captions button makes it:
-              // the viewer's last language, else the video's (English on that
-              // TED talk, webOS 25). It only switches on, and has set the track
-              // when it returns (measured on the TV).
-              if (!toggledViaApi && typeof player.toggleSubtitlesOn === 'function') {
-                // A player still starting can throw here: the track is read
-                // again (it may have been set), else the list below is tried.
-                try { player.toggleSubtitlesOn(); } catch { /* not ready */ }
-                const chosen = player.getOption('captions', 'track');
-                if (isOn(chosen)) {
-                  showNotification(subtitlesOnNotice(chosen));
-                  toggledViaApi = true;
-                }
-              }
-              // Else from the tracks (captionTracks already gave the video's
-              // own when the list had none to use).
-              if (!toggledViaApi) {
-                const target = pickCaptionTrack(tracks);
-                if (target) switchOn(target);
-              }
+  let toggledViaApi = false;
+  if (player) {
+    // Try API first
+    if (typeof player.loadModule === 'function') player.loadModule('captions');
+    if (typeof player.getOption === 'function' && typeof player.setOption === 'function') {
+      try {
+        const currentTrack = player.getOption('captions', 'track');
+        // The player's own track objects name it vss_id, ours vssId.
+        const isOn = (track) => !!track && !!(track.languageCode || track.vssId || track.vss_id);
+        if (isOn(currentTrack)) { player.setOption('captions', 'track', {}); showNotification('Subtitles: OFF'); toggledViaApi = true; }
+        else {
+          const list = player.getOption('captions', 'tracklist');
+          const tracks = captionTracks(player, list);
+          const switchOn = (track) => {
+            player.setOption('captions', 'track', track);
+            showNotification(subtitlesOnNotice(track));
+            toggledViaApi = true;
+          };
+          // The viewer's subtitle language, when one is set.
+          // Also among the video's own tracks, before the player's choice:
+          // the list can lack the one in that language.
+          const preferred = preferredCaptionTrack(tracks) || preferredCaptionTrack(videoCaptionTracks(player));
+          if (preferred) switchOn(preferred);
+          // Else the player's own choice, as its captions button makes it:
+          // the viewer's last language, else the video's (English on that
+          // TED talk, webOS 25). It only switches on, and has set the track
+          // when it returns (measured on the TV).
+          if (!toggledViaApi && typeof player.toggleSubtitlesOn === 'function') {
+            // A player still starting can throw here: the track is read
+            // again (it may have been set), else the list below is tried.
+            try { player.toggleSubtitlesOn(); } catch { /* not ready */ }
+            const chosen = player.getOption('captions', 'track');
+            if (isOn(chosen)) {
+              showNotification(subtitlesOnNotice(chosen));
+              toggledViaApi = true;
             }
-          } catch (e) { console.warn('[Shortcut] Subtitle API Error:', e); }
-        }
-    }
-    // Fallback to UI clicking
-    if (!toggledViaApi) {
-        const capsBtn = document.querySelector('ytlr-captions-button yt-button-container') || document.querySelector('ytlr-captions-button ytlr-button');
-        if (capsBtn) {
-          if (triggerInternal(capsBtn, 'Captions')) {
-            setTimeout(() => {
-              const isPressed = capsBtn.getAttribute('aria-pressed') === 'true';
-              showNotification(isPressed ? 'Subtitles: ON' : 'Subtitles: OFF');
-            }, 250);
-            return;
+          }
+          // Else from the tracks (captionTracks already gave the video's
+          // own when the list had none to use).
+          if (!toggledViaApi) {
+            const target = pickCaptionTrack(tracks);
+            if (target) switchOn(target);
           }
         }
-        showNotification('Subtitles unavailable');
+      } catch (e) { console.warn('[Shortcut] Subtitle API Error:', e); }
     }
+  }
+  // Fallback to UI clicking
+  if (!toggledViaApi) {
+    const capsBtn = document.querySelector('ytlr-captions-button yt-button-container') || document.querySelector('ytlr-captions-button ytlr-button');
+    if (capsBtn) {
+      if (triggerInternal(capsBtn, 'Captions')) {
+        setTimeout(() => {
+          const isPressed = capsBtn.getAttribute('aria-pressed') === 'true';
+          showNotification(isPressed ? 'Subtitles: ON' : 'Subtitles: OFF');
+        }, 250);
+        return;
+      }
+    }
+    showNotification('Subtitles unavailable');
+  }
 }
 
 function toggleCommentsLogic() {
-    const target = findPlayerButton(isCommentsButton) || resolveCached('comments', COMMENT_SELECTORS);
-    let commBtn = target ? target.closest('yt-button-container, ytlr-button') : null;
-    let isLiveChat = false;
+  const target = findPlayerButton(isCommentsButton) || resolveCached('comments', COMMENT_SELECTORS);
+  let commBtn = target ? target.closest('yt-button-container, ytlr-button') : null;
+  let isLiveChat = false;
 
-    if (!commBtn) {
-          const chatTarget = document.querySelector('ytlr-live-chat-toggle-button yt-button-container, yt-button-container[aria-label="Live chat"]');
-          if (chatTarget) {
-              commBtn = chatTarget;
-              isLiveChat = true;
-          }
+  if (!commBtn) {
+    const chatTarget = document.querySelector('ytlr-live-chat-toggle-button yt-button-container, yt-button-container[aria-label="Live chat"]');
+    if (chatTarget) {
+      commBtn = chatTarget;
+      isLiveChat = true;
     }
+  }
 
-    const isBtnActive = commBtn && (commBtn.getAttribute('aria-pressed') === 'true' || commBtn.getAttribute('aria-selected') === 'true');
-    const isPanelVisible = isEngagementPanelVisible();
+  const isBtnActive = commBtn && (commBtn.getAttribute('aria-pressed') === 'true' || commBtn.getAttribute('aria-selected') === 'true');
+  const isPanelVisible = isEngagementPanelVisible();
 
-    if ((isBtnActive || isPanelVisible) && !isLiveChat) simulateBack();
-    else if (triggerInternal(commBtn, isLiveChat ? 'Live Chat' : 'Comments')) {
-            if (isLiveChat) {
-                setTimeout(() => {
-                    const pressed = commBtn.getAttribute('aria-pressed') === 'true';
-                    showNotification(pressed ? 'Live Chat: ON' : 'Live Chat: OFF');
-                }, 250);
-            }
-        }
-        else {
-            showNotification(isLiveChat ? 'Live Chat Unavailable' : 'Comments Unavailable');
-        }
+  if ((isBtnActive || isPanelVisible) && !isLiveChat) simulateBack();
+  else if (triggerInternal(commBtn, isLiveChat ? 'Live Chat' : 'Comments')) {
+    if (isLiveChat) {
+      setTimeout(() => {
+        const pressed = commBtn.getAttribute('aria-pressed') === 'true';
+        showNotification(pressed ? 'Live Chat: ON' : 'Live Chat: OFF');
+      }, 250);
+    }
+  }
+  else {
+    showNotification(isLiveChat ? 'Live Chat Unavailable' : 'Comments Unavailable');
+  }
 }
 
 // Open Comments at the End of a Video. With autoplay on, opening the panel
@@ -1109,101 +1109,101 @@ function toggleCommentsLogic() {
 const END_KEY_WINDOW_MS = 3000;
 const END_OPEN_DELAY_MS = 1000;
 const END_COMMENT_SELECTORS = 'yt-button-container[aria-label="Comments"], ' +
-    '[idomkey="TRANSPORT_CONTROLS_BUTTON_TYPE_COMMENTS"] ytlr-button';
+  '[idomkey="TRANSPORT_CONTROLS_BUTTON_TYPE_COMMENTS"] ytlr-button';
 let lastViewerKeyAt = 0;
 let commentsOpenedFor = null;
 let endTimer = null;
 window.addEventListener('keydown', (evt) => {
-    if (!evt[SYNTHETIC_KEY_FLAG]) lastViewerKeyAt = Date.now();
+  if (!evt[SYNTHETIC_KEY_FLAG]) lastViewerKeyAt = Date.now();
 }, true);
 window.addEventListener('yt-player-state-change', ({ detail }) => {
-    if (!detail) return;
-    const videoId = detail.videoId;
-    if (detail.state !== 0) {
-        // Left the end within the delay (replayed, or the next video): not
-        // opened over a video that plays. Any state counts: replayed with the
-        // pointer on the TV it went -1, 5, 3, and played only after the delay.
-        clearTimeout(endTimer);
-        endTimer = null;
-    }
-    if (detail.state === 1 && videoId !== commentsOpenedFor) commentsOpenedFor = null;
-    if (detail.state !== 0 || !configRead('openCommentsAtEnd') || !videoId) return;
-    const endedAt = Date.now();
+  if (!detail) return;
+  const videoId = detail.videoId;
+  if (detail.state !== 0) {
+    // Left the end within the delay (replayed, or the next video): not
+    // opened over a video that plays. Any state counts: replayed with the
+    // pointer on the TV it went -1, 5, 3, and played only after the delay.
     clearTimeout(endTimer);
-    endTimer = setTimeout(() => {
-        endTimer = null;
-        // Read again: switched off with the pointer during the delay, no key counted.
-        if (!configRead('openCommentsAtEnd') || lastViewerKeyAt > endedAt - END_KEY_WINDOW_MS) return;
-        if (!isWatchPage() || isShortsPage() || !window.location.hash.includes(videoId)) return;
-        if (commentsOpenedFor === videoId || isEngagementPanelVisible() || isAutoplayOn()) return;
-        // No button (comments turned off, or none): nothing, and no toast.
-        // Pressed with no key, so only a button known to be the comments one:
-        // the positional selectors of COMMENT_SELECTORS (and one cached by the
-        // Toggle Comments key) could hit another button there, a dislike say.
-        const target = findPlayerButton((d) => isCommentsButton(d) && !d.isDisabled) ||
-            document.querySelector(END_COMMENT_SELECTORS);
-        const button = target && target.closest('yt-button-container, ytlr-button');
-        if (!button) return;
-        commentsOpenedFor = videoId;
-        triggerInternal(button, 'Comments at the end');
-    }, END_OPEN_DELAY_MS);
+    endTimer = null;
+  }
+  if (detail.state === 1 && videoId !== commentsOpenedFor) commentsOpenedFor = null;
+  if (detail.state !== 0 || !configRead('openCommentsAtEnd') || !videoId) return;
+  const endedAt = Date.now();
+  clearTimeout(endTimer);
+  endTimer = setTimeout(() => {
+    endTimer = null;
+    // Read again: switched off with the pointer during the delay, no key counted.
+    if (!configRead('openCommentsAtEnd') || lastViewerKeyAt > endedAt - END_KEY_WINDOW_MS) return;
+    if (!isWatchPage() || isShortsPage() || !window.location.hash.includes(videoId)) return;
+    if (commentsOpenedFor === videoId || isEngagementPanelVisible() || isAutoplayOn()) return;
+    // No button (comments turned off, or none): nothing, and no toast.
+    // Pressed with no key, so only a button known to be the comments one:
+    // the positional selectors of COMMENT_SELECTORS (and one cached by the
+    // Toggle Comments key) could hit another button there, a dislike say.
+    const target = findPlayerButton((d) => isCommentsButton(d) && !d.isDisabled) ||
+      document.querySelector(END_COMMENT_SELECTORS);
+    const button = target && target.closest('yt-button-container, ytlr-button');
+    if (!button) return;
+    commentsOpenedFor = videoId;
+    triggerInternal(button, 'Comments at the end');
+  }, END_OPEN_DELAY_MS);
 });
 
 function toggleDescriptionLogic() {
-    let target = findPlayerButton(isDescriptionButton);
+  let target = findPlayerButton(isDescriptionButton);
 
-    if (!target && cachedSelectors.description) {
-        const cachedEl = document.querySelector(cachedSelectors.description);
-        target = cachedEl ? cachedEl.closest('yt-button-container') : null;
+  if (!target && cachedSelectors.description) {
+    const cachedEl = document.querySelector(cachedSelectors.description);
+    target = cachedEl ? cachedEl.closest('yt-button-container') : null;
+  }
+
+  // Text-matching pass can't be expressed as a selector, so it stays bespoke.
+  // The querySelectorAll result is iterated directly rather than materialised
+  // into an array first.
+  if (!target) {
+    const candidates = document.querySelectorAll('yt-formatted-string.XGffTd.OqGroe');
+    for (let i = 0; i < candidates.length; i++) {
+      if (candidates[i].textContent.trim() === 'Description') {
+        target = candidates[i].closest('yt-button-container');
+        break;
+      }
     }
+  }
 
-    // Text-matching pass can't be expressed as a selector, so it stays bespoke.
-    // The querySelectorAll result is iterated directly rather than materialised
-    // into an array first.
-    if (!target) {
-        const candidates = document.querySelectorAll('yt-formatted-string.XGffTd.OqGroe');
-        for (let i = 0; i < candidates.length; i++) {
-            if (candidates[i].textContent.trim() === 'Description') {
-                target = candidates[i].closest('yt-button-container');
-                break;
-            }
-        }
+  if (!target) {
+    const genericTextBtn = document.querySelector(DESCRIPTION_FALLBACK_SELECTOR);
+    if (genericTextBtn) {
+      target = genericTextBtn.closest('yt-button-container');
+      cachedSelectors.description = DESCRIPTION_FALLBACK_SELECTOR;
     }
+  }
 
-    if (!target) {
-        const genericTextBtn = document.querySelector(DESCRIPTION_FALLBACK_SELECTOR);
-        if (genericTextBtn) {
-            target = genericTextBtn.closest('yt-button-container');
-            cachedSelectors.description = DESCRIPTION_FALLBACK_SELECTOR;
-        }
-    }
+  const isDescActive = target && (target.getAttribute('aria-pressed') === 'true' || target.getAttribute('aria-selected') === 'true');
+  const isPanelVisible = isEngagementPanelVisible();
 
-    const isDescActive = target && (target.getAttribute('aria-pressed') === 'true' || target.getAttribute('aria-selected') === 'true');
-    const isPanelVisible = isEngagementPanelVisible();
-
-    if (isDescActive || isPanelVisible) simulateBack();
-    else if (triggerInternal(target, 'Description')) {
-            setTimeout(() => {
-                if (window.returnYouTubeDislike) {
-                    window.returnYouTubeDislike.observeBodyForPanel();
-                }
-            }, 350);
-        }
-        else showNotification('Description Unavailable');
+  if (isDescActive || isPanelVisible) simulateBack();
+  else if (triggerInternal(target, 'Description')) {
+    setTimeout(() => {
+      if (window.returnYouTubeDislike) {
+        window.returnYouTubeDislike.observeBodyForPanel();
+      }
+    }, 350);
+  }
+  else showNotification('Description Unavailable');
 }
 
 function saveToPlaylistLogic() {
-    const el = findPlayerButton(isSaveButton) || resolveCached('save', SAVE_SELECTORS);
-    // Structural check rather than comparing against the selector string, so
-    // this keeps working if the selector text ever changes.
-    const target = el && el.tagName === 'YT-ICON' ? el.closest('yt-button-container') : el;
+  const el = findPlayerButton(isSaveButton) || resolveCached('save', SAVE_SELECTORS);
+  // Structural check rather than comparing against the selector string, so
+  // this keeps working if the selector text ever changes.
+  const target = el && el.tagName === 'YT-ICON' ? el.closest('yt-button-container') : el;
 
-    const panel = document.querySelector('.AmQJbe');
-      
-    if (panel) simulateBack();
-    else if (!triggerInternal(target, 'Save/Watch Later')) {
-            showNotification('Save Button Unavailable');
-        }
+  const panel = document.querySelector('.AmQJbe');
+
+  if (panel) simulateBack();
+  else if (!triggerInternal(target, 'Save/Watch Later')) {
+    showNotification('Save Button Unavailable');
+  }
 }
 
 // The thumbs-up under the player: the first of the like/dislike pair, its
@@ -1211,106 +1211,105 @@ function saveToPlaylistLogic() {
 const LIKE_BUTTON_SELECTOR = 'ytlr-like-button-renderer yt-icon-button:first-of-type yt-button-container';
 
 function likeVideoLogic() {
-    const button = document.querySelector(LIKE_BUTTON_SELECTOR);
-    const wasLiked = !!button && button.getAttribute('aria-pressed') === 'true';
-    if (!triggerInternal(button, 'Like')) {
-        showNotification('Like Unavailable');
-        return;
-    }
-    showNotification(wasLiked ? 'Like Removed' : 'Liked');
+  const button = document.querySelector(LIKE_BUTTON_SELECTOR);
+  const wasLiked = !!button && button.getAttribute('aria-pressed') === 'true';
+  if (!triggerInternal(button, 'Like')) {
+    showNotification('Like Unavailable');
+    return;
+  }
+  showNotification(wasLiked ? 'Like Removed' : 'Liked');
 }
 
 function refreshPageLogic() {
-    const commandPayload = {
-        clickTrackingParams: '',
-        signalServiceEndpoint: {
-            signal: 'CLIENT_SIGNAL',
-            actions: [
-                {
-                    clickTrackingParams: '',
-                    signalAction: {
-                        signal: 'SOFT_RELOAD_PAGE'
-                    },
-                    commandMetadata: {
-                        webCommandMetadata: {
-                            clientAction: true
-                        }
-                    }
-                }
-            ]
+  const commandPayload = {
+    clickTrackingParams: '',
+    signalServiceEndpoint: {
+      signal: 'CLIENT_SIGNAL',
+      actions: [
+        {
+          clickTrackingParams: '',
+          signalAction: {
+            signal: 'SOFT_RELOAD_PAGE'
+          },
+          commandMetadata: {
+            webCommandMetadata: {
+              clientAction: true
+            }
+          }
         }
-    };
+      ]
+    }
+  };
 
-    const appRoot = document.querySelector('ytlr-app') || document.body;
-    
-    appRoot.dispatchEvent(new CustomEvent('innertube-command', {
-        bubbles: true,
-        cancelable: false,
-        composed: true,
-        detail: commandPayload
-    }));
+  const appRoot = document.querySelector('ytlr-app') || document.body;
+
+  appRoot.dispatchEvent(new CustomEvent('innertube-command', {
+    bubbles: true,
+    cancelable: false,
+    composed: true,
+    detail: commandPayload
+  }));
 }
 
 function playPauseLogic(video) {
-    const notify = (msg) => {
-        if (activePlayPauseNotification) {
-            activePlayPauseNotification.update(msg);
-        } else {
-            activePlayPauseNotification = showNotification(msg);
-        }
-        
-        if (playPauseNotificationTimer) clearTimeout(playPauseNotificationTimer);
-        playPauseNotificationTimer = setTimeout(() => {
-            activePlayPauseNotification = null;
-            playPauseNotificationTimer = null;
-        }, 3000);
-    };
-
-    if (video.paused) { 
-        video.play(); 
-        notify('Playing');
+  const notify = (msg) => {
+    if (activePlayPauseNotification) {
+      activePlayPauseNotification.update(msg);
     } else {
-        video.pause();
-        notify('Paused');
-        
-        const controls = document.querySelector('yt-focus-container[idomkey="controls"]');
-        const isControlsVisible = controls && controls.classList.contains('zylon-focus');
-        
-        // Only run hiding logic if the controls are not already visible
-        if (!isControlsVisible) {
-            const watchOverlay = document.querySelector('.webOs-watch');
-            
-            document.body.classList.add('foxtended-hide-controls');
-            if (watchOverlay) watchOverlay.style.opacity = '0';
-            
-            // We only process the dismissal timers if we aren't on a Shorts page
-            if (!isShortsPage()) {
-                
-                // Lazy-check the engagement panel visibility
-                if (!isEngagementPanelVisible()) {
-                    shortcutDebounceTime = 650;
-                
-                    if (document.activeElement && typeof document.activeElement.blur === 'function') {
-                        document.activeElement.blur();
-                    }
-                    
-                    setTimeout(() => {
-                        const currentControls = document.querySelector('yt-focus-container[idomkey="controls"]');
-                        if (currentControls && currentControls.classList.contains('zylon-focus')) {
-                            sendKey(REMOTE_KEYS.BACK, document.activeElement);
-                        }
-                    }, 250);
-                }
-            }
-
-            // Cleanup CSS and overlay (on Shorts too, or the controls and the
-            // clock stay hidden after leaving them)
-            setTimeout(() => {
-              document.body.classList.remove('foxtended-hide-controls');
-              if (watchOverlay) watchOverlay.style.opacity = '';
-            }, 750);
-        }
+      activePlayPauseNotification = showNotification(msg);
     }
+
+    if (playPauseNotificationTimer) clearTimeout(playPauseNotificationTimer);
+    playPauseNotificationTimer = setTimeout(() => {
+      activePlayPauseNotification = null;
+      playPauseNotificationTimer = null;
+    }, 3000);
+  };
+
+  if (video.paused) {
+    video.play();
+    notify('Playing');
+  } else {
+    video.pause();
+    notify('Paused');
+
+    const controls = document.querySelector('yt-focus-container[idomkey="controls"]');
+    const isControlsVisible = controls && controls.classList.contains('zylon-focus');
+
+    // Only run hiding logic if the controls are not already visible
+    if (!isControlsVisible) {
+      const watchOverlay = document.querySelector('.webOs-watch');
+
+      document.body.classList.add('foxtended-hide-controls');
+      if (watchOverlay) watchOverlay.style.opacity = '0';
+
+      // We only process the dismissal timers if we aren't on a Shorts page
+      if (!isShortsPage()) {
+        // Lazy-check the engagement panel visibility
+        if (!isEngagementPanelVisible()) {
+          shortcutDebounceTime = 650;
+
+          if (document.activeElement && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+          }
+
+          setTimeout(() => {
+            const currentControls = document.querySelector('yt-focus-container[idomkey="controls"]');
+            if (currentControls && currentControls.classList.contains('zylon-focus')) {
+              sendKey(REMOTE_KEYS.BACK, document.activeElement);
+            }
+          }, 250);
+        }
+      }
+
+      // Cleanup CSS and overlay (on Shorts too, or the controls and the
+      // clock stay hidden after leaving them)
+      setTimeout(() => {
+        document.body.classList.remove('foxtended-hide-controls');
+        if (watchOverlay) watchOverlay.style.opacity = '';
+      }, 750);
+    }
+  }
 }
 
 // --- Next video ---
@@ -1318,28 +1317,28 @@ function playPauseLogic(video) {
 // the one autoplay would go on with. The player's nextVideo() does nothing
 // outside a playlist.
 function nextVideoLogic(video) {
-    // The lookup can take a while: another video opened meanwhile is not skipped.
-    const isCurrent = capturePlaybackContext(video);
-    ResolveCommandRegistry.getInstance()
-        .then((registry) => {
-            if (isCurrent()) registry.dispatchCommand({ signalAction: { signal: 'PLAYER_PLAY_NEXT' } });
-        })
-        .catch((err) => {
-            console.warn('[Shortcut] Next video failed:', err);
-            showNotification('Next video not available');
-        });
+  // The lookup can take a while: another video opened meanwhile is not skipped.
+  const isCurrent = capturePlaybackContext(video);
+  ResolveCommandRegistry.getInstance()
+    .then((registry) => {
+      if (isCurrent()) registry.dispatchCommand({ signalAction: { signal: 'PLAYER_PLAY_NEXT' } });
+    })
+    .catch((err) => {
+      console.warn('[Shortcut] Next video failed:', err);
+      showNotification('Next video not available');
+    });
 }
 
 // --- Stats for nerds ---
 function toggleStatsLogic() {
-    const player = document.getElementById(SELECTORS.PLAYER_ID);
-    try {
-        if (player.isVideoInfoVisible()) player.hideVideoInfo();
-        else player.showVideoInfo();
-    } catch (err) {
-        console.warn('[Shortcut] Stats for nerds failed:', err);
-        showNotification('Stats for nerds not available');
-    }
+  const player = document.getElementById(SELECTORS.PLAYER_ID);
+  try {
+    if (player.isVideoInfoVisible()) player.hideVideoInfo();
+    else player.showVideoInfo();
+  } catch (err) {
+    console.warn('[Shortcut] Stats for nerds failed:', err);
+    showNotification('Stats for nerds not available');
+  }
 }
 
 // --- Jump to Live ---
@@ -1347,25 +1346,25 @@ function toggleStatsLogic() {
 // (NicholasBly/youtube-webos#148). The player's own seekToLiveHead keeps its
 // live state right; the <video>'s seekable range is the fallback.
 function jumpToLiveLogic(video) {
-    const player = document.getElementById(SELECTORS.PLAYER_ID);
-    if (!isLiveStream(player, video)) {
-        showNotification('Not a live stream');
-        return;
+  const player = document.getElementById(SELECTORS.PLAYER_ID);
+  if (!isLiveStream(player, video)) {
+    showNotification('Not a live stream');
+    return;
+  }
+  try {
+    if (player && typeof player.seekToLiveHead === 'function') {
+      player.seekToLiveHead();
+    } else {
+      const ranges = video.seekable;
+      if (!ranges || !ranges.length) { showNotification('Live edge not available'); return; }
+      video.currentTime = Math.max(0, ranges.end(ranges.length - 1) - 1);
     }
-    try {
-        if (player && typeof player.seekToLiveHead === 'function') {
-            player.seekToLiveHead();
-        } else {
-            const ranges = video.seekable;
-            if (!ranges || !ranges.length) { showNotification('Live edge not available'); return; }
-            video.currentTime = Math.max(0, ranges.end(ranges.length - 1) - 1);
-        }
-        if (video.paused) video.play();
-        showNotification('Jumped to Live');
-    } catch (e) {
-        console.warn('[Shortcut] Jump to live failed:', e);
-        showNotification('Live edge not available');
-    }
+    if (video.paused) video.play();
+    showNotification('Jumped to Live');
+  } catch (e) {
+    console.warn('[Shortcut] Jump to live failed:', e);
+    showNotification('Live edge not available');
+  }
 }
 
 // --- Sleep Timer ---
@@ -1377,86 +1376,86 @@ let sleepTimerStep = -1;
 let sleepTimerId = null;
 
 function clearSleepTimer() {
-    if (sleepTimerId) { clearTimeout(sleepTimerId); sleepTimerId = null; }
-    sleepTimerStep = -1;
+  if (sleepTimerId) { clearTimeout(sleepTimerId); sleepTimerId = null; }
+  sleepTimerStep = -1;
 }
 
 function cycleSleepTimer() {
-    const next = sleepTimerStep + 1;
+  const next = sleepTimerStep + 1;
+  clearSleepTimer();
+  if (next >= SLEEP_TIMER_STEPS_MIN.length) {
+    showNotification('Sleep timer off');
+    return;
+  }
+  sleepTimerStep = next;
+  const minutes = SLEEP_TIMER_STEPS_MIN[next];
+  sleepTimerId = setTimeout(() => {
     clearSleepTimer();
-    if (next >= SLEEP_TIMER_STEPS_MIN.length) {
-        showNotification('Sleep timer off');
-        return;
-    }
-    sleepTimerStep = next;
-    const minutes = SLEEP_TIMER_STEPS_MIN[next];
-    sleepTimerId = setTimeout(() => {
-        clearSleepTimer();
-        const video = getVideo();
-        if (video && !video.paused) video.pause();
-        showNotification('Sleep timer: playback paused');
-    }, minutes * 60000);
-    showNotification(`Sleep timer: ${minutes} min`);
+    const video = getVideo();
+    if (video && !video.paused) video.pause();
+    showNotification('Sleep timer: playback paused');
+  }, minutes * 60000);
+  showNotification(`Sleep timer: ${minutes} min`);
 }
 
 function handleShortcutAction(action) {
   // Global Actions - Do not require Video
   if (action === 'config_menu') {
-      showOptionsPanel(!optionsPanelVisible);
-      return;
+    showOptionsPanel(!optionsPanelVisible);
+    return;
   }
-  
-  if (action === 'oled_toggle') {
-      if (endOledBlackout()) {
-          showNotification('Black screen off');
-      } else {
-          // Above SponsorBlock's popup (9999) and Skip button (1200), both on
-          // the body, so the screen stays black (its seek-bar marks stay in
-          // the watch page's own layer, z-index 2); below the notification
-          // container (10001), so the toasts - this feature's own included -
-          // are read. The clock (1199) is hidden by the class instead, so it
-          // does not burn in on a black screen.
-          const overlay = createElement('div', { id: 'oled-black-overlay', style: { position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: '#000', zIndex: 10000 }});
-          document.body.appendChild(overlay);
-          document.documentElement.classList.add('foxtended-oled-blackout');
 
-          // Two presses of Up every 30 minutes keep YouTube's own last-activity
-          // time (window._lact, from its key listeners) fresh, so "Are you
-          // still watching?" does not pause the video under the overlay with
-          // Bypass Nag Screens off (an untrusted key moves it: measured on
-          // webOS 25). They do not reset the TV's idle timer; while a video
-          // plays the screensaver is held off by screensaver-fix.js.
-          oledKeepAliveTimer = setInterval(() => {
-            sendKey(REMOTE_KEYS.UP);
-            setTimeout(() => sendKey(REMOTE_KEYS.UP), 250);
-          }, 30 * 60 * 1000);
-          showNotification('Black screen on');
-      }
-      return;
+  if (action === 'oled_toggle') {
+    if (endOledBlackout()) {
+      showNotification('Black screen off');
+    } else {
+      // Above SponsorBlock's popup (9999) and Skip button (1200), both on
+      // the body, so the screen stays black (its seek-bar marks stay in
+      // the watch page's own layer, z-index 2); below the notification
+      // container (10001), so the toasts - this feature's own included -
+      // are read. The clock (1199) is hidden by the class instead, so it
+      // does not burn in on a black screen.
+      const overlay = createElement('div', { id: 'oled-black-overlay', style: { position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: '#000', zIndex: 10000 } });
+      document.body.appendChild(overlay);
+      document.documentElement.classList.add('foxtended-oled-blackout');
+
+      // Two presses of Up every 30 minutes keep YouTube's own last-activity
+      // time (window._lact, from its key listeners) fresh, so "Are you
+      // still watching?" does not pause the video under the overlay with
+      // Bypass Nag Screens off (an untrusted key moves it: measured on
+      // webOS 25). They do not reset the TV's idle timer; while a video
+      // plays the screensaver is held off by screensaver-fix.js.
+      oledKeepAliveTimer = setInterval(() => {
+        sendKey(REMOTE_KEYS.UP);
+        setTimeout(() => sendKey(REMOTE_KEYS.UP), 250);
+      }, 30 * 60 * 1000);
+      showNotification('Black screen on');
+    }
+    return;
   }
   if (action === 'sleep_timer') {
-      cycleSleepTimer();
-      return;
+    cycleSleepTimer();
+    return;
   }
   if (action === 'queue_clear') {
-      clearQueue();
-      return;
+    clearQueue();
+    return;
   }
   if (action === 'queue_next') {
-      playNextInQueue();
-      return;
+    playNextInQueue();
+    return;
   }
   if (action === 'long_press_menu') {
-      openFocusedLongPressMenu();
-      return;
+    openFocusedLongPressMenu();
+    return;
   }
   if (action === 'refresh_page') {
-      if (isWatchPage() || isShortsPage()) {
-          showNotification('Cannot refresh on player pages');
-          return;
-      }
-      refreshPageLogic();
+    if (isWatchPage() || isShortsPage()) {
+      showNotification('Cannot refresh on player pages');
       return;
+    }
+    refreshPageLogic();
+    return;
   }
 
   // Player Actions - Require Video/Context
@@ -1467,12 +1466,12 @@ function handleShortcutAction(action) {
   // the key still says there is no video to repeat. One message, updated, so
   // On and Off are not both on the screen after two quick presses.
   if (action === 'repeat_video') {
-      const msg = toggleRepeat();
-      // Notifications off: none is shown, and none kept (it would be a no-op).
-      if (configRead('disableNotifications')) return;
-      if (repeatNotification) repeatNotification.update(msg);
-      else repeatNotification = showNotification(msg);
-      return;
+    const msg = toggleRepeat();
+    // Notifications off: none is shown, and none kept (it would be a no-op).
+    if (configRead('disableNotifications')) return;
+    if (repeatNotification) repeatNotification.update(msg);
+    else repeatNotification = showNotification(msg);
+    return;
   }
 
   const video = getVideo();
@@ -1480,113 +1479,113 @@ function handleShortcutAction(action) {
 
   switch (action) {
     case 'chapter_skip':
-        skipChapter('next');
-        break;
+      skipChapter('next');
+      break;
     case 'chapter_skip_prev':
-        skipChapter('prev');
-        break;
+      skipChapter('prev');
+      break;
     case 'chapter_list':
-        showChapterList();
-        break;
+      showChapterList();
+      break;
     case 'seek_15_fwd':
-        performBurstSeek(5, video);
-        break;
+      performBurstSeek(5, video);
+      break;
     case 'seek_15_back':
-        performBurstSeek(-5, video);
-        break;
+      performBurstSeek(-5, video);
+      break;
     case 'play_pause':
-        playPauseLogic(video);
-        break;
+      playPauseLogic(video);
+      break;
     case 'jump_to_live':
-        jumpToLiveLogic(video);
-        break;
+      jumpToLiveLogic(video);
+      break;
     case 'next_video':
-        nextVideoLogic(video);
-        break;
+      nextVideoLogic(video);
+      break;
     case 'toggle_stats':
-        toggleStatsLogic();
-        break;
+      toggleStatsLogic();
+      break;
 
     case 'speed_up':
-        stepSpeed(1);
-        break;
+      stepSpeed(1);
+      break;
 
     case 'speed_down':
-        stepSpeed(-1);
-        break;
+      stepSpeed(-1);
+      break;
 
     case 'speed_reset':
-        resetSpeed();
-        break;
+      resetSpeed();
+      break;
 
     case 'speed_toggle':
-        toggleSpeed();
-        break;
+      toggleSpeed();
+      break;
 
     case 'speed_1_25':
-        toggleFixedSpeed(1.25);
-        break;
+      toggleFixedSpeed(1.25);
+      break;
     case 'speed_1_5':
-        toggleFixedSpeed(1.5);
-        break;
+      toggleFixedSpeed(1.5);
+      break;
     case 'speed_1_75':
-        toggleFixedSpeed(1.75);
-        break;
+      toggleFixedSpeed(1.75);
+      break;
     case 'speed_2':
-        toggleFixedSpeed(2);
-        break;
+      toggleFixedSpeed(2);
+      break;
 
     case 'like_video':
-        likeVideoLogic();
-        break;
+      likeVideoLogic();
+      break;
 
     case 'sb_whitelist_channel':
-        toggleChannelWhitelist();
-        break;
+      toggleChannelWhitelist();
+      break;
     case 'toggle_subs':
-        // Resolved here rather than above the switch: only this one action
-        // needs it, and the .html5-video-player fallback is a full-document
-        // class-selector walk that was being paid on every shortcut keypress.
-        toggleSubtitlesLogic(
-            document.getElementById(SELECTORS.PLAYER_ID) || document.querySelector('.html5-video-player')
-        );
-        break;
+      // Resolved here rather than above the switch: only this one action
+      // needs it, and the .html5-video-player fallback is a full-document
+      // class-selector walk that was being paid on every shortcut keypress.
+      toggleSubtitlesLogic(
+        document.getElementById(SELECTORS.PLAYER_ID) || document.querySelector('.html5-video-player')
+      );
+      break;
     case 'toggle_comments':
-        toggleCommentsLogic();
-        break;
+      toggleCommentsLogic();
+      break;
     case 'toggle_description':
-        toggleDescriptionLogic();
-        break;
+      toggleDescriptionLogic();
+      break;
     case 'save_to_playlist':
-        saveToPlaylistLogic();
-        break;
+      saveToPlaylistLogic();
+      break;
     case 'sb_skip_prev':
-        if (window.sponsorblock) {
-            const success = window.sponsorblock.skipToPreviousSegment();
-            if (!success) showNotification('No previous segment found');
-        } else {
-            showNotification('SponsorBlock not loaded');
-        }
-        break;
+      if (window.sponsorblock) {
+        const success = window.sponsorblock.skipToPreviousSegment();
+        if (!success) showNotification('No previous segment found');
+      } else {
+        showNotification('SponsorBlock not loaded');
+      }
+      break;
     case 'audio_only':
-        toggleAudioOnly();
-        break;
+      toggleAudioOnly();
+      break;
     case 'video_zoom': {
-        const fill = configRead('videoZoom') !== 'fill';
-        configWrite('videoZoom', fill ? 'fill' : 'fit');
-        showNotification('Zoom: ' + (fill ? 'Fill' : 'Fit'));
-        break;
+      const fill = configRead('videoZoom') !== 'fill';
+      configWrite('videoZoom', fill ? 'fill' : 'fit');
+      showNotification('Zoom: ' + (fill ? 'Fill' : 'Fit'));
+      break;
     }
     case 'sb_manual_skip':
-        try {
-          if (window.sponsorblock) {
-            const handled = window.sponsorblock.handleBlueButton(); // Keep naming convention even if not blue button
-            if (!handled) showNotification('No action available');
-          } else showNotification('SponsorBlock not loaded');
-        } catch (e) { showNotification('Error: ' + e.message); }
-        break;
+      try {
+        if (window.sponsorblock) {
+          const handled = window.sponsorblock.handleBlueButton(); // Keep naming convention even if not blue button
+          if (!handled) showNotification('No action available');
+        } else showNotification('SponsorBlock not loaded');
+      } catch (e) { showNotification('Error: ' + e.message); }
+      break;
     default:
-        console.warn(`[Shortcut] Unknown action: ${action}`);
+      console.warn(`[Shortcut] Unknown action: ${action}`);
   }
 }
 
@@ -1663,7 +1662,7 @@ const eventHandler = (evt) => {
 
   // FAST FAIL: If typing in a native text box, let standard characters (like 0-9) pass through instantly
   if (!keyColor && isTextBox(evt.target)) {
-      return true;
+    return true;
   }
 
   // Identify Key (Name)
@@ -1671,8 +1670,8 @@ const eventHandler = (evt) => {
   const isNumberKey = evt.type === 'keydown' && evt.keyCode >= 48 && evt.keyCode <= 57;
 
   if (isNumberKey) {
-      if (isSearchPage() && !optionsPanelVisible) return true;
-      keyName = String(evt.keyCode - 48);
+    if (isSearchPage() && !optionsPanelVisible) return true;
+    keyName = String(evt.keyCode - 48);
   }
 
   if (!keyName) return true; // Not a managed key
@@ -1724,9 +1723,9 @@ const eventHandler = (evt) => {
   // held digit would jump the video to a percentage). The seeks batch their
   // presses, repeats included, so a held seek key keeps seeking.
   if (evt.repeat && !isBurstAction) {
-      evt.preventDefault();
-      evt.stopPropagation();
-      return false;
+    evt.preventDefault();
+    evt.stopPropagation();
+    return false;
   }
 
   const now = Date.now();
@@ -1734,9 +1733,9 @@ const eventHandler = (evt) => {
   const dedupeWindow = isBurstAction ? BURST_DUPLICATE_MS : shortcutDebounceTime;
 
   if (now - lastShortcutTime < dedupeWindow && lastShortcutKey === keyName) {
-      evt.preventDefault();
-      evt.stopPropagation();
-      return false;
+    evt.preventDefault();
+    evt.stopPropagation();
+    return false;
   }
 
   shortcutDebounceTime = 100;
@@ -2125,14 +2124,14 @@ function oledGradientCss() {
 }
 
 function initGlobalStyles() {
-    // Static stylesheet — written once, never rebuilt. Toggling a class on the
-    // <html> element activates/deactivates each section. We use documentElement
-    // rather than body because YouTube's leanback app rewrites body.className
-    // on tab navigation (Home → Gaming, etc.) and would wipe our toggles.
-    // .foxtended-hide-controls stays on body because it's owned by play/pause logic,
-    // not config — YouTube never touches it.
-    const style = createElement('style');
-    style.textContent = `
+  // Static stylesheet — written once, never rebuilt. Toggling a class on the
+  // <html> element activates/deactivates each section. We use documentElement
+  // rather than body because YouTube's leanback app rewrites body.className
+  // on tab navigation (Home → Gaming, etc.) and would wipe our toggles.
+  // .foxtended-hide-controls stays on body because it's owned by play/pause logic,
+  // not config — YouTube never touches it.
+  const style = createElement('style');
+  style.textContent = `
         html.foxtended-oled-blackout .webOs-watch { display: none !important; }
         html.foxtended-audio-only video { visibility: hidden !important; }
 
@@ -2267,19 +2266,18 @@ function initGlobalStyles() {
            under the player keeps its grey skeleton tiles up for good. */
         html.foxtended-hide-recommended ytlr-pivot ytlr-ghost-surface { display: none !important; }
     `;
-    document.head.appendChild(style);
+  document.head.appendChild(style);
 
-    const syncClass = (cls, key) => document.documentElement.classList.toggle(cls, !!configRead(key));
-    const CLASS_KEYS = {
-        'foxtended-remove-borders': 'removeBlackBorders',
-        'foxtended-no-animations': 'disableAnimations',
-        'foxtended-hide-recommended': 'hideRecommendedVideos'
-    };
-    for (const [cls, key] of Object.entries(CLASS_KEYS)) {
-        syncClass(cls, key);
-        configAddChangeListener(key, () => syncClass(cls, key));
-    }
-
+  const syncClass = (cls, key) => document.documentElement.classList.toggle(cls, !!configRead(key));
+  const CLASS_KEYS = {
+    'foxtended-remove-borders': 'removeBlackBorders',
+    'foxtended-no-animations': 'disableAnimations',
+    'foxtended-hide-recommended': 'hideRecommendedVideos'
+  };
+  for (const [cls, key] of Object.entries(CLASS_KEYS)) {
+    syncClass(cls, key);
+    configAddChangeListener(key, () => syncClass(cls, key));
+  }
 }
 
 const LOGO_URLS = {
@@ -2294,8 +2292,8 @@ function currentLogoVariant() {
   const theme = configRead('uiTheme');
   return configRead('enableOledCareMode') ? 'logo-dark'
     : theme === 'classic-red' ? 'logo-red'
-    : theme === 'fox' ? 'logo-orange'
-    : 'logo-blue';
+      : theme === 'fox' ? 'logo-orange'
+        : 'logo-blue';
 }
 
 // The shelf backdrop's opacity, written as a rule of its own rather than a CSS
@@ -2337,12 +2335,12 @@ function applyTheme(theme) {
 // toast. Runs at start and whenever the panel closes, so a binding changed in
 // the panel takes effect without a restart.
 function ensureMenuKey(announce) {
-    const key = shortcutKeys.find(k => shortcutCache[k] === 'config_menu');
-    if (key) return key;
-    console.warn('[UI] No menu keybind found. Forcing Green button to Open Settings.');
-    configWrite('shortcut_key_green', 'config_menu');
-    if (announce) showNotification('Press [GREEN] to open the settings');
-    return 'green';
+  const key = shortcutKeys.find(k => shortcutCache[k] === 'config_menu');
+  if (key) return key;
+  console.warn('[UI] No menu keybind found. Forcing Green button to Open Settings.');
+  configWrite('shortcut_key_green', 'config_menu');
+  if (announce) showNotification('Press [GREEN] to open the settings');
+  return 'green';
 }
 
 const startupMenuKey = ensureMenuKey(false);

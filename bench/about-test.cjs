@@ -68,7 +68,7 @@ function boot(opts = {}) {
     open(method, url) { this.url = String(url); }
     send() {
       requests.push(this.url);
-      if (!(this.url in routes)) return;   // anything else: never answers
+      if (!(this.url in routes)) return; // anything else: never answers
       const route = routes[this.url];
       setTimeout(() => {
         if (route && route.network) { if (this.onerror) this.onerror(); return; }
@@ -78,8 +78,8 @@ function boot(opts = {}) {
         if (this.onload) this.onload();
       }, 5);
     }
-    setRequestHeader() {} getResponseHeader() { return null; } getAllResponseHeaders() { return ''; }
-    addEventListener() {} abort() {}
+    setRequestHeader() { } getResponseHeader() { return null; } getAllResponseHeaders() { return ''; }
+    addEventListener() { } abort() { }
   };
   let realTimeout;
 
@@ -117,11 +117,11 @@ function boot(opts = {}) {
     storage: Object.assign({ 'foxtended-seen-version': INSTALLED }, opts.storage),
     setup(win) {
       // Set before the environment, which takes it away again in a legacy run.
-      win.fetch = () => new Promise(() => {});
+      win.fetch = () => new Promise(() => { });
       realTimeout = win.setTimeout.bind(win);
       win.setTimeout = (fn, ms, ...args) => realTimeout(fn, (ms || 0) / SCALE, ...args);
       win.requestAnimationFrame = (cb) => realTimeout(() => cb(Date.now()), 0);
-      win.cancelAnimationFrame = () => {};
+      win.cancelAnimationFrame = () => { };
       if (homebrew !== 'none') win.PalmServiceBridge = PalmServiceBridge;
     },
     beforeEval(win) {
@@ -220,7 +220,7 @@ run(async () => {
     const install = callsTo(env, INSTALL);
     t(n('OK on Update hands the package to the installer'), install.length === 1 &&
       JSON.stringify(install[0].params) === JSON.stringify({ ipkUrl: IPK, subscribe: true, ipkHash: SHA }),
-      JSON.stringify(install.map((c) => c.params)));
+    JSON.stringify(install.map((c) => c.params)));
     t(n('...and the window stays open'), env.dialogs().length === 1 && /Starting the download/.test(env.status().textContent));
     t(n('...its OK not reaching the page, down or up'), env.pageKeys.length === 0, env.pageKeys.join());
     install[0].answer({ returnValue: true, statusText: 'Downloading', progress: 42.4 });
@@ -346,7 +346,7 @@ run(async () => {
     await settle(env, () => env.dialogs().length === 1);
     t(n('the TV will not say: Update offered, with the note'), env.buttons().join() === 'Update,Skip' &&
       visible(env.note()) && /^Without the Homebrew Channel, install 99\.0\.0 from a computer/.test(env.note().textContent),
-      env.buttons().join() + ' / ' + (env.note() && env.note().textContent));
+    env.buttons().join() + ' / ' + (env.note() && env.note().textContent));
     env.press(KEY.RIGHT);
     env.press(KEY.ENTER);
     t(n('...Skip closes it'), env.dialogs().length === 0 && callsTo(env, INSTALL).length === 0);
@@ -458,7 +458,7 @@ run(async () => {
     const launch = callsTo(env, LAUNCH);
     t(n('Open in Browser starts the browser at the Ko-fi page'), launch.length === 1 &&
       JSON.stringify(launch[0].params) === JSON.stringify({ id: 'com.webos.app.browser', params: { target: 'https://ko-fi.com/foxi69' } }),
-      JSON.stringify(launch.map((c) => c.params)));
+    JSON.stringify(launch.map((c) => c.params)));
     launch[0].answer({ returnValue: false });
     t(n('...and says so when it cannot'), /Could not open the browser on this TV/.test(env.toasts()), env.toasts());
     open[1].click();
@@ -529,8 +529,10 @@ run(async () => {
   }
   {
     // Settings of its own but no seen version: an update from before 0.9.
-    const env = boot({ cfg: { showWhatsNew: true }, listing: listing(INSTALLED), changelog: '## [0.0.1]\n\n+ x\n',
-      storage: { 'foxtended-seen-version': '' } });
+    const env = boot({
+      cfg: { showWhatsNew: true }, listing: listing(INSTALLED), changelog: '## [0.0.1]\n\n+ x\n',
+      storage: { 'foxtended-seen-version': '' }
+    });
     await settle(env, () => env.dialogs().length === 1 && !/Loading/.test(env.reader().textContent));
     t(n('What\'s New: no version updated from'), env.dialogs().length === 1 && !env.doc.querySelector('.foxtended-dialog-subtitle'));
     t(n('What\'s New: no notes for this version'), env.reader().textContent === `No release notes for ${INSTALLED}.`,

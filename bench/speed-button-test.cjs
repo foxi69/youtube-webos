@@ -80,8 +80,17 @@ run(async () => {
   {
     const a = action({ isDisabled: true, command: { showUnavailableMessageCommand: {} } });
     const other = action({ isDisabled: true }, 'TRANSPORT_CONTROLS_BUTTON_TYPE_CAPTIONS');
-    const n = enableSpeedButton({ playerOverlays: { playerOverlayRenderer: { transportControls: { transportControlsRenderer: {
-      bottomActions: [other, a], label: 'x' } } } } });
+    const n = enableSpeedButton({
+      playerOverlays: {
+        playerOverlayRenderer: {
+          transportControls: {
+            transportControlsRenderer: {
+              bottomActions: [other, a], label: 'x'
+            }
+          }
+        }
+      }
+    });
     t('under playerOverlays.playerOverlayRenderer too, and only the speed button',
       n === 1 && a.button.buttonRenderer.isDisabled === false && command(a) === OVERLAY &&
       other.button.buttonRenderer.isDisabled === true && other.button.buttonRenderer.command === undefined,
@@ -89,10 +98,14 @@ run(async () => {
   }
 
   {
-    const response = { transportControls: { transportControlsRenderer: {
-      actions: [action({ isDisabled: true }), action({ isDisabled: false }), null, action({ isDisabled: true }, 'OTHER')],
-      bottomActions: [action({ isDisabled: true, command: { openClientOverlayAction: { type: 'X' } } })]
-    } } };
+    const response = {
+      transportControls: {
+        transportControlsRenderer: {
+          actions: [action({ isDisabled: true }), action({ isDisabled: false }), null, action({ isDisabled: true }, 'OTHER')],
+          bottomActions: [action({ isDisabled: true, command: { openClientOverlayAction: { type: 'X' } } })]
+        }
+      }
+    };
     t('the return value counts the buttons switched on', enableSpeedButton(response) === 2);
     t('a second call finds none left to switch on', enableSpeedButton(response) === 0);
     t('no controls in the response: nothing', enableSpeedButton({}) === 0 && enableSpeedButton(null) === 0 &&

@@ -72,6 +72,14 @@ const configs = [
 
       // @stylistic rules - needed as prettier doesn't handle these
       '@stylistic/quotes': ['error', 'single', { avoidEscape: true }],
+      // Layout: two-space indent, no doubled spaces, no stray blank lines.
+      // `npm run lint -- --fix` puts all of these right.
+      '@stylistic/indent': ['error', 2, { SwitchCase: 1 }],
+      '@stylistic/no-multi-spaces': ['error', { exceptions: { Property: false } }],
+      '@stylistic/no-multiple-empty-lines': ['error', { max: 1, maxBOF: 0, maxEOF: 0 }],
+      '@stylistic/no-trailing-spaces': 'error',
+      '@stylistic/padded-blocks': ['error', 'never'],
+      '@stylistic/eol-last': 'error',
 
       /* eslint-plugin-regexp */
       'regexp/prefer-character-class': ['error', { minAlternatives: 2 }],

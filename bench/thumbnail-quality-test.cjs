@@ -70,11 +70,11 @@ function boot(cfg, { head = () => big, image = () => ({ width: 1280 }), stored, 
         if (this.onload) this.onload();
       }, answer.delay || 0);
     }
-    setRequestHeader() {}
+    setRequestHeader() { }
     getResponseHeader(name) {
       return name === 'Content-Length' && this._length != null ? String(this._length) : null;
     }
-    addEventListener() {}
+    addEventListener() { }
   };
   win.Image = class {
     set src(url) {
@@ -90,7 +90,7 @@ function boot(cfg, { head = () => big, image = () => ({ width: 1280 }), stored, 
   };
   let rafQ = [];
   win.requestAnimationFrame = (cb) => { rafQ.push(cb); return rafQ.length; };
-  win.cancelAnimationFrame = () => {};
+  win.cancelAnimationFrame = () => { };
   if (stored) {
     if (stored.cache !== undefined) win.localStorage.setItem('foxtended-thumb-quality', stored.cache);
     if (stored.cap !== undefined) win.localStorage.setItem('foxtended-thumb-quality-cap', stored.cap);
@@ -113,8 +113,10 @@ const url = (id, name = 'hqdefault') => `https://i.ytimg.com/vi/${id}/${name}.jp
 const thumbs = (id, name) => ({ thumbnails: [{ url: url(id, name), width: 480, height: 360 }] });
 const tile = (id, name) => ({ tileRenderer: { contentId: id, header: { tileHeaderRenderer: { thumbnail: thumbs(id, name) } } } });
 const tileUrl = (item) => item.tileRenderer.header.tileHeaderRenderer.thumbnail.thumbnails[0].url;
-const home = (sections) => ({ responseContext: { _pad: pad },
-  contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents: sections } } } } } } });
+const home = (sections) => ({
+  responseContext: { _pad: pad },
+  contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents: sections } } } } } }
+});
 const shelf = (items) => ({ shelfRenderer: { content: { horizontalListRenderer: { items } } } });
 const homeItems = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents[0]
   .shelfRenderer.content.horizontalListRenderer.items;
@@ -149,8 +151,12 @@ run(async () => {
     const items = [
       { playlistPanelVideoWrapperRenderer: { primaryRenderer: tile('playlistrow') } },
       { tileRenderer: { header: { tileHeaderRenderer: { thumbnailViewModel: { image: { sources: [{ url: HQ('tileviewmod') }] } } } } } },
-      { tileRenderer: { header: { tileHeaderRenderer: { thumbnail: thumbs('longpress01') } },
-        onLongPressCommand: { showMenuCommand: { thumbnail: thumbs('longpress01') } } } },
+      {
+        tileRenderer: {
+          header: { tileHeaderRenderer: { thumbnail: thumbs('longpress01') } },
+          onLongPressCommand: { showMenuCommand: { thumbnail: thumbs('longpress01') } }
+        }
+      },
       { previewButtonRenderer: { thumbnail: thumbs('previewbtn1') } },
       { pivotVideoRenderer: { thumbnail: thumbs('pivotvideo1') } },
       lockup,
@@ -177,14 +183,28 @@ run(async () => {
       'a lockup and the legacy renderers', read.join() === ids.map(MAX).join(), read.join(' '));
 
     // Browse tabs (a channel, the library).
-    const tabs = parse({ responseContext: { _pad: pad }, contents: { tvBrowseRenderer: { content: { tvSecondaryNavRenderer: { sections: [
-      { tvSecondaryNavSectionRenderer: { tabs: [
-        { tabRenderer: { content: { sectionListRenderer: { contents: [shelf([tile('tabsection1')])] } } } },
-        { tabRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents: [shelf([tile('tabsurface1')])] } } } } } },
-        { tabRenderer: {} }
-      ] } },
-      {}
-    ] } } } } });
+    const tabs = parse({
+      responseContext: { _pad: pad }, contents: {
+        tvBrowseRenderer: {
+          content: {
+            tvSecondaryNavRenderer: {
+              sections: [
+                {
+                  tvSecondaryNavSectionRenderer: {
+                    tabs: [
+                      { tabRenderer: { content: { sectionListRenderer: { contents: [shelf([tile('tabsection1')])] } } } },
+                      { tabRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents: [shelf([tile('tabsurface1')])] } } } } } },
+                      { tabRenderer: {} }
+                    ]
+                  }
+                },
+                {}
+              ]
+            }
+          }
+        }
+      }
+    });
     const tabList = tabs.contents.tvBrowseRenderer.content.tvSecondaryNavRenderer.sections[0].tvSecondaryNavSectionRenderer.tabs;
     t('browse tabs: both kinds of tab content',
       tileUrl(tabList[0].tabRenderer.content.sectionListRenderer.contents[0].shelfRenderer.content.horizontalListRenderer.items[0]) === MAX('tabsection1') &&
@@ -192,8 +212,14 @@ run(async () => {
         .shelfRenderer.content.horizontalListRenderer.items[0]) === MAX('tabsurface1'));
 
     // Search: shelves with bare items among them.
-    const search = parse({ responseContext: { _pad: pad }, contents: { sectionListRenderer: { contents: [
-      shelf([tile('searchshelf')]), tile('searchbare1')] } } });
+    const search = parse({
+      responseContext: { _pad: pad }, contents: {
+        sectionListRenderer: {
+          contents: [
+            shelf([tile('searchshelf')]), tile('searchbare1')]
+        }
+      }
+    });
     const sc = search.contents.sectionListRenderer.contents;
     t('search: a shelf and a bare item among the shelves',
       tileUrl(sc[0].shelfRenderer.content.horizontalListRenderer.items[0]) === MAX('searchshelf') && tileUrl(sc[1]) === MAX('searchbare1'));
@@ -213,9 +239,11 @@ run(async () => {
     const chat = cont({ liveChatContinuation: { actions: [{ item: { thumbnail: thumbs('livechat001') } }] } });
     t('a live chat poll is not searched for thumbnails',
       chat.continuationContents.liveChatContinuation.actions[0].item.thumbnail.thumbnails[0].url === HQ('livechat001'));
-    const actions = parse({ responseContext: { _pad: pad },
+    const actions = parse({
+      responseContext: { _pad: pad },
       onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: [tile('appendaction')] } }, null],
-      onResponseReceivedEndpoints: [{ reloadContinuationItemsCommand: { continuationItems: [tile('reloadcomand')] } }] });
+      onResponseReceivedEndpoints: [{ reloadContinuationItemsCommand: { continuationItems: [tile('reloadcomand')] } }]
+    });
     t('actions: append and reload items, both lists',
       tileUrl(actions.onResponseReceivedActions[0].appendContinuationItemsAction.continuationItems[0]) === MAX('appendaction') &&
       tileUrl(actions.onResponseReceivedEndpoints[0].reloadContinuationItemsCommand.continuationItems[0]) === MAX('reloadcomand'));
@@ -227,14 +255,30 @@ run(async () => {
       tileUrl(shorts.entries[1]));
 
     // The watch page: what plays next and the player itself.
-    const autoplayItem = (id) => ({ nextVideoRenderer: { autoplayVideoWrapperRenderer: { primaryEndpointRenderer: {
-      autoplayEndpointRenderer: { item: tile(id) } } } } });
-    const next = parse({ responseContext: { _pad: pad }, contents: { singleColumnWatchNextResults: {
-      pivot: { sectionListRenderer: { contents: [shelf([tile('pivotshelf1')])] } },
-      autoplay: { autoplay: { sets: [autoplayItem('autoplayset'), {}], modifiedSets: [autoplayItem('modifiedset')],
-        replayVideoRenderer: { pivotVideoRenderer: { thumbnail: thumbs('replayvideo') } } } } } },
+    const autoplayItem = (id) => ({
+      nextVideoRenderer: {
+        autoplayVideoWrapperRenderer: {
+          primaryEndpointRenderer: {
+            autoplayEndpointRenderer: { item: tile(id) }
+          }
+        }
+      }
+    });
+    const next = parse({
+      responseContext: { _pad: pad }, contents: {
+        singleColumnWatchNextResults: {
+          pivot: { sectionListRenderer: { contents: [shelf([tile('pivotshelf1')])] } },
+          autoplay: {
+            autoplay: {
+              sets: [autoplayItem('autoplayset'), {}], modifiedSets: [autoplayItem('modifiedset')],
+              replayVideoRenderer: { pivotVideoRenderer: { thumbnail: thumbs('replayvideo') } }
+            }
+          }
+        }
+      },
       playerOverlays: { playerOverlayRenderer: { replay: { playerOverlayReplayRenderer: { background: thumbs('replaybackg') } } } },
-      currentVideoThumbnail: thumbs('currentthmb') });
+      currentVideoThumbnail: thumbs('currentthmb')
+    });
     const ap = next.contents.singleColumnWatchNextResults.autoplay.autoplay;
     const apUrl = (set) => tileUrl(set.nextVideoRenderer.autoplayVideoWrapperRenderer.primaryEndpointRenderer.autoplayEndpointRenderer.item);
     t('watch page: the pivot, autoplay (sets, modified sets, replay), the replay background and the current video',
@@ -244,8 +288,10 @@ run(async () => {
       ap.replayVideoRenderer.pivotVideoRenderer.thumbnail.thumbnails[0].url === MAX('replayvideo') &&
       next.playerOverlays.playerOverlayRenderer.replay.playerOverlayReplayRenderer.background.thumbnails[0].url === MAX('replaybackg') &&
       next.currentVideoThumbnail.thumbnails[0].url === MAX('currentthmb'));
-    const player = parse({ responseContext: { _pad: pad }, streamingData: {}, videoDetails: { thumbnail: thumbs('playervideo') },
-      microformat: { playerMicroformatRenderer: { thumbnail: thumbs('microformat') } } });
+    const player = parse({
+      responseContext: { _pad: pad }, streamingData: {}, videoDetails: { thumbnail: thumbs('playervideo') },
+      microformat: { playerMicroformatRenderer: { thumbnail: thumbs('microformat') } }
+    });
     t('player response: the video details and the microformat',
       player.videoDetails.thumbnail.thumbnails[0].url === MAX('playervideo') &&
       player.microformat.playerMicroformatRenderer.thumbnail.thumbnails[0].url === MAX('microformat'));
@@ -255,8 +301,17 @@ run(async () => {
     t('an unknown shape: the fallback walk rewrites what it finds',
       unknown.somethingNew.deep.list[0].thumbnail.thumbnails[0].url === MAX('unknownshp'));
     // A known type whose content moved: the walk too.
-    const moved = parse({ responseContext: { _pad: pad }, contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: {
-      newPlace: { items: [{ thumbnail: thumbs('movedshape1') }] } } } } } });
+    const moved = parse({
+      responseContext: { _pad: pad }, contents: {
+        tvBrowseRenderer: {
+          content: {
+            tvSurfaceContentRenderer: {
+              newPlace: { items: [{ thumbnail: thumbs('movedshape1') }] }
+            }
+          }
+        }
+      }
+    });
     t('a known type whose content moved: the fallback walk too',
       moved.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.newPlace.items[0].thumbnail.thumbnails[0].url === MAX('movedshape1'));
     t('no jsdomError (shapes)', errors.length === 0, errors[0]);
@@ -270,8 +325,18 @@ run(async () => {
       tile('frameonly01', 'hq1'),
       tile('testvarnt01', 'hqdefault_custom_1'),
       // The watch page ships hq720: proof it exists, no probe needed for it.
-      { tileRenderer: { header: { tileHeaderRenderer: { thumbnail: { thumbnails: [
-        { url: HQ('shipped7201') }, { url: url('shipped7201', 'hq720') }] } } } } },
+      {
+        tileRenderer: {
+          header: {
+            tileHeaderRenderer: {
+              thumbnail: {
+                thumbnails: [
+                  { url: HQ('shipped7201') }, { url: url('shipped7201', 'hq720') }]
+              }
+            }
+          }
+        }
+      },
       tile('alreadymax1', 'maxresdefault'),
       { tileRenderer: { header: { tileHeaderRenderer: { thumbnail: { thumbnails: [{ url: 'https://example.com/a.jpg' }, null, { url: 5 }] } } } } }
     ])])));
@@ -428,7 +493,7 @@ run(async () => {
     win.XMLHttpRequest = class { open() { throw new Error('blocked'); } };
     const r = parse(home([shelf([tile('headblocked')])]));
     await wait(SETTLE_MS);
-    win.XMLHttpRequest = class { open() {} send() { throw new Error('offline'); } };
+    win.XMLHttpRequest = class { open() { } send() { throw new Error('offline'); } };
     const r2 = parse(home([shelf([tile('sendblocked')])]));
     await wait(SETTLE_MS);
     t('a HEAD that cannot be opened or sent: Fast keeps maxresdefault',

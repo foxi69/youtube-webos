@@ -137,7 +137,7 @@ run(async () => {
   const copy = data.has(KEY) ? JSON.parse(data.get(KEY)) : null;
   t('the stored settings are copied', !!copy && copy.minVideoLength === '5' && copy.blockedChannels[0] === 'Some Channel' &&
     copy.removeUpscaledFormats === true,
-    JSON.stringify(copy));
+  JSON.stringify(copy));
 
   // ---- A change is copied ----
   const box = setting(first.win, 'removeUpscaledFormats');
@@ -651,7 +651,7 @@ run(async () => {
       setting(page.win, 'minVideoLength').value === '20 min', setting(page.win, 'minVideoLength').value);
     t('...its record stays in localStorage and in the copy', !!stored(page.win, PROFILE_KEY) &&
       stored(page.win, PROFILE_KEY).minVideoLength === '20' && JSON.parse(backup.get(PROFILE_KEY)).minVideoLength === '20',
-      backup.get(PROFILE_KEY));
+    backup.get(PROFILE_KEY));
   }
 
   // ---- The shared record is there, the account's is gone: its copy is not written over by a seed ----
@@ -668,7 +668,7 @@ run(async () => {
       setting(page.win, 'minVideoLength').value);
     t('...which is back in localStorage, the copy not written over', !!stored(page.win, PROFILE_KEY) &&
       stored(page.win, PROFILE_KEY).minVideoLength === '20' && JSON.parse(backup.get(PROFILE_KEY)).minVideoLength === '20',
-      backup.get(PROFILE_KEY));
+    backup.get(PROFILE_KEY));
 
     // An account the copy does not know either is a new one: seeded and copied.
     const fresh = savedCopy([[KEY, shared]]);
@@ -793,7 +793,7 @@ run(async () => {
     const back = await until(() => !!stored(page.win, PROFILE_KEY) && stored(page.win, PROFILE_KEY).minVideoLength === '20', 3000);
     t('...back in it the copy is read again: its settings, with the change made before', back &&
       stored(page.win, PROFILE_KEY).removeUpscaledFormats === false && setting(page.win, 'removeUpscaledFormats').checked === false,
-      JSON.stringify(stored(page.win, PROFILE_KEY)));
+    JSON.stringify(stored(page.win, PROFILE_KEY)));
   }
 
   // ---- ...and when the read fails again on its return, the change is still kept ----
@@ -1568,7 +1568,7 @@ run(async () => {
     let holdLooks = false;
     const looks = [];
     const page = boot({
-      data: backup, log: [], storage, idb: { gate: new Promise(() => {}) },
+      data: backup, log: [], storage, idb: { gate: new Promise(() => { }) },
       setup: (w) => {
         const realTimeout = w.setTimeout.bind(w);
         w.setTimeout = (fn, ms, ...args) => {
@@ -1699,7 +1699,7 @@ run(async () => {
   {
     // The handlers given to the open's promise are counted: each write used to add one.
     const data = new Map();
-    const openGate = new Promise(() => {});
+    const openGate = new Promise(() => { });
     const deadlines = [];
     const noAnswer = []; // the open's own deadline
     const most = { n: 0 }; // handlers given to the open

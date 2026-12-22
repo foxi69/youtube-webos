@@ -141,7 +141,6 @@ function openInBrowser(url) {
   launchApp('com.webos.app.browser', { target: url }, 'Could not open the browser on this TV. Scan the code instead.');
 }
 
-
 // ---- update check ---------------------------------------------------------
 
 let updateState = { status: 'idle', latest: null };
@@ -474,7 +473,7 @@ function openDialog({ title, subtitle, notes, extra, buttons, emptyText }) {
   box.appendChild(row);
   dialog = { root, reader, buttons: made, focus: 0 };
   document.body.appendChild(root);
-  root.addEventListener('mousedown', (evt) => evt.preventDefault());  // no button takes the focus (isPointerOk)
+  root.addEventListener('mousedown', (evt) => evt.preventDefault()); // no button takes the focus (isPointerOk)
   focusButton(0);
 
   notes.then((entries) => {

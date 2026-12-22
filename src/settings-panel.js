@@ -449,7 +449,7 @@ export function createSettingsPanel(app) {
   const spare = () => Math.max(0, ref.rail.offsetHeight - LIST_HEIGHT);
 
   function place(node, name, part, pointing) {
-    if (name !== view) { el.classList.add('still'); view = name; }  // another page: there at once
+    if (name !== view) { el.classList.add('still'); view = name; } // another page: there at once
     const hold = held[name];
     const most = spare();
     const top = node ? node.offsetTop : 0;
@@ -459,7 +459,7 @@ export function createSettingsPanel(app) {
       along = part;
       move();
     } else {
-      pos = Math.min(hold.pos, most);  // a name taken out: the list got shorter
+      pos = Math.min(hold.pos, most); // a name taken out: the list got shorter
       along = hold.along;
       const roll = node && zone !== 'topics' && !pointing;
       if (roll && top < pos) rollTo(top - 50);
@@ -661,7 +661,7 @@ export function createSettingsPanel(app) {
       zone = 'rows';
       at = index('data-row');
     } else if (index('data-opt') !== -1) optAt = index('data-opt');
-    else if (over === -1 && before !== -1) {  // on the keys' line
+    else if (over === -1 && before !== -1) { // on the keys' line
       at = before;
       before = -1;
     }
@@ -685,9 +685,9 @@ export function createSettingsPanel(app) {
     before = -1;
     if (node.hasAttribute('data-cat')) {
       openTopic(Number(node.getAttribute('data-cat')));
-      zone = 'topics';  // the pointer is still on it
+      zone = 'topics'; // the pointer is still on it
     } else {
-      held[view] = { pos, along };  // what the pointer is on stays under it
+      held[view] = { pos, along }; // what the pointer is on stays under it
       if (node.hasAttribute('data-row')) {
         const index = Number(node.getAttribute('data-row'));
         const again = zone === 'rows' && at === index;
@@ -745,7 +745,7 @@ export function createSettingsPanel(app) {
   window.addEventListener('resize', () => { if (isOpen()) fit(); });
 
   el.show = (visible) => {
-    document.documentElement.classList.toggle('foxtended-settings-open', visible);  // the clock would stick out (watch.css)
+    document.documentElement.classList.toggle('foxtended-settings-open', visible); // the clock would stick out (watch.css)
     if (visible) {
       el.style.display = 'block';
       fit();
@@ -763,11 +763,13 @@ export function createSettingsPanel(app) {
 
   const told = {};
   const tell = (key) => { if (key && !told[key]) { told[key] = true; configAddChangeListener(key, refresh); } };
-  TOPICS.forEach((t) => { t.rows.filter(isRow).forEach(({ key }) => {
-    if (key.charAt(0) !== '@') { tell(key); tell(colourKeyOf(key)); }
-  }); });
+  TOPICS.forEach((t) => {
+    t.rows.filter(isRow).forEach(({ key }) => {
+      if (key.charAt(0) !== '@') { tell(key); tell(colourKeyOf(key)); }
+    });
+  });
   tell('sbTimeSaved');
-  window.addEventListener('foxtended-profile-change', () => { calm(); refresh(); });  // a Reset half done was for the other account
+  window.addEventListener('foxtended-profile-change', () => { calm(); refresh(); }); // a Reset half done was for the other account
   window.addEventListener(SIDEBAR_ENTRIES_EVENT, entriesChanged);
   onMarkedParts(refresh);
   return el;

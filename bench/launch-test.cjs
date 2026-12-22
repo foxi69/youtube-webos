@@ -26,9 +26,9 @@ const cases = [
   [{ contentTarget: 'https://www.youtube.com/tv?v=abc&t=5' }, ['v=abc', 't=5']],
   [{ contentTarget: 'https://www.youtube.com/tv?v=v=abc' }, ['v=abc&', 'env_enableVoice=1'], 'v=v'],
   [{ contentTarget: { intent: 'PlayContent', intentParam: 'lofi beats' } },
-   ['inApp=true', 'vs=9', 'va=play', 'launch=voice', 'vq=lofi+beats']],
+    ['inApp=true', 'vs=9', 'va=play', 'launch=voice', 'vq=lofi+beats']],
   [{ contentTarget: { intent: 'SearchContent', intentParam: 'cats' } },
-   ['va=search', 'launch=voice', 'launch=search', 'vq=cats']],
+    ['va=search', 'launch=voice', 'launch=search', 'vq=cats']],
   [{ contentTarget: { intent: 'PlayContent' } }, ['launch=voice'], 'vq='],
   [{ contentTarget: 'theme=k' }, ['theme=k']],
   // CodeRabbit on #263: the legacy polyfill must see the fix before theme=k is handled.

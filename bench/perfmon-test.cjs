@@ -131,7 +131,7 @@ run(async () => {
     const said = [];
     const log = win.console.log;
     win.console.log = (...a) => { said.push(a.join(' ')); };
-    win.console.table = () => {};
+    win.console.table = () => { };
     win.__PERF.calibrate([JSON.stringify({ a: 'x'.repeat(2000) })], 500);
     win.console.log = log;
     t('calibrate() does not count its own parses in the live rate', said.length > 0 && !said.some((line) => /at the current/.test(line)), said.join(' | '));
@@ -165,7 +165,7 @@ run(async () => {
   stats.recentLongTasks.length = 0;
 
   // An interval cleared with clearTimeout, which clears either kind.
-  const interval = win.setInterval(() => {}, 100000);
+  const interval = win.setInterval(() => { }, 100000);
   const listed = !!stats.timers.active[interval];
   win.clearTimeout(interval);
   t('an interval cleared with clearTimeout is off the list', listed && !stats.timers.active[interval]);
@@ -177,11 +177,11 @@ run(async () => {
     restoreRemove: false,
     consoleErrors: false,
     beforeEval(w) {
-      w.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+      w.IntersectionObserver = class { observe() { } unobserve() { } disconnect() { } };
       w.PerformanceObserver = class {
         constructor(callback) { this.callback = callback; }
         observe(options) { if (options.type === 'longtask') longTasks = (entries) => this.callback({ getEntries: () => entries }); }
-        disconnect() {}
+        disconnect() { }
       };
     }
   }).win;
@@ -202,7 +202,7 @@ run(async () => {
   }
 
   {
-    const io = new probed.IntersectionObserver(() => {});
+    const io = new probed.IntersectionObserver(() => { });
     const { body, head } = probed.document;
     const live = () => io.__perfRec.connected;
     io.observe(body); io.observe(body); io.observe(head);
@@ -217,13 +217,13 @@ run(async () => {
   }
 
   // Observers let go make room; one still observing stays.
-  const kept = new win.MutationObserver(() => {});
+  const kept = new win.MutationObserver(() => { });
   kept.observe(win.document.body, { childList: true });
-  for (let i = 0; i < 1200; i++) new win.MutationObserver(() => {});
+  for (let i = 0; i < 1200; i++) new win.MutationObserver(() => { });
   t('the list of observers stays bounded, with the live ones in it',
     stats.observers.length <= 500 && stats.observers.indexOf(kept.__perfRec) !== -1, String(stats.observers.length));
   kept.disconnect();
-  for (let i = 0; i < 600; i++) new win.MutationObserver(() => {});
+  for (let i = 0; i < 600; i++) new win.MutationObserver(() => { });
   const dropped = stats.observers.indexOf(kept.__perfRec) === -1;
   let refused = false;
   try { kept.observe(win.document.body, {}); } catch { refused = true; }
@@ -234,13 +234,13 @@ run(async () => {
     dropped && stats.observers.filter((rec) => rec === kept.__perfRec).length === 1, 'dropped=' + dropped);
   const many = [];
   for (let i = 0; i < 510; i++) {
-    many.push(new win.MutationObserver(() => {}));
+    many.push(new win.MutationObserver(() => { }));
     many[i].observe(win.document.body, { childList: true });
   }
   many[0].disconnect();
   many[1].disconnect();
   const full = stats.observers.length;
-  new win.MutationObserver(() => {});
+  new win.MutationObserver(() => { });
   t('...two let go beside each other both make room', stats.observers.length === full - 1, `${full} ${stats.observers.length}`);
   many.forEach((mo) => { mo.disconnect(); });
   kept.disconnect();
@@ -255,7 +255,6 @@ run(async () => {
   const thumbs = win.__PERF.features().filter((f) => f.key === 'thumbnailQuality')[0];
   t('Max Thumbnail Quality counts the tiles above hqdefault', !!thumbs && thumbs.state === 'firing' && /^2 of 3 tiles/.test(thumbs.detail),
     thumbs && thumbs.state + ': ' + thumbs.detail);
-
 
   // The cluster starts hidden.
 

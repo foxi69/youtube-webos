@@ -29,7 +29,7 @@ class FakeXHR {
   open(method, url) { this.method = method; this.url = url; }
   setRequestHeader(k, v) { this.headers[k] = v; }
   send(body) { this.body = body; }
-  abort() {}
+  abort() { }
 }
 globalThis.XMLHttpRequest = FakeXHR;
 
@@ -42,30 +42,58 @@ const flush = () => new Promise((r) => setImmediate(r));
 
 const NEW_SHAPE = {
   playerOverlays: { playerOverlayRenderer: { decoratedPlayerBarRenderer: { decoratedPlayerBarRenderer: { playerBar: { multiMarkersPlayerBarRenderer: {} } } } } },
-  frameworkUpdates: { entityBatchUpdate: { mutations: [
-    {},
-    { payload: { macroMarkersListEntity: { markersList: { markerType: 'MARKER_TYPE_CHAPTERS', markers: [] } } } },
-    { payload: { macroMarkersListEntity: { markersList: {
-      markerType: 'MARKER_TYPE_HEATMAP',
-      markers: [
-        { startMillis: '2140', durationMillis: '2140', intensityScoreNormalized: 0.42303155493404082 },
-        { startMillis: '0', durationMillis: '2140', intensityScoreNormalized: 1 },
-        { startMillis: '4280', durationMillis: '2140', intensityScoreNormalized: 0.35330354918098361 }
+  frameworkUpdates: {
+    entityBatchUpdate: {
+      mutations: [
+        {},
+        { payload: { macroMarkersListEntity: { markersList: { markerType: 'MARKER_TYPE_CHAPTERS', markers: [] } } } },
+        {
+          payload: {
+            macroMarkersListEntity: {
+              markersList: {
+                markerType: 'MARKER_TYPE_HEATMAP',
+                markers: [
+                  { startMillis: '2140', durationMillis: '2140', intensityScoreNormalized: 0.42303155493404082 },
+                  { startMillis: '0', durationMillis: '2140', intensityScoreNormalized: 1 },
+                  { startMillis: '4280', durationMillis: '2140', intensityScoreNormalized: 0.35330354918098361 }
+                ]
+              }
+            }
+          }
+        }
       ]
-    } } } }
-  ] } }
+    }
+  }
 };
 
 const OLD_SHAPE = {
-  playerOverlays: { playerOverlayRenderer: { decoratedPlayerBarRenderer: { decoratedPlayerBarRenderer: { playerBar: { multiMarkersPlayerBarRenderer: {
-    markersMap: [
-      { key: 'DESCRIPTION_CHAPTERS', value: { chapters: [] } },
-      { key: 'HEATSEEKER', value: { heatmap: { heatmapRenderer: { heatMarkers: [
-        { heatMarkerRenderer: { timeRangeStartMillis: 0, markerDurationMillis: 5000, heatMarkerIntensityScoreNormalized: 0.2 } },
-        { heatMarkerRenderer: { timeRangeStartMillis: 5000, markerDurationMillis: 5000, heatMarkerIntensityScoreNormalized: 1.5 } }
-      ] } } } }
-    ]
-  } } } } } }
+  playerOverlays: {
+    playerOverlayRenderer: {
+      decoratedPlayerBarRenderer: {
+        decoratedPlayerBarRenderer: {
+          playerBar: {
+            multiMarkersPlayerBarRenderer: {
+              markersMap: [
+                { key: 'DESCRIPTION_CHAPTERS', value: { chapters: [] } },
+                {
+                  key: 'HEATSEEKER', value: {
+                    heatmap: {
+                      heatmapRenderer: {
+                        heatMarkers: [
+                          { heatMarkerRenderer: { timeRangeStartMillis: 0, markerDurationMillis: 5000, heatMarkerIntensityScoreNormalized: 0.2 } },
+                          { heatMarkerRenderer: { timeRangeStartMillis: 5000, markerDurationMillis: 5000, heatMarkerIntensityScoreNormalized: 1.5 } }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
 };
 
 const { t, done } = createReporter();
@@ -90,8 +118,19 @@ async function main() {
   t('no heatmap: null', m.parseHeatmap({ frameworkUpdates: { entityBatchUpdate: { mutations: [{}] } } }) === null);
   t('garbage: null', m.parseHeatmap(null) === null && m.parseHeatmap('x') === null && m.parseHeatmap({}) === null);
   t('a single marker is no graph', m.parseHeatmap(OLD_SHAPE.playerOverlays && {
-    frameworkUpdates: { entityBatchUpdate: { mutations: [{ payload: { macroMarkersListEntity: { markersList: {
-      markerType: 'MARKER_TYPE_HEATMAP', markers: [{ startMillis: '0', durationMillis: '10', intensityScoreNormalized: 1 }] } } } }] } }
+    frameworkUpdates: {
+      entityBatchUpdate: {
+        mutations: [{
+          payload: {
+            macroMarkersListEntity: {
+              markersList: {
+                markerType: 'MARKER_TYPE_HEATMAP', markers: [{ startMillis: '0', durationMillis: '10', intensityScoreNormalized: 1 }]
+              }
+            }
+          }
+        }]
+      }
+    }
   }) === null);
 
   // ---- graph ----

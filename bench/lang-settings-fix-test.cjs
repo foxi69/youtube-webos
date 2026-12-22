@@ -41,7 +41,7 @@ async function boot(opts = {}) {
   // YouTube's own cookies, as the page has them before the bundle.
   for (const c of opts.cookies || []) dom.cookieJar.setCookieSync(c, URL);
   const seen = [];
-  const Resolver = function Resolver() {};
+  const Resolver = function Resolver() { };
   Resolver.instance = { resolveCommand: (command, extra) => { seen.push({ command, extra }); return 'app'; } };
   win._yttv = { resolver: Resolver };
   evaluate();
@@ -54,10 +54,14 @@ async function boot(opts = {}) {
   return { win, errors, warnings, seen, resolve, pref, cookies: () => win.document.cookie };
 }
 
-const language = (lang) => ({ setClientSettingEndpoint: { settingDatas: [
-  { clientSettingEnum: { item: 'I18N_REGION' }, stringValue: 'HU' },
-  { clientSettingEnum: { item: 'I18N_LANGUAGE' }, stringValue: lang }
-] } });
+const language = (lang) => ({
+  setClientSettingEndpoint: {
+    settingDatas: [
+      { clientSettingEnum: { item: 'I18N_REGION' }, stringValue: 'HU' },
+      { clientSettingEnum: { item: 'I18N_LANGUAGE' }, stringValue: lang }
+    ]
+  }
+});
 
 run(async () => {
   const f = modern ? 'modern' : 'legacy';

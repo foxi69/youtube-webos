@@ -51,7 +51,7 @@ run(async () => {
   const own = [];
   const custom = page({ raf: (cb) => { own.push(cb); return 7; } });
   t('raf as a function: it is the page\'s requestAnimationFrame',
-    custom.win.requestAnimationFrame(() => {}) === 7 && own.length === 1, own.length);
+    custom.win.requestAnimationFrame(() => { }) === 7 && own.length === 1, own.length);
   const seen = [];
   const manual = page({ raf: 'manual' });
   manual.win.requestAnimationFrame((time) => { seen.push(time); });

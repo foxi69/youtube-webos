@@ -121,18 +121,18 @@ function fakeIndexedDB(data, log, opts = {}) {
             if (ended) throw Object.assign(new Error('The transaction has finished.'), { name: 'TransactionInactiveError' });
             continued = true;
             later(() => {
-            continued = false;
-            if (opts.failAfter !== undefined && i >= opts.failAfter) {
-              req.error = new Error('read failed');
-              if (req.onerror) req.onerror();
-              opts.cursorFailed = (opts.cursorFailed || 0) + 1;
-              end(true);
-              return;
-            }
-            const key = keys[i++];
-            req.result = key === undefined ? null : { key, value: data.get(key), continue: step };
-            if (req.onsuccess) req.onsuccess();
-            if (key === undefined || !continued) end();
+              continued = false;
+              if (opts.failAfter !== undefined && i >= opts.failAfter) {
+                req.error = new Error('read failed');
+                if (req.onerror) req.onerror();
+                opts.cursorFailed = (opts.cursorFailed || 0) + 1;
+                end(true);
+                return;
+              }
+              const key = keys[i++];
+              req.result = key === undefined ? null : { key, value: data.get(key), continue: step };
+              if (req.onsuccess) req.onsuccess();
+              if (key === undefined || !continued) end();
             });
           };
           const begin = () => {

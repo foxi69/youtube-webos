@@ -90,12 +90,16 @@ run(async () => {
 
     // The browse tabs (Subscriptions, a channel): every tab, either content shape.
     const bt = h.parse(tabs([
-      { tvSecondaryNavSectionRenderer: { tabs: [
-        { tabRenderer: { content: { sectionListRenderer: list(next(1)) } } },
-        { tabRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: list(next(2)) } } } } },
-        { tabRenderer: { title: 'not loaded yet' } },
-        null
-      ] } },
+      {
+        tvSecondaryNavSectionRenderer: {
+          tabs: [
+            { tabRenderer: { content: { sectionListRenderer: list(next(1)) } } },
+            { tabRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: list(next(2)) } } } } },
+            { tabRenderer: { title: 'not loaded yet' } },
+            null
+          ]
+        }
+      },
       { somethingElse: {} },
       { tvSecondaryNavSectionRenderer: { tabs: [{ tabRenderer: { content: { sectionListRenderer: list(next()) } } }] } }
     ]));

@@ -103,7 +103,7 @@ function boot(opts = {}) {
   return env;
 }
 
-const FULL = '1024px 768px 0px 0px';   // jsdom's window: 1024 x 768
+const FULL = '1024px 768px 0px 0px'; // jsdom's window: 1024 x 768
 const SMALL = { width: '640px', height: '360px', left: '100px', top: '50px' };
 
 run(async () => {
@@ -238,7 +238,7 @@ run(async () => {
     t(n('Shorts playing: the keep-alive sends Yellow, then its second keycode'),
       k.length >= 2 && k[0] === YELLOW && k[1] === YELLOW_ALT, k.join(','));
     env.state.playerState = 2;
-    await wait(300);   // a Yellow already sent has its second keycode to come
+    await wait(300); // a Yellow already sent has its second keycode to come
     env.keys.length = 0;
     await wait(700);
     t(n('Shorts paused: no keys'), env.keys.length === 0, env.keys.join(','));

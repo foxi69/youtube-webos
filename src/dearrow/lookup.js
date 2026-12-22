@@ -98,7 +98,7 @@ let screenSeen = false;
 // Hash prefix -> the branding request in flight for it.
 const prefixRequests = new Map();
 // Called with the video when what its tiles should show changed (index.js).
-let onChange = () => {};
+let onChange = () => { };
 
 /** Sets what runs (with the video) when a video's title or thumbnail changed. */
 export function setChangeHandler(fn) {

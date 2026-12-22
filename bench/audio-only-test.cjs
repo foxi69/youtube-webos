@@ -103,7 +103,7 @@ run(async () => {
     const set = [];
     player.getOption = (m, k) => (k === 'track' ? track : []);
     player.setOption = (m, k, v) => { set.push(v); track = v; };
-    player.loadModule = () => {};
+    player.loadModule = () => { };
     const load = player.loadVideoById;
     player.loadVideoById = (id, at) => { load(id, at); track = {}; };
     await env.press();

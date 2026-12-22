@@ -87,11 +87,11 @@ function boot({ polyfill }) {
   const xhrs = [];
   win.XMLHttpRequest = class {
     open(method, url) { this.method = method; this.url = String(url); }
-    setRequestHeader() {}
+    setRequestHeader() { }
     getResponseHeader() { return null; }
     getAllResponseHeaders() { return 'content-type: application/json\r\n'; }
-    addEventListener() {}
-    abort() {}
+    addEventListener() { }
+    abort() { }
     send(body) {
       this.body = body;
       xhrs.push(this);
@@ -361,7 +361,7 @@ async function nativeFetchTv() {
   t(n('debug, a string and init: both logged'), !!debugLine(env.debug, `Request ${no3}:`) && !!optsLine && optsLine[1] === strInit);
   t(n('debug, an empty body: no body line'), !r.error && r.res.status === 204 &&
     !debugLine(env.debug, 'Request Body') && !debugLine(env.debug, 'Response Body'),
-    env.debug.map((a) => a[0]).join(' | '));
+  env.debug.map((a) => a[0]).join(' | '));
   // A body that cannot be read for the dump: the request goes out all the same.
   const unreadable = new Request(ORIGIN + '/youtubei/v1/unreadable', { method: 'POST', body: 'x' });
   unreadable.clone = () => { throw new Error('no clone'); };

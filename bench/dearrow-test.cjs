@@ -86,9 +86,9 @@ function boot(cfg, opts = {}) {
       if (opts.head.hold) pendingHeads.push(finish);
       else setTimeout(finish, opts.head.delay);
     }
-    setRequestHeader(){}
+    setRequestHeader() { }
     getResponseHeader(name) { return opts.head && name === 'Content-Length' ? String(opts.head.length) : null; }
-    addEventListener(){}
+    addEventListener() { }
   };
   // The page's own JSON.stringify, taken before the bundle hooks JSON: it
   // writes the configuration and, later, the responses given to parse().
@@ -156,7 +156,7 @@ function boot(cfg, opts = {}) {
         setTimeout(() => done({ size: this.width * this.height, src }), 0);
       };
       win.URL.createObjectURL = (b) => 'blob:https://www.youtube.com/COPY#' + encodeURIComponent(b.src);
-      win.URL.revokeObjectURL = () => {};
+      win.URL.revokeObjectURL = () => { };
     } else {
       // No toBlob, as on webOS 3 and 4: the data URL path.
       win.HTMLCanvasElement.prototype.toBlob = undefined;
@@ -199,28 +199,52 @@ function boot(cfg, opts = {}) {
 function tile(id, title, { badge } = {}) {
   const items = [{ lineItemRenderer: { text: { runs: [{ text: 'Channel' }] } } }];
   if (badge) items.push({ lineItemRenderer: { badge: { metadataBadgeRenderer: { label: '4K', style: 'BADGE_STYLE_TYPE_SIMPLE' } } } });
-  return { tileRenderer: {
-    contentId: id, contentType: 'TILE_CONTENT_TYPE_VIDEO',
-    onSelectCommand: { watchEndpoint: { videoId: id } },
-    header: { tileHeaderRenderer: {
-      thumbnailOverlays: [{ thumbnailOverlayTimeStatusRenderer: { text: { simpleText: '10:00' } } }],
-      thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg' }] } } },
-    metadata: { tileMetadataRenderer: { title: { simpleText: title }, lines: [{ lineRenderer: { items } }] } }
-  } };
+  return {
+    tileRenderer: {
+      contentId: id, contentType: 'TILE_CONTENT_TYPE_VIDEO',
+      onSelectCommand: { watchEndpoint: { videoId: id } },
+      header: {
+        tileHeaderRenderer: {
+          thumbnailOverlays: [{ thumbnailOverlayTimeStatusRenderer: { text: { simpleText: '10:00' } } }],
+          thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg' }] }
+        }
+      },
+      metadata: { tileMetadataRenderer: { title: { simpleText: title }, lines: [{ lineRenderer: { items } }] } }
+    }
+  };
 }
 
 function lockup(id, title) {
-  return { lockupViewModel: {
-    contentId: id, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
-    contentImage: { thumbnailViewModel: { image: { sources: [{ url: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg' }] } } },
-    metadata: { lockupMetadataViewModel: { title: { content: title } } }
-  } };
+  return {
+    lockupViewModel: {
+      contentId: id, contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
+      contentImage: { thumbnailViewModel: { image: { sources: [{ url: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg' }] } } },
+      metadata: { lockupMetadataViewModel: { title: { content: title } } }
+    }
+  };
 }
 
 function browse(items) {
-  return { responseContext: { _pad: pad }, contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: {
-    sectionListRenderer: { contents: [{ shelfRenderer: { title: { runs: [{ text: 'Recommended' }] },
-      content: { horizontalListRenderer: { items } } } }] } } } } } } };
+  return {
+    responseContext: { _pad: pad }, contents: {
+      tvBrowseRenderer: {
+        content: {
+          tvSurfaceContentRenderer: {
+            content: {
+              sectionListRenderer: {
+                contents: [{
+                  shelfRenderer: {
+                    title: { runs: [{ text: 'Recommended' }] },
+                    content: { horizontalListRenderer: { items } }
+                  }
+                }]
+              }
+            }
+          }
+        }
+      }
+    }
+  };
 }
 const itemsOf = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content
   .sectionListRenderer.contents[0].shelfRenderer.content.horizontalListRenderer.items;
@@ -821,8 +845,12 @@ run(async () => {
     };
     const crowdExtra = (ids) => {
       const extra = {};
-      ids.forEach((id) => { extra[id] = { titles: [{ title: 'Calm ' + id, original: false, votes: 1 }],
-        thumbnails: [{ timestamp: 12.5, original: false, votes: 1 }] }; });
+      ids.forEach((id) => {
+        extra[id] = {
+          titles: [{ title: 'Calm ' + id, original: false, votes: 1 }],
+          thumbnails: [{ timestamp: 12.5, original: false, votes: 1 }]
+        };
+      });
       return extra;
     };
     const downloads = (images, ids) => images.filter((u) => ids.some((id) => u.includes('videoID=' + id))).length;
@@ -876,8 +904,10 @@ run(async () => {
       // A crowdsourced title and no crowdsourced thumbnail: the title on the
       // tile shows the video is past its title decision, as in the checks above.
       ids.forEach((id) => {
-        extra[id] = { titles: [{ title: 'Calm ' + id, original: false, votes: 1 }], thumbnails: [],
-          randomTime: 0.5, videoDuration: 60 };
+        extra[id] = {
+          titles: [{ title: 'Calm ' + id, original: false, votes: 1 }], thumbnails: [],
+          randomTime: 0.5, videoDuration: 60
+        };
       });
       const { win, parse, images, pendingImages, fetched } = boot({ dearrowThumbnailFallback: 'random' }, { extra, holdImages: true });
       const frames = (list) => list.filter((u) => ids.some((id) => u.includes('/vi/' + id + '/'))).length;
@@ -959,7 +989,7 @@ run(async () => {
     const { win, parse, errors } = boot({}, { extra });
     const items = ids.map((id) => tile(id, 'Loud ' + id));
     const els = items.map((item) => render(win, item, { onScreen: true }));
-    const observer = new win.MutationObserver(() => {});
+    const observer = new win.MutationObserver(() => { });
     observer.observe(win.document.querySelector('ytlr-app'), { attributes: true, childList: true, characterData: true, subtree: true });
     let reads = 0;
     let afterWrite = 0;

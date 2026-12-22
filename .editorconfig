@@ -1,0 +1,7 @@
+# Visual Studio and VS Code read this: without it they indent by 4.
+root = true
+
+[*]
+indent_style = space
+indent_size = 2
+insert_final_newline = true

@@ -30,27 +30,27 @@ function setShortsKeepAlive(enable) {
     if (shortsKeepAliveTimer) return;
     DEBUG && console.info('[ScreensaverFix] Shorts detected: Starting keep-alive (Yellow Key / 30s)');
     shortsKeepAliveTimer = window.setInterval(() => {
-        // Check player state to ensure we only keep awake if actually playing
-        const player = document.getElementById(SELECTORS.PLAYER_ID);
-        const isPlaying = player && typeof player.getPlayerState === 'function' && player.getPlayerState() === STATE_PLAYING;
-        if (!isPlaying) return;
+      // Check player state to ensure we only keep awake if actually playing
+      const player = document.getElementById(SELECTORS.PLAYER_ID);
+      const isPlaying = player && typeof player.getPlayerState === 'function' && player.getPlayerState() === STATE_PLAYING;
+      if (!isPlaying) return;
 
-        // NOTE: never log the element itself here. console.log(msg, node) makes
-        // the console retain a strong reference to a DOM node that may since
-        // have been removed — a slow leak firing every 30s for the whole
-        // Shorts session on a runtime with no way to drain the buffer.
-        DEBUG && console.log('[ScreensaverFix] keep-alive tick');
+      // NOTE: never log the element itself here. console.log(msg, node) makes
+      // the console retain a strong reference to a DOM node that may since
+      // have been removed — a slow leak firing every 30s for the whole
+      // Shorts session on a runtime with no way to drain the buffer.
+      DEBUG && console.log('[ScreensaverFix] keep-alive tick');
 
-        // activeElement is document.body when nothing else has focus, null only pre-load.
-        const target = document.activeElement || document.body;
+      // activeElement is document.body when nothing else has focus, null only pre-load.
+      const target = document.activeElement || document.body;
 
-        sendKey(REMOTE_KEYS.YELLOW, target);
+      sendKey(REMOTE_KEYS.YELLOW, target);
 
-        if (shortsBufferTimer) clearTimeout(shortsBufferTimer);
-        shortsBufferTimer = window.setTimeout(() => {
-            sendKey(REMOTE_KEYS.YELLOW_ALT, target);
-            shortsBufferTimer = null;
-        }, 250);
+      if (shortsBufferTimer) clearTimeout(shortsBufferTimer);
+      shortsBufferTimer = window.setTimeout(() => {
+        sendKey(REMOTE_KEYS.YELLOW_ALT, target);
+        shortsBufferTimer = null;
+      }, 250);
     }, 30000);
   } else {
     if (shortsKeepAliveTimer) {
@@ -59,8 +59,8 @@ function setShortsKeepAlive(enable) {
       shortsKeepAliveTimer = null;
     }
     if (shortsBufferTimer) {
-        clearTimeout(shortsBufferTimer);
-        shortsBufferTimer = null;
+      clearTimeout(shortsBufferTimer);
+      shortsBufferTimer = null;
     }
   }
 }
@@ -355,7 +355,7 @@ document.addEventListener('pause', onPause, true);
 document.addEventListener('playing', onPlaying, true);
 
 // Initial Check
-if(document.body) updateState();
+if (document.body) updateState();
 else document.addEventListener('DOMContentLoaded', updateState);
 
 window.addEventListener('beforeunload', () => {

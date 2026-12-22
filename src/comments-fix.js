@@ -34,9 +34,9 @@
 const CLOSE_CLASSES = ['frHKed', 'xmQAdc'];
 const FALLBACK_CSS =
   'ytlr-animated-overlay.frHKed .AmQJbe, ytlr-animated-overlay.frHKed .AmQJbe * { display: revert !important; }';
-const MAX_SCANS = 3;           // focus-triggered scans
+const MAX_SCANS = 3; // focus-triggered scans
 const STARTUP_RETRY_MS = 1000;
-const STARTUP_MAX_TRIES = 30;  // ~30s for YouTube's stylesheets to show up
+const STARTUP_MAX_TRIES = 30; // ~30s for YouTube's stylesheets to show up
 
 let styleEl = null;
 let foundRules = false;

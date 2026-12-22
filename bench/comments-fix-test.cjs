@@ -107,8 +107,8 @@ run(async () => {
     t(n('a closing-class rule with real sizes is left alone'), text.indexOf('.grow') === -1, text);
     t(n('each override undoes only what its rule collapses, and hides'),
       text === 'ytlr-animated-overlay.xmQAdc .AmQJbe { display: block !important; visibility: hidden !important; }\n' +
-        '.xmQAdc .list { max-height: none !important; visibility: hidden !important; }\n' +
-        '.frHKed .rail { width: auto !important; visibility: hidden !important; }',
+      '.xmQAdc .list { max-height: none !important; visibility: hidden !important; }\n' +
+      '.frHKed .rail { width: auto !important; visibility: hidden !important; }',
       text);
   }
 
@@ -122,19 +122,21 @@ run(async () => {
       before(win) {
         Object.defineProperty(win.document, 'adoptedStyleSheets', {
           configurable: true,
-          value: [{ cssRules: [
-            { selectorText: '.zylon-a, .frHKed .esc\\,x', style: { height: '0px' } },
-            { selectorText: '.other\\.frHKed, .pair\\\\.frHKed', style: { height: '0px' } },
-            // An escaped quote in a class name (CSSOM serializes a " so), then a
-            // quoted attribute value: no quoted value starts at the escape.
-            { selectorText: '.lead\\".frHKed .AmQJbe[data-x="yes"]', style: { height: '0px' } },
-            // A closing class only in a quoted value, or only inside :not():
-            // not a rule for the closed state.
-            { selectorText: '.zylon-q[data-label=".frHKed"]', style: { height: '0px' } },
-            { selectorText: '.AmQJbe:not(.frHKed), .frHKed .kept:not(.x)', style: { display: 'none' } },
-            // Twice negated, the closing class is selected again.
-            { selectorText: 'ytlr-animated-overlay:not(:not(.frHKed)) .AmQJbe', style: { height: '0px' } }
-          ] }]
+          value: [{
+            cssRules: [
+              { selectorText: '.zylon-a, .frHKed .esc\\,x', style: { height: '0px' } },
+              { selectorText: '.other\\.frHKed, .pair\\\\.frHKed', style: { height: '0px' } },
+              // An escaped quote in a class name (CSSOM serializes a " so), then a
+              // quoted attribute value: no quoted value starts at the escape.
+              { selectorText: '.lead\\".frHKed .AmQJbe[data-x="yes"]', style: { height: '0px' } },
+              // A closing class only in a quoted value, or only inside :not():
+              // not a rule for the closed state.
+              { selectorText: '.zylon-q[data-label=".frHKed"]', style: { height: '0px' } },
+              { selectorText: '.AmQJbe:not(.frHKed), .frHKed .kept:not(.x)', style: { display: 'none' } },
+              // Twice negated, the closing class is selected again.
+              { selectorText: 'ytlr-animated-overlay:not(:not(.frHKed)) .AmQJbe', style: { height: '0px' } }
+            ]
+          }]
         });
       }
     });
@@ -144,7 +146,7 @@ run(async () => {
       text.indexOf('.frHKed .row { height: auto !important; visibility: hidden !important; }') !== -1, text);
     t(n('selectors: an escaped comma stays in its selector'),
       text.indexOf('.frHKed .esc\\,x { height: auto !important; visibility: hidden !important; }') !== -1 &&
-        text.indexOf('zylon-a') === -1, text);
+      text.indexOf('zylon-a') === -1, text);
     t(n('selectors: an escaped dot is part of another class name'), text.indexOf('.other\\.frHKed') === -1, text);
     t(n('selectors: a closing class in a quoted value is no closing class'), text.indexOf('zylon-q') === -1, text);
     t(n('selectors: a closing class inside :not() is no closing class; one outside it still is'),
@@ -174,13 +176,13 @@ run(async () => {
     const text = h.fixText();
     t(n('merged list: only its closing-class selectors are overridden'),
       text === `${OVERLAY_SEL} { height: auto !important; width: auto !important; visibility: hidden !important; }\n` +
-        ':is(.a, .b).frHKed .x { height: auto !important; width: auto !important; visibility: hidden !important; }\n' +
-        '.frHKed .list { display: block !important; visibility: hidden !important; }\n' +
-        '.frHKed .more { display: block !important; visibility: hidden !important; }',
+      ':is(.a, .b).frHKed .x { height: auto !important; width: auto !important; visibility: hidden !important; }\n' +
+      '.frHKed .list { display: block !important; visibility: hidden !important; }\n' +
+      '.frHKed .more { display: block !important; visibility: hidden !important; }',
       text);
     t(n('merged list: an unrelated class in it keeps its own rule'),
       h.win.getComputedStyle(h.doc.querySelector('.zylon-hidden')).height === '0px' &&
-        h.win.getComputedStyle(h.doc.querySelector('.zylon-hidden')).visibility !== 'hidden',
+      h.win.getComputedStyle(h.doc.querySelector('.zylon-hidden')).visibility !== 'hidden',
       h.win.getComputedStyle(h.doc.querySelector('.zylon-hidden')).height);
     t(n('merged list: reported per selector'),
       h.infos.length === 1 && h.infos[0].endsWith(`applied to: ${OVERLAY_SEL} , :is(.a, .b).frHKed .x , .frHKed .list , .frHKed .more`), h.infos.join(' | '));

@@ -150,7 +150,7 @@ function startBefore(cpn) {
     return Promise.resolve();
   }
   const pending = Promise.race([
-    Promise.resolve(sent).then(() => {}, () => {}),
+    Promise.resolve(sent).then(() => { }, () => { }),
     new Promise((resolve) => { setTimeout(resolve, START_WAIT_MS); })
   ]);
   starting.set(cpn, pending);

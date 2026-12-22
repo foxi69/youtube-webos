@@ -55,7 +55,7 @@ function boot(launchParams, cfg = {}) {
     }, cfg),
     setup(win) {
       // Set before the environment, which takes it away again in a legacy run.
-      win.fetch = () => new Promise(() => {});
+      win.fetch = () => new Promise(() => { });
       jsdomUtils().implForWrapper(win.location)._locationObjectSetterNavigate = (url) => { navigations.push(serializeURL(url)); };
     }
   });

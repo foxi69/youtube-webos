@@ -30,22 +30,22 @@ function boot(config, opts = {}) {
     beforeEval(win) {
       if (opts.idb) win.indexedDB = opts.idb;
       win.requestAnimationFrame = (cb) => setTimeout(cb, 0);
-      win.cancelAnimationFrame = () => {};
-      win.AudioDecoder = class { configure() {} decode() {} flush() { return Promise.resolve(); } close() {} };
+      win.cancelAnimationFrame = () => { };
+      win.AudioDecoder = class { configure() { } decode() { } flush() { return Promise.resolve(); } close() { } };
       win.AudioDecoder.isConfigSupported = () => Promise.resolve({ supported: true });
       win.AudioContext = class {
         constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; this.sampleRate = 48000; }
-        createGain() { return { gain: { value: 1 }, connect() {} }; }
+        createGain() { return { gain: { value: 1 }, connect() { } }; }
         close() { this.state = 'closed'; }
       };
       win.MediaSource = class {
         constructor() { this.readyState = 'open'; }
-        addSourceBuffer() { return { updating: false, appendBuffer() {}, remove() {}, abort() {}, buffered: { length: 0 } }; }
+        addSourceBuffer() { return { updating: false, appendBuffer() { }, remove() { }, abort() { }, buffered: { length: 0 } }; }
         get sourceBuffers() { return { length: 0, item: () => undefined }; }
       };
       win.MediaSource.isTypeSupported = () => true;
       win.URL.createObjectURL = () => 'blob:fake';
-      win.URL.revokeObjectURL = () => {};
+      win.URL.revokeObjectURL = () => { };
       const el = win.document.createElement('div');
       el.id = 'ytlr-player__player-container-player';
       el.getVideoData = () => ({ video_id: opts.id, isLive: opts.live });
@@ -55,7 +55,7 @@ function boot(config, opts = {}) {
       el.getAvailableQualityLevels = () => ['hd1080', 'auto'];
       // opts.reloads: each reload's arguments, for a test that counts them.
       el.loadVideoById = (...args) => { if (opts.reloads) opts.reloads.push(args); };
-      el.setPlaybackQualityRange = () => {};
+      el.setPlaybackQualityRange = () => { };
       el.appendChild(win.document.createElement('video'));
       win.document.body.appendChild(el);
     }

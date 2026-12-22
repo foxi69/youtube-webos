@@ -365,9 +365,15 @@ export function queueShelf(exceptId) {
       tileRenderer: {
         contentType: 'TILE_CONTENT_TYPE_VIDEO',
         contentId: video.videoId,
-        header: { tileHeaderRenderer: { thumbnail: { thumbnails: [
-          { url: `https://i.ytimg.com/vi/${encodeURIComponent(video.videoId)}/hqdefault.jpg`, width: 480, height: 360 }
-        ] } } },
+        header: {
+          tileHeaderRenderer: {
+            thumbnail: {
+              thumbnails: [
+                { url: `https://i.ytimg.com/vi/${encodeURIComponent(video.videoId)}/hqdefault.jpg`, width: 480, height: 360 }
+              ]
+            }
+          }
+        },
         metadata: { tileMetadataRenderer: { title: { simpleText: video.title } } },
         onSelectCommand: { watchEndpoint: { videoId: video.videoId } },
         style: 'TILE_STYLE_YTLR_DEFAULT'

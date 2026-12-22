@@ -116,7 +116,7 @@ function installGlobals() {
     document: { getElementsByTagName: (tag) => (tag === 'video' ? videos : []) },
     setInterval: (fn) => { tick = fn; return 1; }
   });
-  globalThis.URL = { createObjectURL: () => `blob:${++n}`, revokeObjectURL: () => {} };
+  globalThis.URL = { createObjectURL: () => `blob:${++n}`, revokeObjectURL: () => { } };
   const video = (ct, src = '') => {
     const v = { currentTime: ct, currentSrc: src, srcObject: null };
     videos.push(v);
@@ -223,7 +223,7 @@ run(async () => {
     // trim is done. The held-back endOfStream waits for that one too.
     const audio = ms.addSourceBuffer('audio/mp4');
     audio.appendUpdates = true;
-    audio._buf = [[265, 320]];   // too little behind to be trimmed
+    audio._buf = [[265, 320]]; // too little behind to be trimmed
     sb._buf = [[0, 320]];
     g.videos[0].currentTime = 300;
     g.tick();
@@ -339,7 +339,7 @@ run(async () => {
     sb.finish();
     t('trim: held-back appends and writes are done in the order they were asked', readBack === '10 15 20' && mid === 'append@7 7' &&
       order.join() === 'append@7,append@10' && sb._appendWindowStart === 15 && sb._appendWindowEnd === 20,
-      `${readBack} | ${mid} | ${order.join()} | ${sb._appendWindowStart}-${sb._appendWindowEnd}`);
+    `${readBack} | ${mid} | ${order.join()} | ${sb._appendWindowStart}-${sb._appendWindowEnd}`);
     sb.appendUpdates = false;
     ms.readyState = 'closed';
   }
@@ -378,8 +378,8 @@ run(async () => {
     class StandIn extends EventTarget {
       constructor() { super(); this.updating = false; }
       get buffered() { return ranges([]); }
-      appendBuffer() {}
-      remove() {}
+      appendBuffer() { }
+      remove() { }
     }
     const realAdd = globalThis.MediaSource.prototype.addSourceBuffer;
     globalThis.MediaSource.prototype.addSourceBuffer = function (mime) {
@@ -404,7 +404,7 @@ run(async () => {
     const { installMseHook } = await import(MSE);
     const { initBufferLimit } = await loadLimit();
     // A <video> element type for the speed hook's src handling.
-    class HTMLMediaElement {}
+    class HTMLMediaElement { }
     Object.defineProperty(HTMLMediaElement.prototype, 'src', {
       configurable: true,
       get() { return this._src; },
@@ -414,10 +414,10 @@ run(async () => {
     // The speed hook first, then the buffer limit around it, as the app does.
     const hook = installMseHook(win, {
       getSpeed: () => 1.5,
-      createAudioSink: () => ({ configure() {}, push() {}, discard() {}, reset() {}, video: null }),
-      onRateRequest: () => {},
+      createAudioSink: () => ({ configure() { }, push() { }, discard() { }, reset() { }, video: null }),
+      onRateRequest: () => { },
       onError: (e) => { throw e; },
-      onNativeAudio: () => {}
+      onNativeAudio: () => { }
     });
     initBufferLimit();
     const ms = new globalThis.MediaSource();
@@ -446,7 +446,7 @@ run(async () => {
     sb.finish();
     t('speed hook: the first video\'s remove and offset during a trim wait for it, in element time', held === null && whileTrim === 2 &&
       sb.removed.length === 3 && sb.removed[2].join() === '100,110' && sb._timestampOffset === 20,
-      `${held} ${whileTrim} ${JSON.stringify(sb.removed)} ${sb._timestampOffset}`);
+    `${held} ${whileTrim} ${JSON.stringify(sb.removed)} ${sb._timestampOffset}`);
     hook.uninstall();
 
     // A SourceBuffer without one of the properties the hook converts: left
@@ -454,10 +454,10 @@ run(async () => {
     delete g.SourceBuffer.prototype.appendWindowStart;
     const hook2 = installMseHook(win, {
       getSpeed: () => 1.5,
-      createAudioSink: () => ({ configure() {}, push() {}, discard() {}, reset() {}, video: null }),
-      onRateRequest: () => {},
-      onError: () => {},
-      onNativeAudio: () => {}
+      createAudioSink: () => ({ configure() { }, push() { }, discard() { }, reset() { }, video: null }),
+      onRateRequest: () => { },
+      onError: () => { },
+      onNativeAudio: () => { }
     });
     let err = null;
     try { new globalThis.MediaSource().addSourceBuffer('video/mp4; codecs="avc1.640028"'); } catch (e) { err = e; }

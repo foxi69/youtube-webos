@@ -267,14 +267,14 @@ export function initPreviews() {
 // so toggling the body class activates/deactivates the page-hide instantly with
 // no <style> element churn.
 function injectBypassCSS() {
-    if (document.body) document.body.classList.add(BYPASS_BODY_CLASS);
+  if (document.body) document.body.classList.add(BYPASS_BODY_CLASS);
 }
 
 function finalizeBypass() {
-    console.info('[Auto Login] Bypass: Done. Cleaning up...');
-    setTimeout(() => {
-        if (document.body) document.body.classList.remove(BYPASS_BODY_CLASS);
-    }, 2000);
+  console.info('[Auto Login] Bypass: Done. Cleaning up...');
+  setTimeout(() => {
+    if (document.body) document.body.classList.remove(BYPASS_BODY_CLASS);
+  }, 2000);
 }
 
 // Account selection is skipped only when the master toggle is on and the user
@@ -286,9 +286,9 @@ function shouldAutoSelectAccount() {
 // Whether the selector is gone (a forced bypass never asks): the bypass is
 // then given up, and the page shown again.
 function selectorLeft(force) {
-    if (force || (document.body && document.body.classList.contains(SELECTORS.ACCOUNT_SELECTOR))) return false;
-    if (document.body) document.body.classList.remove(BYPASS_BODY_CLASS);
-    return true;
+  if (force || (document.body && document.body.classList.contains(SELECTORS.ACCOUNT_SELECTOR))) return false;
+  if (document.body) document.body.classList.remove(BYPASS_BODY_CLASS);
+  return true;
 }
 
 // "Always ask" asks until an account is chosen in the app session. After
@@ -464,61 +464,61 @@ ResolveCommandRegistry.setHooks({ startAccountSelectorCommand: answerAccountSele
   .catch((err) => console.warn('[Auto Login] No command hook for the account selector:', err && err.message));
 
 export function attemptActiveBypass(force = false) {
-    if (!shouldAutoSelectAccount()) return;
-    const isSelector = document.body && document.body.classList.contains(SELECTORS.ACCOUNT_SELECTOR);
+  if (!shouldAutoSelectAccount()) return;
+  const isSelector = document.body && document.body.classList.contains(SELECTORS.ACCOUNT_SELECTOR);
 
-    // Note: launch-param gating was removed deliberately — we check for the
-    // account selector page on normal loads too, not just parameterised ones.
-    if (!isSelector && !force) return;
-    if (!force && Date.now() > bypassUntil) return;
-	
-    console.info('[Auto Login] Active Bypass: Selector Detected! Executing sequence...');
-    bypassUntil = 0;
-    injectBypassCSS();
+  // Note: launch-param gating was removed deliberately — we check for the
+  // account selector page on normal loads too, not just parameterised ones.
+  if (!isSelector && !force) return;
+  if (!force && Date.now() > bypassUntil) return;
 
-    setTimeout(() => {
-        // The option may have been turned off during the delay; stop and unhide the selector
-        if (!shouldAutoSelectAccount()) {
-            bypassUntil = Date.now() + BYPASS_WINDOW_MS;
-            if (document.body) document.body.classList.remove(BYPASS_BODY_CLASS);
-            return;
-        }
-        // The viewer left the selector during the delay: the keys would go
-        // to whatever page is on screen now.
+  console.info('[Auto Login] Active Bypass: Selector Detected! Executing sequence...');
+  bypassUntil = 0;
+  injectBypassCSS();
+
+  setTimeout(() => {
+    // The option may have been turned off during the delay; stop and unhide the selector
+    if (!shouldAutoSelectAccount()) {
+      bypassUntil = Date.now() + BYPASS_WINDOW_MS;
+      if (document.body) document.body.classList.remove(BYPASS_BODY_CLASS);
+      return;
+    }
+    // The viewer left the selector during the delay: the keys would go
+    // to whatever page is on screen now.
+    if (selectorLeft(force)) return;
+    if (isGuestMode()) {
+      sendKey(REMOTE_KEYS.DOWN);
+      setTimeout(() => {
+        // ...also between the guest's Down and Enter.
         if (selectorLeft(force)) return;
-        if (isGuestMode()) {
-            sendKey(REMOTE_KEYS.DOWN);
-            setTimeout(() => {
-                // ...also between the guest's Down and Enter.
-                if (selectorLeft(force)) return;
-                sendKey(REMOTE_KEYS.ENTER);
-                finalizeBypass();
-            }, 200);
-        } else {
-            sendKey(REMOTE_KEYS.ENTER);
-            finalizeBypass();
-        }
-    }, 500);
+        sendKey(REMOTE_KEYS.ENTER);
+        finalizeBypass();
+      }, 200);
+    } else {
+      sendKey(REMOTE_KEYS.ENTER);
+      finalizeBypass();
+    }
+  }, 500);
 }
 
 /** A relaunch: the window opens again, from now. */
 export function resetActiveBypass() {
-    bypassUntil = Date.now() + BYPASS_WINDOW_MS;
-    // Identity may have changed between launches (sign-in/out); drop the cached guest flag.
-    invalidateGuestModeCache();
+  bypassUntil = Date.now() + BYPASS_WINDOW_MS;
+  // Identity may have changed between launches (sign-in/out); drop the cached guest flag.
+  invalidateGuestModeCache();
 }
 
 function setupActiveBypassListener() {
-    if (pageObserverAttached) return;
-    window.addEventListener('foxtended-page-update', (evt) => {
-        if (evt.detail && evt.detail.isAccountSelector) {
-            attemptActiveBypass();
-        }
-    });
-    pageObserverAttached = true;
-    // utils.js reports the page state it starts on before this listener is
-    // in: a selector already on screen would otherwise never be reported.
-    if (document.body && document.body.classList.contains(SELECTORS.ACCOUNT_SELECTOR)) attemptActiveBypass();
+  if (pageObserverAttached) return;
+  window.addEventListener('foxtended-page-update', (evt) => {
+    if (evt.detail && evt.detail.isAccountSelector) {
+      attemptActiveBypass();
+    }
+  });
+  pageObserverAttached = true;
+  // utils.js reports the page state it starts on before this listener is
+  // in: a selector already on screen would otherwise never be reported.
+  if (document.body && document.body.classList.contains(SELECTORS.ACCOUNT_SELECTOR)) attemptActiveBypass();
 }
 
 function initAutoLogin() {

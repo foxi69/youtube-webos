@@ -75,7 +75,7 @@ run(async () => {
   // node, so it does not count as a change (which would make it look up what
   // covers the preview again).
   const textNode = tileA.querySelector('yt-formatted-string').firstChild;
-  const watch = new win.MutationObserver(() => {});
+  const watch = new win.MutationObserver(() => { });
   watch.observe(win.document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
   tick();
   t('playing preview: the time counts down (169 - 12.3 s -> 2:36)', badgeOf(tileA) === '2:36', badgeOf(tileA));
@@ -228,4 +228,5 @@ run(async () => {
   t('search result: a playlist\'s video count stays', lockupBadge(playlist) === '17 videó', lockupBadge(playlist));
 
   t('no page errors', errors.length === 0, errors.join(' | '));
-  win.close();});
+  win.close();
+});

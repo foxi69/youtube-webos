@@ -223,7 +223,7 @@ run(async () => {
     t('...and still one profile change once its two rechecks ran',
       accountRechecks === '1500,5000' && ryd.checked === true && profileChanges === 1 &&
       says(OWN_TEXT),
-    'rechecks=' + accountRechecks + ' checked=' + ryd.checked + ' profile changes=' + profileChanges + ' ' + status(win));
+      'rechecks=' + accountRechecks + ' checked=' + ryd.checked + ' profile changes=' + profileChanges + ' ' + status(win));
     // Back to guest from the account: a new guest session, from the defaults
     // again, not from the account's settings or the shared ones.
     await chooseAccount(win, GUEST);
@@ -270,10 +270,12 @@ run(async () => {
       setup: (w) => {
         w.fetch = () => Promise.reject(new Error('offline'));
         const getItem = w.Storage.prototype.getItem;
-        Object.defineProperty(w.Storage.prototype, 'getItem', { configurable: true, value: function (k) {
-          if (String(k).indexOf(CONFIG_KEY) === 0) { const e = new Error('Storage denied'); e.name = 'SecurityError'; throw e; }
-          return getItem.call(this, k);
-        } });
+        Object.defineProperty(w.Storage.prototype, 'getItem', {
+          configurable: true, value: function (k) {
+            if (String(k).indexOf(CONFIG_KEY) === 0) { const e = new Error('Storage denied'); e.name = 'SecurityError'; throw e; }
+            return getItem.call(this, k);
+          }
+        });
       }
     });
     await wait(100);

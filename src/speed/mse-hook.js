@@ -21,31 +21,31 @@ export function isSupportedSpeed(speed) {
 }
 
 export class SpeedTimeMap {
-    constructor(speed) {
+  constructor(speed) {
     this._speed = 1;
     this.speed = speed;
   }
 
-    get speed() {
+  get speed() {
     return this._speed;
   }
 
-    set speed(value) {
+  set speed(value) {
     if (!isSupportedSpeed(value)) {
       throw new TypeError(`Unsupported speed: ${value}`);
     }
     this._speed = value;
   }
 
-    toElement(t) {
+  toElement(t) {
     return t / this._speed;
   }
 
-    toContent(t) {
+  toContent(t) {
     return t * this._speed;
   }
 
-    mapRanges(ranges, direction) {
+  mapRanges(ranges, direction) {
     const mapFn =
       direction === 'toContent'
         ? (t) => this.toContent(t)
@@ -67,7 +67,7 @@ export class SpeedTimeMap {
 }
 
 function attachElementShim(el, timeMap, { onRateRequest }) {
-  if (timeMap.speed === 1) return { detach: () => {}, isAttached: () => false };
+  if (timeMap.speed === 1) return { detach: () => { }, isAttached: () => false };
 
   const originals = {};
 
@@ -84,11 +84,11 @@ function attachElementShim(el, timeMap, { onRateRequest }) {
         enumerable: true,
         get: get
           ? function () {
-              return get.call(this, desc.get);
-            }
+            return get.call(this, desc.get);
+          }
           : function () {
-              return desc.get.call(this);
-            }
+            return desc.get.call(this);
+          }
       };
       if (set) {
         newDesc.set = function (val) {

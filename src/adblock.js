@@ -16,7 +16,7 @@ import { isAiVideoStored } from './ai-video-store.js';
 import { applySidebar, sidebarHookRequired } from './sidebar.js';
 
 const DEBUG = false;
-const EMOJI_DEBUG = false; 
+const EMOJI_DEBUG = false;
 
 let isFetchHooked = false;
 let isXHRHooked = false;
@@ -454,8 +454,8 @@ const SCHEMA_REGISTRY = {
     HOME_BROWSE: { mainContent: ['contents', 'tvBrowseRenderer', 'content', 'tvSurfaceContentRenderer', 'content', 'sectionListRenderer', 'contents'] },
     BROWSE_TABS: { tabsPath: ['contents', 'tvBrowseRenderer', 'content', 'tvSecondaryNavRenderer', 'sections', '0', 'tvSecondaryNavSectionRenderer', 'tabs'] },
     SEARCH: { mainContent: ['contents', 'sectionListRenderer', 'contents'] },
-    CONTINUATION: { 
-      sectionPath: ['continuationContents', 'sectionListContinuation', 'contents'], 
+    CONTINUATION: {
+      sectionPath: ['continuationContents', 'sectionListContinuation', 'contents'],
       gridPath: ['continuationContents', 'gridContinuation', 'items'],
       horizontalPath: ['continuationContents', 'horizontalListContinuation', 'items'],
       tvSurfacePath: ['continuationContents', 'tvSurfaceContentContinuation', 'content', 'sectionListRenderer', 'contents']
@@ -488,23 +488,23 @@ function processEmojiString(str) {
 // from the cleaned text. That also stops a title shipping \u200B/\u200C verbatim
 // from forging an "already wrapped" region.
 function splitIntoRuns(text, originalRun = {}) {
-    if (!NEEDS_TEXT_WORK_RE.test(text)) return null;
+  if (!NEEDS_TEXT_WORK_RE.test(text)) return null;
 
-    const cleanText = text.replace(CLEAN_TEXT_RE, '');
-    if (!EMOJI_RE.test(cleanText)) return null;
+  const cleanText = text.replace(CLEAN_TEXT_RE, '');
+  if (!EMOJI_RE.test(cleanText)) return null;
 
-    const parts = cleanText.split(EMOJI_RE_CAP);
-    const newRuns = [];
+  const parts = cleanText.split(EMOJI_RE_CAP);
+  const newRuns = [];
 
-    for (let i = 0; i < parts.length; i++) {
-        if (!parts[i]) continue;
-        if (i % 2 === 1) {
-            newRuns.push(Object.assign({}, originalRun, { text: '\u200B' + parts[i] + '\u200C' }));
-        } else {
-            newRuns.push(Object.assign({}, originalRun, { text: parts[i] }));
-        }
+  for (let i = 0; i < parts.length; i++) {
+    if (!parts[i]) continue;
+    if (i % 2 === 1) {
+      newRuns.push(Object.assign({}, originalRun, { text: '\u200B' + parts[i] + '\u200C' }));
+    } else {
+      newRuns.push(Object.assign({}, originalRun, { text: parts[i] }));
     }
-    return newRuns;
+  }
+  return newRuns;
 }
 
 /** Whether `obj` has offset runs (commandRuns, styleRuns...) over its `content`. */
@@ -584,23 +584,23 @@ function processTextFieldsInPlace(obj) {
   if (typeof obj.simpleText === 'string' && NEEDS_TEXT_WORK_RE.test(obj.simpleText)) {
     const runs = splitIntoRuns(obj.simpleText);
     if (runs) {
-        obj.runs = runs;
-        delete obj.simpleText; 
-        justBuiltRuns = true;
+      obj.runs = runs;
+      delete obj.simpleText;
+      justBuiltRuns = true;
     } else {
-        obj.simpleText = obj.simpleText.replace(CLEAN_TEXT_RE, '');
+      obj.simpleText = obj.simpleText.replace(CLEAN_TEXT_RE, '');
     }
   }
 
   if (typeof obj.sectionString === 'string') {
-    obj.sectionString = processEmojiString(obj.sectionString); 
+    obj.sectionString = processEmojiString(obj.sectionString);
   }
-  
+
   if (typeof obj.content === 'string' && NEEDS_TEXT_WORK_RE.test(obj.content)) {
     if (hasOffsetRuns(obj)) wrapAttributedContent(obj);
     else obj.content = processEmojiString(obj.content);
   }
-  
+
   if (!justBuiltRuns && Array.isArray(obj.runs)) {
     const src = obj.runs;
     // Lazily allocated: a runs array only needs rebuilding if a run actually
@@ -686,7 +686,7 @@ export function initTrackingBlock() {
     originalXHROpen = window.XMLHttpRequest.prototype.open;
     originalXHRSend = window.XMLHttpRequest.prototype.send;
 
-    window.XMLHttpRequest.prototype.open = function(method, url) {
+    window.XMLHttpRequest.prototype.open = function (method, url) {
       // Fallback for older engines that might not support optional chaining properly
       const urlStr = typeof url === 'string' ? url : (url && url.toString ? url.toString() : '');
       // The path alone, as the fetch side tests it: a blocked path named in a
@@ -706,7 +706,7 @@ export function initTrackingBlock() {
       return originalXHROpen.apply(this, arguments);
     };
 
-    window.XMLHttpRequest.prototype.send = function() {
+    window.XMLHttpRequest.prototype.send = function () {
       if (this.__adblockBlocked) {
         return originalXHRSend.call(this); // drop the telemetry body
       }
@@ -946,23 +946,23 @@ function applySchemaFilters(data, responseType, config) {
   const schema = SCHEMA_REGISTRY.paths[responseType];
   switch (responseType) {
     case 'SHORTS_SEQUENCE':
-        // Not gated on Ad Blocking: filterItemsOptimized checks each of its
-        // settings itself, and the emoji fix needs these entries too.
-        if (schema?.listPath) {
-            const entries = getByPath(data, schema.listPath);
-            if (Array.isArray(entries)) {
-                const oldLen = entries.length;
-                filterItemsOptimized(entries, config);
-                if (DEBUG && entries.length !== oldLen) debugLog(`SHORTS_SEQUENCE: Removed ${oldLen - entries.length} items`);
-            }
+      // Not gated on Ad Blocking: filterItemsOptimized checks each of its
+      // settings itself, and the emoji fix needs these entries too.
+      if (schema?.listPath) {
+        const entries = getByPath(data, schema.listPath);
+        if (Array.isArray(entries)) {
+          const oldLen = entries.length;
+          filterItemsOptimized(entries, config);
+          if (DEBUG && entries.length !== oldLen) debugLog(`SHORTS_SEQUENCE: Removed ${oldLen - entries.length} items`);
         }
-        break;
+      }
+      break;
     case 'HOME_BROWSE':
       if (schema?.mainContent) {
         let contents = getByPath(data, schema.mainContent);
         if (!contents) {
-            contents = findObjects(data, ['sectionListRenderer'], 8).sectionListRenderer?.contents;
-            if (DEBUG && contents) debugLog(`${responseType}: Using fallback search`);
+          contents = findObjects(data, ['sectionListRenderer'], 8).sectionListRenderer?.contents;
+          if (DEBUG && contents) debugLog(`${responseType}: Using fallback search`);
         }
         if (Array.isArray(contents)) processSectionListOptimized(contents, config, responseType);
         // History comes as a bare grid, with no section list.
@@ -986,8 +986,8 @@ function applySchemaFilters(data, responseType, config) {
       if (schema?.mainContent) {
         let contents = getByPath(data, schema.mainContent);
         if (!contents) {
-            contents = findObjects(data, ['sectionListRenderer'], 8).sectionListRenderer?.contents;
-            if (DEBUG && contents) debugLog(`${responseType}: Using fallback search`);
+          contents = findObjects(data, ['sectionListRenderer'], 8).sectionListRenderer?.contents;
+          if (DEBUG && contents) debugLog(`${responseType}: Using fallback search`);
         }
         if (Array.isArray(contents)) processSectionListOptimized(contents, config, responseType);
       }
@@ -1005,16 +1005,16 @@ function applySchemaFilters(data, responseType, config) {
         removePaidPromotion(data);
         let overlay = getByPath(data, schema?.overlayPath);
         if (!overlay) {
-            overlay = findObjects(data, ['playerOverlayRenderer'], 8).playerOverlayRenderer;
-            if (DEBUG && overlay) debugLog(`${responseType}: Path failed, found overlay via fallback`);
+          overlay = findObjects(data, ['playerOverlayRenderer'], 8).playerOverlayRenderer;
+          if (DEBUG && overlay) debugLog(`${responseType}: Path failed, found overlay via fallback`);
         }
         if (overlay?.timelyActionRenderers) {
-            delete overlay.timelyActionRenderers;
-            if (DEBUG) debugLog(`${responseType}: Removed timelyActionRenderers (QR Code)`);
+          delete overlay.timelyActionRenderers;
+          if (DEBUG) debugLog(`${responseType}: Removed timelyActionRenderers (QR Code)`);
         }
       }
-	  if (config.hideEndcards) {
-          removeEndcardsOptimized(data);
+      if (config.hideEndcards) {
+        removeEndcardsOptimized(data);
       }
       if (config.hidePromoButtons) removePromoButtons(data);
       if (config.removeYouThere) removeYouThere(data);
@@ -1034,19 +1034,19 @@ function applySchemaFilters(data, responseType, config) {
       // Members-only badges were missing, so they did nothing there unless a
       // feed filter was on as well).
       if (config.enableAdBlock || config.feedFilters || config.decorateItems ||
-          config.removeAiVideos || config.removeGlobalShorts || config.removeMixes || config.badgeMask) {
-         let pivotContents = getByPath(data, schema?.pivotPath);
-         if (!pivotContents) {
-            pivotContents = findObjects(data, ['pivot'], 8).pivot?.sectionListRenderer?.contents;
-            if (DEBUG && pivotContents) debugLog(`${responseType}: Found pivot via fallback search`);
-         }
-         if (Array.isArray(pivotContents)) processSectionListOptimized(pivotContents, config, `${responseType} (Pivot)`);
+        config.removeAiVideos || config.removeGlobalShorts || config.removeMixes || config.badgeMask) {
+        let pivotContents = getByPath(data, schema?.pivotPath);
+        if (!pivotContents) {
+          pivotContents = findObjects(data, ['pivot'], 8).pivot?.sectionListRenderer?.contents;
+          if (DEBUG && pivotContents) debugLog(`${responseType}: Found pivot via fallback search`);
+        }
+        if (Array.isArray(pivotContents)) processSectionListOptimized(pivotContents, config, `${responseType} (Pivot)`);
       }
       if (config.enableLegacyEmojiFix) {
         if (responseType === 'NEXT') {
           findAndProcessText(getByPath(data, ['contents', 'singleColumnWatchNextResults']));
           findAndProcessText(getByPath(data, ['playerOverlays']));
-          findAndProcessText(getByPath(data, ['engagementPanels']), 20); 
+          findAndProcessText(getByPath(data, ['engagementPanels']), 20);
         } else if (responseType === 'PLAYER') {
           findAndProcessText(getByPath(data, ['videoDetails']));
         }
@@ -1100,7 +1100,7 @@ function filterActions(data, config) {
 /**
  * Remove blocked entries (Shorts, Live) from the left-hand guide.
  *
- * Identified by endpoint first - browseId FEshorts / a reelWatchEndpoint for Shorts, 
+ * Identified by endpoint first - browseId FEshorts / a reelWatchEndpoint for Shorts,
  * or FEtopics_live for Live - and only then by title text.
  */
 function isNavEntryBlocked(entry, removeGlobalShorts, removeLiveVideos) {
@@ -1184,31 +1184,31 @@ function applyFallbackFilters(data, config) {
   if (config.hideEndcards) removeEndcardsOptimized(data);
   const needles = ['playerOverlayRenderer', 'pivot', 'sectionListRenderer', 'gridRenderer', 'gridContinuation', 'sectionListContinuation', 'entries'];
   const found = findObjects(data, needles, 10);
-  
+
   if (config.enableAdBlock && found.playerOverlayRenderer?.timelyActionRenderers) {
-      delete found.playerOverlayRenderer.timelyActionRenderers;
-      if (DEBUG) debugLog('FALLBACK: Removed timelyActionRenderers');
+    delete found.playerOverlayRenderer.timelyActionRenderers;
+    if (DEBUG) debugLog('FALLBACK: Removed timelyActionRenderers');
   }
   if (Array.isArray(found.pivot?.sectionListRenderer?.contents)) processSectionListOptimized(found.pivot.sectionListRenderer.contents, config, 'Fallback Pivot');
   if (Array.isArray(found.sectionListRenderer?.contents)) processSectionListOptimized(found.sectionListRenderer.contents, config, 'Fallback sectionListRenderer');
   if (Array.isArray(found.sectionListContinuation?.contents)) processSectionListOptimized(found.sectionListContinuation.contents, config, 'Fallback sectionListContinuation');
-  
+
   if (found.gridRenderer?.items) {
-      const oldLen = found.gridRenderer.items.length;
-      filterItemsOptimized(found.gridRenderer.items, config);
-      if (DEBUG && oldLen !== found.gridRenderer.items.length) debugLog(`FALLBACK (Grid): Removed ${oldLen - found.gridRenderer.items.length} items`);
+    const oldLen = found.gridRenderer.items.length;
+    filterItemsOptimized(found.gridRenderer.items, config);
+    if (DEBUG && oldLen !== found.gridRenderer.items.length) debugLog(`FALLBACK (Grid): Removed ${oldLen - found.gridRenderer.items.length} items`);
   }
   if (found.gridContinuation?.items) {
-      const oldLen = found.gridContinuation.items.length;
-      filterItemsOptimized(found.gridContinuation.items, config);
-      if (DEBUG && oldLen !== found.gridContinuation.items.length) debugLog(`FALLBACK (Grid Continuation): Removed ${oldLen - found.gridContinuation.items.length} items`);
+    const oldLen = found.gridContinuation.items.length;
+    filterItemsOptimized(found.gridContinuation.items, config);
+    if (DEBUG && oldLen !== found.gridContinuation.items.length) debugLog(`FALLBACK (Grid Continuation): Removed ${oldLen - found.gridContinuation.items.length} items`);
   }
   if (Array.isArray(found.entries)) {
-      const oldLen = found.entries.length;
-      filterItemsOptimized(found.entries, config);
-      if (DEBUG && oldLen !== found.entries.length) debugLog(`FALLBACK (Entries): Removed ${oldLen - found.entries.length} items`);
+    const oldLen = found.entries.length;
+    filterItemsOptimized(found.entries, config);
+    if (DEBUG && oldLen !== found.entries.length) debugLog(`FALLBACK (Entries): Removed ${oldLen - found.entries.length} items`);
   }
-  
+
   processActions(data.onResponseReceivedActions, config);
   processActions(data.onResponseReceivedEndpoints, config);
 }
@@ -1688,32 +1688,32 @@ function removePromoButtons(data) {
 function removeEndcardsOptimized(data) {
   let cleared = 0;
   if (data.endscreen) {
-      delete data.endscreen;
-      cleared++;
+    delete data.endscreen;
+    cleared++;
   }
   if (data.playerResponse && data.playerResponse.endscreen) {
-      delete data.playerResponse.endscreen;
-      cleared++;
+    delete data.playerResponse.endscreen;
+    cleared++;
   }
   if (DEBUG && cleared > 0) debugLog('Cleaned Player Endcards');
 }
 
 function removePlayerAdsOptimized(data) {
   let cleared = 0;
-  cleared += clearArrayIfExists(data, 'adPlacements'); 
-  cleared += clearArrayIfExists(data, 'playerAds'); 
+  cleared += clearArrayIfExists(data, 'adPlacements');
+  cleared += clearArrayIfExists(data, 'playerAds');
   cleared += clearArrayIfExists(data, 'adSlots');
 
   // Strip attestation and telemetry mismatches
   if (data.attestation) {
-      delete data.attestation;
-      cleared++;
-      if (DEBUG) debugLog('Cleaned Player Attestation Challenge');
+    delete data.attestation;
+    cleared++;
+    if (DEBUG) debugLog('Cleaned Player Attestation Challenge');
   }
   if (data.adBreakHeartbeatParams) {
-      delete data.adBreakHeartbeatParams;
-      cleared++;
-      if (DEBUG) debugLog('Cleaned Ad Break Heartbeat');
+    delete data.adBreakHeartbeatParams;
+    cleared++;
+    if (DEBUG) debugLog('Cleaned Ad Break Heartbeat');
   }
   if (data.playerResponse) {
     cleared += clearArrayIfExists(data.playerResponse, 'adPlacements'); cleared += clearArrayIfExists(data.playerResponse, 'playerAds'); cleared += clearArrayIfExists(data.playerResponse, 'adSlots');
@@ -2067,7 +2067,7 @@ function findObjects(haystack, needlesArray, maxDepth = 10) {
   while (idx < queue.length && foundCount < targetCount) {
     const currentObj = queue[idx++];
     const currentDepth = queue[idx++];
-    
+
     if (currentDepth > maxDepth) continue;
 
     for (let i = 0; i < targetCount; i++) {

@@ -162,7 +162,6 @@ export const shortcutActions = {
   long_press_menu: 'Long-press menu'
 };
 
-
 export const sbModes = {
   auto_skip: 'Skip',
   manual_skip: 'Ask first',
@@ -188,7 +187,6 @@ export const videoPreviewModes = {
   muted: 'Without sound',
   sound: 'With sound'
 };
-
 
 /** The page the app opens on (start-page.js). */
 /** Thumbnail Size (tile-size.js): 100% is YouTube's own. */
@@ -610,11 +608,11 @@ for (let i = 0; i < 10; i++) {
 // Register shortcut keys Red, Green, Yellow, Blue. Yellow defaults to 'none' so
 // YouTube's own binding for it (search) keeps working until it is claimed.
 ['red', 'green', 'yellow', 'blue'].forEach(color => {
-    let def = 'none';
-    if (color === 'red') def = 'oled_toggle';
-    if (color === 'green') def = 'config_menu';
-    if (color === 'blue') def = 'sb_manual_skip';
-    configOptions.set(`shortcut_key_${color}`, { default: def, desc: color.charAt(0).toUpperCase() + color.slice(1) });
+  let def = 'none';
+  if (color === 'red') def = 'oled_toggle';
+  if (color === 'green') def = 'config_menu';
+  if (color === 'blue') def = 'sb_manual_skip';
+  configOptions.set(`shortcut_key_${color}`, { default: def, desc: color.charAt(0).toUpperCase() + color.slice(1) });
 });
 
 for (const [key, value] of Object.entries(segmentTypes)) {

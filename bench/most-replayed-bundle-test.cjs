@@ -19,7 +19,7 @@ const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = 
 // with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const code = readBundle();
-const TICK = 300;   // a little over the module's 250 ms
+const TICK = 300; // a little over the module's 250 ms
 const DURATION = 200;
 
 const A = 'vidAAAAAAAA', B = 'vidBBBBBBBB', C = 'vidCCCCCCCC', D = 'vidDDDDDDDD';
@@ -28,12 +28,24 @@ const E = 'vidEEEEEEEE', F = 'vidFFFFFFFF';
 const { t, run } = createReporter();
 
 // A `next` answer with the heatmap in its current shape: ten 10 s markers.
-const heatmap = (values) => ({ frameworkUpdates: { entityBatchUpdate: { mutations: [
-  { payload: { macroMarkersListEntity: { markersList: {
-    markerType: 'MARKER_TYPE_HEATMAP',
-    markers: values.map((v, i) => ({ startMillis: String(i * 10000), durationMillis: '10000', intensityScoreNormalized: v }))
-  } } } }
-] } } });
+const heatmap = (values) => ({
+  frameworkUpdates: {
+    entityBatchUpdate: {
+      mutations: [
+        {
+          payload: {
+            macroMarkersListEntity: {
+              markersList: {
+                markerType: 'MARKER_TYPE_HEATMAP',
+                markers: values.map((v, i) => ({ startMillis: String(i * 10000), durationMillis: '10000', intensityScoreNormalized: v }))
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+});
 const NONE = { frameworkUpdates: { entityBatchUpdate: { mutations: [] } } };
 const VALUES_A = [1, 0.5, 0.2, 0.8, 0.4, 0.6, 0.3, 0.9, 0.1, 0.7];
 const VALUES_B = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
@@ -51,10 +63,10 @@ function boot({ on = true, bar = BAR, video = A, answers = {} } = {}) {
   const lookups = [];
   const Next = class {
     open(method, url) { this.method = method; this.url = String(url); }
-    setRequestHeader() {}
+    setRequestHeader() { }
     getResponseHeader() { return null; }
-    addEventListener() {}
-    abort() {}
+    addEventListener() { }
+    abort() { }
     send(body) {
       if (this.url.indexOf('/youtubei/v1/next') === -1 || this.url.indexOf('macroMarkersListEntity') === -1) return;
       let id = null;
@@ -92,13 +104,15 @@ function boot({ on = true, bar = BAR, video = A, answers = {} } = {}) {
 
   // The boxes jsdom does not lay out: the bar, and the track inside it.
   const boxes = new Map();
-  const box = (el, left, top, width, height) => boxes.set(el, { left, top, width, height,
-    right: left + width, bottom: top + height, x: left, y: top });
+  const box = (el, left, top, width, height) => boxes.set(el, {
+    left, top, width, height,
+    right: left + width, bottom: top + height, x: left, y: top
+  });
   const rect = win.Element.prototype.getBoundingClientRect;
   win.Element.prototype.getBoundingClientRect = function () { return boxes.get(this) || rect.call(this); };
 
   evaluate();
-  const rule =() => { const el = doc.getElementById('foxtended-most-replayed'); return el ? el.textContent : ''; };
+  const rule = () => { const el = doc.getElementById('foxtended-most-replayed'); return el ? el.textContent : ''; };
   return { win, doc, errors, lookups, answer, state, box, rule };
 }
 
@@ -375,8 +389,10 @@ run(async () => {
 
   // ---- The other bar: ytlr-progress-bar, already positioned ----
   {
-    const env = boot({ answers: { [A]: heatmap(VALUES_A) },
-      bar: '<ytlr-progress-bar style="position:absolute;display:block"><div idomkey="slider"></div></ytlr-progress-bar>' });
+    const env = boot({
+      answers: { [A]: heatmap(VALUES_A) },
+      bar: '<ytlr-progress-bar style="position:absolute;display:block"><div idomkey="slider"></div></ytlr-progress-bar>'
+    });
     const host = env.doc.querySelector('ytlr-progress-bar');
     env.box(host, 0, 1000, 1920, 40);
     env.box(host.querySelector('[idomkey="slider"]'), 40, 1010, 1840, 4);

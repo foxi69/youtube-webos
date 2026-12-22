@@ -21,7 +21,7 @@ export const TypedCustomEvent = CustomEvent as {
   prototype: BaseTypedEvent<EventTarget, CustomEvent<unknown>, string>;
 };
 
-interface EmptyEventMap {}
+interface EmptyEventMap { }
 
 /** The capture mode of add/removeEventListener's options (false or true). */
 export const captureOf = (options: unknown) =>
@@ -166,5 +166,5 @@ export const CustomEventTarget = EventTargetBase as {
 
 export type EventMapOf<T> =
   T extends CustomEventTarget<infer U>
-    ? { [K in keyof U]: U[K] & TypedEventPartial<T, K> }
-    : never;
+  ? { [K in keyof U]: U[K] & TypedEventPartial<T, K> }
+  : never;

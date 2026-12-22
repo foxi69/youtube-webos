@@ -35,7 +35,7 @@ function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = []
     state: 'running',
     destination: {},
     sources: [],
-    createGain: () => ({ gain: { value: 1 }, connect() {} }),
+    createGain: () => ({ gain: { value: 1 }, connect() { } }),
     createBuffer(channels, length, sampleRate) {
       const data = Array.from({ length: channels }, () => new Float32Array(length));
       return { length, sampleRate, numberOfChannels: channels, data, copyToChannel(src, c) { data[c].set(src); } };
@@ -43,7 +43,7 @@ function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = []
     createBufferSource() {
       const node = {
         buffer: null,
-        connect() {},
+        connect() { },
         start(when) { node.when = when; },
         stop(at) { node.stoppedAt = at; },
         onended: null
@@ -93,7 +93,7 @@ function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = []
           }
           for (let i = 0; i < FRAME; i++) buf[i] = (t0 + i / pcmRate) * (planeIndex ? -1 : 1);
         },
-        close() {}
+        close() { }
       });
     }
   }
@@ -552,7 +552,7 @@ runTest(async () => {
     const jumpAt = env.ctx.currentTime;
     const queued = env.ctx.sources.filter((s) => s.when + s.buffer.length / RATE > jumpAt);
     env.video.currentTime += jump;
-    env.run(0.1);   // two readings
+    env.run(0.1); // two readings
     const late = queued.filter((s) => s.stoppedAt === undefined || s.stoppedAt > env.ctx.currentTime);
     const c0 = env.ctx.currentTime;
     const v0 = env.video.currentTime;
@@ -581,7 +581,7 @@ runTest(async () => {
     await tick();
     env.push(0, 30);
     env.run(1);
-    for (let i = 0; i < 40; i++) {   // 2 s at 1.2x
+    for (let i = 0; i < 40; i++) { // 2 s at 1.2x
       env.video.currentTime += TICK_S * 1.2;
       env.run(TICK_S, { frozen: true });
     }
@@ -622,8 +622,8 @@ runTest(async () => {
     await tick();
     env.push(0, 30);
     env.run(2);
-    env.engine.softCorrect(0.225);  // a 0.15 s silence at the end of the queue
-    env.video.currentTime -= 0.55;  // the picture back 0.55 s, no event
+    env.engine.softCorrect(0.225); // a 0.15 s silence at the end of the queue
+    env.video.currentTime -= 0.55; // the picture back 0.55 s, no event
     env.run(3);
     const heard = env.ctx.sources.slice().sort((a, b) => a.when - b.when);
     let last = -Infinity;
@@ -653,8 +653,8 @@ runTest(async () => {
     await tick();
     env.push(0, 30);
     env.run(2);
-    env.engine.softCorrect(-0.14);  // 0.14 s of content skipped
-    env.video.currentTime -= 0.52;  // the picture back 0.52 s, no event
+    env.engine.softCorrect(-0.14); // 0.14 s of content skipped
+    env.video.currentTime -= 0.52; // the picture back 0.52 s, no event
     env.run(3);
     const heard = env.ctx.sources.slice().sort((a, b) => a.when - b.when);
     let last = -Infinity;
@@ -682,10 +682,10 @@ runTest(async () => {
     await tick();
     env.push(0, 30);
     env.run(2);
-    env.engine.softCorrect(0.225);  // a 0.15 s silence at the end of the queue
-    env.run(0.45);                  // the silence playing
+    env.engine.softCorrect(0.225); // a 0.15 s silence at the end of the queue
+    env.run(0.45); // the silence playing
     for (const q of [...env.engine.sources]) if (q.when + q.dur <= env.ctx.currentTime) env.engine.sources.delete(q);
-    env.video.currentTime -= 0.55;  // the picture back 0.55 s, no event
+    env.video.currentTime -= 0.55; // the picture back 0.55 s, no event
     env.run(3);
     const heard = env.ctx.sources.slice().sort((a, b) => a.when - b.when);
     let last = -Infinity;
@@ -715,9 +715,9 @@ runTest(async () => {
     await tick();
     env.push(0, 30);
     env.run(2);
-    env.video.currentTime -= 0.3;   // the picture back 0.3 s: a resync that waits 0.2 s
+    env.video.currentTime -= 0.3; // the picture back 0.3 s: a resync that waits 0.2 s
     env.run(0.1);
-    env.video.currentTime -= 0.42;  // back 0.42 s more before its sources start
+    env.video.currentTime -= 0.42; // back 0.42 s more before its sources start
     env.run(3);
     const heard = env.ctx.sources.slice().sort((a, b) => a.when - b.when);
     let last = -Infinity;

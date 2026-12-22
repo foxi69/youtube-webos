@@ -21,7 +21,7 @@ function ensureContainer() {
   return notificationContainer;
 }
 
-const NOOP_HANDLE = { remove: () => {}, update: () => {} };
+const NOOP_HANDLE = { remove: () => { }, update: () => { } };
 
 // Live messages, keyed by text. Replaces an
 // Array.from(querySelectorAll('.message')).find(...) scan that allocated an

@@ -152,7 +152,7 @@ const PRESS_STRATEGIES = [
   function instance(el) {
     const inst = el.__instance;
     if (!inst || typeof inst.onSelect !== 'function') return;
-    inst.onSelect({ type: 'click', stopPropagation() {}, preventDefault() {}, target: el, currentTarget: el, bubbles: true, cancelable: true });
+    inst.onSelect({ type: 'click', stopPropagation() { }, preventDefault() { }, target: el, currentTarget: el, bubbles: true, cancelable: true });
   }
 ];
 

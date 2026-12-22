@@ -68,7 +68,7 @@ export class StreamResampler {
     const room = Math.ceil(((tailLen + inLen) * outRate) / inRate) + 2;
     const out = x.map(() => new Float32Array(room));
     let count = 0;
-    for (;;) {
+    for (; ;) {
       // Whole numbers, so the place is exact however long the stream gets
       // (an hour at 48 kHz is 8e12 here, well inside a double's 2^53).
       const num = this.n * inRate;

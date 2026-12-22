@@ -66,21 +66,21 @@ const FETCH_MAX_RETRIES = 3;
 const FETCH_RETRY_BASE_MS = 1200;
 
 const SELECTORS = {
-    panel: 'ytlr-structured-description-content-renderer',
-    standardContainer: '.ytLrVideoDescriptionHeaderRendererFactoidContainer',
-    compactContainer: '.rznqCe',
-    stdFactoid: '.ytLrVideoDescriptionHeaderRendererFactoid',
-    stdValue: '.ytLrVideoDescriptionHeaderRendererValue',
-    stdLabel: '.ytLrVideoDescriptionHeaderRendererLabel',
-    cptFactoid: '.nOJlw',
-    cptValue: '.axf6h',
-    cptLabel: '.Ph2lNb',
-    menuItem: '[role="menuitem"]',
-    dynamicList: 'yt-dynamic-virtual-list',
-    focusState: 'zylon-focus',
-    legacyHighlight: 'bNqvrc',
-    focusedModifier: '--focused',
-    parentWrappers: 'ytlr-video-owner-renderer, ytlr-expandable-video-description-body-renderer, ytlr-comments-entry-point-renderer, ytlr-chapter-renderer'
+  panel: 'ytlr-structured-description-content-renderer',
+  standardContainer: '.ytLrVideoDescriptionHeaderRendererFactoidContainer',
+  compactContainer: '.rznqCe',
+  stdFactoid: '.ytLrVideoDescriptionHeaderRendererFactoid',
+  stdValue: '.ytLrVideoDescriptionHeaderRendererValue',
+  stdLabel: '.ytLrVideoDescriptionHeaderRendererLabel',
+  cptFactoid: '.nOJlw',
+  cptValue: '.axf6h',
+  cptLabel: '.Ph2lNb',
+  menuItem: '[role="menuitem"]',
+  dynamicList: 'yt-dynamic-virtual-list',
+  focusState: 'zylon-focus',
+  legacyHighlight: 'bNqvrc',
+  focusedModifier: '--focused',
+  parentWrappers: 'ytlr-video-owner-renderer, ytlr-expandable-video-description-body-renderer, ytlr-comments-entry-point-renderer, ytlr-chapter-renderer'
 };
 
 class ReturnYouTubeDislike {
@@ -96,48 +96,48 @@ class ReturnYouTubeDislike {
     this.dislikeFactoidElement = null;
     this.fetchAttempts = 0;
     this.dataReady = !enableDislikes;
-    
+
     this.timers = {};
     this.observers = new Set();
     this.abortController = null;
     this.panelElement = null;
-    
+
     this.menuItemsCache = [];
     this.menuItemsMap = new Map(); // O(1) lookup
     this.focusedIndex = -1;
     this.lastFocusedElement = null; // Track active element
-	this.cachedMode = null;
-    
+    this.cachedMode = null;
+
     // PERF: Boolean flag to avoid DOM checks on every keypress
-    this.isPanelFocused = false; 
-    
+    this.isPanelFocused = false;
+
     this.navigationActive = false;
-    this.isProgrammaticFocus = false; 
+    this.isProgrammaticFocus = false;
     this.dispatching = false;
-    
+
     this.handleNavigation = this.handleNavigation.bind(this);
     this.handleFocusIn = this.handleFocusIn.bind(this);
     this.handleFocusOut = this.handleFocusOut.bind(this);
     this.handlePanelMutation = this.handlePanelMutation.bind(this);
 
     this.modeConfigs = {
-        standard: {
-            containerSelector: SELECTORS.standardContainer,
-            factoidClass: SELECTORS.stdFactoid,
-            valueSelector: SELECTORS.stdValue,
-            labelSelector: SELECTORS.stdLabel
-        },
-        compact: {
-            containerSelector: SELECTORS.compactContainer,
-            factoidClass: SELECTORS.cptFactoid,
-            valueSelector: SELECTORS.cptValue,
-            labelSelector: SELECTORS.cptLabel
-        }
+      standard: {
+        containerSelector: SELECTORS.standardContainer,
+        factoidClass: SELECTORS.stdFactoid,
+        valueSelector: SELECTORS.stdValue,
+        labelSelector: SELECTORS.stdLabel
+      },
+      compact: {
+        containerSelector: SELECTORS.compactContainer,
+        factoidClass: SELECTORS.cptFactoid,
+        valueSelector: SELECTORS.cptValue,
+        labelSelector: SELECTORS.cptLabel
+      }
     };
   }
 
   log(level, message) {
-    let args = [].slice.call(arguments, 2); 
+    let args = [].slice.call(arguments, 2);
     let prefix = '[RYD:' + this.videoID + '] [' + level.toUpperCase() + ']';
     console.log.apply(console, [prefix, message].concat(args));
   }
@@ -152,7 +152,7 @@ class ReturnYouTubeDislike {
     }, delay);
     return this.timers[name];
   }
-  
+
   clearAllTimers() {
     Object.keys(this.timers).forEach(key => { clearTimeout(this.timers[key]); });
     this.timers = {};
@@ -170,12 +170,12 @@ class ReturnYouTubeDislike {
       this.observeBodyForPanel();
 
       if (this.enableDislikes) {
-          await this.fetchVideoData();
-          if (!this.active) return;
-          this.dataReady = true;
-          // The panel may already have been set up while the fetch was in
-          // flight; inject now that we actually have a number.
-          if (this.panelElement) this.checkAndInjectDislike(this.panelElement);
+        await this.fetchVideoData();
+        if (!this.active) return;
+        this.dataReady = true;
+        // The panel may already have been set up while the fetch was in
+        // flight; inject now that we actually have a number.
+        if (this.panelElement) this.checkAndInjectDislike(this.panelElement);
       }
     } catch (error) {
       this.log('error', 'Init error:', error);
@@ -184,18 +184,18 @@ class ReturnYouTubeDislike {
 
   async fetchVideoData() {
     if (!this.videoID) return;
-    
+
     const cached = dislikeCache.get(this.videoID);
     if (cached && (Date.now() - cached.timestamp < CACHE_DURATION)) {
-        this.dislikesCount = cached.dislikes;
-        this.dislikesValue = cached.dislikes;
-        this.updateDislikeDisplay();
-        return;
+      this.dislikesCount = cached.dislikes;
+      this.dislikesValue = cached.dislikes;
+      this.updateDislikeDisplay();
+      return;
     }
-    
+
     if (HAS_ABORT_CONTROLLER) {
-        if (this.abortController) this.abortController.abort();
-        this.abortController = new AbortController();
+      if (this.abortController) this.abortController.abort();
+      this.abortController = new AbortController();
     }
     // This request's own controller and video: a newer request replaces
     // this.abortController and this.videoID while this one is still running.
@@ -204,7 +204,7 @@ class ReturnYouTubeDislike {
     // Without AbortController (webOS 3/4) an older request is never cancelled,
     // so its late answer must not land on the video shown now.
     const isStale = () => !this.active || this.videoID !== videoID;
-    
+
     try {
       const fetchOptions = {};
       if (controller) fetchOptions.signal = controller.signal;
@@ -226,12 +226,11 @@ class ReturnYouTubeDislike {
 
       // The panel may already be on screen showing the placeholder.
       this.updateDislikeDisplay();
-      
     } catch (error) {
       if (!HAS_ABORT_CONTROLLER || error.name !== 'AbortError') this.log('error', 'Fetch error:', error);
       if (isStale()) return;
       this.dislikesCount = 0;
-      this.dislikesValue = null;   // unknown, NOT zero - never cached
+      this.dislikesValue = null; // unknown, NOT zero - never cached
 
       // A cold DNS + TLS handshake on real TV hardware is much slower than on
       // the simulator, so back off and retry rather than failing for good.
@@ -395,38 +394,38 @@ class ReturnYouTubeDislike {
   }
 
   setupPanel(panel) {
-      if (!this.active) return;
-      
-      if (this.panelElement === panel) {
-          this.checkAndInjectDislike(panel);
-          return;
-      }
-	  
-	  this.menuItemsCache = [];
-      this.menuItemsMap.clear();
-      this.focusedIndex = -1;
-      this.lastFocusedElement = null;
-      
-      this.panelElement = panel;
-	  if (this.panelElement.contains(document.activeElement)) {
-        this.isPanelFocused = true;
-	  } else {
-        this.isPanelFocused = false;
-      }
-      this.attachContentObserver(panel);
-      this.setupNavigation(); // Global listeners
-      
-      if (HAS_INTERSECTION_OBSERVER) {
-          this.setupIntersectionObserver(panel);
-      } else {
-          this.checkAndInjectDislike(panel);
-      }
+    if (!this.active) return;
+
+    if (this.panelElement === panel) {
+      this.checkAndInjectDislike(panel);
+      return;
+    }
+
+    this.menuItemsCache = [];
+    this.menuItemsMap.clear();
+    this.focusedIndex = -1;
+    this.lastFocusedElement = null;
+
+    this.panelElement = panel;
+    if (this.panelElement.contains(document.activeElement)) {
+      this.isPanelFocused = true;
+    } else {
+      this.isPanelFocused = false;
+    }
+    this.attachContentObserver(panel);
+    this.setupNavigation(); // Global listeners
+
+    if (HAS_INTERSECTION_OBSERVER) {
+      this.setupIntersectionObserver(panel);
+    } else {
+      this.checkAndInjectDislike(panel);
+    }
   }
 
   attachContentObserver(panelElement) {
     if (this.panelContentObserver) {
-        this.panelContentObserver.disconnect();
-        this.observers.delete(this.panelContentObserver);
+      this.panelContentObserver.disconnect();
+      this.observers.delete(this.panelContentObserver);
     }
     this.panelContentObserver = new MutationObserver(this.handlePanelMutation);
     this.panelContentObserver.observe(panelElement, { childList: true, subtree: true });
@@ -436,294 +435,294 @@ class ReturnYouTubeDislike {
   setupIntersectionObserver(panelElement) {
     if (!HAS_INTERSECTION_OBSERVER) return;
     if (this.intersectionObserver) {
-        this.intersectionObserver.disconnect();
-        this.observers.delete(this.intersectionObserver);
+      this.intersectionObserver.disconnect();
+      this.observers.delete(this.intersectionObserver);
     }
     this.intersectionObserver = new IntersectionObserver((entries) => {
-        if (!this.active) return;
-        // webOS 4 (Chromium 53) has no isIntersecting.
-        const { isIntersecting, intersectionRatio } = entries[0];
-        if (isIntersecting === undefined ? intersectionRatio > 0 : isIntersecting) {
-            this.checkAndInjectDislike(this.panelElement);
-            // Sync logic if focus is already inside
-            if (this.panelElement.contains(document.activeElement)) {
-                this.isPanelFocused = true;
-                this.updateVisualState(document.activeElement);
-            }
-        } else {
-            this.isPanelFocused = false;
-            this.clearAllHighlights();
+      if (!this.active) return;
+      // webOS 4 (Chromium 53) has no isIntersecting.
+      const { isIntersecting, intersectionRatio } = entries[0];
+      if (isIntersecting === undefined ? intersectionRatio > 0 : isIntersecting) {
+        this.checkAndInjectDislike(this.panelElement);
+        // Sync logic if focus is already inside
+        if (this.panelElement.contains(document.activeElement)) {
+          this.isPanelFocused = true;
+          this.updateVisualState(document.activeElement);
         }
+      } else {
+        this.isPanelFocused = false;
+        this.clearAllHighlights();
+      }
     }, { threshold: 0.1 });
     this.intersectionObserver.observe(panelElement);
     this.observers.add(this.intersectionObserver);
   }
-  
-  refreshMenuCache() {
-      if (!this.panelElement) return;
-      // PERF: Only query once
-      let rawItems = [].slice.call(this.panelElement.querySelectorAll(SELECTORS.menuItem));
-      // Filter nested items
-      this.menuItemsCache = rawItems.filter(item => !item.querySelector(SELECTORS.menuItem));
-      
-      // Optimization: Build Map for O(1) lookup
-      this.menuItemsMap.clear();
-      this.menuItemsCache.forEach((item, index) => { this.menuItemsMap.set(item, index); });
 
-      // The item highlighted last, else the first item YouTube marked: the
-      // focus class is on the item's wrapper and on the list as well, ahead of
-      // the item in document order.
-      this.focusedIndex = this.lastFocusedElement ? (this.menuItemsMap.get(this.lastFocusedElement) ?? -1) : -1;
-      if (this.focusedIndex !== -1) return;
-      const marked = this.panelElement.querySelectorAll('.' + SELECTORS.focusState);
-      for (let i = 0; i < marked.length && this.focusedIndex === -1; i++) {
-          this.focusedIndex = this.menuItemsMap.get(marked[i]) ?? -1;
-      }
+  refreshMenuCache() {
+    if (!this.panelElement) return;
+    // PERF: Only query once
+    let rawItems = [].slice.call(this.panelElement.querySelectorAll(SELECTORS.menuItem));
+    // Filter nested items
+    this.menuItemsCache = rawItems.filter(item => !item.querySelector(SELECTORS.menuItem));
+
+    // Optimization: Build Map for O(1) lookup
+    this.menuItemsMap.clear();
+    this.menuItemsCache.forEach((item, index) => { this.menuItemsMap.set(item, index); });
+
+    // The item highlighted last, else the first item YouTube marked: the
+    // focus class is on the item's wrapper and on the list as well, ahead of
+    // the item in document order.
+    this.focusedIndex = this.lastFocusedElement ? (this.menuItemsMap.get(this.lastFocusedElement) ?? -1) : -1;
+    if (this.focusedIndex !== -1) return;
+    const marked = this.panelElement.querySelectorAll('.' + SELECTORS.focusState);
+    for (let i = 0; i < marked.length && this.focusedIndex === -1; i++) {
+      this.focusedIndex = this.menuItemsMap.get(marked[i]) ?? -1;
+    }
   }
 
   handlePanelMutation() {
-      if (!this.active) return;
-      // Invalidate cache immediately
-      this.menuItemsCache = []; 
-      this.menuItemsMap.clear();
-      this.focusedIndex = -1;
-      // lastFocusedElement is kept: the cache refresh takes the index from it
-      // when the item is still in the panel.
-      
-      this.setTimeout(() => {
-          if (!this.active || !this.panelElement) return;
-          this.checkAndInjectDislike(this.panelElement);
-      }, 200, 'injectDebounce');
+    if (!this.active) return;
+    // Invalidate cache immediately
+    this.menuItemsCache = [];
+    this.menuItemsMap.clear();
+    this.focusedIndex = -1;
+    // lastFocusedElement is kept: the cache refresh takes the index from it
+    // when the item is still in the panel.
+
+    this.setTimeout(() => {
+      if (!this.active || !this.panelElement) return;
+      this.checkAndInjectDislike(this.panelElement);
+    }, 200, 'injectDebounce');
   }
 
   // --- Optimized Navigation Logic ---
-  
+
   setupNavigation() {
-      if (!this.navigationActive) {
-          window.addEventListener('keydown', this.handleNavigation, { capture: true });
-          document.addEventListener('focusin', this.handleFocusIn, { capture: true });
-          document.addEventListener('focusout', this.handleFocusOut, { capture: true });
-          
-          this.navigationActive = true;
-          this.log('info', 'Global navigation listeners attached (Capture Mode)');
-      }
+    if (!this.navigationActive) {
+      window.addEventListener('keydown', this.handleNavigation, { capture: true });
+      document.addEventListener('focusin', this.handleFocusIn, { capture: true });
+      document.addEventListener('focusout', this.handleFocusOut, { capture: true });
+
+      this.navigationActive = true;
+      this.log('info', 'Global navigation listeners attached (Capture Mode)');
+    }
   }
 
   handleFocusIn(e) {
-      if (!this.active || this.isProgrammaticFocus) return;
+    if (!this.active || this.isProgrammaticFocus) return;
 
-      // Defensive: if our cached panel is somehow stale (the bodyObserver
-      // normally clears panelElement on disconnect, but timing races can
-      // leave it stranded), drop the reference so the focusin fallback
-      // below can rebind to whatever's actually in the DOM now.
-      if (this.panelElement && !this.panelElement.isConnected) {
-          this.resetPanelState();
-          // Re-arm the bounded poll: the panel we were tracking is gone, so a
-          // replacement may be mounting right now.
-          this.observeBodyForPanel();
+    // Defensive: if our cached panel is somehow stale (the bodyObserver
+    // normally clears panelElement on disconnect, but timing races can
+    // leave it stranded), drop the reference so the focusin fallback
+    // below can rebind to whatever's actually in the DOM now.
+    if (this.panelElement && !this.panelElement.isConnected) {
+      this.resetPanelState();
+      // Re-arm the bounded poll: the panel we were tracking is gone, so a
+      // replacement may be mounting right now.
+      this.observeBodyForPanel();
+    }
+
+    // Primary panel detection path: focus crossed into something matching
+    // the panel selector, so wire it up. The description dialog has
+    // role="dialog" and is appended to a sibling overlay container — focus
+    // is the only reliable signal we get for it on webOS.
+    if (!this.panelElement) {
+      const found = closestPanel(e.target);
+      if (!found) return;
+      this.setupPanel(found);
+      if (!this.panelElement) return; // setup bailed for some reason
+    }
+
+    // PERF: fast DOM check only on focus change
+    if (this.panelElement.contains(e.target)) {
+      this.isPanelFocused = true;
+
+      const targetItem = closestMenuItem(e.target);
+      if (targetItem && !targetItem.querySelector(SELECTORS.menuItem)) {
+        this.updateVisualState(targetItem);
       }
-
-      // Primary panel detection path: focus crossed into something matching
-      // the panel selector, so wire it up. The description dialog has
-      // role="dialog" and is appended to a sibling overlay container — focus
-      // is the only reliable signal we get for it on webOS.
-      if (!this.panelElement) {
-          const found = closestPanel(e.target);
-          if (!found) return;
-          this.setupPanel(found);
-          if (!this.panelElement) return; // setup bailed for some reason
-      }
-
-      // PERF: fast DOM check only on focus change
-      if (this.panelElement.contains(e.target)) {
-          this.isPanelFocused = true;
-
-          const targetItem = closestMenuItem(e.target);
-          if (targetItem && !targetItem.querySelector(SELECTORS.menuItem)) {
-              this.updateVisualState(targetItem);
-          }
-      } else {
-          this.isPanelFocused = false;
-      }
+    } else {
+      this.isPanelFocused = false;
+    }
   }
-  
+
   handleFocusOut(_e) {
-	  if (this.isProgrammaticFocus) return;
-      // Delay to allow focus to land on new element
-      setTimeout(() => {
-         if (!this.panelElement) return;
-         
-         const active = document.activeElement;
-         const stillInside = this.panelElement.contains(active);
-         
-         this.isPanelFocused = stillInside;
-         
-         if (!stillInside) {
-             this.clearAllHighlights();
-			 this.isPanelFocused = false;
-         }
-      }, 50);
+    if (this.isProgrammaticFocus) return;
+    // Delay to allow focus to land on new element
+    setTimeout(() => {
+      if (!this.panelElement) return;
+
+      const active = document.activeElement;
+      const stillInside = this.panelElement.contains(active);
+
+      this.isPanelFocused = stillInside;
+
+      if (!stillInside) {
+        this.clearAllHighlights();
+        this.isPanelFocused = false;
+      }
+    }, 50);
   }
 
   updateVisualState(targetItem) {
-      if (this.menuItemsCache.length === 0) this.refreshMenuCache();
-      
-      // Optimization: O(1) Map lookup
-      if (!this.menuItemsMap.has(targetItem)) return;
+    if (this.menuItemsCache.length === 0) this.refreshMenuCache();
 
-      const newIndex = this.menuItemsMap.get(targetItem);
+    // Optimization: O(1) Map lookup
+    if (!this.menuItemsMap.has(targetItem)) return;
 
-      let itemToClear = this.lastFocusedElement;
-      
-      if (!itemToClear && this.focusedIndex !== -1 && this.menuItemsCache[this.focusedIndex]) {
-          itemToClear = this.menuItemsCache[this.focusedIndex];
-      }
+    const newIndex = this.menuItemsMap.get(targetItem);
 
-      // Clear the previous item (whether tracked or inferred)
-      if (itemToClear && itemToClear !== targetItem) {
-          itemToClear.classList.remove(SELECTORS.legacyHighlight, SELECTORS.focusState);
-          this.toggleParentFocus(itemToClear, false);
-      }
+    let itemToClear = this.lastFocusedElement;
 
-      targetItem.classList.add(SELECTORS.legacyHighlight, SELECTORS.focusState);
-      this.toggleParentFocus(targetItem, true);
-      
-      this.focusedIndex = newIndex;
-      this.lastFocusedElement = targetItem;
+    if (!itemToClear && this.focusedIndex !== -1 && this.menuItemsCache[this.focusedIndex]) {
+      itemToClear = this.menuItemsCache[this.focusedIndex];
+    }
 
-      const dynList = this.panelElement.querySelector(SELECTORS.dynamicList);
-      if (dynList) {
-          dynList.classList.add(SELECTORS.focusState);
-      }
+    // Clear the previous item (whether tracked or inferred)
+    if (itemToClear && itemToClear !== targetItem) {
+      itemToClear.classList.remove(SELECTORS.legacyHighlight, SELECTORS.focusState);
+      this.toggleParentFocus(itemToClear, false);
+    }
+
+    targetItem.classList.add(SELECTORS.legacyHighlight, SELECTORS.focusState);
+    this.toggleParentFocus(targetItem, true);
+
+    this.focusedIndex = newIndex;
+    this.lastFocusedElement = targetItem;
+
+    const dynList = this.panelElement.querySelector(SELECTORS.dynamicList);
+    if (dynList) {
+      dynList.classList.add(SELECTORS.focusState);
+    }
   }
 
   setFocusByIndex(newIndex) {
-      if (this.menuItemsCache.length === 0) this.refreshMenuCache();
-      const items = this.menuItemsCache;
-      if (!items[newIndex]) return;
+    if (this.menuItemsCache.length === 0) this.refreshMenuCache();
+    const items = this.menuItemsCache;
+    if (!items[newIndex]) return;
 
-      const newItem = items[newIndex];
-      
-      // Use efficient state update
-      this.updateVisualState(newItem);
+    const newItem = items[newIndex];
 
-      newItem.scrollIntoView({ behavior: 'auto', block: 'center' });
+    // Use efficient state update
+    this.updateVisualState(newItem);
+
+    newItem.scrollIntoView({ behavior: 'auto', block: 'center' });
   }
 
   toggleParentFocus(element, shouldFocus) {
-      const parentContainer = element.closest(SELECTORS.parentWrappers);
-      if (parentContainer) {
-          const baseClass = parentContainer.classList[0]; 
-          if (shouldFocus) {
-              parentContainer.classList.add(`${baseClass}${SELECTORS.focusedModifier}`, SELECTORS.focusState, 'zylon-ve');
-          } else {
-              parentContainer.classList.remove(`${baseClass}${SELECTORS.focusedModifier}`, SELECTORS.focusState);
-          }
+    const parentContainer = element.closest(SELECTORS.parentWrappers);
+    if (parentContainer) {
+      const baseClass = parentContainer.classList[0];
+      if (shouldFocus) {
+        parentContainer.classList.add(`${baseClass}${SELECTORS.focusedModifier}`, SELECTORS.focusState, 'zylon-ve');
+      } else {
+        parentContainer.classList.remove(`${baseClass}${SELECTORS.focusedModifier}`, SELECTORS.focusState);
       }
+    }
   }
-  
-  clearAllHighlights() {
-      if (!this.panelElement) return;
 
-      // Optimization: Try to clear known element first (O(1))
-      if (this.lastFocusedElement) {
-          this.lastFocusedElement.classList.remove(SELECTORS.focusState, SELECTORS.legacyHighlight);
-          this.toggleParentFocus(this.lastFocusedElement, false);
-          this.lastFocusedElement = null;
-      }
-      
-      // Fallback: Only if state is possibly desynced (rare), do the expensive query
-      // but strictly speaking, if logic is correct, the above is enough. 
-      // Keeping a safe cleanup for dynamic list container.
-      const dynList = this.panelElement.querySelector(SELECTORS.dynamicList);
-      if (dynList) dynList.classList.remove(SELECTORS.focusState);
+  clearAllHighlights() {
+    if (!this.panelElement) return;
+
+    // Optimization: Try to clear known element first (O(1))
+    if (this.lastFocusedElement) {
+      this.lastFocusedElement.classList.remove(SELECTORS.focusState, SELECTORS.legacyHighlight);
+      this.toggleParentFocus(this.lastFocusedElement, false);
+      this.lastFocusedElement = null;
+    }
+
+    // Fallback: Only if state is possibly desynced (rare), do the expensive query
+    // but strictly speaking, if logic is correct, the above is enough.
+    // Keeping a safe cleanup for dynamic list container.
+    const dynList = this.panelElement.querySelector(SELECTORS.dynamicList);
+    if (dynList) dynList.classList.remove(SELECTORS.focusState);
   }
 
   handleNavigation(e) {
-      if (this.dispatching) return;
-      // isTrusted alone is not enough: on Chromium 38 an event built with
-      // document.createEvent('KeyboardEvent') can report it as undefined, and
-      // `undefined === false` is false - so the mod's own synthetic UP/ENTER
-      // presses (ui.js OLED keep-alive, video-quality's control dismiss) would
-      // move focus inside this panel. utils.sendKey stamps every key it makes.
-      if (e[SYNTHETIC_KEY_FLAG] || e.isTrusted === false) return;
-      if (!this.active || !this.panelElement) return;
+    if (this.dispatching) return;
+    // isTrusted alone is not enough: on Chromium 38 an event built with
+    // document.createEvent('KeyboardEvent') can report it as undefined, and
+    // `undefined === false` is false - so the mod's own synthetic UP/ENTER
+    // presses (ui.js OLED keep-alive, video-quality's control dismiss) would
+    // move focus inside this panel. utils.sendKey stamps every key it makes.
+    if (e[SYNTHETIC_KEY_FLAG] || e.isTrusted === false) return;
+    if (!this.active || !this.panelElement) return;
 
-      if (!this.isPanelFocused) {
-        return;
+    if (!this.isPanelFocused) {
+      return;
+    }
+
+    const isUp = e.key === 'ArrowUp' || e.keyCode === 38;
+    const isDown = e.key === 'ArrowDown' || e.keyCode === 40;
+    const isEnter = e.key === 'Enter' || e.keyCode === 13;
+
+    if (!isUp && !isDown && !isEnter) return;
+
+    if (this.menuItemsCache.length === 0) {
+      this.refreshMenuCache();
+      if (this.menuItemsCache.length === 0) return;
+    }
+
+    if (isEnter) {
+      // The item that has the focus, not the cached index: after YouTube
+      // changed the panel the index can point at another item.
+      const current = document.activeElement;
+      // Only intercept Enter when the menuitem container is *itself* the
+      // active element. With focus on a focusable descendant the real Enter
+      // must reach YouTube: a synthetic keydown on the parent targets the
+      // wrong node and is rejected anyway for isTrusted=false.
+      if (current && this.menuItemsMap.has(current)) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.dispatching = true;
+        try { this.triggerEnter(current); } finally { this.dispatching = false; }
+
+        // Cleanup visuals after click
+        setTimeout(() => {
+          this.clearAllHighlights(); // Use optimized clear
+        }, 100);
       }
+      return;
+    }
 
-      const isUp = e.key === 'ArrowUp' || e.keyCode === 38;
-      const isDown = e.key === 'ArrowDown' || e.keyCode === 40;
-      const isEnter = e.key === 'Enter' || e.keyCode === 13;
+    e.preventDefault();
+    e.stopPropagation();
 
-      if (!isUp && !isDown && !isEnter) return;
-
-      if (this.menuItemsCache.length === 0) {
-          this.refreshMenuCache();
-          if (this.menuItemsCache.length === 0) return;
+    // Sync index if drift occurred
+    if (this.focusedIndex === -1 || (this.menuItemsCache[this.focusedIndex] !== this.lastFocusedElement)) {
+      // Fallback to finding index if state drifted
+      // (a kept lastFocusedElement YouTube has since removed misses).
+      this.focusedIndex = this.lastFocusedElement ? (this.menuItemsMap.get(this.lastFocusedElement) ?? -1) : -1;
+      if (this.focusedIndex === -1 && document.activeElement) {
+        this.focusedIndex = this.menuItemsMap.get(document.activeElement) ?? -1;
       }
+    }
 
-      if (isEnter) {
-          // The item that has the focus, not the cached index: after YouTube
-          // changed the panel the index can point at another item.
-          const current = document.activeElement;
-          // Only intercept Enter when the menuitem container is *itself* the
-          // active element. With focus on a focusable descendant the real Enter
-          // must reach YouTube: a synthetic keydown on the parent targets the
-          // wrong node and is rejected anyway for isTrusted=false.
-          if (current && this.menuItemsMap.has(current)) {
-              e.preventDefault();
-              e.stopPropagation();
-              this.dispatching = true;
-              try { this.triggerEnter(current); } finally { this.dispatching = false; }
+    // From no item (the focus on something else in the panel): Down goes
+    // to the first item, Up to the last.
+    const count = this.menuItemsCache.length;
+    const nextIndex = this.focusedIndex === -1
+      ? (isDown ? 0 : count - 1)
+      : (this.focusedIndex + (isDown ? 1 : count - 1)) % count;
 
-              // Cleanup visuals after click
-              setTimeout(() => {
-                  this.clearAllHighlights(); // Use optimized clear
-              }, 100);
-          }
-          return;
-      }
+    const nextItem = this.menuItemsCache[nextIndex];
+    this.isProgrammaticFocus = true;
+    nextItem.focus({ preventScroll: true });
+    this.isProgrammaticFocus = false;
 
-      e.preventDefault();
-      e.stopPropagation();
-
-      // Sync index if drift occurred
-      if (this.focusedIndex === -1 || (this.menuItemsCache[this.focusedIndex] !== this.lastFocusedElement)) {
-           // Fallback to finding index if state drifted
-           // (a kept lastFocusedElement YouTube has since removed misses).
-           this.focusedIndex = this.lastFocusedElement ? (this.menuItemsMap.get(this.lastFocusedElement) ?? -1) : -1;
-           if (this.focusedIndex === -1 && document.activeElement) {
-                this.focusedIndex = this.menuItemsMap.get(document.activeElement) ?? -1;
-           }
-      }
-
-      // From no item (the focus on something else in the panel): Down goes
-      // to the first item, Up to the last.
-      const count = this.menuItemsCache.length;
-      const nextIndex = this.focusedIndex === -1
-          ? (isDown ? 0 : count - 1)
-          : (this.focusedIndex + (isDown ? 1 : count - 1)) % count;
-
-      const nextItem = this.menuItemsCache[nextIndex];
-      this.isProgrammaticFocus = true;
-      nextItem.focus({ preventScroll: true }); 
-      this.isProgrammaticFocus = false;
-
-      this.setFocusByIndex(nextIndex);
+    this.setFocusByIndex(nextIndex);
   }
 
   triggerEnter(element) {
     if (!element) return;
     const dispatchKey = (type) => {
-        const evt = document.createEvent('Event');
-        evt.initEvent(type, true, true);
-        evt.keyCode = 13;
-        evt.which = 13;
-        evt.key = 'Enter';
-        evt.code = 'Enter';
-        element.dispatchEvent(evt);
+      const evt = document.createEvent('Event');
+      evt.initEvent(type, true, true);
+      evt.keyCode = 13;
+      evt.which = 13;
+      evt.key = 'Enter';
+      evt.code = 'Enter';
+      element.dispatchEvent(evt);
     };
     dispatchKey('keydown');
     dispatchKey('keyup');
@@ -747,17 +746,17 @@ class ReturnYouTubeDislike {
       // Check if we already detected the mode. If so, skip the DOM queries.
       let mode = this.cachedMode;
       if (!mode) {
-          const standardContainer = panelElement.querySelector(this.modeConfigs.standard.containerSelector);
-          const compactContainer = panelElement.querySelector(this.modeConfigs.compact.containerSelector);    
-          mode = standardContainer ? this.modeConfigs.standard :
-                 compactContainer ? this.modeConfigs.compact : null;
-          if (mode) this.cachedMode = mode;
+        const standardContainer = panelElement.querySelector(this.modeConfigs.standard.containerSelector);
+        const compactContainer = panelElement.querySelector(this.modeConfigs.compact.containerSelector);
+        mode = standardContainer ? this.modeConfigs.standard :
+          compactContainer ? this.modeConfigs.compact : null;
+        if (mode) this.cachedMode = mode;
       }
       if (!mode) return;
 
       const container = panelElement.querySelector(mode.containerSelector);
       const likesElement = container.querySelector(
-          `div[idomkey="factoid-0"]${mode.factoidClass}, div[aria-label*="like"]${mode.factoidClass}, div[aria-label*="Like"]${mode.factoidClass}`
+        `div[idomkey="factoid-0"]${mode.factoidClass}, div[aria-label*="like"]${mode.factoidClass}, div[aria-label*="Like"]${mode.factoidClass}`
       );
 
       if (!likesElement) return;
@@ -766,10 +765,10 @@ class ReturnYouTubeDislike {
       dislikeElement.id = 'ryd-dislike-factoid';
       dislikeElement.setAttribute('idomkey', 'factoid-ryd');
       while (dislikeElement.firstChild) {
-          dislikeElement.removeChild(dislikeElement.firstChild);
+        dislikeElement.removeChild(dislikeElement.firstChild);
       }
       Array.from(likesElement.childNodes).forEach(child => {
-          dislikeElement.appendChild(child.cloneNode(true));
+        dislikeElement.appendChild(child.cloneNode(true));
       });
 
       const valueElement = dislikeElement.querySelector(mode.valueSelector);
@@ -791,7 +790,6 @@ class ReturnYouTubeDislike {
       container.classList.add('ryd-ready');
       this.initialInjectionDone = true;
       this.compensateHeaderGrowth(container);
-
     } catch (error) {
       this.log('error', 'Injection error:', error);
     }
@@ -810,7 +808,7 @@ class ReturnYouTubeDislike {
     }
     return num.toString();
   }
-  
+
   // Called once per instance, from init(). There is never one already in:
   // an instance is only made after cleanup() has destroyed the one before,
   // and destroy() takes the current instance's styles out.
@@ -833,28 +831,28 @@ class ReturnYouTubeDislike {
     this.log('info', 'Destroying...');
     this.active = false;
     if (HAS_ABORT_CONTROLLER && this.abortController) this.abortController.abort();
-    
+
     this.clearAllTimers();
     this.observers.forEach(obs => { obs.disconnect(); });
     this.observers.clear();
-    
+
     this.stopBodyPoll();
-    
+
     if (this.navigationActive) {
-        window.removeEventListener('keydown', this.handleNavigation, { capture: true });
-        document.removeEventListener('focusin', this.handleFocusIn, { capture: true });
-        document.removeEventListener('focusout', this.handleFocusOut, { capture: true });
-        this.navigationActive = false;
+      window.removeEventListener('keydown', this.handleNavigation, { capture: true });
+      document.removeEventListener('focusin', this.handleFocusIn, { capture: true });
+      document.removeEventListener('focusout', this.handleFocusOut, { capture: true });
+      this.navigationActive = false;
     }
 
     const el = document.getElementById('ryd-dislike-factoid');
     if (el) el.remove();
     this.clearHeaderShift();
     if (window.returnYouTubeDislike === this) {
-        const styles = document.getElementById('ryd-persistent-styles');
-        if (styles) styles.remove();
+      const styles = document.getElementById('ryd-persistent-styles');
+      if (styles) styles.remove();
     }
-    
+
     // Cleanup references
     this.menuItemsCache = [];
     this.menuItemsMap.clear();
@@ -869,10 +867,10 @@ if (typeof window !== 'undefined') {
   window.returnYouTubeDislike = null;
 
   const cleanup = () => {
-      if (window.returnYouTubeDislike) {
-          window.returnYouTubeDislike.destroy();
-          window.returnYouTubeDislike = null;
-      }
+    if (window.returnYouTubeDislike) {
+      window.returnYouTubeDislike.destroy();
+      window.returnYouTubeDislike = null;
+    }
   };
 
   const handleHashChange = () => {
@@ -882,17 +880,17 @@ if (typeof window !== 'undefined') {
     if (url.pathname !== '/watch' || !url.searchParams.get('v')) { cleanup(); return; }
 
     if (!window.returnYouTubeDislike || window.returnYouTubeDislike.videoID !== url.searchParams.get('v')) {
-        cleanup();
-        window.returnYouTubeDislike = new ReturnYouTubeDislike(url.searchParams.get('v'), configRead('enableReturnYouTubeDislike'));
-        window.returnYouTubeDislike.init();
+      cleanup();
+      window.returnYouTubeDislike = new ReturnYouTubeDislike(url.searchParams.get('v'), configRead('enableReturnYouTubeDislike'));
+      window.returnYouTubeDislike.init();
     }
   };
 
   window.addEventListener('hashchange', handleHashChange, { passive: true });
   if (document.readyState === 'loading') {
-      window.addEventListener('DOMContentLoaded', () => setTimeout(handleHashChange, 500));
+    window.addEventListener('DOMContentLoaded', () => setTimeout(handleHashChange, 500));
   } else {
-      setTimeout(handleHashChange, 500);
+    setTimeout(handleHashChange, 500);
   }
   configAddChangeListener('enableReturnYouTubeDislike', () => { cleanup(); handleHashChange(); });
   window.addEventListener('beforeunload', cleanup, { passive: true });

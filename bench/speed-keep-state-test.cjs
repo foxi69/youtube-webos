@@ -33,7 +33,7 @@ function setup(track) {
       this.sets.push(value);
       this.track = value;
     },
-    loadModule() {}
+    loadModule() { }
   };
   const win = {
     setTimeout: (fn, ms) => { const timer = { fn, ms }; timers.push(timer); return timer; },

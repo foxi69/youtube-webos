@@ -50,7 +50,7 @@ function boot(cfg, start, hold = false) {
     }, cfg),
     setup(win) {
       // Set before the environment, which takes it away again in a legacy run.
-      win.fetch = () => new Promise(() => {});
+      win.fetch = () => new Promise(() => { });
       RealDate = win.Date;
       class FakeDate extends RealDate {
         constructor(...args) { if (args.length) super(...args); else super(pageNow()); }

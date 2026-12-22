@@ -48,11 +48,11 @@ async function run(ua, ready, startAt) {
   Object.defineProperty(v, 'seeking', { get: () => false, configurable: true });
   let q = 'hd720';
   Object.assign(p, {
-    setPlaybackQualityRange() { q = 'hd1440'; }, setPlaybackQuality() {},
+    setPlaybackQualityRange() { q = 'hd1440'; }, setPlaybackQuality() { },
     getPlaybackQuality: () => q, getPlaybackQualityLabel: () => q,
     getAvailableQualityLevels: () => ['hd1440', 'hd1080', 'hd720', 'auto'],
     getVideoData: () => ({ video_id: 'abc' }), getPlayerState: () => 1, getCurrentTime: () => 95,
-    pauseVideo() {}, playVideo() {}, isInline: () => false, addEventListener() {}
+    pauseVideo() { }, playVideo() { }, isInline: () => false, addEventListener() { }
   });
   win.dispatchEvent(new win.CustomEvent('yt-navigate-finish', { detail: { pageType: 'watch' } }));
   await wait(300);

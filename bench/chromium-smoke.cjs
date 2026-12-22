@@ -81,7 +81,7 @@ const t = (name, ok, extra) => {
   // What the webOS app shell gives the page.
   await context.addInitScript(() => {
     window.launchParams = '{}';
-    window.webOS = { deviceInfo: (cb) => cb({ modelName: 'sim' }), platformBack: () => {} };
+    window.webOS = { deviceInfo: (cb) => cb({ modelName: 'sim' }), platformBack: () => { } };
   });
   const page = await context.newPage();
   const errors = [];
@@ -210,8 +210,10 @@ const t = (name, ok, extra) => {
       root.style.setProperty('--foxtended-thumb-scale', '0.6');
       const below = -parseFloat(getComputedStyle(meta.parentElement).clipPath.split(' ')[2]) / parseFloat(getComputedStyle(root).fontSize);
       root.style.setProperty('--foxtended-thumb-scale', '0.8');
-      return { scaled, full, below, cluster: getComputedStyle(inCluster).zoom,
-        over: lockup.getBoundingClientRect().width - tile.getBoundingClientRect().width };
+      return {
+        scaled, full, below, cluster: getComputedStyle(inCluster).zoom,
+        over: lockup.getBoundingClientRect().width - tile.getBoundingClientRect().width
+      };
     } finally {
       root.classList.remove('foxtended-tile-size', 'foxtended-tile-text-full');
       root.style.removeProperty('--foxtended-thumb-scale');
@@ -419,8 +421,10 @@ const t = (name, ok, extra) => {
     const bgOf = (el) => getComputedStyle(el, el === overlay ? null : '::before').backgroundColor;
     document.body.classList.add('app-quality-root');
     await new Promise((r) => setTimeout(r, 50));
-    const out = { classOff: !document.body.classList.contains('app-quality-root'),
-      layers: pages.map(bgOf) };
+    const out = {
+      classOff: !document.body.classList.contains('app-quality-root'),
+      layers: pages.map(bgOf)
+    };
     // Control: without the mark on <html> (the setting off), YouTube's layer
     // is there, so the rule above is ours and keyed to the mark.
     const root = document.documentElement;
@@ -551,15 +555,17 @@ const t = (name, ok, extra) => {
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
     const active = document.activeElement;
-    return { w: r.width, h: r.height, left: r.left, top: r.top, position: cs.position,
+    return {
+      w: r.width, h: r.height, left: r.left, top: r.top, position: cs.position,
       display: cs.display, visibility: cs.visibility, focusInside: !!active && el.contains(active),
-      focusTag: active && active.tagName };
+      focusTag: active && active.tagName
+    };
   });
   t(n('the green key opens the settings'), !!panel);
   if (panel) {
     t(n('the settings are laid out on screen'), panel.w > 300 && panel.h > 300 && panel.left >= 0 && panel.top >= 0 &&
       panel.left + panel.w <= 1920 && panel.top + panel.h <= 1080 && panel.display !== 'none' && panel.visibility !== 'hidden',
-      JSON.stringify(panel));
+    JSON.stringify(panel));
     t(n('the settings have the focus'), panel.focusInside, panel.focusTag);
     // Real arrow key presses: down the topics, then down the rows of a long one. The list moves by
     // itself (a transform), as YouTube resets the scroll position of what it did not scroll.
@@ -568,9 +574,11 @@ const t = (name, ok, extra) => {
       const list = el.querySelector('[data-ref="list"]').getBoundingClientRect();
       const lit = el.querySelector('.focus');
       const r = lit.getBoundingClientRect();
-      return { text: lit.textContent.slice(0, 40), topic: el.querySelector('.cat.on').textContent, inside: el.contains(document.activeElement),
+      return {
+        text: lit.textContent.slice(0, 40), topic: el.querySelector('.cat.on').textContent, inside: el.contains(document.activeElement),
         overflow: el.querySelector('[data-ref="rail"]').offsetHeight > el.querySelector('[data-ref="list"]').offsetHeight,
-        moved: el.querySelector('[data-ref="rail"]').style.transform, inView: r.top >= list.top - 1 && r.bottom <= list.bottom + 1 };
+        moved: el.querySelector('[data-ref="rail"]').style.transform, inView: r.top >= list.top - 1 && r.bottom <= list.bottom + 1
+      };
     });
     // The Skip button of a part is not to be pressed through the settings, which have the whole screen.
     const overSkip = await page.evaluate(() => {
@@ -734,10 +742,12 @@ const t = (name, ok, extra) => {
     const after = getComputedStyle(title, '::after');
     // matrix(a, b, c, d, tx, ty): ty is the move up or down.
     const moved = after.transform === 'none' ? 0 : parseFloat(after.transform.split(',')[5]);
-    return { line: range.getClientRects()[0].top, box: title.getBoundingClientRect().top,
+    return {
+      line: range.getClientRects()[0].top, box: title.getBoundingClientRect().top,
       height: title.getBoundingClientRect().height, channel: document.querySelector('.scroll-channel').getBoundingClientRect().top,
       moved, copyHeight: parseFloat(after.height) || 0, fullHeight: title.scrollHeight,
-      copySame: after.content === JSON.stringify(title.textContent.trim()), ownHidden: getComputedStyle(title).visibility === 'hidden', copyVisible: after.visibility === 'visible' };
+      copySame: after.content === JSON.stringify(title.textContent.trim()), ownHidden: getComputedStyle(title).visibility === 'hidden', copyVisible: after.visibility === 'visible'
+    };
   });
   const atFocus = await titleGeometry();
   // Polled, not one sample after a fixed wait: the scroll starts 2 s after
@@ -758,7 +768,7 @@ const t = (name, ok, extra) => {
   // engine as tall as the whole title, moves up with a transform.
   t(n('Scroll Long Titles: the cut title\'s copy moves up in its box'),
     switched && Math.abs(atFocus.line - atFocus.box) < 10 && scrolling.ownHidden && scrolling.copyVisible && scrolling.copySame &&
-      scrolling.moved < -20 && scrolling.copyHeight > 96 && Math.abs(scrolling.copyHeight - scrolling.fullHeight) <= 2,
+    scrolling.moved < -20 && scrolling.copyHeight > 96 && Math.abs(scrolling.copyHeight - scrolling.fullHeight) <= 2,
     JSON.stringify({ switched, atFocus, scrolling }));
   t(n('Scroll Long Titles: the box and the channel line stay in place'),
     scrolling.box === atFocus.box && scrolling.height === atFocus.height && scrolling.channel === atFocus.channel,
@@ -794,7 +804,7 @@ const t = (name, ok, extra) => {
     const shelf = make('ytlr-horizontal-list-renderer', 'display:block', make('ytlr-shelf-renderer', 'display:block', page));
     const row = make('yt-virtual-list', 'display:block', shelf);
     const tile = make('div', 'width:20rem;height:10rem;' + tileCss, make('div', trackCss, row));
-    row.__instance = { A() {}, props: { size: 80, layout: 'horizontal', items: [1], getSize: () => 20, selectedIndex: 0 } };
+    row.__instance = { A() { }, props: { size: 80, layout: 'horizontal', items: [1], getSize: () => 20, selectedIndex: 0 } };
     document.body.appendChild(section);
     await new Promise((r) => setTimeout(r, 300));
     const start = 4 * parseFloat(getComputedStyle(document.documentElement).fontSize);

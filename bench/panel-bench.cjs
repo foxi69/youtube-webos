@@ -16,16 +16,18 @@ const label = process.argv[3] || 'panel';
 
 const dom = new JSDOM(
   '<!doctype html><html><body class="WEB_PAGE_TYPE_BROWSE"><ytlr-app></ytlr-app></body></html>',
-  { runScripts: 'outside-only', url: 'https://www.youtube.com/tv',
-    virtualConsole: new VirtualConsole(), pretendToBeVisual: true });
+  {
+    runScripts: 'outside-only', url: 'https://www.youtube.com/tv',
+    virtualConsole: new VirtualConsole(), pretendToBeVisual: true
+  });
 const win = dom.window;
 setUserAgent(win, UA.webos3);
 win.launchParams = '{}';
-win.XMLHttpRequest = class { open(){} send(){} setRequestHeader(){} getResponseHeader(){return null;} addEventListener(){} };
+win.XMLHttpRequest = class { open() { } send() { } setRequestHeader() { } getResponseHeader() { return null; } addEventListener() { } };
 
 let rafQ = [];
 win.requestAnimationFrame = (cb) => { rafQ.push(cb); return rafQ.length; };
-win.cancelAnimationFrame = () => {};
+win.cancelAnimationFrame = () => { };
 const pumpFrame = () => { const q = rafQ; rafQ = []; for (const cb of q) cb(Date.now()); };
 
 let created = 0;

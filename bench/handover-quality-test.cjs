@@ -50,11 +50,11 @@ async function run(scenario) {
   let rangeCalls = 0;
   let onState = null;
   Object.assign(p, {
-    setPlaybackQualityRange() { rangeCalls++; q = 'hd2160'; }, setPlaybackQuality() {},
+    setPlaybackQualityRange() { rangeCalls++; q = 'hd2160'; }, setPlaybackQuality() { },
     getPlaybackQuality: () => q, getPlaybackQualityLabel: () => q,
     getAvailableQualityLevels: () => ['hd2160', 'hd1080', 'hd720', 'auto'],
     getVideoData: () => ({ video_id: 'abc' }), getPlayerState: () => 1, getCurrentTime: () => 12,
-    pauseVideo() {}, playVideo() {}, isInline: () => false,
+    pauseVideo() { }, playVideo() { }, isInline: () => false,
     addEventListener(name, fn) { if (name === 'onStateChange') onState = fn; }
   });
 

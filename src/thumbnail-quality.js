@@ -365,7 +365,6 @@ function buildUrl(videoId, name, forceJpeg) {
     : 'https://i.ytimg.com/vi/' + videoId + '/' + name + '.jpg';
 }
 
-
 /**
  * Resolve one thumbnail URL to its upgraded form, or null to leave it alone.
  *

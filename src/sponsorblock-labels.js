@@ -293,7 +293,7 @@ export function buildCss(segments, duration, noSkips = false) {
       const foreground = contrastColor(background);
       const label = FULL_LABELS[category] || category;
       css += `${BADGE_SELECTOR}{content:${cssString(label)};` +
-             `background-color:${background};color:${foreground};}`;
+        `background-color:${background};color:${foreground};}`;
     }
   }
 

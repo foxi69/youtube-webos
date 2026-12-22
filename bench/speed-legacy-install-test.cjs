@@ -43,8 +43,8 @@ function boot({ webCodecs = false } = {}) {
       delete win.AudioDecoder;
       // A newer TV, for comparison: WebCodecs there.
       if (webCodecs) {
-        win.AudioDecoder = class { static isConfigSupported() { return Promise.resolve({ supported: true }); } configure() {} close() {} };
-        win.EncodedAudioChunk = class {};
+        win.AudioDecoder = class { static isConfigSupported() { return Promise.resolve({ supported: true }); } configure() { } close() { } };
+        win.EncodedAudioChunk = class { };
       }
       const Native = win.EventTarget;
       win.EventTarget = function EventTarget() { throw new win.TypeError('Illegal constructor'); };
@@ -53,20 +53,20 @@ function boot({ webCodecs = false } = {}) {
       // Web Audio and MSE, faked.
       win.AudioContext = class {
         constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; }
-        createGain() { return { gain: { value: 1 }, connect() {} }; }
+        createGain() { return { gain: { value: 1 }, connect() { } }; }
         close() { this.state = 'closed'; }
       };
-      win.OfflineAudioContext = class { decodeAudioData() {} };
-      const realSb = () => ({ updating: false, appendBuffer(data) { appends.push(Array.from(new Uint8Array(data))); }, remove() {}, abort() {}, buffered: { length: 0 } });
+      win.OfflineAudioContext = class { decodeAudioData() { } };
+      const realSb = () => ({ updating: false, appendBuffer(data) { appends.push(Array.from(new Uint8Array(data))); }, remove() { }, abort() { }, buffered: { length: 0 } });
       win.MediaSource = class {
         constructor() { this.readyState = 'open'; }
         addSourceBuffer() { return realSb(); }
-        addEventListener() {}
+        addEventListener() { }
         get sourceBuffers() { return { length: 0, item: () => undefined }; }
       };
       win.MediaSource.isTypeSupported = () => true;
       win.URL.createObjectURL = () => 'blob:fake';
-      win.URL.revokeObjectURL = () => {};
+      win.URL.revokeObjectURL = () => { };
     }
   });
   return { win, errors, appends };
@@ -151,8 +151,10 @@ run(async () => {
       t(`${tv}, 0.5x: the VP9 frame length reaches the TV doubled`,
         appends.length === 1 && appends[0].join().includes('35,227,131,132,3,249,64,170'), `${appends.length} appends: ${appends.join(' | ').slice(0, 300)}`);
       const e = w.foxtendedSpeed.activeEngine();
-      e.onAudioData({ format: 'f32', timestamp: 0, sampleRate: 48000, numberOfFrames: 2, numberOfChannels: 2,
-        copyTo(buf) { buf.set([1, 3, 2, 4]); }, close() {} });
+      e.onAudioData({
+        format: 'f32', timestamp: 0, sampleRate: 48000, numberOfFrames: 2, numberOfChannels: 2,
+        copyTo(buf) { buf.set([1, 3, 2, 4]); }, close() { }
+      });
       const ch = e.pcm.length === 1 && e.pcm[0].ch.map((c) => Array.from(c).join()).join(' | ');
       t(`${tv}: interleaved audio is taken apart into its channels`, ch === '1,2 | 3,4', String(ch));
     } finally {

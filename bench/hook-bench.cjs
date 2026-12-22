@@ -20,8 +20,10 @@ const label = process.argv[4] || (legacy ? 'legacy' : 'modern');
 const vc = new VirtualConsole(); // swallow the bundle's console noise
 const dom = new JSDOM(
   '<!doctype html><html><body class="WEB_PAGE_TYPE_BROWSE"><ytlr-app></ytlr-app></body></html>',
-  { runScripts: 'outside-only', url: 'https://www.youtube.com/tv', virtualConsole: vc,
-    pretendToBeVisual: true }
+  {
+    runScripts: 'outside-only', url: 'https://www.youtube.com/tv', virtualConsole: vc,
+    pretendToBeVisual: true
+  }
 );
 const win = dom.window;
 setUserAgent(win, legacy ? UA.webos3 : UA.webos23);
@@ -29,7 +31,7 @@ win.launchParams = JSON.stringify({});
 win.__foxtended_debug__ = false;
 if (!win.requestAnimationFrame) win.requestAnimationFrame = (cb) => win.setTimeout(() => cb(Date.now()), 16);
 if (!win.cancelAnimationFrame) win.cancelAnimationFrame = (id) => win.clearTimeout(id);
-win.XMLHttpRequest = class { open(){} send(){} setRequestHeader(){} getResponseHeader(){return null;} addEventListener(){} };
+win.XMLHttpRequest = class { open() { } send() { } setRequestHeader() { } getResponseHeader() { return null; } addEventListener() { } };
 if (legacy) applyChrome38Downgrade(win);
 
 const nativeParse = win.JSON.parse;
@@ -72,7 +74,7 @@ setTimeout(() => {
   function median(a) { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; }
 
   function compare(name, hookedFn, nativeFn, iters) {
-    for (let i = 0; i < 50; i++) { hookedFn(); nativeFn(); }   // warm both
+    for (let i = 0; i < 50; i++) { hookedFn(); nativeFn(); } // warm both
     const hs = [], ns = [];
     for (let r = 0; r < REPS; r++) {
       hs.push(once(hookedFn, iters));

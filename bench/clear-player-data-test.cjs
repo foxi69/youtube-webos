@@ -78,7 +78,7 @@ run(async () => {
     const button = setting(win, '@clear');
     const proto = win.Storage.prototype;
     const setItem = proto.setItem;
-    proto.setItem = function(key, value) {
+    proto.setItem = function (key, value) {
       if (key === PENDING) throw new Error('full');
       return setItem.call(this, key, value);
     };

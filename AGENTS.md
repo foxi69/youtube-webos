@@ -148,6 +148,9 @@ npm run coverage              # the tests under c8, unminified, with the page al
 Run all three of `npm test`, `npm run lint` and `npm run typecheck` before every push. A pull request with a
 red CI is not reviewed.
 
+The layout is checked too: two-space indent, no doubled spaces, no stray blank lines. `npm run lint -- --fix`
+puts it right. `src/vendor` keeps its authors' layout.
+
 One test on its own, against the built bundle:
 
 ```sh

@@ -105,8 +105,10 @@ function boot(cfg, { player = true, events = true, record, ua, quality = 'hd720'
     isInline: () => false,
     removeEventListener() { log.calls.push('removeListener'); }
   });
-  Object.defineProperty(p, 'getPlaybackQualityLabel', { configurable: true,
-    get: () => (s.label ? () => ({ hd2160: '2160p60', hd1080: '1080p', hd720: '720p' })[s.quality] : undefined) });
+  Object.defineProperty(p, 'getPlaybackQualityLabel', {
+    configurable: true,
+    get: () => (s.label ? () => ({ hd2160: '2160p60', hd1080: '1080p', hd720: '720p' })[s.quality] : undefined)
+  });
   p.addEventListener = function (type, cb, ...rest) {
     if (type === 'onStateChange') {
       // A state listener that cannot be added: video-quality.js polls the state instead.
@@ -246,8 +248,10 @@ run(async () => {
       { itag: 397, mimeType: 'video/webm; codecs="vp9"', width: 854, height: 480, qualityLabel: '480p' },
       { itag: 251, mimeType: 'audio/webm; codecs="opus"' }
     ];
-    const read = (win, videoId) => win.JSON.parse(win.JSON.stringify({ responseContext: { _pad: 'z'.repeat(600) },
-      videoDetails: { videoId }, streamingData: { adaptiveFormats: formats() } }));
+    const read = (win, videoId) => win.JSON.parse(win.JSON.stringify({
+      responseContext: { _pad: 'z'.repeat(600) },
+      videoDetails: { videoId }, streamingData: { adaptiveFormats: formats() }
+    }));
     for (const variant of ['cut', 'paused', 'whole']) {
       const { win, log, emit, applyTimers, video } = boot({ forceQuality: variant === 'whole' ? 'off' : 'up480' },
         { holdApply: true, quality: 'large', levels: ['large', 'medium', 'auto'] });
@@ -268,7 +272,7 @@ run(async () => {
       if (variant === 'cut') {
         t('raise (cut): loaded again where it plays, at Max', loads.join() === 'load:abcdefghijk,10' &&
           log.calls.indexOf('range:highres') !== -1 && log.calls.indexOf('range:highres') < log.calls.indexOf('load:abcdefghijk,10'),
-          log.calls.join());
+        log.calls.join());
       } else {
         t('raise (' + variant + '): not loaded again', loads.length === 0, log.calls.join());
       }
@@ -331,13 +335,15 @@ run(async () => {
   // A player that writes its record during the range call, the clock moving on
   // meanwhile: marking the range set keeps the note's time, so the record is still Force's.
   {
-    const { win, log, toggle } = boot({ forceQuality: 'up720' }, { quality: 'hd1080', state: 3, onRange(w) {
-      const now = w.Date.now();
-      w.localStorage.setItem(KEY, JSON.stringify({
-        data: JSON.stringify({ quality: 720, previousQuality: 1080 }), creation: now, expiration: now + YEAR
-      }));
-      w.Date.now = () => now + 2;
-    } });
+    const { win, log, toggle } = boot({ forceQuality: 'up720' }, {
+      quality: 'hd1080', state: 3, onRange(w) {
+        const now = w.Date.now();
+        w.localStorage.setItem(KEY, JSON.stringify({
+          data: JSON.stringify({ quality: 720, previousQuality: 1080 }), creation: now, expiration: now + YEAR
+        }));
+        w.Date.now = () => now + 2;
+      }
+    });
     await wait(50);
     const own = JSON.parse(win.localStorage.getItem('foxtended-force-record') || 'null');
     t('A record written during the range call: precondition: the range was set, noted as set',
@@ -392,8 +398,10 @@ run(async () => {
   // playback resumes, and once listed again the limit's level is set.
   {
     let emptied = false;
-    const { log, s, emit } = boot({ forceQuality: 'up1080' }, { quality: 'hd720', state: 1, levels: ['hd2160', 'hd1080', 'hd720', 'auto'],
-      rafHook: (st) => { if (!emptied && log.calls.includes('pause')) { emptied = true; st.levels = ['auto']; } } });
+    const { log, s, emit } = boot({ forceQuality: 'up1080' }, {
+      quality: 'hd720', state: 1, levels: ['hd2160', 'hd1080', 'hd720', 'auto'],
+      rafHook: (st) => { if (!emptied && log.calls.includes('pause')) { emptied = true; st.levels = ['auto']; } }
+    });
     // Until playback goes on, not a fixed 100 ms: the frames run on timers,
     // and under coverage on a busy CI machine they had not run by then. A
     // range would come before the play, so the check below still sees it.

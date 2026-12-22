@@ -12,7 +12,7 @@ const { t, run } = createReporter();
 async function backs(cfg, pages, late) {
   const sent = [];
   const instance = { resolveCommand: (cmd) => { sent.push(cmd); } }, own = instance.resolveCommand;
-  const yttv = { resolver: Object.assign(function Resolver() {}, { instance }) };
+  const yttv = { resolver: Object.assign(function Resolver() { }, { instance }) };
   const { win } = bootPage({
     bodyClass: 'WEB_PAGE_TYPE_BROWSE',
     url: 'https://www.youtube.com/tv#/',

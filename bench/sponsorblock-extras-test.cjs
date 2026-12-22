@@ -641,7 +641,7 @@ run(async () => {
       JSON.stringify(rec(B)));
     t(n('switch during the read: abc keeps the skip'),
       Math.abs(rec(A).sbTimeSaved - (100 + 60 - 30.2)) < 1e-9 && rec(A).sbSkipCount === 5, JSON.stringify(rec(A)));
-  }  {
+  } {
     // A skip before the read with no account loaded: the read puts it in
     // abc's totals and loads abc. A switch to xyz after that ends the undo.
     const clock = {};
@@ -669,7 +669,7 @@ run(async () => {
     env.win.dispatchEvent(new env.win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: false } }));
     t(n('switch after the read: precondition: abc loaded from none, then xyz from abc'), changes.length === 2 &&
       changes[0].from === null && changes[1].from === hashString('accountId=abc') && changes[1].to === hashString('accountId=xyz'),
-      JSON.stringify(changes));
+    JSON.stringify(changes));
     await press(env.win, BLUE);
     t(n('switch after the read: Blue does not go back'), env.state.time === 60, String(env.state.time));
     await wait(300);
@@ -1234,9 +1234,15 @@ run(async () => {
     // beside community chapters, which they win over.
     const env = await boot({ shortcut_key_4: 'chapter_list' },
       [Object.assign(seg('chapter', 30, 60, 'chapter'), { description: 'Community intro' })], { bar: BAR_MULTI });
-    env.win.document.querySelector('ytlr-multi-markers-player-bar-renderer').__instance = { props: { data: { chapters: [
-      { start: 0, title: { simpleText: 'Intro' } }, { start: 60, title: { runs: [{ text: 'Main ' }, { text: 'part' }] } }, { start: 3700 }
-    ] } } };
+    env.win.document.querySelector('ytlr-multi-markers-player-bar-renderer').__instance = {
+      props: {
+        data: {
+          chapters: [
+            { start: 0, title: { simpleText: 'Intro' } }, { start: 60, title: { runs: [{ text: 'Main ' }, { text: 'part' }] } }, { start: 3700 }
+          ]
+        }
+      }
+    };
     // The keys that get past the list to the page, the mod's own included. On window in the capture phase,
     // where YouTube's handler sits, so a key only stopPropagation()'d would still be counted.
     const passed = [];

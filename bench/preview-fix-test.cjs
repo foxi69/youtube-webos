@@ -31,7 +31,7 @@ const UA_WEBOS6 = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML,
   'Chrome/79.0.3945.79 Safari/537.36 WebAppManager webOS.TV-2021';
 const CLEARED = 'foxtended-pfix-cleared';
 const ON = 'foxtended-pfix-clear';
-const TICK = 1150;   // one of the module's 1 s re-checks, and a little more
+const TICK = 1150; // one of the module's 1 s re-checks, and a little more
 
 const { t, run } = createReporter();
 
@@ -96,8 +96,10 @@ function boot(webos, cfg = {}) {
   const rectOf = (el) => (keyOf(el) === 'VIDEO' ? state.rect : RECTS[keyOf(el)]) || box(0, 0, 0, 0);
   win.Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
     const r = rectOf(this);
-    return { left: r.left, top: r.top, width: r.width, height: r.height, x: r.left, y: r.top,
-      right: r.left + r.width, bottom: r.top + r.height };
+    return {
+      left: r.left, top: r.top, width: r.width, height: r.height, x: r.left, y: r.top,
+      right: r.left + r.width, bottom: r.top + r.height
+    };
   };
   if (webos !== 3) {
     // Chrome 43 and newer. What it was called with, and whether the
@@ -117,7 +119,7 @@ function boot(webos, cfg = {}) {
   }
   evaluate();
 
-  const fire =(type) => video.dispatchEvent(new win.Event(type));
+  const fire = (type) => video.dispatchEvent(new win.Event(type));
   const env = {
     win, doc, errors, video, state,
     el: (id) => doc.getElementById(id),

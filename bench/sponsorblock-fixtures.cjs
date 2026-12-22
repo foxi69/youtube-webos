@@ -61,7 +61,7 @@ function fakeVideo(win, video, duration) {
   const playTo = async (time) => {
     state.time = time;
     fire('timeupdate');
-    await wait(40);   // the rAF loop, the toast, a seek's 'seeked'
+    await wait(40); // the rAF loop, the toast, a seek's 'seeked'
   };
   const seekTo = async (time) => {
     video.currentTime = time;
@@ -132,7 +132,7 @@ async function bootSponsorBlock(cfg, segments, opts = {}) {
       net.reported.push((init && init.method) + ' ' + url);
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) });
     }
-    if (url.indexOf('/skipSegments/') === -1) return new Promise(() => {});
+    if (url.indexOf('/skipSegments/') === -1) return new Promise(() => { });
     net.asked.push(url);
     const status = (url.indexOf(PRIMARY) === 0 ? net.primary : net.fallback) || net.status;
     const body = [{ videoID: VIDEO_ID, segments: JSON.parse(JSON.stringify(net.segments)) },

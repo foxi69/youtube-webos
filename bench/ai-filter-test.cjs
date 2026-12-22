@@ -8,8 +8,15 @@ const BADGE = 'data-foxtended-ai-badge';
 // The summary line and the exit code are this test's own (at the end).
 const { t, done } = createReporter({ summary: (pass, fail) => `AI filter tests: ${pass} passed, ${fail} failed` });
 const wrap = (contents) => ({ contents: { twoColumnWatchNextResults: { results: { results: { contents } } } } });
-const aiBody = wrap([{ videoPrimaryInfoRenderer: { badges: [{ metadataBadgeRenderer: {
-  icon: { iconType: 'INFO' }, label: 'AI', accessibilityData: { label: 'AI: Content was made with AI' } } }] } }]);
+const aiBody = wrap([{
+  videoPrimaryInfoRenderer: {
+    badges: [{
+      metadataBadgeRenderer: {
+        icon: { iconType: 'INFO' }, label: 'AI', accessibilityData: { label: 'AI: Content was made with AI' }
+      }
+    }]
+  }
+}]);
 const plainBody = wrap([{ videoPrimaryInfoRenderer: {} }]);
 function boot(cfg, opts) {
   opts = opts || {};
@@ -29,7 +36,7 @@ function boot(cfg, opts) {
       now: () => now,
       advance(ms) {
         const end = now + ms;
-        for (;;) {
+        for (; ;) {
           let nextId = null;
           for (const [tid, tm] of timers) if (tm.at <= end && (nextId === null || tm.at < timers.get(nextId).at)) nextId = tid;
           if (nextId === null) break;
@@ -50,9 +57,9 @@ function boot(cfg, opts) {
   const answers = opts.answers || {};
   const FakeXHR = class {
     open(m, u) { this.url = u; }
-    setRequestHeader() {}
+    setRequestHeader() { }
     getResponseHeader() { return null; }
-    addEventListener() {}
+    addEventListener() { }
     send(body) {
       const id = JSON.parse(body).videoId;
       requests.push(id);
@@ -138,12 +145,18 @@ const watchBadge = (win, el) => {
   observer.observe(el, { attributes: true, attributeFilter: [BADGE], attributeOldValue: true });
   return { observed, stop: () => observer.disconnect() };
 };
-const lockup = (videoId, contentType) => ({ lockupViewModel: {
-  contentType: contentType || 'LOCKUP_CONTENT_TYPE_VIDEO', contentId: videoId,
-  rendererContext: { commandContext: { onTap: { innertubeCommand: { watchEndpoint: { videoId } } } } }
-} });
-const tile = (videoId, contentType) => ({ tileRenderer: { contentType: contentType || 'TILE_CONTENT_TYPE_VIDEO',
-  onSelectCommand: { watchEndpoint: { videoId } } } });
+const lockup = (videoId, contentType) => ({
+  lockupViewModel: {
+    contentType: contentType || 'LOCKUP_CONTENT_TYPE_VIDEO', contentId: videoId,
+    rendererContext: { commandContext: { onTap: { innertubeCommand: { watchEndpoint: { videoId } } } } }
+  }
+});
+const tile = (videoId, contentType) => ({
+  tileRenderer: {
+    contentType: contentType || 'TILE_CONTENT_TYPE_VIDEO',
+    onSelectCommand: { watchEndpoint: { videoId } }
+  }
+});
 function responseFor(surface, items) {
   const shelf = { shelfRenderer: { content: { horizontalListRenderer: { items } } } };
   const root = { responseContext: { pad: 'z'.repeat(600) } };
@@ -381,9 +394,15 @@ function resultItems(win, out, surface) {
     const old = Date.now() - 31 * 24 * 60 * 60 * 1000;
     const expired = JSON.stringify([{ id: id(4), expiresAt: old }]);
     const h = boot({ aiVideos: 'remove' }, { aiStore: expired });
-    const response = { responseContext: { pad: 'z'.repeat(600) }, continuationContents: { gridContinuation: { items: [
-      { tileRenderer: { contentType: 'TILE_CONTENT_TYPE_VIDEO', onSelectCommand: { watchEndpoint: { videoId: id(4) } } } }
-    ] } } };
+    const response = {
+      responseContext: { pad: 'z'.repeat(600) }, continuationContents: {
+        gridContinuation: {
+          items: [
+            { tileRenderer: { contentType: 'TILE_CONTENT_TYPE_VIDEO', onSelectCommand: { watchEndpoint: { videoId: id(4) } } } }
+          ]
+        }
+      }
+    };
     const out = h.win.JSON.parse(h.NS(response));
     t('expired id: kept in continuation', out.continuationContents.gridContinuation.items.length === 1);
     h.close();

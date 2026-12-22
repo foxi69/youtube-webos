@@ -56,9 +56,9 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
     fetch: () => Promise.reject(new Error('offline')),
     beforeEval(win) {
       // What the speed feature needs to install (playback-speed.js).
-      win.AudioDecoder = class {};
-      win.AudioContext = class {};
-      win.MediaSource = class { addSourceBuffer() {} };
+      win.AudioDecoder = class { };
+      win.AudioContext = class { };
+      win.MediaSource = class { addSourceBuffer() { } };
       // Written here, not as `storage`: the times are read just before the bundle runs.
       if (oldRecord) {
         win.localStorage.setItem('yt-player-quality', JSON.stringify({
@@ -93,7 +93,7 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
     },
     getOption(module, name) { return name === 'track' ? this.track : []; },
     setOption(module, name, value) { log.sets.push(value); this.track = value; },
-    loadModule() {},
+    loadModule() { },
     setPlaybackQualityRange(a) {
       log.ranges.push(a);
       quality = a === 'highres' ? 'hd2160' : a === 'auto' ? 'hd720' : a;
@@ -108,7 +108,7 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
     getVideoData: () => ({ video_id: p.videoId }),
     getCurrentTime: () => 50,
     getPlayerState: () => state,
-    seekTo() {},
+    seekTo() { },
     loadVideoById(videoId, at) {
       log.reloads++;
       log.loads.push(videoId + '@' + at);
@@ -421,9 +421,11 @@ run(async () => {
       emit(3); emit(1); pump(); pump();
       // Polled: on a slow run (coverage) the change is applied later than 1 s.
       // On a failure, what the pick test reads (the detail is the evidence).
-      const state = () => JSON.stringify({ ranges: log.ranges, now: win.Date.now(),
+      const state = () => JSON.stringify({
+        ranges: log.ranges, now: win.Date.now(),
         quality: win.localStorage.getItem('yt-player-quality'), forced: win.localStorage.getItem('foxtended-force-record'),
-        speedRange: win.localStorage.getItem('foxtended-speed-own-range'), force: JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}').forceQuality });
+        speedRange: win.localStorage.getItem('foxtended-speed-own-range'), force: JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}').forceQuality
+      });
       t('no pick, limit moved: the new limit applies', await until(() => log.ranges.includes('hd1080'), 3000), state());
     }
     win.close();
@@ -568,8 +570,10 @@ run(async () => {
       Object.defineProperty(p.querySelector('video'), 'paused', { configurable: true, get: () => paused });
       win.dispatchEvent(new win.CustomEvent('yt-navigate-finish', { detail: { pageType: 'watch' } }));
       await sleep(300);
-      const r = win.JSON.parse(win.JSON.stringify({ responseContext: { _pad: 'z'.repeat(600) },
-        videoDetails: { videoId: p.videoId }, streamingData: { adaptiveFormats: formats() } }));
+      const r = win.JSON.parse(win.JSON.stringify({
+        responseContext: { _pad: 'z'.repeat(600) },
+        videoDetails: { videoId: p.videoId }, streamingData: { adaptiveFormats: formats() }
+      }));
       const kept = r.streamingData.adaptiveFormats.map((x) => x.itag).join();
       t(name + ': precondition: the read left the bigger formats out', kept === (at === 1 ? '398,397,251' : '397,251'), kept);
       if (at > 1) {

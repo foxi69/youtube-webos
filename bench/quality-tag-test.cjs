@@ -9,7 +9,6 @@
  */
 const { createReporter, bootPage, wait, setting } = require('./harness.cjs');
 
-
 const { t, run } = createReporter();
 
 // The bundle on the watch page, of the build the command line names (the

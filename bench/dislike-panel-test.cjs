@@ -85,7 +85,7 @@ async function boot(answer, opts = {}) {
   const asked = {};
   win.fetch = (resource) => {
     const url = String(resource && resource.url || resource);
-    if (url.indexOf(API) !== 0) return new Promise(() => {});
+    if (url.indexOf(API) !== 0) return new Promise(() => { });
     const id = decodeURIComponent(url.slice(API.length));
     requests.push(id);
     asked[id] = (asked[id] || 0) + 1;
@@ -96,7 +96,7 @@ async function boot(answer, opts = {}) {
     return Promise.resolve({ ok: status === 200, status, json: () => Promise.resolve(body) });
   };
   evaluate();
-  await wait(650);   // handleHashChange runs 500 ms after load
+  await wait(650); // handleHashChange runs 500 ms after load
   return {
     win, errors, rydErrors, requests, asked, scrolled, ios,
     setSkew: (ms) => { skew = ms; },
@@ -125,8 +125,10 @@ function openPanel(win, opts = {}) {
   const compact = opts.layout === 'compact';
   const C = compact
     ? { container: 'rznqCe', factoid: 'nOJlw', value: 'axf6h', label: 'Ph2lNb' }
-    : { container: 'ytLrVideoDescriptionHeaderRendererFactoidContainer', factoid: 'ytLrVideoDescriptionHeaderRendererFactoid',
-        value: 'ytLrVideoDescriptionHeaderRendererValue', label: 'ytLrVideoDescriptionHeaderRendererLabel' };
+    : {
+      container: 'ytLrVideoDescriptionHeaderRendererFactoidContainer', factoid: 'ytLrVideoDescriptionHeaderRendererFactoid',
+      value: 'ytLrVideoDescriptionHeaderRendererValue', label: 'ytLrVideoDescriptionHeaderRendererLabel'
+    };
   const panel = el('ytlr-structured-description-content-renderer');
   const list = el('yt-virtual-list');
   const box = el('div');
@@ -212,7 +214,7 @@ run(async () => {
     const b = await boot((id) => counts[id] || 0);
     const { win } = b;
     const p = openPanel(win);
-    await wait(700);   // the panel poll runs every 500 ms
+    await wait(700); // the panel poll runs every 500 ms
     const fe = factoidEl(win);
     t(n('factoid goes right after the Likes factoid'),
       fe && fe.previousElementSibling && fe.previousElementSibling.getAttribute('idomkey') === 'factoid-0',
@@ -234,13 +236,13 @@ run(async () => {
 
     // YouTube re-renders the stats row, dropping our factoid: it comes back.
     p.container.removeChild(factoidEl(win));
-    await wait(350);   // 200 ms debounce after the mutation
+    await wait(350); // 200 ms debounce after the mutation
     t(n('factoid comes back after YouTube re-renders the row'),
       win.document.querySelectorAll('#ryd-dislike-factoid').length === 1 && shown(win) === '4.3k', String(shown(win)));
 
     // ---- Remote navigation inside the panel ----
     const it = p.items;
-    it[1].querySelector('.inner').focus();   // focus lands on a child of the second item
+    it[1].querySelector('.inner').focus(); // focus lands on a child of the second item
     await wait(10);
     const owner = it[0].parentNode, body = it[1].parentNode;
     t(n('focused item and its wrapper get the focus classes'),
@@ -365,7 +367,7 @@ run(async () => {
     await go(win, '#/watch?v=vidAAAAAAAA');
     t(n('back to a video seen a moment ago: no new request, its count at once'),
       b.asked.vidAAAAAAAA === 1 && shown(win) === '100', b.asked.vidAAAAAAAA + ' / ' + shown(win));
-    b.setSkew(301000);   // five minutes later
+    b.setSkew(301000); // five minutes later
     await go(win, '#/watch?v=vidBBBBBBBB');
     await go(win, '#/watch?v=vidAAAAAAAA');
     await wait(20);
@@ -397,7 +399,7 @@ run(async () => {
     openPanel(win);
     await go(win, '#/watch?v=vidAAAAAAAA');
     t(n('server error: the dash, not 0'), shown(win) === DASH && b.asked.vidAAAAAAAA === 1, String(shown(win)));
-    await wait(300);   // the retry after 1.2 s, here 120 ms
+    await wait(300); // the retry after 1.2 s, here 120 ms
     t(n('server error: retried, then the count'), shown(win) === '77' && b.asked.vidAAAAAAAA === 2,
       shown(win) + ' after ' + b.asked.vidAAAAAAAA);
 
@@ -500,7 +502,7 @@ run(async () => {
     const b = await boot(() => 31);
     const { win } = b;
     const p = openPanel(win);
-    p.items[0].focus();   // before the poll's first look
+    p.items[0].focus(); // before the poll's first look
     await wait(20);
     t(n('a panel focused at once is found by the focus'), b.ryd().panelElement === p.panel && shown(win) === '31');
     await wait(600);
@@ -567,7 +569,7 @@ run(async () => {
     const p = openPanel(win, { markFocused: 2 });
     await wait(700);
     p.items[2].focus();
-    b.ryd().lastFocusedElement = null;   // as after YouTube re-rendered the list
+    b.ryd().lastFocusedElement = null; // as after YouTube re-rendered the list
     b.ryd().menuItemsCache = [];
     key(win, p.items[2], 'ArrowDown', 40);
     t(n('Down starts from the item YouTube marked focused'), win.document.activeElement === p.items[3],
@@ -581,7 +583,7 @@ run(async () => {
     const p = openPanel(win);
     await wait(700);
     p.header.setAttribute('tabindex', '0');
-    p.header.focus();   // the header: in the panel, not a menu item
+    p.header.focus(); // the header: in the panel, not a menu item
     await wait(10);
     t(n('precondition: the panel has the focus, no item marked'), b.ryd().isPanelFocused === true &&
       !p.panel.querySelector('[role="menuitem"].zylon-focus'));
@@ -590,7 +592,7 @@ run(async () => {
       win.document.activeElement && (win.document.activeElement === p.items[1] ? 'the second item' : win.document.activeElement.className));
     p.header.focus();
     await wait(10);
-    b.ryd().lastFocusedElement = null;   // as after YouTube re-rendered the list
+    b.ryd().lastFocusedElement = null; // as after YouTube re-rendered the list
     b.ryd().menuItemsCache = [];
     p.items[0].classList.remove('zylon-focus');
     key(win, p.header, 'ArrowUp', 38);

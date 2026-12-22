@@ -72,7 +72,7 @@ function stretch(Wsola, input, speed, { pushN = 4800, pullN = 0, opts = {} } = {
   w.setSpeed(speed);
   const out = input.map(() => []);
   const drain = () => {
-    for (;;) {
+    for (; ;) {
       const avail = w.available();
       const n = pullN ? Math.min(pullN, avail) : avail;
       if (n <= 0) return;
@@ -143,7 +143,7 @@ async function wsolaTests() {
     const n = Math.min(ref.length, small.length, odd.length);
     t(`WSOLA ${speed}x: the same output for one push, 0.1 s pushes and odd pushes and pulls`,
       n > N / speed - 0.2 * RATE && sameSamples(ref.subarray(0, n), small.subarray(0, n)) &&
-        sameSamples(ref.subarray(0, n), odd.subarray(0, n)),
+      sameSamples(ref.subarray(0, n), odd.subarray(0, n)),
       `compared ${n}`);
   }
 
@@ -300,7 +300,7 @@ async function mp4Tests() {
       }
       t(`MP4 mdhd v${version} ${speed}x: timescale x speed, nothing else changed`,
         ts.timescale === Math.round(MP4_TIMESCALE * speed) && ts.offset === at.offset &&
-          res.data.length === init.length && outside.length === 0 && at.timescale === MP4_TIMESCALE,
+        res.data.length === init.length && outside.length === 0 && at.timescale === MP4_TIMESCALE,
         `${ts.timescale} at ${ts.offset} (was ${at.offset}), changed outside it: ${outside.join(',')}`);
     }
   }
@@ -343,7 +343,7 @@ async function mp4Tests() {
     t('MP4 fragments: durations and sizes from the tfhd defaults', res.samples.length === 3 &&
       res.samples.every((smp, i) => Math.abs(smp.pts - (88200 + 2048 * i) / MP4_TIMESCALE) < 1e-9 &&
         sameSamples(Array.from(smp.data), data[i])),
-      res.samples.map((smp) => `${smp.pts}:${smp.data.length}`).join(' '));
+    res.samples.map((smp) => `${smp.pts}:${smp.data.length}`).join(' '));
   }
 
   // A malformed trun (a count far beyond what the box holds) is not looped over.
@@ -430,7 +430,7 @@ async function webmTests() {
     const ids = inside(video).map((e) => e.id).join();
     t('WebM 0.5x: a frame length that no longer fits becomes a Void element, the rest still parses',
       ids === 'D7,86,EC' && inside(video)[2].end === video.end && audio.id === 'AE' && data.length === from.length &&
-        c.audioConfigFromWebmInit(data).codec === 'opus', ids);
+      c.audioConfigFromWebmInit(data).codec === 'opus', ids);
   }
   {
     // The same frame length, FE 50 2A, with only its FE in this append: made a Void, the
@@ -445,15 +445,17 @@ async function webmTests() {
   for (const segmentSize of [undefined, 'unknown', 'info 120']) {
     // 'info 120': an Info of 120 bytes, 127 with the TimecodeScale added,
     // which a 1-byte size cannot say (0xFF means unknown).
-    const bare = webmInit({ withScale: false, segmentSize: segmentSize === 'unknown' ? 'unknown' : undefined,
-      infoPad: segmentSize === 'info 120' ? 111 : 0 });
+    const bare = webmInit({
+      withScale: false, segmentSize: segmentSize === 'unknown' ? 'unknown' : undefined,
+      infoPad: segmentSize === 'info 120' ? 111 : 0
+    });
     const res = c.rewriteTimecodeScale(bare, 2);
     const ts = c.findTimecodeScale(res.data);
     const cfg = c.audioConfigFromWebmInit(res.data);
     const top = c.parseElements(res.data, 0, res.data.length);
     t(`WebM without a TimecodeScale (${segmentSize || 'known Segment size'}): one is added, the rest still parses`,
       ts && ts.value === 500000 && cfg.codec === 'opus' && cfg.trackNumber === 1 &&
-        top.length === 2 && !top[1].truncated && top[1].end === res.data.length,
+      top.length === 2 && !top[1].truncated && top[1].end === res.data.length,
       `${ts && ts.value}, ${top.map((e) => `${e.id}:${e.end}`).join(' ')} of ${res.data.length}`);
   }
 
@@ -520,7 +522,7 @@ async function resamplerTests() {
     const r = new StreamResampler({ inRate, outRate, channels: input.length });
     const out = input.map(() => []);
     let k = 0;
-    for (let i = 0; i < input[0].length; ) {
+    for (let i = 0; i < input[0].length;) {
       const n = sizes ? sizes[k++ % sizes.length] : input[0].length;
       r.push(input.map((c) => c.subarray(i, Math.min(i + n, c.length)))).forEach((c, ch) => {
         out[ch].push(c);
@@ -594,4 +596,5 @@ runTest(async () => {
   await wsolaTests();
   await resamplerTests();
   await mp4Tests();
-  await webmTests();});
+  await webmTests();
+});

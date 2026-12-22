@@ -58,11 +58,11 @@ function stubPlayer(el, opts) {
     sets: [], loads: [], listAsked: 0, throwOnSet: false, startListeners: [], started: null
   };
   Object.assign(el, {
-    setPlaybackQualityRange() {}, setPlaybackQuality() {},
+    setPlaybackQualityRange() { }, setPlaybackQuality() { },
     getPlaybackQuality: () => 'hd720', getPlaybackQualityLabel: () => '720p',
     getAvailableQualityLevels: () => ['hd720', 'auto'],
     getVideoData: () => ({ video_id: p.videoId }),
-    getPlayerState: () => p.state, pauseVideo() {}, playVideo() {}, isInline: () => false,
+    getPlayerState: () => p.state, pauseVideo() { }, playVideo() { }, isInline: () => false,
     loadModule: (m) => { p.loads.push(m); },
     getOption: (m, name) => {
       if (m !== 'captions') return null;
@@ -152,7 +152,7 @@ function manualClock(win) {
   return {
     async advance(ms) {
       const end = now + ms;
-      for (;;) {
+      for (; ;) {
         timers.sort((x, y) => x.at - y.at);
         if (!timers.length || timers[0].at > end) break;
         const next = timers.shift();
@@ -177,7 +177,7 @@ run(async () => {
 
     // An ASR track first, then a human one; Hungarian in neither.
     const asr = track('en', { kind: 'asr' });
-    delete asr.isTranslatable;   // the TV client leaves the flag out
+    delete asr.isTranslatable; // the TV client leaves the flag out
     const res = env.parse(response({
       captionTracks: [asr, track('de', { name: { runs: [{ text: 'Deutsch' }] } })],
       translationLanguages: [tl('en', 'English'), tl('de', 'German'), tl('fr', 'French')],
@@ -508,10 +508,12 @@ run(async () => {
     const withFormats = (renderer, xtags) => {
       const body = JSON.parse(response(renderer));
       body.responseContext = {}; // as in every real response: the format filter looks only at those
-      body.streamingData = { adaptiveFormats: [
-        { itag: 251, audioTrack: { id: 'de.3', audioIsDefault: true } },
-        Object.assign({ itag: 250, audioTrack: { id: 'hu.4', audioIsDefault: false } }, xtags ? { xtags: ORIGINAL_XTAGS } : {})
-      ] };
+      body.streamingData = {
+        adaptiveFormats: [
+          { itag: 251, audioTrack: { id: 'de.3', audioIsDefault: true } },
+          Object.assign({ itag: 250, audioTrack: { id: 'hu.4', audioIsDefault: false } }, xtags ? { xtags: ORIGINAL_XTAGS } : {})
+        ]
+      };
       return JSON.stringify(body);
     };
 
@@ -551,8 +553,10 @@ run(async () => {
     // Several sounds without ids: the Hungarian speech recognition track may be
     // another sound's than the one that plays, so it does not count.
     env = await boot(SAME, { tracklist: [huAsr] });
-    r = env.parse(response({ captionTracks: [track('hu', { kind: 'asr' }), track('de')],
-      audioTracks: [{ captionTrackIndices: [0, 1] }, { captionTrackIndices: [0, 1] }] })).captions.playerCaptionsTracklistRenderer;
+    r = env.parse(response({
+      captionTracks: [track('hu', { kind: 'asr' }), track('de')],
+      audioTracks: [{ captionTrackIndices: [0, 1] }, { captionTrackIndices: [0, 1] }]
+    })).captions.playerCaptionsTracklistRenderer;
     t(n('several sounds without track ids: the speech recognition language is not guessed, Hungarian subtitles as before'),
       r.audioTracks.every(startsOn), JSON.stringify(r.audioTracks));
     env.win.close();

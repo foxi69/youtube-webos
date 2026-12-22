@@ -85,7 +85,7 @@ async function main() {
       /prettyPrint=false/.test(x.url) &&
       x.url.indexOf('fields=' + encodeURIComponent(
         'contents.twoColumnWatchNextResults.results.results.contents.videoPrimaryInfoRenderer.badges')) !== -1,
-      x && x.url);
+    x && x.url);
     t('request: JSON content type', x && x.headers['Content-Type'] === 'application/json');
     const body = x && JSON.parse(x.body);
     t('request: English WEB client context with the video id', !!body &&

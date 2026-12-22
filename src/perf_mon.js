@@ -39,7 +39,7 @@
  *   "ReferenceError: require is not defined". The empty export makes the file
  *   unambiguously a module so the helper is injected as an ESM import instead.
  */
-export {};
+export { };
 
 (function () {
   'use strict';
@@ -131,11 +131,11 @@ export {};
   var now =
     perfObj && perfObj.now
       ? function () {
-          return perfObj.now();
-        }
+        return perfObj.now();
+      }
       : function () {
-          return Date.now();
-        };
+        return Date.now();
+      };
 
   var BOOT = now();
   var nativeSetTimeout = window.setTimeout.bind(window);
@@ -144,8 +144,8 @@ export {};
   var nativeRaf = window.requestAnimationFrame
     ? window.requestAnimationFrame.bind(window)
     : function (cb) {
-        return nativeSetTimeout(cb, 16);
-      };
+      return nativeSetTimeout(cb, 16);
+    };
 
   /** Instrumentation must never take the app down. */
   function safe(fn, label) {
@@ -1045,9 +1045,9 @@ export {};
     parseChainHooked = midParse !== innerParseRef;
     parseHookOrigin = parseChainHooked
       ? synthOrigin(
-          midParse.name && registryIndex[midParse.name] ? midParse.name : 'hookedParse',
-          'adblock.js'
-        )
+        midParse.name && registryIndex[midParse.name] ? midParse.name : 'hookedParse',
+        'adblock.js'
+      )
       : null;
     stringifyHookOrigin =
       midStringify !== nativeStringify ? synthOrigin('stringify', 'json-stringify.ts') : null;
@@ -2346,7 +2346,7 @@ export {};
           detail: injected
             ? 'Factoid injected into the engagement panel.'
             : 'Instance live, waiting for the panel to mount. ' +
-              (c ? c.count + ' vote lookups.' : 'No vote lookup yet.'),
+            (c ? c.count + ' vote lookups.' : 'No vote lookup yet.'),
           data: { injected: !!injected, requests: c ? c.count : 0 }
         };
       }
@@ -2972,12 +2972,12 @@ export {};
       group.call(
         console,
         '%c[PERF] ' +
-          sweep.page.toUpperCase() +
-          ' sweep — ' +
-          sweep.features.length +
-          ' features, ' +
-          problems.length +
-          ' need attention',
+        sweep.page.toUpperCase() +
+        ' sweep — ' +
+        sweep.features.length +
+        ' features, ' +
+        problems.length +
+        ' need attention',
         'color:' + (problems.length ? '#ff9d00' : '#3ee08a') + ';font-weight:bold'
       );
       for (var i = 0; i < sweep.features.length; i++) {
@@ -3567,17 +3567,17 @@ export {};
         var b = report.bottlenecks[i];
         console.log(
           (b.severity === 'critical' ? '[CRITICAL] ' : '[WARN] ') +
-            b.id +
-            ' — ' +
-            b.metric +
-            '=' +
-            b.value +
-            ' (limit ' +
-            b.threshold +
-            ')\n  why: ' +
-            b.why +
-            '\n  fix: ' +
-            b.suggestion
+          b.id +
+          ' — ' +
+          b.metric +
+          '=' +
+          b.value +
+          ' (limit ' +
+          b.threshold +
+          ')\n  why: ' +
+          b.why +
+          '\n  fix: ' +
+          b.suggestion
         );
       }
 
@@ -4691,10 +4691,10 @@ export {};
         avg = avg / results.length;
         console.log(
           '[PERF] at the current ' +
-            rate.toFixed(1) +
-            ' parses/s that is roughly ' +
-            Math.round((avg * rate) / 1000) +
-            'ms of filtering per second of wall clock.'
+          rate.toFixed(1) +
+          ' parses/s that is roughly ' +
+          Math.round((avg * rate) / 1000) +
+          'ms of filtering per second of wall clock.'
         );
       }
       return results;

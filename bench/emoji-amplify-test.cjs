@@ -66,14 +66,16 @@ function run(emojiOn, withEmojiText) {
         await tick();
       }
       const endNodes = win.document.getElementsByTagName('*').length;
-      resolve({ records: records - baseRecords, nodeGrowth: endNodes - baseNodes,
-                injected: win.document.querySelectorAll('.twemoji-injected').length });
+      resolve({
+        records: records - baseRecords, nodeGrowth: endNodes - baseNodes,
+        injected: win.document.querySelectorAll('.twemoji-injected').length
+      });
     }, 400);
   });
 }
 
 (async () => {
-  const off  = await run(false, true);
+  const off = await run(false, true);
   const onNo = await run(true, false);
   const onYes = await run(true, true);
   console.log(`${TICKS} YouTube-style in-place text updates on a 12-tile shelf:\n`);

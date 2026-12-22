@@ -59,21 +59,20 @@ setTimeout(() => {
   })();
 
   function report() {
+    const early = samples[4], mid = samples[(FRAMES >> 1)], late = samples[FRAMES - 1];
+    const tailRecords = late.records - mid.records; // records in the SECOND half
+    console.log(`frame ${String(early.f).padStart(3)}: records=${String(early.records).padStart(5)} nodes=${early.nodes} injected=${early.injected}`);
+    console.log(`frame ${String(mid.f).padStart(3)}: records=${String(mid.records).padStart(5)} nodes=${mid.nodes} injected=${mid.injected}`);
+    console.log(`frame ${String(late.f).padStart(3)}: records=${String(late.records).padStart(5)} nodes=${late.nodes} injected=${late.injected}`);
+    console.log(`\nrecords generated in the second half (nothing external touched the DOM): ${tailRecords}`);
 
-  const early = samples[4], mid = samples[(FRAMES >> 1)], late = samples[FRAMES - 1];
-  const tailRecords = late.records - mid.records;   // records in the SECOND half
-  console.log(`frame ${String(early.f).padStart(3)}: records=${String(early.records).padStart(5)} nodes=${early.nodes} injected=${early.injected}`);
-  console.log(`frame ${String(mid.f).padStart(3)}: records=${String(mid.records).padStart(5)} nodes=${mid.nodes} injected=${mid.injected}`);
-  console.log(`frame ${String(late.f).padStart(3)}: records=${String(late.records).padStart(5)} nodes=${late.nodes} injected=${late.injected}`);
-  console.log(`\nrecords generated in the second half (nothing external touched the DOM): ${tailRecords}`);
-
-  const converged = tailRecords === 0;
-  console.log(converged
-    ? 'PASS  observer converged - an untouched page generates no further work'
-    : `FAIL  observer is self-feeding - ${tailRecords} records over ${FRAMES >> 1} idle frames`);
-  // An emoji fix that does nothing is quiet too: both emoji must be drawn.
-  const drawn = late.injected === 2;
-  console.log(drawn ? 'PASS  both emoji were replaced' : `FAIL  ${late.injected} of 2 emoji replaced`);
-  process.exit(converged && drawn ? 0 : 1);
+    const converged = tailRecords === 0;
+    console.log(converged
+      ? 'PASS  observer converged - an untouched page generates no further work'
+      : `FAIL  observer is self-feeding - ${tailRecords} records over ${FRAMES >> 1} idle frames`);
+    // An emoji fix that does nothing is quiet too: both emoji must be drawn.
+    const drawn = late.injected === 2;
+    console.log(drawn ? 'PASS  both emoji were replaced' : `FAIL  ${late.injected} of 2 emoji replaced`);
+    process.exit(converged && drawn ? 0 : 1);
   }
 }, 400);

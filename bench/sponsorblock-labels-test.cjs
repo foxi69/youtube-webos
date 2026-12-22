@@ -50,7 +50,7 @@ function load(config) {
   const head = { children: [], appendChild(el) { el.parentNode = head; head.children.push(el); return el; } };
 
   const sandbox = {
-    console: { info: () => {}, warn: () => {}, log: () => {} },
+    console: { info: () => { }, warn: () => { }, log: () => { } },
     parseInt,
     isNaN,
     Math,
@@ -281,10 +281,12 @@ console.log('\ngenerated CSS cannot be broken out of');
   eq('bad colour falls back', sandbox.categoryColor('sponsor'), '#00d400');
   eq('valid hex passes', sandbox.safeColor('#ABC', '#000'), '#ABC');
   // configRead throws on an unknown key, as the real one does.
-  const strict = new Proxy(allEnabled, { get: (o, k) => {
-    if (typeof k === 'string' && /Color$/.test(k) && !(k in o)) throw new Error('unknown config key ' + k);
-    return o[k];
-  } });
+  const strict = new Proxy(allEnabled, {
+    get: (o, k) => {
+      if (typeof k === 'string' && /Color$/.test(k) && !(k in o)) throw new Error('unknown config key ' + k);
+      return o[k];
+    }
+  });
   eq('an inherited name is no category', load(strict).sandbox.categoryColor('constructor'), '#00d400');
   eq('junk rejected', sandbox.safeColor('url(x)', '#000'), '#000');
   eq('quotes escaped', sandbox.cssString('a"b'), '"a\\"b"');

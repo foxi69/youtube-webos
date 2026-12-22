@@ -59,15 +59,15 @@ initPreviewFix();
 initAbout();
 
 if (typeof initBufferLimit === 'function' && getWebOSVersion() <= 4) {
-	initBufferLimit();
-	console.info('Initiating buffer limit');
+  initBufferLimit();
+  console.info('Initiating buffer limit');
 }
 
 (function oneTimeParamsCheck() {
-    const params = extractLaunchParams();
-    if (params && Object.keys(params).length > 0) {
-        attemptActiveBypass();
-    }
+  const params = extractLaunchParams();
+  if (params && Object.keys(params).length > 0) {
+    attemptActiveBypass();
+  }
 })();
 
 document.addEventListener(
@@ -75,10 +75,10 @@ document.addEventListener(
   (evt) => {
     // Only the names, as handleLaunch logs them.
     console.info('RELAUNCH:', evt.detail && typeof evt.detail === 'object' ? Object.keys(evt.detail) : typeof evt.detail);
-	resetActiveBypass();
+    resetActiveBypass();
     if (document.body && document.body.classList.contains(SELECTORS.ACCOUNT_SELECTOR)) {
-        console.info('[Main] Relaunch detected on Account Selector. Triggering bypass.');
-        attemptActiveBypass(true);
+      console.info('[Main] Relaunch detected on Account Selector. Triggering bypass.');
+      attemptActiveBypass(true);
     }
     // A plain relaunch (the app icon, `ares-launch`) brings only
     // displayAffinity: the app stays where it is instead of reloading Home.

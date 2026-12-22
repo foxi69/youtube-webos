@@ -17,8 +17,8 @@ function boot(cfg) {
   const { win, frames } = bootPage({
     modern: false,
     xhr: class {
-      open(m, u) { opened.push(String(u)); } send() {} setRequestHeader() {}
-      getResponseHeader() { return null; } addEventListener() {}
+      open(m, u) { opened.push(String(u)); } send() { } setRequestHeader() { }
+      getResponseHeader() { return null; } addEventListener() { }
     },
     config: Object.assign({
       enableAdBlock: true, enableTrackingBlock: false, enableLegacyEmojiFix: true,
@@ -39,14 +39,28 @@ function boot(cfg) {
 
 const pad = 'z'.repeat(600);
 function emojiPayload(NS) {
-  const shelf = { shelfRenderer: {
-    title: { runs: [{ text: 'Music \uD83D\uDE00 mix' }] },
-    content: { horizontalListRenderer: { items: [
-      { tileRenderer: { trackingParams: 'tp-tile' } }, { adSlotRenderer: {} }
-    ] } } } };
+  const shelf = {
+    shelfRenderer: {
+      title: { runs: [{ text: 'Music \uD83D\uDE00 mix' }] },
+      content: {
+        horizontalListRenderer: {
+          items: [
+            { tileRenderer: { trackingParams: 'tp-tile' } }, { adSlotRenderer: {} }
+          ]
+        }
+      }
+    }
+  };
   const o = { responseContext: { _pad: pad }, trackingParams: 'tp-root' };
-  o.contents = { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: {
-    content: { sectionListRenderer: { contents: [shelf] } } } } } };
+  o.contents = {
+    tvBrowseRenderer: {
+      content: {
+        tvSurfaceContentRenderer: {
+          content: { sectionListRenderer: { contents: [shelf] } }
+        }
+      }
+    }
+  };
   return NS(o);
 }
 const shelfOf = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer
@@ -73,8 +87,10 @@ run(async () => {
   // (force-codec.js, subtitle-translate.js) wrap it, so src/adblock.js turns
   // it into a pass-through instead of writing the original back over them.
   {
-    const { win, NS } = boot({ enableAdBlock: false, enableLegacyEmojiFix: false,
-                               hideEndcards: false });
+    const { win, NS } = boot({
+      enableAdBlock: false, enableLegacyEmojiFix: false,
+      hideEndcards: false
+    });
     const text = emojiPayload(NS);
     t('JSON.parse passes responses through when nothing needs it',
       NS(win.JSON.parse(text)) === text);

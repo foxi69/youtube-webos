@@ -46,9 +46,9 @@ for (const name of ['HTMLElement', 'HTMLVideoElement', 'CustomEvent', 'Event', '
 const live = new Map();
 /** What installSpeedFeature needs (WebCodecs, Web Audio, MSE), and the window's timers counted while due. */
 function prepare() {
-  win.AudioDecoder = class {};
-  win.AudioContext = class {};
-  win.MediaSource = class { addSourceBuffer() {} };
+  win.AudioDecoder = class { };
+  win.AudioContext = class { };
+  win.MediaSource = class { addSourceBuffer() { } };
 
   // The window's timers, counted while they are due.
   live.clear();
@@ -79,13 +79,13 @@ function makePlayer() {
     getVideoData: () => ({ video_id: 'abcdefghijk' }),
     getOption(module, name) { return name === 'track' ? this.track : []; },
     setOption(module, name, value) { this.sets++; this.track = value; },
-    loadModule() {},
+    loadModule() { },
     getCurrentTime: () => 50,
     getPlayerState: () => state,
     getPlaybackQuality: () => 'hd1080',
     getAvailableQualityLevels: () => ['hd1080', 'hd720'],
-    setPlaybackQualityRange() {},
-    seekTo() {},
+    setPlaybackQualityRange() { },
+    seekTo() { },
     // YouTube's own speed menu bound (enableNativeSpeedMenu): a reload puts it in
     // line 2.5 s later.
     rate: 1,
@@ -107,7 +107,7 @@ run(async () => {
   prepare();
   const player = makePlayer();
   const feature = installSpeedFeature(win, {
-    notify: () => {},
+    notify: () => { },
     configRead: () => undefined,
     getPlayer: () => player
   });

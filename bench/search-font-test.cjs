@@ -8,7 +8,6 @@
  */
 const { createReporter, bootPage, UA, settingRows } = require('./harness.cjs');
 
-
 const { t, done } = createReporter();
 
 // The bundle of the build the command line names, in the Chrome 87 (modern)
@@ -30,7 +29,7 @@ function boot(cfg, page) {
     setup(w) {
       // Frames never run.
       w.requestAnimationFrame = () => 0;
-      w.cancelAnimationFrame = () => {};
+      w.cancelAnimationFrame = () => { };
     },
     fetch: () => Promise.reject(new Error('offline'))
   });

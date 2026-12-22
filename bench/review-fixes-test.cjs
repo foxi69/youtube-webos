@@ -83,10 +83,10 @@ function makePlayer(win, state) {
   el.appendChild(win.document.createElement('video'));
   const p = { el, listeners: [], track: null, setTrack: 0, state, inline: false };
   Object.assign(el, {
-    setPlaybackQualityRange() {}, setPlaybackQuality() {},
+    setPlaybackQualityRange() { }, setPlaybackQuality() { },
     getPlaybackQuality: () => 'hd720', getPlaybackQualityLabel: () => '720p',
     getAvailableQualityLevels: () => ['hd720', 'auto'], getVideoData: () => ({ video_id: VIDEO }),
-    getPlayerState: () => p.state, pauseVideo() {}, playVideo() {}, isInline: () => p.inline, loadModule() {},
+    getPlayerState: () => p.state, pauseVideo() { }, playVideo() { }, isInline: () => p.inline, loadModule() { },
     getOption: (m, name) => (name === 'track' ? p.track : name === 'tracklist' ? [{ languageCode: 'hu' }] : null),
     setOption: (m, name, value) => { if (name === 'track') { p.track = value; p.setTrack++; } },
     addEventListener(type, fn) { if (type === 'onStateChange') p.listeners.push(fn); },
@@ -191,10 +191,12 @@ run(async () => {
 
   // ---- SponsorBlock: mute segments while muting is off ----
   for (const muting of [false, true]) {
-    const answer = [{ videoID: VIDEO, segments: [
-      { category: 'sponsor', actionType: 'skip', segment: [10, 20], UUID: 'a' },
-      { category: 'sponsor', actionType: 'mute', segment: [30, 40], UUID: 'b' }
-    ] }];
+    const answer = [{
+      videoID: VIDEO, segments: [
+        { category: 'sponsor', actionType: 'skip', segment: [10, 20], UUID: 'a' },
+        { category: 'sponsor', actionType: 'mute', segment: [30, 40], UUID: 'b' }
+      ]
+    }];
     const fetch = (url) => (String(url).indexOf('/skipSegments/') !== -1
       ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(JSON.parse(JSON.stringify(answer))) })
       : Promise.reject(new Error('offline')));

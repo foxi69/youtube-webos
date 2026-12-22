@@ -52,7 +52,7 @@ run(async () => {
     },
     // Set before the environment, which takes it away again in a legacy run.
     setup(w) {
-      w.fetch = () => new Promise(() => {});
+      w.fetch = () => new Promise(() => { });
       w.localStorage.setItem('foxtended-sidebar-entries', JSON.stringify(SIDEBAR.map((title) => ({ id: `FE${title}`, title }))));
     },
     beforeEval: installLayout
