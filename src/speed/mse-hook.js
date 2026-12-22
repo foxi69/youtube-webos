@@ -1,3 +1,24 @@
+/**
+ * Playback speed on webOS, and why it takes a folder of its own.
+ *
+ * On a webOS TV, video.playbackRate does nothing for a video fed through
+ * MediaSource, as YouTube's are: the hardware player always runs at 1x. So
+ * the speed is put into the media itself, before the TV gets it:
+ *
+ * - Video: the clock in the file's header is rewritten (the MP4 timescale,
+ *   the WebM TimecodeScale), so the same pictures last a shorter or longer
+ *   time. Nothing is encoded again (containers.js).
+ * - Time: currentTime, duration, buffered and seeking are converted back to
+ *   the video's own time, so YouTube's player, the seek bar and SponsorBlock
+ *   notice nothing (attachElementShim below).
+ * - Audio: it is taken out of the stream, decoded, stretched with its pitch
+ *   kept, and played through Web Audio in step with the picture
+ *   (audio-engine.js, wsola.js). legacy-decoder.js decodes it on TVs without
+ *   WebCodecs.
+ *
+ * At 1x the stream passes through untouched. src/playback-speed.js sets the
+ * speed.
+ */
 import {
   classifyMp4,
   rewriteInitTimescale,

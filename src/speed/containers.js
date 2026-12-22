@@ -1,3 +1,9 @@
+/**
+ * Reads and rewrites the two containers YouTube sends, MP4 and WebM: finds
+ * the clock in the header to change it, and takes the audio frames out for
+ * the audio engine. Why: see mse-hook.js.
+ */
+
 // Far above what a media fragment holds (a few hundred samples).
 const MAX_TRUN_SAMPLES = 100000;
 

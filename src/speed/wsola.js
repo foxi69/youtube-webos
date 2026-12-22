@@ -1,3 +1,9 @@
+/**
+ * Changes how long audio lasts without changing its pitch (WSOLA: waveform
+ * similarity overlap-add). It cuts the sound into short overlapping windows
+ * and joins them closer together or further apart, each time where the two
+ * waves fit best. Why: see mse-hook.js.
+ */
 export class WsolaStretcher {
   constructor({
     sampleRate,

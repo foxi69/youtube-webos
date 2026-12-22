@@ -1,3 +1,8 @@
+/**
+ * Plays the sound at every speed but 1x: decodes the frames the hook took
+ * out of the stream, stretches them (wsola.js), and schedules them on Web
+ * Audio, following the video's clock. Why: see mse-hook.js.
+ */
 import { StreamResampler } from './resampler.js';
 import { WsolaStretcher } from './wsola.js';
 
