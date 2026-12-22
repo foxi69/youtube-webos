@@ -56,11 +56,18 @@ function boot(cfg, preFocus) {
 }
 
 const box = (win, id) => win.document.querySelector('#' + id + ' [data-full]');
-// What moves the title's ::after or ::before, read from the parsed rule for exactly that selector.
+// What moves the title's ::after or ::before, read from the parsed rules. Every
+// rule that reaches it and sets the property or a transition is listed, so one
+// that overrides the animation shows up beside it.
 function moves(win, pseudo, property) {
-  const rule = [...win.document.styleSheets].flatMap((s) => [...s.cssRules])
-    .find((r) => r.selectorText === `.${CLASS}::${pseudo}` && r.style.getPropertyValue(property));
-  return rule ? `${rule.style.getPropertyValue(property)}, ${rule.style.getPropertyValue('transition')}` : 'nothing';
+  const el = win.document.querySelector('.' + CLASS);
+  const reaches = (sel) => sel.endsWith('::' + pseudo) &&
+    (sel === `.${CLASS}::${pseudo}` || !!el && el.matches(sel.slice(0, -pseudo.length - 2) || '*'));
+  return [...win.document.styleSheets].flatMap((s) => [...s.cssRules])
+    .filter((r) => r.selectorText && r.selectorText.split(',').some((sel) => reaches(sel.trim())) &&
+      [...r.style].some((name) => name === property || name.startsWith('transition')))
+    .map((r) => `${r.style.getPropertyValue(property)}, ${r.style.getPropertyValue('transition')}`)
+    .join(' + ') || 'nothing';
 }
 
 // The setting's row, with the settings closed again (a press in their first
@@ -134,14 +141,17 @@ run(async () => {
     win.setTimeout = function (fn, ms) { return ms === 2000 ? held.push(fn) : real.apply(win, arguments); };
     win.document.getElementById('long').focus();
     const state = () => {
-      const s = win.getComputedStyle(box(win, 'long'));
-      return `${s.opacity || 1} ${s.transition || 'none'} | ${moves(win, 'after', 'transform')}`;
+      const el = box(win, 'long');
+      const s = win.getComputedStyle(el);
+      return `${s.opacity || 1} ${s.transition || 'none'} | ${moves(win, 'after', 'transform')} | ` +
+        `${el.classList.contains(CLASS + '-copy')} ${el.getAttribute('data-foxtended-title')}`;
     };
     const before = state();
     const timers = held.length;
     for (const fn of held.splice(0)) fn();
     t('the title box starts a transition of its own with the copy, in the same frame',
-      timers === 1 && before === '1 none | nothing' && state() === '0.999 opacity .05s linear | translateY(-144px), transform 6s linear',
+      timers === 1 && before === '1 none | nothing | false null' &&
+        state() === '0.999 opacity .05s linear | translateY(-144px), transform 6s linear | true A long title over five lines',
       `${timers} | ${before} | ${state()}`);
     t('same frame: no page errors', errors.length === 0, errors.join(' | '));
   }
