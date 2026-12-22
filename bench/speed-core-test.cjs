@@ -406,6 +406,42 @@ async function webmTests() {
     t(`WebM ${speed}x: TimecodeScale / speed, in place`, ts.value === Math.round(1000000 / speed) &&
       res.data.length === init.length && c.audioConfigFromWebmInit(res.data).codec === 'opus', ts && ts.value);
   }
+  // YouTube's VP9 says how long a frame is, in ns: scaled too, or the video stops at 0.5x.
+  for (const [speed, withScale, want] of [[0.25, true, 133333332], [0.5, false, 66666666], [2, true, 16666667]]) {
+    const from = webmInit({ frameNs: 33333333, withScale });
+    const { data } = c.rewriteTimecodeScale(from, speed);
+    const find = (list, id) => list.find((e) => e.id === id);
+    const inside = (u8, e) => c.parseElements(u8, e.dataStart, e.end);
+    const frameNs = (u8) => {
+      const tracks = inside(u8, find(inside(u8, find(c.parseElements(u8, 0, u8.length), '18 53 80 67')), '16 54 AE 6B'));
+      const e = find(inside(u8, tracks[0]), '23 E3 83');
+      return u8.subarray(e.dataStart, e.end).reduce((v, b) => v * 256 + b, 0);
+    };
+    t(`WebM ${speed}x${withScale ? '' : ', TimecodeScale added'}: the video's frame length is scaled too, the original left alone`,
+      frameNs(data) === want && frameNs(from) === 33333333 && c.audioConfigFromWebmInit(data).codec === 'opus', String(frameNs(data)));
+  }
+  {
+    // 60 fps in 3 bytes: twice that does not fit.
+    const from = webmInit({ frameNs: 16666666, frameNsSize: 3 });
+    const { data } = c.rewriteTimecodeScale(from, 0.5);
+    const inside = (e) => c.parseElements(data, e.dataStart, e.end);
+    const segment = c.parseElements(data, 0, data.length).find((e) => e.id === '18 53 80 67');
+    const [video, audio] = inside(inside(segment).find((e) => e.id === '16 54 AE 6B'));
+    const ids = inside(video).map((e) => e.id).join();
+    t('WebM 0.5x: a frame length that no longer fits becomes a Void element, the rest still parses',
+      ids === 'D7,86,EC' && inside(video)[2].end === video.end && audio.id === 'AE' && data.length === from.length &&
+        c.audioConfigFromWebmInit(data).codec === 'opus', ids);
+  }
+  {
+    // The same frame length, FE 50 2A, with only its FE in this append: made a Void, the
+    // two bytes of the next append would be read as an element of their own.
+    const from = webmInit({ frameNs: 16666666, frameNsSize: 3 });
+    const at = from.findIndex((b, i) => b === 0x23 && from[i + 1] === 0xe3 && from[i + 2] === 0x83);
+    const { data } = c.rewriteTimecodeScale(from.subarray(0, at + 5), 0.5);
+    const tail = Array.from(data.subarray(at), (b) => b.toString(16)).join(' ');
+    t('WebM 0.5x: a frame length cut by the end of the append is left alone',
+      c.findTimecodeScale(data).value === 2000000 && tail === '23 e3 83 83 fe', tail);
+  }
   for (const segmentSize of [undefined, 'unknown', 'info 120']) {
     // 'info 120': an Info of 120 bytes, 127 with the TimecodeScale added,
     // which a 1-byte size cannot say (0xFF means unknown).

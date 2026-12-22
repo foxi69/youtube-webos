@@ -43,7 +43,8 @@ function boot(bodyClass, config, fetchResponse) {
     xhr: XHR,
     consoleErrors: false,
     // jsdom has no Request; the TV's fetch comes with one.
-    beforeEval: (w) => { if (typeof w.Request !== 'function') w.Request = class { constructor(url) { this.url = String(url); } }; },
+    // Nor createObjectURL: only an empty Blob gets the address a dropped ping is sent to.
+    beforeEval: (w) => { w.URL.createObjectURL = (b) => (b instanceof w.Blob && b.size === 0 ? 'blob:empty' : 'blob:other'); if (typeof w.Request !== 'function') w.Request = class { constructor(url) { this.url = String(url); } }; },
     fetch: (resource) => {
       const url = typeof resource === 'string' ? resource : resource.url;
       fetched.push(url);
@@ -105,6 +106,8 @@ run(async () => {
     t(`${name}: a preview's watchtime ping on Home is dropped (fetch)`, !home.viaFetch(watchtime(PREVIEW)));
     t(`${name}: a preview's playback ping on Home is dropped (XMLHttpRequest)`, !home.viaXHR(playback(PREVIEW)));
     t(`${name}: a preview's watchtime ping on Home is dropped (XMLHttpRequest)`, !home.viaXHR(watchtime(PREVIEW)));
+    t(`${name}: ...and answered as an empty blob: a data: URL is an error on webOS 3 to 5`,
+      home.xhrs[home.xhrs.length - 1].url === 'blob:empty' && home.xhrs[home.xhrs.length - 1].method === 'GET', JSON.stringify(home.xhrs[home.xhrs.length - 1]));
     t(`${name}: no errors`, home.errors.length === 0, home.errors[0]);
   }
 

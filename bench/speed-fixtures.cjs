@@ -90,15 +90,15 @@ const ID = {
   EBML: [0x1a, 0x45, 0xdf, 0xa3], SEGMENT: [0x18, 0x53, 0x80, 0x67], INFO: [0x15, 0x49, 0xa9, 0x66],
   TCSCALE: [0x2a, 0xd7, 0xb1], DURATION: [0x44, 0x89], TRACKS: [0x16, 0x54, 0xae, 0x6b], ENTRY: [0xae],
   NUMBER: [0xd7], CODEC: [0x86], PRIVATE: [0x63, 0xa2], AUDIO: [0xe1], CHANNELS: [0x9f],
-  CLUSTER: [0x1f, 0x43, 0xb6, 0x75], TIMECODE: [0xe7], SIMPLE: [0xa3], GROUP: [0xa0], BLOCK: [0xa1]
+  FRAME_NS: [0x23, 0xe3, 0x83], CLUSTER: [0x1f, 0x43, 0xb6, 0x75], TIMECODE: [0xe7], SIMPLE: [0xa3], GROUP: [0xa0], BLOCK: [0xa1]
 };
 const OPUS_HEAD = [...ascii('OpusHead'), 1, 2, 0x38, 0x01, 0x80, 0xbb, 0, 0, 0, 0, 0];
 
-function webmInit({ tcScale = 1000000, withScale = true, track = 1, segmentSize, infoPad = 0 } = {}) {
+function webmInit({ tcScale = 1000000, withScale = true, track = 1, segmentSize, infoPad = 0, frameNs = 0, frameNsSize = 4 } = {}) {
   const info = el(ID.INFO, withScale ? el(ID.TCSCALE, uint(tcScale, 3)) : [], el(ID.DURATION, [0x46, 0x9c, 0x40, 0]),
     infoPad ? el([0xec], new Array(infoPad).fill(0)) : []);
   const tracks = el(ID.TRACKS,
-    el(ID.ENTRY, el(ID.NUMBER, [2]), el(ID.CODEC, ascii('V_VP9'))),
+    el(ID.ENTRY, el(ID.NUMBER, [2]), el(ID.CODEC, ascii('V_VP9')), frameNs ? el(ID.FRAME_NS, uint(frameNs, frameNsSize)) : []),
     el(ID.ENTRY, el(ID.NUMBER, [track]), el(ID.CODEC, ascii('A_OPUS')), el(ID.PRIVATE, OPUS_HEAD),
       el(ID.AUDIO, el(ID.CHANNELS, [2]))));
   const body = bytes(info, tracks);

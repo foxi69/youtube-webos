@@ -15,10 +15,12 @@
  * Chrome 87 environment: the engine is made in boot().
  */
 const { createReporter, bootPage, wait, UA } = require('./harness.cjs');
+const { webmInit } = require('./speed-fixtures.cjs');
 
 const { t, run } = createReporter();
 
 function boot({ webCodecs = false } = {}) {
+  const appends = [];
   const { win, errors } = bootPage({
     bodyClass: 'WEB_PAGE_TYPE_WATCH',
     url: 'https://www.youtube.com/tv#/watch?v=abcdefghijk',
@@ -55,7 +57,7 @@ function boot({ webCodecs = false } = {}) {
         close() { this.state = 'closed'; }
       };
       win.OfflineAudioContext = class { decodeAudioData() {} };
-      const realSb = () => ({ updating: false, appendBuffer() {}, remove() {}, abort() {}, buffered: { length: 0 } });
+      const realSb = () => ({ updating: false, appendBuffer(data) { appends.push(Array.from(new Uint8Array(data))); }, remove() {}, abort() {}, buffered: { length: 0 } });
       win.MediaSource = class {
         constructor() { this.readyState = 'open'; }
         addSourceBuffer() { return realSb(); }
@@ -67,7 +69,7 @@ function boot({ webCodecs = false } = {}) {
       win.URL.revokeObjectURL = () => {};
     }
   });
-  return { win, errors };
+  return { win, errors, appends };
 }
 
 run(async () => {
@@ -135,6 +137,28 @@ run(async () => {
       win.foxtendedSpeed.getSpeed() === 1.5, String(win.foxtendedSpeed.getSpeed()));
   }
   win.close();
+
+  // ---- What the bundle makes of a VP9 init and of interleaved audio, on both kinds of TV ----
+  for (const webCodecs of [false, true]) {
+    const { win: w, appends } = boot({ webCodecs });
+    const tv = webCodecs ? 'with WebCodecs' : 'without WebCodecs';
+    try {
+      w.foxtendedSpeed.setSpeed(0.5);
+      const ms = new w.MediaSource();
+      ms.addSourceBuffer('audio/mp4; codecs="mp4a.40.2"');
+      ms.addSourceBuffer('video/webm; codecs="vp9"').appendBuffer(w.Uint8Array.from(webmInit({ frameNs: 33333333 })));
+      // DefaultDuration, 4 bytes: 66666666 ns.
+      t(`${tv}, 0.5x: the VP9 frame length reaches the TV doubled`,
+        appends.length === 1 && appends[0].join().includes('35,227,131,132,3,249,64,170'), `${appends.length} appends: ${appends.join(' | ').slice(0, 300)}`);
+      const e = w.foxtendedSpeed.activeEngine();
+      e.onAudioData({ format: 'f32', timestamp: 0, sampleRate: 48000, numberOfFrames: 2, numberOfChannels: 2,
+        copyTo(buf) { buf.set([1, 3, 2, 4]); }, close() {} });
+      const ch = e.pcm.length === 1 && e.pcm[0].ch.map((c) => Array.from(c).join()).join(' | ');
+      t(`${tv}: interleaved audio is taken apart into its channels`, ch === '1,2 | 3,4', String(ch));
+    } finally {
+      w.close();
+    }
+  }
 
   // ---- With WebCodecs (webOS 23 and newer) the queue stays as it was ----
   {

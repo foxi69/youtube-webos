@@ -56,7 +56,19 @@ function boot(cfg, preFocus) {
 }
 
 const box = (win, id) => win.document.querySelector('#' + id + ' [data-full]');
-const animCss = (win) => [...win.document.querySelectorAll('style')].map((s) => s.textContent).join('');
+// What moves the title's ::after or ::before, read from the parsed rules. Every
+// rule that reaches it and sets the property or a transition is listed, so one
+// that overrides the animation shows up beside it.
+function moves(win, pseudo, property) {
+  const el = win.document.querySelector('.' + CLASS);
+  const reaches = (sel) => sel.endsWith('::' + pseudo) &&
+    (sel === `.${CLASS}::${pseudo}` || !!el && el.matches(sel.slice(0, -pseudo.length - 2) || '*'));
+  return [...win.document.styleSheets].flatMap((s) => [...s.cssRules])
+    .filter((r) => r.selectorText && r.selectorText.split(',').some((sel) => reaches(sel.trim())) &&
+      [...r.style].some((name) => name === property || name.startsWith('transition')))
+    .map((r) => `${r.style.getPropertyValue(property)}, ${r.style.getPropertyValue('transition')}`)
+    .join(' + ') || 'nothing';
+}
 
 // The setting's row, with the settings closed again (a press in their first
 // 500 ms is ignored) and the focus back on the page. A click on the row, hidden
@@ -90,12 +102,12 @@ run(async () => {
     await wait(1300);
     t('on: after 2 s the cut title scrolls, its box kept at 96px',
       long.classList.contains(CLASS) && long.style.height === '96px', long.className + ' ' + long.style.height);
-    t('on: by the 144px it overflows, 2 s a 48px line', /::after\{transform:translateY\(-144px\);transition:transform 6s linear\}/.test(animCss(win)), animCss(win).slice(-120));
+    t('on: by the 144px it overflows, 2 s a 48px line', moves(win, 'after', 'transform') === 'translateY(-144px), transform 6s linear', moves(win, 'after', 'transform'));
     t('on: the ::after copy gets the whole title', long.getAttribute('data-foxtended-title') === 'A long title over five lines', long.getAttribute('data-foxtended-title'));
     t('on: the channel line is not touched', !win.document.querySelector('.channel').className.includes(CLASS));
 
     win.document.getElementById('short').focus();
-    t('focus moves: the box gets back what it had', !long.classList.contains(CLASS) && !long.style.height && !long.hasAttribute('data-foxtended-title') && !/translateY\(-/.test(animCss(win)));
+    t('focus moves: the box gets back what it had', !long.classList.contains(CLASS) && !long.style.height && !long.hasAttribute('data-foxtended-title') && moves(win, 'after', 'transform') === 'nothing');
     await wait(2300);
     const short = box(win, 'short');
     t('a title that is not cut does not move', !short.classList.contains(CLASS) && !short.style.height);
@@ -104,7 +116,7 @@ run(async () => {
     await wait(2300);
     const old = box(win, 'old');
     t('older tile: the clamp box around the title scrolls, by 48px in 2 s',
-      old.classList.contains(CLASS) && /translateY\(-48px\);transition:transform 2s linear/.test(animCss(win)) &&
+      old.classList.contains(CLASS) && moves(win, 'after', 'transform') === 'translateY(-48px), transform 2s linear' &&
       old.getAttribute('data-foxtended-title') === 'An older tile, three lines', old.className);
 
     win.document.getElementById('other').focus();
@@ -118,6 +130,30 @@ run(async () => {
     t('focus lost to nothing: back as it was', was && win.document.activeElement === win.document.body &&
       !long.classList.contains(CLASS) && !long.style.height, String(was));
     t('on: no page errors', errors.length === 0, errors.join(' | '));
+  }
+  {
+    // webOS 4 moves the copy only when the title box starts a transition of its
+    // own in the same frame: both must be there as soon as the 2 s timer, held
+    // here and fired by hand, has run.
+    const { win, errors } = boot({ scrollLongTitles: true });
+    const held = [];
+    const real = win.setTimeout;
+    win.setTimeout = function (fn, ms) { return ms === 2000 ? held.push(fn) : real.apply(win, arguments); };
+    win.document.getElementById('long').focus();
+    const state = () => {
+      const el = box(win, 'long');
+      const s = win.getComputedStyle(el);
+      return `${s.opacity || 1} ${s.transition || 'none'} | ${moves(win, 'after', 'transform')} | ` +
+        `${el.classList.contains(CLASS + '-copy')} ${el.getAttribute('data-foxtended-title')}`;
+    };
+    const before = state();
+    const timers = held.length;
+    for (const fn of held.splice(0)) fn();
+    t('the title box starts a transition of its own with the copy, in the same frame',
+      timers === 1 && before === '1 none | nothing | false null' &&
+        state() === '0.999 opacity .05s linear | translateY(-144px), transform 6s linear | true A long title over five lines',
+      `${timers} | ${before} | ${state()}`);
+    t('same frame: no page errors', errors.length === 0, errors.join(' | '));
   }
   {
     // Switched off with the tile still focused: only the setting's change
@@ -143,8 +179,8 @@ run(async () => {
     const el = box(win, 'emoji');
     t('emoji images: the live text scrolls, no copy',
       el.classList.contains(CLASS) && !el.classList.contains(CLASS + '-copy') && !el.hasAttribute('data-foxtended-title') &&
-        /::before\{margin-top:-48px;transition:margin-top 2s linear\}/.test(animCss(win)),
-      el.className + ' ' + animCss(win).slice(-90));
+        moves(win, 'before', 'margin-top') === '-48px, margin-top 2s linear',
+      el.className + ' ' + moves(win, 'before', 'margin-top'));
     // A title changed while it scrolls (DeArrow, say): it starts again with the new text.
     win.document.getElementById('long').focus();
     await wait(2300);

@@ -27,7 +27,7 @@ const TICK_S = 0.05;
 const CFG = { codec: 'mp4a.40.2', sampleRate: RATE, numberOfChannels: 2, description: new Uint8Array([0x11, 0x90]) };
 
 /** A fake TV around one engine. */
-function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = [], ctxRate = RATE, pcmRate = RATE } = {}) {
+function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = [], ctxRate = RATE, pcmRate = RATE, interleaved = false } = {}) {
   const frameS = FRAME / pcmRate;
   const ctx = {
     currentTime: 10,
@@ -83,7 +83,14 @@ function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = []
         sampleRate: pcmRate,
         numberOfFrames: FRAME,
         numberOfChannels: 2,
+        format: interleaved ? 'f32' : 'f32-planar',
         copyTo(buf, { planeIndex }) {
+          if (interleaved) {
+            // As Chromium 94: no conversion, whatever format is asked for.
+            if (buf.length < FRAME * 2) throw new Error('destination is not large enough');
+            for (let i = 0; i < FRAME * 2; i++) buf[i] = (t0 + (i >> 1) / pcmRate) * (i & 1 ? -1 : 1);
+            return;
+          }
           for (let i = 0; i < FRAME; i++) buf[i] = (t0 + i / pcmRate) * (planeIndex ? -1 : 1);
         },
         close() {}
@@ -194,8 +201,9 @@ runTest(async () => {
   const tick = () => new Promise((r) => setImmediate(r));
 
   // ---- Steady playback, at each speed ----
-  for (const speed of [0.5, 1.25, 2]) {
-    const env = setup(AudioEngine, { speed });
+  // Opus comes out of the decoder with its channels interleaved.
+  for (const [speed, interleaved] of [[0.5], [1.25], [2], [1.5, true]]) {
+    const env = setup(AudioEngine, { speed, interleaved });
     env.engine.configure(CFG);
     await tick();
     env.push(0, 30);
@@ -203,20 +211,20 @@ runTest(async () => {
     const v0 = env.video.currentTime;
     env.run(6);
     const q = env.ctx.sources;
-    t(`${speed}x: audio is queued`, q.length > 20, q.length);
+    t(`${speed}x${interleaved ? ' interleaved' : ''}: audio is queued`, q.length > 20, q.length);
     let gaps = 0;
     for (let i = 1; i < q.length; i++) {
       if (Math.abs(q[i].when - (q[i - 1].when + q[i - 1].buffer.length / RATE)) > 1e-6) gaps++;
     }
-    t(`${speed}x: the buffers follow each other with no gap or overlap`, gaps === 0, `${gaps} gaps`);
+    t(`${speed}x${interleaved ? ' interleaved' : ''}: the buffers follow each other with no gap or overlap`, gaps === 0, `${gaps} gaps`);
     const ahead = q[q.length - 1].when + q[q.length - 1].buffer.length / RATE - env.ctx.currentTime;
-    t(`${speed}x: about 0.4 s queued ahead, no more`, ahead > 0.3 && ahead < 0.6, ahead.toFixed(3));
+    t(`${speed}x${interleaved ? ' interleaved' : ''}: about 0.4 s queued ahead, no more`, ahead > 0.3 && ahead < 0.6, ahead.toFixed(3));
     // The video at audio time T: where it was at c0, plus speed x the time since.
     const off = offsets(q, (T) => v0 + (T - c0) * speed);
-    t(`${speed}x: every queued sample is the content the picture shows then (within 60 ms)`,
+    t(`${speed}x${interleaved ? ' interleaved' : ''}: every queued sample is the content the picture shows then (within 60 ms)`,
       off.length > 1000 && within(off, 0.06), `max ${max(off).toFixed(3)} s over ${off.length}`);
-    t(`${speed}x: both channels`, q.every((s) => s.buffer.data[1].every((v, i) => v === -s.buffer.data[0][i])));
-    t(`${speed}x: no error`, env.errors.length === 0, env.errors.map(String).join());
+    t(`${speed}x${interleaved ? ' interleaved' : ''}: both channels`, q.every((s) => s.buffer.data[1].every((v, i) => v === -s.buffer.data[0][i])));
+    t(`${speed}x${interleaved ? ' interleaved' : ''}: no error`, env.errors.length === 0, env.errors.map(String).join());
     env.engine.destroy();
   }
 

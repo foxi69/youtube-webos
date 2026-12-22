@@ -56,6 +56,8 @@ function boot(cfg = {}, opts = {}) {
       thumbnailQuality: 'off', checkForUpdates: false, showWhatsNew: false
     }, cfg),
     fetch: 'pending',
+    // jsdom has none. Only an empty Blob gets the address the checks below look for.
+    setup: (w) => { w.URL.createObjectURL = (b) => (b instanceof w.Blob && b.size === 0 ? 'blob:empty' : 'blob:other'); },
     evaluate: false
   });
   // The page's own JSON.stringify, before the bundle wraps it.
@@ -408,11 +410,11 @@ run(async () => {
       return xhr.slice();
     };
     let calls = req('https://www.youtube.com/api/stats/qoe?cpn=1', 'secret', false);
-    t(n('XHR: a telemetry request goes to an empty data: URL, as asked (sync)'),
-      calls[0].join('|') === 'open|GET|data:text/plain,|false', JSON.stringify(calls));
+    t(n('XHR: a telemetry request goes to an empty answer, as asked (sync)'),
+      calls[0].join('|') === 'open|GET|blob:empty|false', JSON.stringify(calls));
     t(n('...and its body is not sent'), calls[1].length === 1, JSON.stringify(calls));
     calls = req('https://www.youtube.com/youtubei/v1/log_event');
-    t(n('XHR: log_event, async by default'), calls[0].join('|') === 'open|GET|data:text/plain,|true', JSON.stringify(calls));
+    t(n('XHR: log_event, async by default'), calls[0].join('|') === 'open|GET|blob:empty|true', JSON.stringify(calls));
     calls = req('https://www.youtube.com/youtubei/v1/next', 'payload');
     t(n('XHR: any other request goes as asked, with its body'), calls[0].join('|') === 'open|POST|https://www.youtube.com/youtubei/v1/next' &&
       calls[1][1] === 'payload', JSON.stringify(calls));
@@ -420,7 +422,7 @@ run(async () => {
     t(n('XHR: a telemetry path in the query only is let through'), calls[0][2] === 'https://www.youtube.com/youtubei/v1/browse?next=/ptracking' &&
       calls[1][1] === 'b', JSON.stringify(calls));
     calls = req(new env.win.URL('https://www.youtube.com/pagead/conversion'), 'b');
-    t(n('XHR: a URL object is read too'), calls[0][2] === 'data:text/plain,' && calls[1].length === 1, JSON.stringify(calls));
+    t(n('XHR: a URL object is read too'), calls[0][2] === 'blob:empty' && calls[1].length === 1, JSON.stringify(calls));
 
     const hooked = XHR.prototype.open;
     setting(env.win, 'enableTrackingBlock').set(false);
@@ -429,7 +431,7 @@ run(async () => {
       XHR.prototype.open !== hooked && calls[0][2] === 'https://www.youtube.com/api/stats/qoe' && calls[1][1] === 'q', JSON.stringify(calls));
     setting(env.win, 'enableTrackingBlock').set(true);
     calls = req('https://www.youtube.com/api/stats/qoe', 'q');
-    t(n('...on again: blocked again'), calls[0][2] === 'data:text/plain,', JSON.stringify(calls));
+    t(n('...on again: blocked again'), calls[0][2] === 'blob:empty', JSON.stringify(calls));
   }
 
   // ---- Ad Blocking switched off and on ----
