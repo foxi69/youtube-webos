@@ -8,7 +8,7 @@
  *
  * Usage: node bench/speed-reload-state-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, readBundle, bootPage, failingXHR, dispatchTrusted, trustedKey, until, wait: sleep, setting } = require('./harness.cjs');
+const { createReporter, readBundle, bootPage, failingXHR, dispatchTrusted, trustedKey, setting } = require('./harness.cjs');
 
 // With `modern`, bootPage runs the bundle in a
 // Chrome 87 environment with a webOS 23 user agent, instead of a Chrome 38
@@ -16,6 +16,62 @@ const { createReporter, readBundle, bootPage, failingXHR, dispatchTrusted, trust
 const bundle = readBundle();
 
 const { t, run } = createReporter();
+
+// The time of every page booted here. It moves only in sleep() and until(), so
+// a slow machine changes nothing, and no wait takes real time.
+let now = Date.now();
+let lastTimer = 0;
+const timers = new Map();
+
+function useClock(win) {
+  const setter = (repeats) => (fn, ms, ...args) => {
+    const delay = Math.max(Number(ms) || 0, repeats ? 1 : 0);
+    timers.set(++lastTimer, { win, at: now + delay, every: repeats ? delay : 0, fire: () => fn(...args) });
+    return lastTimer;
+  };
+  const clear = (id) => { timers.delete(id); };
+  Object.assign(win, { setTimeout: setter(false), setInterval: setter(true), clearTimeout: clear, clearInterval: clear });
+  const start = now;
+  win.Date.now = () => now;
+  win.performance.now = () => now - start;
+  const close = win.close.bind(win);
+  win.close = () => {
+    for (const [id, timer] of timers) if (timer.win === win) timers.delete(id);
+    close();
+  };
+}
+
+// Lets the promises a timer or a test step started run on.
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+/** Moves the clock on by `ms`, firing each timer due on the way at its own time. */
+async function sleep(ms) {
+  const end = now + ms;
+  await settle();
+  for (; ;) {
+    let due = null;
+    for (const [id, timer] of timers) {
+      if (timer.at <= end && (!due || timer.at < due.timer.at)) due = { id, timer };
+    }
+    if (!due) break;
+    const { id, timer } = due;
+    now = timer.at;
+    timers.delete(id);
+    if (timer.every) timers.set(id, { ...timer, at: now + timer.every });
+    timer.fire();
+    await settle();
+  }
+  now = end;
+}
+
+/** Moves the clock on until cond() holds, `timeout` ms at most. */
+async function until(cond, timeout) {
+  for (const end = now + timeout; ;) {
+    const value = cond();
+    if (value || now >= end) return value;
+    await sleep(10);
+  }
+}
 
 const EN = { languageCode: 'en', vss_id: '.en', kind: '' };
 
@@ -45,8 +101,6 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
     url: 'https://www.youtube.com/tv#/watch?v=abcdefghijk',
     // Nothing the page logs or throws is collected or checked here.
     consoleErrors: false,
-    // Element#remove stays away in a legacy run, as the environment leaves it.
-    restoreRemove: false,
     xhr: failingXHR(),
     raf: 'manual',
     frameTime: 0,
@@ -57,6 +111,7 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
     },
     fetch: () => Promise.reject(new Error('offline')),
     beforeEval(win) {
+      useClock(win);
       // What the speed feature needs to install (playback-speed.js).
       win.AudioDecoder = class { };
       win.AudioContext = class { };
@@ -73,10 +128,10 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
       if (oldRecord) {
         win.localStorage.setItem('yt-player-quality', JSON.stringify({
           data: JSON.stringify({ quality: oldRecord, previousQuality: 2160 }),
-          creation: Date.now() - 60000, expiration: Date.now() + 1e9
+          creation: now - 60000, expiration: now + 1e9
         }));
         if (oldOwn) {
-          const at = Date.now() - 60000 - (oldOwn === true ? 500 : oldOwn);
+          const at = now - 60000 - (oldOwn === true ? 500 : oldOwn);
           win.localStorage.setItem('foxtended-speed-own-range', JSON.stringify({ level: 'hd' + oldRecord, from: at, last: at }));
         }
       }
