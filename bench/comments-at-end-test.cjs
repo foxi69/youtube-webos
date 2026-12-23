@@ -8,11 +8,12 @@
  * The comments button is a stand-in with the shape the TV app gives it (a
  * ytlr-button-renderer whose __instance carries its data); clicks are counted.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime, setting } = require('./harness.cjs');
 
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const { t, run } = createReporter();
+stepTime();
 
 const VIDEO_ID = 'abcdefghijk';
 const GAIA = '115436911888583517051';

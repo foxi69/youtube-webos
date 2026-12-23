@@ -7,7 +7,7 @@
  *
  * Usage: node bench/feed-features-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait, UA, setting, settingRows } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, wait, stepTime, UA, setting, settingRows } = require('./harness.cjs');
 
 const ENTER = 13;
 const RIGHT = 39;
@@ -53,6 +53,7 @@ function key(win, code, target, type = 'keydown') {
 }
 
 const { t, run } = createReporter();
+stepTime();
 
 // --- Items in the shapes YouTube sends ---
 

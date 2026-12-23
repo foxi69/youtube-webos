@@ -6,7 +6,7 @@
  *
  * Usage: node bench/settings-backup-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, wait, until, UA, setting } = require('./harness.cjs');
+const { createReporter, bootPage, wait, stepTime, until, UA, setting } = require('./harness.cjs');
 
 const KEY = 'foxtended-configuration';
 
@@ -53,6 +53,16 @@ const IDENTITY = { 'yt.leanback.default::last-identity-used': JSON.stringify({ d
 const stored = (win, key = KEY) => JSON.parse(win.localStorage.getItem(key) || 'null');
 
 const { t, run } = createReporter();
+stepTime();
+
+// What the stand-in database answers, which it does as the clock moves on.
+const answered = async (promise) => {
+  let over = false;
+  const end = () => { over = true; };
+  promise.then(end, end);
+  await until(() => over, 1000);
+  return promise;
+};
 
 run(async () => {
   // ---- The fixture: a write during a read lands only once the read is done ----
@@ -62,10 +72,10 @@ run(async () => {
     const copy = savedCopy([[KEY, 'old shared'], [PROFILE_KEY, 'old profile']]);
     const idb = fakeIndexedDB(copy, []);
     const req = idb.open('foxtended-settings-backup', 1);
-    const conn = await new Promise((resolve, reject) => {
+    const conn = await answered(new Promise((resolve, reject) => {
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(new Error('fixture: opening the backup database failed'));
-    });
+    }));
     const seen = [];
     let wrote = false;
     // The store itself when the cursor gives its second record: the write must
@@ -88,7 +98,7 @@ run(async () => {
         c.continue();
       };
     });
-    await done;
+    await answered(done);
     t('fixture: a cursor gives the records as they were when it opened, not part of a later write',
       seen.join() === 'old shared,old profile', seen.join());
     t('fixture: ...and the store still holds the old pair while the cursor reads', duringRead === 'old shared,old profile', String(duringRead));
@@ -98,32 +108,32 @@ run(async () => {
     // The other order: a write made first, then a read: the read sees it.
     const tx = conn.transaction('kv', 'readwrite');
     tx.objectStore('kv').put('newer shared', KEY);
-    const firstSeen = await new Promise((resolve, reject) => {
+    const firstSeen = await answered(new Promise((resolve, reject) => {
       const cursor = conn.transaction('kv').objectStore('kv').openCursor();
       cursor.onsuccess = () => resolve(cursor.result && cursor.result.value);
       cursor.onerror = () => reject(new Error('fixture: cursor failed after a write'));
-    });
+    }));
     t('fixture: a read made after a write sees that write', firstSeen === 'newer shared', String(firstSeen));
     // A read between two writes: it sees the first, not the one made after it.
     conn.transaction('kv', 'readwrite').objectStore('kv').put('first', KEY);
-    const between = await new Promise((resolve, reject) => {
+    const between = await answered(new Promise((resolve, reject) => {
       const cursor = conn.transaction('kv').objectStore('kv').openCursor();
       conn.transaction('kv', 'readwrite').objectStore('kv').put('last', KEY);
       cursor.onsuccess = () => resolve(cursor.result && cursor.result.value);
       cursor.onerror = () => reject(new Error('fixture: cursor failed between two writes'));
-    });
+    }));
     t('fixture: a read between two writes sees the first, not the later one', between === 'first', String(between));
     // Ordered from creation, not from the first request: a writer made before
     // the cursor, its put made after the cursor opened, is still seen.
     await until(() => copy.get(KEY) === 'last', 1000);
     t('fixture: ...and the later write lands after it', copy.get(KEY) === 'last', String(copy.get(KEY)));
     const writer = conn.transaction('kv', 'readwrite');
-    const madeFirst = await new Promise((resolve, reject) => {
+    const madeFirst = await answered(new Promise((resolve, reject) => {
       const cursor = conn.transaction('kv').objectStore('kv').openCursor();
       writer.objectStore('kv').put('from the writer made first', KEY);
       cursor.onsuccess = () => resolve(cursor.result && cursor.result.value);
       cursor.onerror = () => reject(new Error('fixture: cursor failed when the writer was created before the cursor and wrote after it'));
-    });
+    }));
     t('fixture: a cursor sees a writer made before it, though its put came later', madeFirst === 'from the writer made first', String(madeFirst));
   }
 
@@ -1609,24 +1619,22 @@ run(async () => {
   for (const blockFirst of [false, true]) {
     const idb = fakeIndexedDB(savedCopy([[KEY, '{}']]), [], { blockFirst });
     const req = idb.open('another-database', 1);
-    const outcome = await new Promise((resolve) => {
-      req.onsuccess = () => resolve('success');
-      req.onerror = () => resolve('error');
-      req.onblocked = () => { /* a success may follow: waited for */ };
-      setTimeout(() => resolve('no answer'), 500);
-    });
+    let outcome = '';
+    req.onsuccess = () => { outcome = outcome || 'success'; };
+    req.onerror = () => { outcome = outcome || 'error'; };
+    req.onblocked = () => { /* a success may follow: waited for */ };
+    await until(() => outcome, 500);
     t('the stand-in: another database name fails' + (blockFirst ? ' (first open blocked)' : ''), outcome === 'error', outcome);
   }
   {
     // Its control: the app's own name opens, blocked first or not.
     const idb = fakeIndexedDB(savedCopy([[KEY, '{}']]), [], { blockFirst: true });
     const req = idb.open('foxtended-settings-backup', 1);
-    const outcome = await new Promise((resolve) => {
-      req.onsuccess = () => resolve('success');
-      req.onerror = () => resolve('error');
-      req.onblocked = () => { /* the success follows */ };
-      setTimeout(() => resolve('no answer'), 500);
-    });
+    let outcome = '';
+    req.onsuccess = () => { outcome = outcome || 'success'; };
+    req.onerror = () => { outcome = outcome || 'error'; };
+    req.onblocked = () => { /* the success follows */ };
+    await until(() => outcome, 500);
     t('the stand-in: the app’s database opens (first open blocked)', outcome === 'success', outcome);
   }
 

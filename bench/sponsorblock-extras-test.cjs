@@ -7,12 +7,13 @@
  *
  * The page and the API are sponsorblock-fixtures.cjs's.
  */
-const { createReporter, flavorFromArgs, trustedKey, wait, until, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, trustedKey, wait, stepTime, until, setting } = require('./harness.cjs');
 const { VIDEO_ID, BAR_MULTI, seg, fakeVideo, bootSponsorBlock } = require('./sponsorblock-fixtures.cjs');
 
 const { modern } = flavorFromArgs();
 
 const { t, run } = createReporter();
+stepTime();
 
 // The bundle on a watch page with `segments` from the API (sponsorblock-fixtures.cjs).
 // The same `opts` object, so a test can change opts.author afterwards.

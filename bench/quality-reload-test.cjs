@@ -10,13 +10,14 @@
  *
  * Usage: node bench/quality-reload-test.cjs <bundle>
  */
-const { createReporter, readBundle, bootPage, failingXHR, wait, UA } = require('./harness.cjs');
+const { createReporter, readBundle, bootPage, failingXHR, wait, stepTime, UA } = require('./harness.cjs');
 
 const bundle = readBundle();
 
 const UA25 = UA.webos23.replace('webOS.TV-2023', 'webOS.TV-2025');
 
 const { t, run: report } = createReporter();
+stepTime();
 
 async function run(ua, ready, startAt, live, buffered = []) {
   // A modern run whatever the command line says, with no network.

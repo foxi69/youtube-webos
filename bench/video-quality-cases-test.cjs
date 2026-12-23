@@ -15,7 +15,7 @@
  *
  * Usage: node bench/video-quality-cases-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, failingXHR, dispatchTrusted, trustedKey, wait, until, UA, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, failingXHR, dispatchTrusted, trustedKey, wait, stepTime, until, UA, setting } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -28,6 +28,7 @@ const YEAR = 365 * 24 * 60 * 60 * 1000;
 const UA25 = UA.webos23.replace('webOS.TV-2023', 'webOS.TV-2025');
 
 const { t, run } = createReporter();
+stepTime();
 // Every boot's jsdomErrors (a script error on the page), checked at the end.
 const allErrors = [];
 

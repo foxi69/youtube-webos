@@ -11,13 +11,14 @@
  *
  * Usage: node bench/speed-preview-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, bootPage, wait } = require('./harness.cjs');
+const { createReporter, bootPage, wait, stepTime } = require('./harness.cjs');
 
 // RESUME_AFTER_PAGE_MS in playback-speed.js, with room for the page-update
 // event, which the page's MutationObserver sends a moment after the class.
 const AFTER_PAGE_MS = 1000 + 300;
 
 const { t, run } = createReporter();
+stepTime();
 
 // The bundle on the watch page, of the build the command line names (the
 // bundle in a Chrome 87 environment with a webOS 23 user agent, the

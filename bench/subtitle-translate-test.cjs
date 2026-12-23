@@ -17,7 +17,7 @@
  * state changes go through video-quality.js, which publishes them to the
  * subtitles as on the TV. The page's timers run ten times faster.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, dispatchTrusted, routedXHR, wait, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, dispatchTrusted, routedXHR, wait, stepTime, setting } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -30,6 +30,7 @@ const PLAYER_ID = 'ytlr-player__player-container-player';
 const SPEED = 10;
 
 const { t, run } = createReporter();
+stepTime();
 
 /** A caption track as the /player response lists it. */
 function track(lang, extra = {}) {

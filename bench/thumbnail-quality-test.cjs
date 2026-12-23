@@ -13,7 +13,7 @@
  *
  * Usage: node bench/thumbnail-quality-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, readBundle, bootPage, trustedKey, wait, setting } = require('./harness.cjs');
+const { createReporter, readBundle, bootPage, trustedKey, wait, stepTime, setting } = require('./harness.cjs');
 
 // The bundle of the command line; bootPage gives it the environment the
 // command line names (legacy: Chrome 38 with a webOS 3 user agent; modern:
@@ -25,6 +25,7 @@ const pad = 'z'.repeat(600);
 const SETTLE_MS = 1700;
 
 const { t, run } = createReporter();
+stepTime();
 // Every boot's jsdomErrors (a script error on the page), checked at the end.
 const allErrors = [];
 

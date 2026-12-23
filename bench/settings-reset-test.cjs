@@ -8,7 +8,7 @@
  * environment, instead of a Chrome 38 one. Both run with a
  * webOS 23 user agent.
  */
-const { createReporter, bootPage, wait: sleep, UA, setting } = require('./harness.cjs');
+const { createReporter, bootPage, wait: sleep, stepTime, UA, setting } = require('./harness.cjs');
 
 const PROFILE_PREFIX = 'foxtended-configuration::';
 const IDENTITY = JSON.stringify({ data: { identityType: 'SIGNED_IN', obfuscatedGaiaId: '1111', accessToken: 'tok' } });
@@ -30,6 +30,7 @@ function boot(cfg, storage = {}) {
 }
 
 const { t, run } = createReporter();
+stepTime();
 
 const CHANGED = {
   enableAdBlock: false, removeGlobalShorts: true, blockedChannels: ['Some Channel'], blockedKeywords: ['word'],

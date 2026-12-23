@@ -170,7 +170,8 @@ the old code back (`git show HEAD:src/x.js > src/x.js`), run the test, see it fa
 - **Assert exact values**, not "was called" or a count. Check the precondition first (the player is attached,
   the handler ran), so a test cannot pass because nothing happened.
 - **A "nothing happens" case needs a control** in the same run that shows the code does act.
-- **No real clocks.** Use the page's fake clock or hold a timer and fire it by hand. A `wait()` that a slow CI
+- **No real clocks.** Call `stepTime()` (`bench/harness.cjs`) before the first page: `wait()` and `until()` then
+  move a clock instead of waiting. Or hold a timer and fire it by hand. A `wait()` that a slow CI
   machine can turn into a pass or a fail is a bug in the test.
 - **Stand-ins must behave like the real thing**, including the awkward parts: a fake `localStorage` that
   refuses `setItem` must refuse plain assignment too; a fake `EventTarget` must not call a listener added during

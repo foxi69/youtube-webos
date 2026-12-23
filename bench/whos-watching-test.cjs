@@ -10,12 +10,13 @@
  * YouTube's command resolver is a stand-in in window._yttv that records what
  * reaches it. Not seen on a TV: the command's shape is as Bolli YouTube uses it.
  */
-const { createReporter, bootPage, flavorFromArgs, wait } = require('./harness.cjs');
+const { createReporter, bootPage, flavorFromArgs, wait, stepTime } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
 const { modern } = flavorFromArgs();
 const { t, run } = createReporter();
+stepTime();
 
 const NEXT = { browseEndpoint: { browseId: 'FEtopics' } };
 const selector = () => ({ startAccountSelectorCommand: { nextEndpoint: NEXT, other: 1 } });

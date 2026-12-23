@@ -20,7 +20,7 @@
  * getComputedStyle (which applies the bundle's !important rules over them)
  * says what paints.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, stepTime, setting } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -34,6 +34,7 @@ const ON = 'foxtended-pfix-clear';
 const TICK = 1150; // one of the module's 1 s re-checks, and a little more
 
 const { t, run } = createReporter();
+stepTime();
 
 const BLACK = 'background-color: rgb(0, 0, 0)';
 // The browse page: two tiles in a row; the player, mounted once, under it.

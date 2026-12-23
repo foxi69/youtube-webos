@@ -11,11 +11,12 @@
  * props.size in rem, props.getSize and the redraw `A`), as the TV client has
  * it in 2026-12.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, until, wait: sleep, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, until, wait: sleep, stepTime, setting } = require('./harness.cjs');
 
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const { t, run } = createReporter();
+stepTime();
 
 function boot(cfg, cssVars, remZoom = true) {
   const observers = [];

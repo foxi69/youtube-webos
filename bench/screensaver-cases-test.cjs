@@ -13,7 +13,7 @@
  * bundle sends back (ack: false holds the screensaver off). The 30 s Shorts
  * keep-alive runs every 0.3 s here.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, until } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime, until } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -25,6 +25,7 @@ const YELLOW = 405;
 const YELLOW_ALT = 170;
 
 const { t, run } = createReporter();
+stepTime();
 
 /**
  * The bundle on the browse page, the player mounted. `bridge: false` leaves

@@ -11,7 +11,7 @@
  * jsdom lays nothing out, so the test gives every line of the list a height
  * and a place of its own (installLayout below).
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, setting, settingRows } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime, setting, settingRows } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -24,6 +24,7 @@ const LINE = 100;
 const VIEW = 704;
 
 const { t, run } = createReporter();
+stepTime();
 // More than the drawing of the left menu had room for at first: the last ones must be seen in it too.
 const SIDEBAR = ['Music', 'Live', 'Gaming', 'Sports', 'News', 'Movies', 'Learning', 'Fashion', 'Podcasts'];
 

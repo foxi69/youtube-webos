@@ -9,7 +9,7 @@
  * The <video> is a stand-in whose time the test moves: a 'timeupdate' after
  * each move, 'seeking'/'seeked' after each seek the bundle makes.
  */
-const { createReporter, flavorFromArgs, wait, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, wait, stepTime, setting } = require('./harness.cjs');
 const { VIDEO_ID, PRIMARY, FALLBACK, seg, bootSponsorBlock } = require('./sponsorblock-fixtures.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
@@ -17,6 +17,7 @@ const { VIDEO_ID, PRIMARY, FALLBACK, seg, bootSponsorBlock } = require('./sponso
 const { modern } = flavorFromArgs();
 
 const { t, run } = createReporter();
+stepTime();
 
 // The bundle on a watch page with `segments` from the API (sponsorblock-fixtures.cjs).
 const boot = (cfg, segments, opts = {}) => {

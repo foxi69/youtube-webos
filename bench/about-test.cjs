@@ -14,7 +14,7 @@
  * run 50 times faster, so the 15 s wait after the start is 0.3 s.
  */
 const fs = require('fs');
-const { ROOT, createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait: sleep, until: waitFor, setting, settingRows } = require('./harness.cjs');
+const { ROOT, createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait: sleep, stepTime, until: waitFor, setting, settingRows } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -36,6 +36,7 @@ const SCALE = 50;
 const HOUR = 3600 * 1000;
 
 const { t, run } = createReporter();
+stepTime();
 
 const listing = (version, manifest = {}) => JSON.stringify({
   packages: [{ id: 'io.github.foxi69.foxtended', manifest: Object.assign({ version, ipkUrl: IPK, ipkHash: { sha256: SHA } }, manifest) }]

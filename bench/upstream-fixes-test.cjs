@@ -8,7 +8,7 @@
  *
  * Usage: node bench/upstream-fixes-test.cjs [dist/webOSUserScripts/userScript.js]
  */
-const { createReporter, bootPage, trustedKey, UA, wait, setting } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, UA, wait, stepTime, setting } = require('./harness.cjs');
 
 // With `modern` on the command line, bootPage runs the bundle
 // in a Chrome 87 environment, instead of a Chrome 38
@@ -58,9 +58,10 @@ function boot(cfg, opts = {}) {
   return { win, errors, clock, key, toasts, parse: (o) => win.JSON.parse(NS(o)) };
 }
 
-const { t, done } = createReporter();
+const { t, run } = createReporter();
+stepTime();
 
-setTimeout(async () => {
+run(async () => {
   // ---- No-ad flag ----
   {
     const request = { context: { client: {} }, playbackContext: { contentPlaybackContext: {} } };
@@ -348,6 +349,4 @@ setTimeout(async () => {
     win.document.dispatchEvent(new win.Event('visibilitychange'));
     t('the clock is right on coming back', text() !== before && text() !== '', `${before} -> ${text()}`);
   }
-
-  done();
-}, 0);
+});

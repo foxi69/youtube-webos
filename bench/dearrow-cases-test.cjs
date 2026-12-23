@@ -13,7 +13,7 @@
  * Usage: node bench/dearrow-cases-test.cjs <bundle> [legacy|modern]
  */
 const crypto = require('crypto');
-const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, stepTime, setting } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -29,6 +29,7 @@ function waitFor(fn, ms) {
 }
 
 const { t, run } = createReporter();
+stepTime();
 // Every boot's jsdomErrors (a script error on the page), checked at the end.
 const allErrors = [];
 

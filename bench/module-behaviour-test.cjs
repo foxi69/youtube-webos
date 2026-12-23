@@ -8,7 +8,7 @@
  * `modern`: the bundle, in a Chrome 87 environment
  * with a webOS 23 user agent, instead of a Chrome 38 one.
  */
-const { createReporter, bootPage, wait } = require('./harness.cjs');
+const { createReporter, bootPage, wait, stepTime } = require('./harness.cjs');
 
 function boot(cfg, html, url) {
   const probed = [];
@@ -49,6 +49,7 @@ function boot(cfg, html, url) {
 }
 
 const { t, run } = createReporter();
+stepTime();
 const tick = () => wait(0);
 
 run(async () => {

@@ -8,10 +8,11 @@
  *
  *   node bench/page-store-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, flavorFromArgs, bootPage, dispatchTrusted, wait, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, bootPage, dispatchTrusted, wait, stepTime, setting } = require('./harness.cjs');
 
 const { modern } = flavorFromArgs();
 const { t, run } = createReporter();
+stepTime();
 const EMPTIED = 'clearAllBrowseIds,clearAllSearchIds,clearAllWatchNextIds';
 const RELOADED = EMPTIED + ',SOFT_RELOAD_PAGE';
 

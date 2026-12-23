@@ -7,9 +7,10 @@
  *
  * Usage: node bench/screensaver-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, bootPage, wait } = require('./harness.cjs');
+const { createReporter, bootPage, wait, stepTime } = require('./harness.cjs');
 
 const { t, run } = createReporter();
+stepTime();
 
 // The page's clock: real time plus an offset the cases move forward.
 let offset = 0;

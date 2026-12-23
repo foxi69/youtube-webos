@@ -4,7 +4,7 @@
  * channel of the video, the wheel on the seek bar, the remaining time, the
  * logo, Enter in Search and the comments key.
  */
-const { createReporter, bootPage, trustedKey: key, setting, settingRows, wait } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey: key, setting, settingRows, wait, stepTime } = require('./harness.cjs');
 
 // With `modern` on the command line, bootPage runs the bundle
 // in a Chrome 87 environment with a webOS 23 user agent, instead of a Chrome 38
@@ -27,8 +27,9 @@ function boot(bodyClass = 'WEB_PAGE_TYPE_BROWSE', extraHtml = '', setup = null) 
   return { win, errors };
 }
 
-const { t, done } = createReporter();
-setTimeout(async () => {
+const { t, run } = createReporter();
+stepTime();
+run(async () => {
   // ---- Case 1: built when first opened, and only once ----
   {
     const { win, errors } = boot();
@@ -89,7 +90,7 @@ setTimeout(async () => {
     win.document.querySelector('[data-do="back"]').click();
     red();
     t('Red that sends two codes asks first too', listed() === '1 channel' && /Again to empty/.test(empty().textContent), listed());
-    await new Promise((r) => setTimeout(r, 150));
+    await wait(150);
     red();
     t('...and its second press empties the list', listed() !== '1 channel' && !empty(), listed());
     t('no jsdomError on the watch page', errors.length === 0, errors[0]);
@@ -103,7 +104,7 @@ setTimeout(async () => {
     Object.defineProperty(v, 'duration', { value: 600 });
     Object.defineProperty(v, 'currentTime', { value: 100, writable: true });
     win.dispatchEvent(new win.WheelEvent('wheel', { deltaY: -100, cancelable: true }));
-    await new Promise((r) => setTimeout(r, 300));
+    await wait(300);
     t('wheel up on the focused bar seeks +10s', v.currentTime === 110, 'currentTime=' + v.currentTime);
   }
 
@@ -119,11 +120,11 @@ setTimeout(async () => {
     win.document.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ isLive: live });
     // The text is on the duration, in our attribute, which a ::before shows.
     const text = () => (win.document.querySelector('[idomkey="duration"]').getAttribute('data-foxtended-remaining') || '');
-    await new Promise((r) => setTimeout(r, 1100));
+    await wait(1100);
     t('remaining time shown on a normal video', /ends /.test(text()), text());
     t('Both shows both halves', /^-59:45 · ends \S/.test(text()), text());
     live = true;
-    await new Promise((r) => setTimeout(r, 1100));
+    await wait(1100);
     t('remaining time hidden on a live stream', !/ends /.test(text()), text());
   }
 
@@ -141,7 +142,7 @@ setTimeout(async () => {
     Object.defineProperty(v, 'currentTime', { value: 60, writable: true });
     // The text is on the duration, in our attribute, which a ::before shows.
     const text = () => (win.document.querySelector('[idomkey="duration"]').getAttribute('data-foxtended-remaining') || '');
-    await new Promise((r) => setTimeout(r, 1100));
+    await wait(1100);
     t('End Time shows only the end time', /^ends \S/.test(text()), text());
     const row = setting(win, 'timeRemainingMode');
     const value = () => row.value;
@@ -153,7 +154,7 @@ setTimeout(async () => {
     t('Off after Both', value() === 'Off', value());
     t('Off clears the text', text() === '', text());
     row.step();
-    await new Promise((r) => setTimeout(r, 1100));
+    await wait(1100);
     t('Remaining shows only the remaining time', text() === '-9:00', text());
     // At double speed the 540 s left take 270 s. The mode goes round to Both
     // (End Time, then Both), which writes the text at once. The page's clock
@@ -184,7 +185,7 @@ setTimeout(async () => {
     rebuilt.setAttribute('idomkey', 'duration');
     old.parentNode.replaceChild(rebuilt, old);
     Object.defineProperty(v, 'playbackRate', { configurable: true, value: 1 });
-    await new Promise((r) => setTimeout(r, 1100));
+    await wait(1100);
     t('a duration rebuilt while the controls are hidden gets the last text back, not refreshed',
       rebuilt.getAttribute('data-foxtended-remaining') === shownText && !old.hasAttribute('data-foxtended-remaining'),
       rebuilt.getAttribute('data-foxtended-remaining') + ' / ' + shownText);
@@ -196,21 +197,21 @@ setTimeout(async () => {
     probe.setAttribute('idomkey', 'duration');
     rebuilt.parentNode.replaceChild(probe, rebuilt);
     for (const t0 = Date.now(); !probe.hasAttribute('data-foxtended-remaining') && Date.now() - t0 < 1500;) {
-      await new Promise((r) => setTimeout(r, 10));
+      await wait(10);
     }
     const again = win.document.createElement('span');
     again.setAttribute('idomkey', 'duration');
     probe.parentNode.replaceChild(again, probe);
     bar.className = '';
     key(win, 40);
-    await new Promise((r) => setTimeout(r, 200));
+    await wait(200);
     t('controls up on a key right after a rebuild: the text is there within 200 ms',
       /^-\d+:\d\d · ends \S/.test(again.getAttribute('data-foxtended-remaining') || ''), String(again.getAttribute('data-foxtended-remaining')));
     // A key turns it off (a press on the setting's row): the look 100 ms after
     // the key finds it off and writes nothing back.
     key(win, 40);
     row.step();
-    await new Promise((r) => setTimeout(r, 200));
+    await wait(200);
     t('turned off by a key: nothing is written back after it', value() === 'Off' &&
       !win.document.querySelector('[data-foxtended-remaining]'), value() + ' / ' + text());
   }
@@ -221,7 +222,7 @@ setTimeout(async () => {
       '<ytlr-logo-entity><ytlr-thumbnail-details></ytlr-thumbnail-details></ytlr-logo-entity>');
     const img = () => win.document.querySelector('ytlr-thumbnail-details');
     const bg = () => win.getComputedStyle(img()).backgroundImage;
-    await new Promise((r) => setTimeout(r, 50));
+    await wait(50);
     t('premium logo applied at startup', /premium/.test(bg()), bg());
     // YouTube repaints the header with its own wordmark, with no page change.
     img().style.backgroundImage = 'url("https://www.gstatic.com/youtube/img/branding/livingroom/youtube/wordmark/x.png")';
@@ -250,7 +251,7 @@ setTimeout(async () => {
       key(win, code, d.activeElement, 'keydown', { key: k });
     };
     typeKey('l', 76);
-    await new Promise((r) => setTimeout(r, 500));
+    await wait(500);
     typeKey('o', 79);
     typeKey('Enter', 13);
     t('typed natively', box.textContent === 'lo', box.textContent);
@@ -275,6 +276,4 @@ setTimeout(async () => {
     key(win, 56);
     t('digit bound to Toggle Comments presses the comments button', selected === 1, 'onSelect calls=' + selected);
   }
-
-  done();
-}, 500);
+});

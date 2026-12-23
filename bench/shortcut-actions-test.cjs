@@ -14,7 +14,7 @@
  * is counted. The sleep timer's and the keep-alive's long timers are held by
  * the test and run when it says.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, until } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime, until } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -26,6 +26,7 @@ const digit = (n) => 48 + n;
 const VIDEO_ID = 'abcdefghijk';
 
 const { t, run } = createReporter();
+stepTime();
 
 // Which number key runs which action in these tests.
 const BINDINGS = {

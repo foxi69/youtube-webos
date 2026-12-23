@@ -6,11 +6,12 @@
  *
  *   node bench/settings-dependencies-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting, settingRows } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, stepTime, setting, settingRows } = require('./harness.cjs');
 
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const { t, run } = createReporter();
+stepTime();
 
 // [the setting the others wait for, what they say, some of them]
 const NEEDS = [

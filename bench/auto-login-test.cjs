@@ -21,7 +21,7 @@
  *
  * The page's timers run ten times faster; the minute's refresh is run by hand.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, until, wait, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, until, wait, stepTime, setting } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -43,6 +43,7 @@ const IDENTITY = 'yt.leanback.default::last-identity-used';
 const pageMs = (ms) => wait(ms / SPEED + 20);
 
 const { t, run } = createReporter();
+stepTime();
 
 /** The app's recurring-actions record: the three selector screens and one other. */
 function recurring(lastFired = 0) {

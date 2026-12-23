@@ -13,7 +13,7 @@
  * sponsorblock-skip-test; the API is faked; settings are changed through the
  * settings' own rows.
  */
-const { createReporter, flavorFromArgs, wait, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, wait, stepTime, setting } = require('./harness.cjs');
 const { BAR_MULTI, BAR_OLD, seg, bootSponsorBlock } = require('./sponsorblock-fixtures.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
@@ -21,6 +21,7 @@ const { BAR_MULTI, BAR_OLD, seg, bootSponsorBlock } = require('./sponsorblock-fi
 const { modern } = flavorFromArgs();
 
 const { t, run } = createReporter();
+stepTime();
 
 // '#00d400' -> 'rgb(0, 212, 0)', as the element's style reads it back.
 const rgb = (hex) => {
@@ -650,9 +651,7 @@ run(async () => {
     row.parentNode.replaceChild(fresh, row);
     // The bar's check of the replace (on an animation frame) over before the
     // gap changes: only an observer on the new row's piece can move the marks.
-    await wait(100);
-    await new Promise((r) => env.win.requestAnimationFrame(() => env.win.requestAnimationFrame(r)));
-    await wait(50);
+    await wait(150);
     t(n('renderer row replaced: the same pieces, the marks unchanged'),
       env.sb().progressBar === renderer && !row.isConnected && env.marks().length === 2 &&
       near(parseFloat(env.marks()[1].style.left), (110 / 210) * 100), env.marks().map(at).join(' '));
@@ -923,9 +922,7 @@ run(async () => {
     // The bar's own check of the replace (on an animation frame) over before
     // the gap changes: only the observer on the new piece can then move the
     // marks.
-    await wait(100);
-    await new Promise((r) => env.win.requestAnimationFrame(() => env.win.requestAnimationFrame(r)));
-    await wait(50);
+    await wait(150);
     fresh.style.marginRight = '30px';
     await wait(300);
     t(n('seek bar only: a replaced piece is watched, its new gap moves the marks'),

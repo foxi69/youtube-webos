@@ -10,11 +10,12 @@
  * a moment later, as a browser does. The page's clock stands still unless a
  * case moves it, so a slow run changes nothing.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime, setting } = require('./harness.cjs');
 
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const { t, run } = createReporter();
+stepTime();
 const CLASS = 'foxtended-search-over-video';
 const PREVIEWS = 'yt.leanback.default::inline-playback-enabled';
 const OWN = '{"data":true,"creation":1}';

@@ -13,7 +13,7 @@
  *
  * Usage: node bench/dislike-timing-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, wait } = require('./harness.cjs');
+const { createReporter, bootPage, wait, stepTime } = require('./harness.cjs');
 
 function boot(fetchImpl, hl) {
   const { win, frames } = bootPage({
@@ -68,6 +68,7 @@ const valueOf = (win) => {
 };
 
 const { t, run } = createReporter();
+stepTime();
 
 run(async () => {
   // ---- 1. Slow API: panel must still get a factoid immediately ----

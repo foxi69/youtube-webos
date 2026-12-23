@@ -13,7 +13,7 @@
  * on-screen keyboard whose keys type into it only when pressed the way the
  * case says. Key presses are dispatched as trusted, as the remote's are.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -26,6 +26,7 @@ const until = async (fn, max = 4000) => {
 };
 
 const { t, run } = createReporter();
+stepTime();
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789,'.split('');
 

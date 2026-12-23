@@ -6,7 +6,7 @@
  * Usage: node bench/whats-new-test.cjs [bundle] [legacy|modern]
  */
 const fs = require('fs');
-const { createReporter, bootPage, trustedKey, wait: sleep, until } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, wait: sleep, stepTime, until } = require('./harness.cjs');
 
 const INSTALLED = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
 const SEEN = 'foxtended-seen-version';
@@ -30,6 +30,7 @@ const seen = (win) => win.localStorage.getItem(SEEN);
 const CONFIG = JSON.stringify({ enableAdBlock: true });
 
 const { t, run } = createReporter();
+stepTime();
 
 run(async () => {
   // An update, still on "Who's watching".

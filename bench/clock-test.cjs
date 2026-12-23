@@ -12,7 +12,7 @@
  * The page's clock is a fake the test sets (real time plus an offset); the
  * text is compared with what Intl gives for that time.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, wait: sleep, until: waitFor, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait: sleep, stepTime, until: waitFor, setting } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -21,6 +21,7 @@ const code = readBundle();
 const MIN = 60000;
 
 const { t, run } = createReporter();
+stepTime();
 
 const TIME = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: 'numeric' });
 const DATETIME = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' });
