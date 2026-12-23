@@ -317,17 +317,45 @@
   border-color: #ff7a1a;
 }
 
-.foxtended-dialog.theme-fox .foxtended-dialog-btn.foxtended-dialog-focused {
+.foxtended-dialog.theme-fox .foxtended-dialog-btn.foxtended-dialog-focused,
+.foxtended-dialog.theme-fox .foxtended-cl-tag {
   background: #ff7a1a;
+}
+
+.foxtended-dialog.theme-fox .foxtended-reader {
+  border-color: rgba(255, 122, 26, 0.5);
+}
+
+.foxtended-dialog.theme-fox .foxtended-reader:focus {
+  outline-color: #ff7a1a;
+}
+
+.foxtended-dialog.theme-fox .foxtended-cl-version {
+  color: #ff7a1a;
+  border-bottom-color: rgba(255, 122, 26, 0.3);
 }
 
 .foxtended-dialog.theme-classic-red {
   border-color: #ff4e45;
 }
 
-.foxtended-dialog.theme-classic-red .foxtended-dialog-btn.foxtended-dialog-focused {
+.foxtended-dialog.theme-classic-red .foxtended-dialog-btn.foxtended-dialog-focused,
+.foxtended-dialog.theme-classic-red .foxtended-cl-tag {
   background: #ff4e45;
   color: #ffffff;
+}
+
+.foxtended-dialog.theme-classic-red .foxtended-reader {
+  border-color: rgba(255, 78, 69, 0.5);
+}
+
+.foxtended-dialog.theme-classic-red .foxtended-reader:focus {
+  outline-color: #ff4e45;
+}
+
+.foxtended-dialog.theme-classic-red .foxtended-cl-version {
+  color: #ff4e45;
+  border-bottom-color: rgba(255, 78, 69, 0.3);
 }
 
 /* Show Chapters: the chapter list over the player (ui.js openChapterList). */

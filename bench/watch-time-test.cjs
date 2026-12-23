@@ -139,6 +139,26 @@ run(async () => {
   offset += MIN;
   t('the player page showing again in the background does not count', / · 1h 15m watched$/.test(refresh()), JSON.stringify(clockText()));
 
+  // Search over the video: it plays on behind the search. With that off, the search page is like any other.
+  win.localStorage.setItem('yt.leanback.default::inline-playback-enabled', '{"data":true,"creation":1}');
+  Object.defineProperties(video, {
+    currentTime: { get: () => 10, set() { }, configurable: true }, play: { value: () => win.Promise.resolve(), configurable: true }
+  });
+  // It was still paused as the settings' key went down.
+  fire(video, 'play');
+  for (const over of [false, true]) {
+    if (over) setting(win, 'searchOverVideo').click();
+    doc.body.className = 'WEB_PAGE_TYPE_SEARCH';
+    await sleep(50);
+    t('precondition: the search ' + (over ? 'lies' : 'does not lie') + ' over the video',
+      doc.documentElement.classList.contains('foxtended-search-over-video') === over);
+    offset += 2 * MIN;
+    if (over) t('playing on behind the search counts', / · 1h 17m watched$/.test(refresh()), JSON.stringify(clockText()));
+    else t('the search page does not count', / · 1h 15m watched$/.test(refresh()), JSON.stringify(clockText()));
+    doc.body.className = 'WEB_PAGE_TYPE_WATCH';
+    await sleep(50);
+  }
+
   toggle();
   t('switched off: the time alone', !/watched/.test(clockText()) && clockText().length > 0, JSON.stringify(clockText()));
 

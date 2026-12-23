@@ -98,6 +98,188 @@ run(async () => {
     t(n('...no errors'), env.errors.length === 0, env.errors.join(' | '));
   }
 
+  // What belongs to the video plays on with it: Sound only and Repeat Video end only where the video does.
+  {
+    const env = await boot({ shortcut_key_4: 'audio_only', shortcut_key_6: 'repeat_video' });
+    env.win.history.replaceState(null, '', '#/watch?v=abcdefghijk');
+    const audioOnly = () => env.doc.documentElement.classList.contains('foxtended-audio-only');
+    const notice = () => Array.from(env.doc.querySelectorAll('.foxtended-notification-container .message')).map((m) => m.textContent).join(' | ');
+    const press = async (code) => { env.key(code); trustedKey(env.win, code, env.video, 'keyup'); await wait(30); };
+    Object.defineProperty(env.video, 'duration', { configurable: true, value: 200 });
+    env.doc.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ video_id: 'abcdefghijk', isLive: false });
+    await press(52);
+    await press(54);
+    t(n('Sound only and Repeat Video on (precondition)'), audioOnly() && /Repeat.*on/i.test(notice()), notice());
+    await env.page('SEARCH');
+    env.win.history.replaceState(null, '', '#/search');
+    env.win.dispatchEvent(new env.win.HashChangeEvent('hashchange', { newURL: 'https://www.youtube.com/tv#/search' }));
+    t(n('Sound only stays on behind the search'), env.shown() && audioOnly());
+    // At its end the video goes back to the start.
+    env.video.__at = 199.8;
+    let sought = null;
+    Object.defineProperty(env.video, 'currentTime', { configurable: true, get: () => env.video.__at, set: (v) => { sought = v; env.video.__at = v; } });
+    await wait(300);
+    t(n('...and the video still repeats'), sought === 0, String(sought));
+    // Past the last moment to go back (a slow TV drawing the results): it ended first.
+    Object.defineProperty(env.video, 'ended', { configurable: true, get: () => env.video.__at >= 200 });
+    for (const at of [200, 199.8]) {
+      sought = null;
+      env.video.__at = at;
+      if (at === 200) env.video.dispatchEvent(new env.win.Event('ended'));
+      await wait(450);
+      t(n(`...${at === 200 ? 'also once it has ended' : 'and again after that'}`), sought === 0 && env.shown(), String(sought));
+    }
+    await env.page('BROWSE');
+    sought = null;
+    env.video.play();
+    env.video.__at = 199.8;
+    await wait(300);
+    t(n('...on Home both have ended'), !audioOnly() && sought === null, `${audioOnly()} ${sought}`);
+  }
+
+  // An address of YouTube's changes with its page, and the event comes after both (youtube.com/tv, 2026-12-22).
+  const goTo = async (env, hash, name) => {
+    const oldURL = env.win.location.href;
+    env.win.history.replaceState(null, '', hash);
+    if (name) await env.page(name);
+    env.win.dispatchEvent(new env.win.HashChangeEvent('hashchange', { oldURL, newURL: env.win.location.href }));
+  };
+  // A playlist's address names no video (seen there too).
+  const LIST = '#/watch?list=PL0123456789';
+  const OTHER_LIST = '#/watch?list=PL9876543210';
+
+  // Where the video is left from the search, Sound only ends: the next picture must show.
+  for (const [how, ends, to, from = '#/watch?v=abcdefghijk'] of [
+    ['back', false, '#/watch?v=abcdefghijk'], ['back to a playlist', false, LIST, LIST],
+    ['back to a playlist, the address after the page', false, LIST, LIST],
+    ['a result', true, '#/watch?v=zyxwvutsrqp'], ['a playlist', true, LIST], ['another playlist', true, OTHER_LIST, LIST],
+    ['unknown', true, '#/watch?v=zyxwvutsrqp'], ['a short', true, '#/shorts'], ['over', true], ['off', true]
+  ]) {
+    const env = await boot({ shortcut_key_4: 'audio_only' });
+    const audioOnly = () => env.doc.documentElement.classList.contains('foxtended-audio-only');
+    await goTo(env, from);
+    env.doc.getElementById('ytlr-player__player-container-player').getVideoData = () => (how === 'unknown' ? null : { video_id: 'abcdefghijk', isLive: false });
+    env.key(52);
+    await wait(30);
+    await goTo(env, '#/search', 'SEARCH');
+    t(n(`Sound only on, behind the search, then ${how} (precondition)`), audioOnly() === (how !== 'unknown') && env.shown());
+    if (how === 'over') {
+      env.video.__ended = true;
+      env.video.dispatchEvent(new env.win.Event('ended'));
+    } else if (how === 'off') setting(env.win, 'searchOverVideo').set(false);
+    else {
+      if (/after the page/.test(how)) await env.page('WATCH');
+      await goTo(env, to, how === 'a short' ? 'SHORTS' : 'WATCH');
+    }
+    for (let i = 0; i < 100 && audioOnly() === ends; i++) await wait(30);
+    t(n(`...Sound only ${ends ? 'has ended' : 'is still on'}`), audioOnly() === !ends);
+  }
+
+  // Over, and the next one of its playlist plays at once; or unloaded by YouTube at once: it says no more that it has ended.
+  {
+    const env = await boot();
+    let playing = 'abcdefghijk';
+    env.doc.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ video_id: playing });
+    await env.page('SEARCH');
+    env.later(3100);
+    env.video.pause();
+    await wait(30);
+    // The look 0.3 s after an end runs at once.
+    const looks = [];
+    const realSetTimeout = env.win.setTimeout;
+    env.win.setTimeout = (cb, ms, ...rest) => (ms === 300 ? looks.push(cb) : realSetTimeout.call(env.win, cb, ms, ...rest));
+    const over = (media) => {
+      media.dispatchEvent(new env.win.Event('ended'));
+      for (const look of looks.splice(0)) look();
+    };
+    over(env.doc.body.appendChild(env.doc.createElement('audio')));
+    t(n('another sound over while the viewer has the video paused: the search stays over it'),
+      env.video.paused && env.shown() && env.previews() !== OWN, env.previews());
+    over(env.video);
+    t(n('the video over and unloaded: the search page as YouTube draws it, previews back'), !env.shown() && env.previews() === OWN, env.previews());
+    await env.page('WATCH');
+    env.video.play();
+    await wait(30);
+    await env.page('SEARCH');
+    over(env.video);
+    t(n('over, and playing again by then (Repeat Video): the search stays over it'), env.shown() && env.previews() !== OWN, env.previews());
+    playing = 'zyxwvutsrqp';
+    over(env.video);
+    t(n('...another video by then: the search page as YouTube draws it, previews back'), !env.shown() && env.previews() === OWN, env.previews());
+  }
+
+  // The player is let go on Home, not for the search; back from it, the video is no preview carried over:
+  // Force Max Quality turned on then raises it.
+  {
+    const env = await boot({ forceQuality: 'off' });
+    const player = env.doc.getElementById('ytlr-player__player-container-player');
+    const calls = [];
+    let onState = null;
+    const go = (name, hash) => goTo(env, hash, name);
+    env.win.history.replaceState(null, '', '#/watch?v=abcdefghijk');
+    Object.assign(player, {
+      getVideoData: () => ({ video_id: 'abcdefghijk', isLive: false }), getPlayerState: () => 1, isInline: () => false,
+      getAvailableQualityLevels: () => ['hd1080', 'hd720', 'auto'], getPlaybackQuality: () => 'hd720', getPlaybackQualityLabel: () => '720p',
+      setPlaybackQualityRange: (q) => calls.push('range:' + q), setPlaybackQuality() { }, pauseVideo() { }, playVideo() { },
+      addEventListener: (type, fn) => { if (type === 'onStateChange') { calls.push('attach'); onState = fn; } },
+      removeEventListener: (type) => { if (type === 'onStateChange') calls.push('detach'); }
+    });
+    Object.defineProperty(env.video, 'currentSrc', { configurable: true, value: 'blob:video' });
+    for (let i = 0; i < 100 && !calls.length; i++) await wait(30);
+    t(n('the player is attached (precondition)'), calls.join() === 'attach', calls.join());
+    await env.page('SEARCH');
+    env.video.dispatchEvent(new env.win.Event('playing'));
+    await env.page('WATCH');
+    t(n('...and stays so through a search over the video'), calls.join() === 'attach', calls.join());
+    setting(env.win, 'forceQuality').pick('Max');
+    for (let i = 0; i < 100 && calls.length < 2; i++) await wait(30);
+    t(n('...Force Max Quality turned on after it raises the video'), calls.includes('range:hd1080'), calls.join());
+    // Another video, opened from the search and not raised yet: not while the search is over it, as a
+    // raise can load it again.
+    player.getVideoData = () => ({ video_id: 'zyxwvutsrqp', isLive: false });
+    calls.length = 0;
+    await go('SEARCH', '#/search');
+    onState(1);
+    await wait(100);
+    t(n('...nothing is raised during the search'), calls.length === 0, calls.join());
+    // No state event tells of it: the video plays on. Should the address change after the page:
+    await env.page('WATCH');
+    env.win.history.replaceState(null, '', '#/watch?v=zyxwvutsrqp');
+    env.win.dispatchEvent(new env.win.HashChangeEvent('hashchange'));
+    for (let i = 0; i < 100 && !calls.length; i++) await wait(30);
+    t(n('...back from it, it is'), calls.join() === 'range:hd1080', calls.join());
+    // Still at 720p (a slow line): once more after the next search, then no more, each one would reload it.
+    for (const [label, count] of [['next', 1], ['one after', 0]]) {
+      calls.length = 0;
+      await go('SEARCH', '#/search');
+      await go('WATCH', '#/watch?v=zyxwvutsrqp');
+      await wait(50);
+      t(n(`...still low after the ${label} search: raised ${count} times`), calls.length === count, calls.join());
+    }
+    // A result opened while the player still has the video before it: that one is left alone.
+    player.getVideoData = () => ({ video_id: 'thirdvideo1', isLive: false });
+    calls.length = 0;
+    await go('SEARCH', '#/search');
+    onState(1);
+    await go('WATCH', '#/watch?v=fourthvideo');
+    await wait(50);
+    t(n('...a result opened: nothing is done to the video before it'), calls.length === 0, calls.join());
+    // The same from a playlist's page, whose address names no video.
+    for (const [to, count] of [[LIST, 1], [OTHER_LIST, 0]]) {
+      await go('WATCH', LIST);
+      player.getVideoData = () => ({ video_id: 'listvideo0' + count, isLive: false });
+      calls.length = 0;
+      await go('SEARCH', '#/search');
+      onState(1);
+      t(n(`a playlist's video, not raised yet: nothing during the search (${count})`), calls.length === 0, calls.join());
+      await go('WATCH', to);
+      for (let i = 0; i < 10 && calls.length < count; i++) await wait(30);
+      t(n(`...${count ? 'back from it, it is' : 'another playlist opened: nothing is done to the video before it'}`), calls.length === count, calls.join());
+    }
+    await env.page('BROWSE');
+    t(n('...on Home it is let go'), calls.includes('detach'), calls.join());
+  }
+
   {
     const env = await boot();
     await env.page('SEARCH');
@@ -313,6 +495,7 @@ run(async () => {
     t(n('paused by the viewer during the search: stays paused, in view'), env.video.paused && env.shown());
     env.video.__ended = true;
     env.video.dispatchEvent(new env.win.Event('ended'));
+    for (let i = 0; i < 100 && env.shown(); i++) await wait(30);
     t(n('the video over: the search page as YouTube draws it, previews back'), !env.shown() && env.previews() === OWN);
   }
 

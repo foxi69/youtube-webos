@@ -84,6 +84,12 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.x'
+      - name: Switch to main
+        # Before the files are written: on a second run for the same release main
+        # already names it, and git refuses to switch over changed files.
+        run: |
+          git fetch origin main
+          git checkout -B main FETCH_HEAD
       - name: Generate repo.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -91,10 +97,8 @@ jobs:
         run: |
           import json
           import os
-          import subprocess
           import sys
           import urllib.request
-          import hashlib
           
           # --- CONFIGURATION ---
           APP_INFO_PATH = 'assets/appinfo.json' 
@@ -126,8 +130,8 @@ jobs:
           # and leave [Unreleased] out: without the section, people would be offered
           # an update that says nothing about itself.
           version = release_data['tag_name'].lstrip('v')
-          subprocess.run(['git', 'fetch', '--depth=1', 'origin', 'main'], check=True)
-          changelog = subprocess.run(['git', 'show', 'FETCH_HEAD:CHANGELOG.md'], check=True, capture_output=True).stdout.decode('utf-8')
+          with open('CHANGELOG.md', encoding='utf-8') as f:
+              changelog = f.read()
           if f"## [{version}] - " not in changelog:
               print(f"::error::CHANGELOG.md on main has no section for {version}. Add it, then press Re-run all jobs on this run.")
               sys.exit(1)
@@ -141,17 +145,9 @@ jobs:
 
           def create_package(asset):
               ipk_url = asset['browser_download_url']
-              print(f"Downloading IPK from {ipk_url}")
-              
-              try:
-                  req = urllib.request.Request(ipk_url)
-                  with urllib.request.urlopen(req) as response:
-                      ipk_data = response.read()
-                      sha256_hash = hashlib.sha256(ipk_data).hexdigest()
-              except Exception as e:
-                  print(f"Failed to download asset: {e}")
-                  return None
-              
+              # GitHub's own hash of the upload: the download address can still
+              # serve the package this run has just replaced.
+              sha256_hash = asset['digest'].split(':', 1)[1]
               print(f"SHA256: {sha256_hash}")
               
               # Default values
@@ -204,8 +200,6 @@ jobs:
           # repo-webos22.json had a package of its own up to 0.12; whoever added that
           # link gets the one package there is now.
           pkg = create_package(asset)
-          if not pkg:
-              sys.exit(1)
           write_repo('repo.json', pkg)
           write_repo('repo-webos22.json', pkg)
           # The bare manifest, which webosbrew's own repository reads.
@@ -221,10 +215,6 @@ jobs:
         run: |
           git config --global user.name 'GitHub Actions'
           git config --global user.email 'actions@github.com'
-
-          # Checkout the main branch explicitly
-          git fetch origin main
-          git checkout main
 
           # Add and commit changes
           git add repo*.json homebrew/manifest.json

@@ -1,8 +1,9 @@
 /**
  * DeArrow's settings and memory (src/dearrow/index.js) against the built
  * bundle: the logo switch alone redraws the badges without deciding anything
- * again; the thumbnail copies at their budget make DeArrow start over (YouTube's
- * own back on screen, then the videos decided anew); a player response is not
+ * again; the thumbnail copies at their budget are dropped (YouTube's own back on
+ * screen, then the videos decided anew from the answers kept), and of too many
+ * videos the oldest; titles with emoji on webOS 3 and 4; a player response is not
  * looked at; and a key press brings a tile drawn since the answer in line.
  *
  * dearrow-test checks the lookups, titles, thumbnails and DeArrow switched
@@ -58,6 +59,8 @@ function boot(cfg, { copySize = 1000 } = {}) {
   const known = new Set();
   // Casual votes by video id: [{ id, count, title }] in the branding answer.
   const casual = new Map();
+  // Crowdsourced titles other than "Calm <id>", by video id.
+  const crowd = new Map();
   // Titles as uploaded, by video id, for YouTube's oEmbed answer.
   const uploaded = new Map();
   // Video ids whose next oEmbed request fails (no connection), once each.
@@ -76,21 +79,27 @@ function boot(cfg, { copySize = 1000 } = {}) {
     const answer = {};
     known.forEach((id) => {
       if (prefixOf(id) === prefix) {
-        answer[id] = { titles: [{ title: 'Calm ' + id, original: false, votes: 1 }], thumbnails: [{ timestamp: 12.5, original: false, votes: 1 }] };
+        answer[id] = { titles: [{ title: crowd.get(id) || 'Calm ' + id, original: false, votes: 1 }], thumbnails: [{ timestamp: 12.5, original: false, votes: 1 }] };
         if (casual.has(id)) answer[id].casualVotes = casual.get(id);
       }
     });
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(answer) });
   };
-  win.Image = class {
-    set src(url) {
-      images.push(url);
-      this._src = url;
-      this.naturalWidth = 1280;
-      this.naturalHeight = 720;
-      setTimeout(() => this.onload && this.onload(), 0);
-    }
-    get src() { return this._src; }
+  // A real element, as the emoji fix puts it on the page.
+  win.Image = function () {
+    const img = win.document.createElement('img');
+    return Object.defineProperties(img, {
+      src: {
+        set(url) {
+          images.push(url);
+          img._src = url;
+          setTimeout(() => img.onload && img.onload(), 0);
+        },
+        get: () => img._src
+      },
+      naturalWidth: { get: () => (img._src ? 1280 : 0) },
+      naturalHeight: { get: () => (img._src ? 720 : 0) }
+    });
   };
   win.HTMLCanvasElement.prototype.getContext = function () {
     const canvas = this;
@@ -119,7 +128,9 @@ function boot(cfg, { copySize = 1000 } = {}) {
   page.evaluate();
   const parse = (obj) => win.JSON.parse(win.JSON.stringify(obj));
   const toggle = (key, on) => setting(win, key).set(on);
-  return { win, errors, fetched, images, parse, toggle, known, casual, uploaded, oembedFails };
+  /** Runs the animation frames asked for so far. */
+  const frame = () => { const q = rafQ; rafQ = []; for (const cb of q) cb(0); };
+  return { win, errors, fetched, images, parse, toggle, known, casual, crowd, uploaded, oembedFails, frame };
 }
 
 function tile(id, title) {
@@ -203,7 +214,7 @@ run(async () => {
   {
     // Copies of a third of the budget each: the fourth fills it.
     const copySize = modern ? 17 * 1024 * 1024 : Math.ceil(4 * 1024 * 1024 / 3);
-    const { win, fetched, parse, known } = boot({}, { copySize });
+    const { win, fetched, images, parse, known } = boot({}, { copySize });
     const ids = [];
     const prefixes = new Set();
     for (let i = 0; ids.length < 4; i++) {
@@ -218,14 +229,74 @@ run(async () => {
     t('four videos decided, their copies kept', allCopied && shownTitle(el) === 'Calm ' + ids[0],
       `${shownTitle(el)} / ${thumbUrls().map((url) => url.slice(0, 40)).join(' ')}`);
     const asked = fetched.length;
-    // The next response finds the copies at their budget: everything starts over.
+    const loaded = images.length;
+    // The next response finds the copies at their budget: they go, the answers stay.
     const next = parse(browse([tile(ids[0], 'Loud ' + ids[0])]));
     t('at the budget, the next response finds YouTube\'s own title on the tile on screen and in the stored response',
       shownTitle(el) === 'Loud ' + ids[0] && tileTitle(itemsOf(first)[0]) === 'Loud ' + ids[0],
       `${shownTitle(el)} / ${tileTitle(itemsOf(first)[0])}`);
     await waitFor(() => tileTitle(itemsOf(next)[0]) === 'Calm ' + ids[0], 2000);
-    t('then the video is looked up and decided anew', tileTitle(itemsOf(next)[0]) === 'Calm ' + ids[0] && fetched.length > asked,
-      `${tileTitle(itemsOf(next)[0])}, ${fetched.length - asked} requests`);
+    await waitFor(() => images.length > loaded, 2000);
+    t('then the video is decided anew, its thumbnail made again, from the answer DeArrow gave before',
+      tileTitle(itemsOf(next)[0]) === 'Calm ' + ids[0] && images.length === loaded + 1 && fetched.length === asked,
+      `${tileTitle(itemsOf(next)[0])}, ${images.length - loaded} images, ${fetched.length - asked} requests`);
+    win.close();
+  }
+
+  // ---- Too many videos remembered ----
+  {
+    const { win, parse, known } = boot({});
+    known.add('oldestvideo');
+    known.add('cachedvideo');
+    const filler = [];
+    for (let i = 0; i < 998; i++) filler.push(tile('filler' + String(i).padStart(5, '0'), 'Filler'));
+    const first = parse(browse([tile('oldestvideo', 'Loud oldest')].concat(filler, [tile('cachedvideo', 'Loud cached')])));
+    const seen = await waitFor(() => tileTitle(itemsOf(first)[999]) === 'Calm cachedvideo' && tileTitle(itemsOf(first)[0]) === 'Calm oldestvideo', 20000);
+    t('a thousand videos known (precondition)', seen);
+    parse(browse([tile('onevideomor', 'One more')]));
+    // Back to a page YouTube kept: drawn again with no response of its own.
+    const cached = render(win, 'cachedvideo', 'Loud cached');
+    const oldest = render(win, 'oldestvideo', 'Loud oldest');
+    win.document.dispatchEvent(new win.KeyboardEvent('keydown', { bubbles: true }));
+    await waitFor(() => shownTitle(cached) === 'Calm cachedvideo', 2000);
+    t('one more: a video of a page gone back to still gets DeArrow\'s title', shownTitle(cached) === 'Calm cachedvideo', shownTitle(cached));
+    await waitFor(() => shownTitle(oldest) === 'Calm oldestvideo', 2000);
+    t('...one of the first page too', shownTitle(oldest) === 'Calm oldestvideo', shownTitle(oldest));
+    parse(browse([tile('twovideosmo', 'Two more')]));
+    t('...and the next response puts no original back: the older ones were let go', shownTitle(cached) === 'Calm cachedvideo', shownTitle(cached));
+    win.close();
+  }
+
+  // ---- Emoji on webOS 3 and 4 (Emoji Fix) ----
+  {
+    const { win, parse, known, crowd, frame } = boot({ enableLegacyEmojiFix: true, dearrowCleanEmojis: false });
+    known.add('emojititle1');
+    crowd.set('emojititle1', 'Calm \u{1F525} boat');
+    const plain = (el) => shownTitle(el).replace(/[\u200B\u200C]/g, '');
+    const drawnAs = (el) => Array.prototype.map.call(el.querySelectorAll('yt-formatted-string img'), (img) => img.alt).join();
+    // As YouTube draws it from the response, the emoji marked for the fix (webOS 3 and 4 only).
+    const mark = (emoji) => (modern ? emoji : '\u200B' + emoji + '\u200C');
+    const el = render(win, 'emojititle1', `Loud ${mark('\u{1F600}')} day`);
+    const own = el.querySelector('yt-formatted-string').firstChild;
+    await wait(20);
+    frame();
+    t('emoji: YouTube\'s title, its emoji ' + (modern ? 'as text' : 'drawn as an image') + ' (precondition)',
+      plain(el) === 'Loud \u{1F600} day' && drawnAs(el) === (modern ? '' : '\u{1F600}'), `${plain(el)} [${drawnAs(el)}]`);
+    const r = parse(browse([tile('emojititle1', 'Loud \u{1F600} day')]));
+    await waitFor(() => plain(el) === 'Calm \u{1F525} boat', 2000);
+    await wait(20);
+    frame();
+    t('emoji: DeArrow\'s title in its place, its emoji ' + (modern ? 'as text' : 'drawn too'),
+      plain(el) === 'Calm \u{1F525} boat' && drawnAs(el) === (modern ? '' : '\u{1F525}'), `${plain(el)} [${drawnAs(el)}]`);
+    t('emoji: ' + (modern ? 'as it is' : 'marked for the fix') + ' in the stored response', tileTitle(itemsOf(r)[0]) === `Calm ${mark('\u{1F525}')} boat`,
+      JSON.stringify(tileTitle(itemsOf(r)[0])));
+    // YouTube reuses the tile for another video: it writes into its own text node.
+    el.querySelector('ytlr-thumbnail-details').style.backgroundImage = 'url("https://i.ytimg.com/vi/othervideo1/hqdefault.jpg")';
+    own.nodeValue = 'Another video';
+    await wait(20);
+    frame();
+    t('emoji: the tile reused for another video shows that one\'s title alone', plain(el) === 'Another video' && drawnAs(el) === '',
+      `${plain(el)} [${drawnAs(el)}]`);
     win.close();
   }
 

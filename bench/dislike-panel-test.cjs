@@ -454,6 +454,32 @@ run(async () => {
     t(n('leaving a video stops its retries'), b.asked.vidAAAAAAAA === 1, String(b.asked.vidAAAAAAAA));
   }
 
+  {
+    // A playlist's address can name no video: the player says which one plays.
+    const b = await boot(() => 11, { hash: '/watch?list=PL0123456789A' });
+    const { win } = b;
+    const player = win.document.createElement('div');
+    player.id = 'ytlr-player__player-container-player';
+    let playing = '';
+    player.getVideoData = () => ({ video_id: playing });
+    win.document.body.appendChild(player);
+    const plays = async (id) => {
+      playing = id;
+      win.dispatchEvent(new win.CustomEvent('yt-player-state-change', { detail: { state: 1, videoId: id } }));
+      await wait(30);
+    };
+    t(n('a playlist with no video in its address: nothing is asked while the player has none'), b.requests.length === 0, b.requests.join());
+    await plays('vidAAAAAAAA');
+    t(n('...once the player has one, its dislikes are asked for'), b.requests.join() === 'vidAAAAAAAA', b.requests.join());
+    await plays('vidAAAAAAAA');
+    t(n('...once'), b.requests.join() === 'vidAAAAAAAA', b.requests.join());
+    await plays('vidBBBBBBBB');
+    t(n('...and those of the next one'), b.requests.join() === 'vidAAAAAAAA,vidBBBBBBBB', b.requests.join());
+    await go(win, '#/');
+    await plays('vidCCCCCCCC');
+    t(n('...not those of a preview on Home'), b.requests.join() === 'vidAAAAAAAA,vidBBBBBBBB' && !b.ryd(), b.requests.join());
+  }
+
   // ---- Compact layout, Likes found by its label, no Likes ----
   {
     const b = await boot(() => 1234567);

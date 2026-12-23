@@ -36,7 +36,8 @@ const pressKey = (win) => trustedKey(win, 0);
 // viewer's pick of an earlier session, or with oldOwn the speed cap that
 // session asked for (stored by the controller) half a second, or that many ms,
 // before.
-function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = false, reloadTrack, oldRecord, oldOwn = false } = {}) {
+// search: Search over the video is on, and the video plays, 10 s in.
+function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = false, reloadTrack, oldRecord, oldOwn = false, search = false } = {}) {
   const { win, frames, errors } = bootPage({
     code: bundle,
     // The whole page: no doctype and no <ytlr-app>.
@@ -51,7 +52,8 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
     frameTime: 0,
     config: {
       enableAdBlock: false, enableSponsorBlock: false, enableReturnYouTubeDislike: false,
-      thumbnailQuality: 'off', enableAutoLogin: false, forceQuality: typeof force === 'string' ? force : force ? 'max' : 'off'
+      thumbnailQuality: 'off', enableAutoLogin: false, forceQuality: typeof force === 'string' ? force : force ? 'max' : 'off',
+      searchOverVideo: search
     },
     fetch: () => Promise.reject(new Error('offline')),
     beforeEval(win) {
@@ -59,6 +61,14 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
       win.AudioDecoder = class { };
       win.AudioContext = class { };
       win.MediaSource = class { addSourceBuffer() { } };
+      if (search) {
+        win.localStorage.setItem('yt.leanback.default::inline-playback-enabled', '{"data":true,"creation":1}');
+        Object.defineProperties(win.HTMLMediaElement.prototype, {
+          paused: { configurable: true, get: () => false },
+          currentTime: { configurable: true, get: () => 10, set() { } },
+          play: { configurable: true, value: () => win.Promise.resolve() }
+        });
+      }
       // Written here, not as `storage`: the times are read just before the bundle runs.
       if (oldRecord) {
         win.localStorage.setItem('yt-player-quality', JSON.stringify({
@@ -122,6 +132,13 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
   return {
     win, p, log, errors, speed: win.foxtendedSpeed, pump,
     emit(next) { state = next; if (onStateChange) onStateChange(next); },
+    // To another page; true when the search lies over the video there.
+    async go(page, hash) {
+      win.history.replaceState(null, '', hash);
+      win.document.body.className = 'WEB_PAGE_TYPE_' + page;
+      await sleep(30);
+      return win.document.documentElement.classList.contains('foxtended-search-over-video');
+    },
     // YouTube's own choice, with no record written (no range call).
     setQuality(q) { quality = q; }
   };
@@ -348,6 +365,42 @@ run(async () => {
       await sleep(900);
       t(n('pick right after Force: the 480p pick is the viewer\u2019s, kept above 1x'),
         speed.keepsQuality(p) === true && log.ranges[log.ranges.length - 1] === 'large', log.ranges.join());
+    }
+    win.close();
+  }
+  // A level picked on one video at 1x, then 1.5x: the next video is capped there, and that record is no
+  // pick made on it. Opened again at 1x it is raised; the video with the pick is not.
+  for (const [pick, cap] of [[2160, 'hd1080'], [720, 'hd720']]) {
+    const n = (text) => `${pick}p picked, then 1.5x for the next video: ${text}`;
+    const { win, p, log, speed, emit, setQuality, pump } = boot(0, { force: 'max' });
+    t(n('precondition: the speed feature is installed'), !!speed);
+    if (speed) {
+      win.dispatchEvent(new win.CustomEvent('yt-navigate-finish', { detail: { pageType: 'watch' } }));
+      await sleep(300);
+      // A few ms apart: the times are whole ms, and the order is what is tested.
+      const open = async (id, quality) => {
+        await sleep(5);
+        p.videoId = id;
+        setQuality(quality);
+        log.ranges.length = 0;
+        emit(-1);
+        await sleep(5);
+        emit(3); emit(1); pump(); pump();
+      };
+      await open('pickedvid01', 'hd2160');
+      pressKey(win);
+      await sleep(5);
+      writeQuality(win, pick, 1080);
+      setQuality('hd' + pick);
+      speed.setSpeed(1.5, { immediate: true });
+      await open('cappedvid01', 'hd2160');
+      t(n('precondition: the next video is capped'), log.ranges.join() === cap, log.ranges.join());
+      await open('thirdvideo1', 'hd2160');
+      speed.setSpeed(1, { immediate: true });
+      await open('cappedvid01', 'hd720');
+      t(n('...opened again at 1x it is raised'), log.ranges[0] === 'hd2160', log.ranges.join());
+      await open('pickedvid01', 'hd720');
+      t(n('...the one with the pick is left alone'), log.ranges.length === 0, log.ranges.join());
     }
     win.close();
   }
@@ -796,6 +849,86 @@ run(async () => {
     }
     win.close();
   }
+  // The search open over a video at 1.5x: it plays on, and so does all the speed keeps for it.
+  for (const when of ['before', 'during']) {
+    // Up to 480p chosen during the search, or before it while the player could not take it.
+    const n = (name) => `limit chosen ${when} the search at 1.5x: ${name}`;
+    const { win, p, log, speed, emit, go } = boot(0, { force: true, search: true });
+    t(n('precondition: the speed feature is installed'), !!speed);
+    if (speed) {
+      speed.setSpeed(1.5, { immediate: true });
+      // Set before and after the load for the speed, and again once the video plays.
+      t(n('precondition: capped at 1080p'), await until(() => log.ranges.join() === 'hd1080,hd1080,hd1080', 2000), log.ranges.join());
+      log.ranges.length = 0;
+      const search = () => go('SEARCH', '#/search');
+      if (when === 'during') t(n('precondition: the search lies over the video'), await search());
+      // The row's settle timers (600 ms), run by hand.
+      const held = new Map();
+      const { setTimeout: realSet, clearTimeout: realClear } = win;
+      win.setTimeout = (fn, ms, ...args) => {
+        if (ms !== 600) return realSet.call(win, fn, ms, ...args);
+        held.set(-1 - held.size, fn);
+        return -held.size;
+      };
+      win.clearTimeout = (id) => { if (held.has(id)) held.set(id, null); else realClear.call(win, id); };
+      t(n('precondition: Up to 480p chosen'), setting(win, 'forceQuality').stepTo('Up to 480p') === 'Up to 480p');
+      Object.assign(win, { setTimeout: realSet, clearTimeout: realClear });
+      const setRange = p.setPlaybackQualityRange;
+      let threw = 0;
+      if (when === 'before') p.setPlaybackQualityRange = () => { threw++; throw new Error('between two videos'); };
+      for (const fn of held.values()) if (fn) fn();
+      p.setPlaybackQualityRange = setRange;
+      if (when === 'before') {
+        t(n('precondition: the player did not take it'), threw === 1 && log.ranges.length === 0, `${threw} ${log.ranges.join()}`);
+        t(n('precondition: the search lies over the video'), await search());
+        emit(1);
+      }
+      await go('WATCH', '#/watch?v=abcdefghijk');
+      emit(1);
+      t(n('it applies, once'), log.ranges.join() === 'large', log.ranges.join());
+    }
+    win.close();
+  }
+  {
+    // Back to 1x, and the search opened before the key wait (800 ms) is over: loaded again behind it.
+    // Without that the video goes on with no sound: the engine's is let go by then.
+    const { win, log, speed, go } = boot(0, { search: true });
+    t('speed key, then the search: precondition: the speed feature is installed', !!speed);
+    if (speed) {
+      speed.setSpeed(1.5, { immediate: true });
+      log.loads.length = 0;
+      speed.setSpeed(1);
+      t('speed key, then the search: precondition: open over the video, no reload yet', await go('SEARCH', '#/search') && log.loads.length === 0, log.loads.join());
+      t('speed key, then the search: loaded again at the new speed', await until(() => log.loads.length === 1, 2000), log.loads.join());
+    }
+    win.close();
+  }
+  {
+    // 480p picked on one video holds on the next one, at 1.5x and back at 1x; a search over it changes nothing.
+    const { win, p, log, speed, emit, setQuality, pump, go } = boot(480, { force: true, search: true });
+    t('pick held, then the search: precondition: the speed feature is installed', !!speed);
+    if (speed) {
+      speed.setSpeed(1.5, { immediate: true });
+      await sleep(5);
+      p.videoId = 'heldvideo01';
+      setQuality('hd2160');
+      emit(-1); emit(3); emit(1);
+      speed.setSpeed(1, { immediate: true });
+      emit(1); pump(); pump();
+      t('pick held, then the search: precondition: held at 480p at 1x', speed.keepsQuality(p) && log.ranges[log.ranges.length - 1] === 'large', log.ranges.join());
+      log.ranges.length = 0;
+      t('pick held, then the search: precondition: the search lies over the video', await go('SEARCH', '#/search'));
+      await go('WATCH', '#/watch?v=heldvideo01');
+      emit(1); pump(); pump();
+      t('pick held, then the search: still held', speed.keepsQuality(p) && log.ranges.length === 0, log.ranges.join());
+      // Its control: left for Home and opened again, it is raised as any other.
+      await go('BROWSE', '#/');
+      await go('WATCH', '#/watch?v=heldvideo01');
+      const raised = await until(() => { emit(1); pump(); pump(); return log.ranges.length > 0; }, 2000);
+      t('pick held: ...left and opened again, it is raised', raised && log.ranges[0] === 'hd2160', log.ranges.join());
+    }
+    win.close();
+  }
   {
     const { win, p, speed, emit } = boot(720, { manualPlayback: true });
     speed.setSpeed(1.5, { immediate: true });
@@ -865,7 +998,7 @@ run(async () => {
     const { win, speed, log } = boot(2160, { lateRecord: true });
     speed.setSpeed(1.5, { immediate: true });
     await sleep(900);
-    t('the cap is set again once the reload plays', log.ranges.join() === 'hd1080,hd1080', log.ranges.join());
+    t('the cap is set again once the reload plays', log.ranges.join() === 'hd1080,hd1080,hd1080', log.ranges.join());
     log.ranges.length = 0;
     speed.setSpeed(1, { immediate: true });
     t('back at 1x a 2160p pick returns, not the cap recorded late', log.ranges.join() === 'hd2160', log.ranges.join());
@@ -985,7 +1118,7 @@ run(async () => {
     const { win, log, speed } = boot(0, { oldRecord: 720 });
     speed.setSpeed(1.5, { immediate: true });
     await sleep(900);
-    t('720p picked in an earlier session: the cap above 1x is 720p', log.ranges.join() === 'hd720,hd720',
+    t('720p picked in an earlier session: the cap above 1x is 720p', log.ranges.join() === 'hd720,hd720,hd720',
       log.ranges.join());
     t('the kept 720p is not stored as the speed\'s own cap for the next run',
       !/hd720/.test(win.localStorage.getItem('foxtended-speed-own-range') || ''), win.localStorage.getItem('foxtended-speed-own-range'));
@@ -1224,10 +1357,10 @@ run(async () => {
     // A 720p pick; the reloaded video plays, then falls to 480p while its watch runs.
     const { win, speed, log, setQuality } = boot(720);
     speed.setSpeed(1.5, { immediate: true });
-    // The reload's own caps first (at the reload, then as it plays), so the
-    // hd720 after the fall can only come from the watch.
-    for (let i = 0; i < 40 && log.ranges.length < 2; i++) await sleep(50);
-    t('the reload is capped at the 720p pick as it plays', log.ranges.join() === 'hd720,hd720', log.ranges.join());
+    // The reload's own caps first (before and after the load, then as it plays),
+    // so the hd720 after the fall can only come from the watch.
+    for (let i = 0; i < 40 && log.ranges.length < 3; i++) await sleep(50);
+    t('the reload is capped at the 720p pick as it plays', log.ranges.join() === 'hd720,hd720,hd720', log.ranges.join());
     log.ranges.length = 0;
     setQuality('large');
     await sleep(2600);
@@ -1240,7 +1373,7 @@ run(async () => {
     b.win.addEventListener('error', (e) => errors.push(e.message));
     b.speed.setSpeed(1.5, { immediate: true });
     await sleep(900);
-    t('a level list that is not an array: capped at the pick, nothing thrown', b.log.ranges.join() === 'hd720,hd720' && !errors.length,
+    t('a level list that is not an array: capped at the pick, nothing thrown', b.log.ranges.join() === 'hd720,hd720,hd720' && !errors.length,
       `${b.log.ranges.join()} ${errors.join()}`);
     b.win.close();
   }
@@ -1301,6 +1434,81 @@ run(async () => {
     emit(1); pump(); pump();
     await sleep(900);
     t('a raise on the reloaded video keeps the reload restoring the subtitles', p.track === EN, JSON.stringify(p.track));
+    win.close();
+  }
+  // On a TV a load forgets the range asked before it: the player starts at a level of its own (1440p, with 1080p
+  // recorded), and the cap asked once it plays then loads the video a second time (webOS 26, a 4K video). Asked
+  // before the player has picked a format, the cap holds from the start: one load.
+  const countStreams = ({ win, p, setQuality }) => {
+    const streams = [];
+    let range = null;
+    let plays = null;
+    const start = (level) => { plays = level; streams.push(level); setQuality(level); };
+    const setRange = p.setPlaybackQualityRange;
+    p.setPlaybackQualityRange = function (level) {
+      setRange.call(this, level);
+      range = level;
+      if (plays && plays !== level) start(level);
+    };
+    const load = p.loadVideoById;
+    p.loadVideoById = function (...args) {
+      range = plays = null;
+      load.apply(this, args);
+      win.setTimeout(() => start(range || 'hd1440'), 100);
+    };
+    return streams;
+  };
+  for (const [name, pick, force, level] of [
+    ['no pick', 0, false, 'hd1080'], ['Max', 0, true, 'hd1080'], ['a 720p pick', 720, false, 'hd720'], ['Up to 480p', 0, 'up480', 'large']
+  ]) {
+    const b = boot(pick, { force });
+    const streams = countStreams(b);
+    // The subtitles are put back right after the cap asked as it plays: by then a second load would have begun.
+    const played = async () => { b.log.sets.length = 0; return until(() => b.log.sets.length > 0, 3000); };
+    b.speed.setSpeed(1.5, { immediate: true });
+    t(`to 1.5x, ${name}: precondition: the reloaded video has played`, await played() && b.log.reloads === 1, String(b.log.reloads));
+    t(`to 1.5x, ${name}: loaded once, at ${level}`, streams.join() === level, streams.join());
+    // As a limit raised at 1.5x loads it (Best quality).
+    streams.length = 0;
+    b.speed.reloadInPlace(level);
+    t(`loaded again at 1.5x, ${name}: precondition: it has played`, await played() && b.log.reloads === 2, String(b.log.reloads));
+    t(`loaded again at 1.5x, ${name}: once too, at ${level}`, streams.join() === level, streams.join());
+    b.win.close();
+  }
+  // The player reports a state while the range call still runs, its record
+  // written: that record is the app's own at once, or it reads as the viewer's
+  // pick, and a change of Best quality does nothing (seen on a TV, 2026-12-23).
+  // A pick of the viewer's before the call stays theirs.
+  for (const pick of [false, true]) {
+    const n = (text) => `a state event during the range call, ${pick ? 'a 480p pick' : 'no pick'}: ${text}`;
+    const { win, p, log, speed, emit, setQuality, pump } = boot(0, { force: 'up1080' });
+    t(n('precondition: Up to 1080p set first'), await until(() => { pump(); return log.ranges.join() === 'hd1080'; }, 2000), log.ranges.join());
+    pump();
+    speed.setSpeed(1.5, { immediate: true });
+    t(n('precondition: Max chosen at 1.5x'), setting(win, 'forceQuality').stepTo('Max', -1) === 'Max');
+    await sleep(900);
+    if (pick) {
+      pressKey(win);
+      await sleep(20);
+      writeQuality(win, 480, 1080);
+      setQuality('large');
+    }
+    // The key that changes the speed.
+    await sleep(20);
+    pressKey(win);
+    await sleep(20);
+    const setRange = p.setPlaybackQualityRange;
+    let during = 0;
+    p.setPlaybackQualityRange = function (level) { setRange.call(this, level); during++; emit(3); };
+    log.ranges.length = 0;
+    speed.setSpeed(1, { immediate: true });
+    const back = pick ? 'large' : 'hd2160';
+    t(n('precondition: back at 1x the range is asked, the event inside it'), during > 0 && log.ranges[0] === back, during + ' ' + log.ranges.join());
+    t(n(pick ? 'the pick is still known' : 'the record is no pick'), speed.viewerPick() === (pick ? 'large' : null), String(speed.viewerPick()));
+    log.ranges.length = 0;
+    t(n('precondition: Up to 720p chosen'), setting(win, 'forceQuality').stepTo('Up to 720p', 1) === 'Up to 720p');
+    await sleep(800);
+    t(n(pick ? 'the pick stays' : 'Up to 720p applies'), log.ranges.join() === (pick ? '' : 'hd720'), log.ranges.join());
     win.close();
   }
 });

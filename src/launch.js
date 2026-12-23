@@ -120,5 +120,9 @@ export function handleLaunch(params) {
     ytURL.searchParams.delete('env_enableVoice');
   }
 
-  window.location.href = ytURL.toString();
+  // The same address up to the hash loads nothing by itself: the same voice search again did nothing.
+  const next = ytURL.toString();
+  const sameButHash = next.indexOf('#') !== -1 && next.split('#')[0] === window.location.href.split('#')[0];
+  window.location.href = next;
+  if (sameButHash) window.location.reload();
 }

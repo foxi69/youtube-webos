@@ -109,7 +109,8 @@ export class AudioEngine {
     this.onSeeking = () => {
       this.stopFuture();
       this.stretcher = null;
-      this.anchorPending = false;
+      // The browser sends `waiting` only for the first of two quick jumps.
+      this.anchorPending = true;
       this.decodeGen++;
       this.sentToDecoder.clear();
       // Decoded again around the new position anyway: kept, the blocks ahead

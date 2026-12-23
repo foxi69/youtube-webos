@@ -1,5 +1,5 @@
 import { configRead, configAddChangeListener } from './config.js';
-import { getVideo, isWatchPage, SELECTORS } from './utils.js';
+import { announcePage, getVideo, isWatchAddress, isWatchPage, playerVideoId, SELECTORS, videoIdOf } from './utils.js';
 import { holdPreviewsOff } from './auto-login.js';
 import { ResolveCommandRegistry } from './app_api/index';
 import './search-over-video.css';
@@ -14,7 +14,6 @@ import './search-over-video.css';
  * Previews stay off meanwhile: YouTube plays them in the same player, and the
  * one of a focused result took the video's place (webOS 26, 2026-12-19).
  */
-const ACTIVE_CLASS = 'foxtended-search-over-video';
 // YouTube pauses the video before the page changes, and stops the player after:
 // on webOS 23 only 0.6 s after (#350). Longer ago, or later, it is the viewer's.
 const OWN_PAUSE_MS = 3000;
@@ -28,6 +27,8 @@ let pausedAt = 0; // 0: no pause since it last played
 let pausedAtKey = false; // already paused as the last key or pointer button went down: by the viewer, not for the search
 let startedAt = 0;
 let active = false;
+let searchedId = null; // the video left playing for the search
+let watchAddress = ''; // of the watch page left last
 let heldPlayer = null;
 let watchPageGone = false; // Back would not lead to the video
 let openedAgain = ''; // the video whose page is being opened again while it plays
@@ -42,17 +43,20 @@ const SENT_WAIT_MS = 3000;
 /** Whether the video playing outside its own page is the one left for the search, not a preview. */
 export const isSearchOverVideo = () => active;
 
+/**
+ * After the search: whether the page of the video it lay over is open again, not
+ * that of a result. Null while the address is no watch page's.
+ */
+export function isSearchedVideoBack() {
+  const hash = location.hash;
+  if (!isWatchAddress(hash)) return null;
+  const id = videoIdOf(hash);
+  return id ? id === searchedId : hash === watchAddress;
+}
+
 function play(video) {
   const started = video.play();
   if (started && started.catch) started.catch(() => { /* paused again meanwhile */ });
-}
-
-function playerHas(videoId) {
-  try {
-    return document.getElementById(SELECTORS.PLAYER_ID).getVideoData().video_id === videoId;
-  } catch {
-    return false; // not known: YouTube loads it then
-  }
 }
 
 /**
@@ -83,7 +87,7 @@ function holdPlayer() {
       const again = openedAgain && Date.now() - sentAt < SENT_WAIT_MS && vars && vars.video_id === openedAgain;
       openedAgain = '';
       const video = getVideo();
-      if (!again || !video || !video.currentTime || video.ended || !playerHas(vars.video_id)) return load.call(this, vars, ...rest);
+      if (!again || !video || !video.currentTime || video.ended || playerVideoId() !== vars.video_id) return load.call(this, vars, ...rest);
       // The new page's button learns only from a change that the video plays.
       if (!video.paused) video.pause();
       play(video);
@@ -103,20 +107,21 @@ function start() {
     return;
   }
   active = true;
+  searchedId = playerVideoId();
   startedAt = Date.now();
   closeTurn++;
   sentAt = 0;
   watchPageGone = false;
   openedAgain = '';
   holdPlayer();
-  document.documentElement.classList.add(ACTIVE_CLASS);
+  document.documentElement.classList.add(SELECTORS.SEARCH_OVER_VIDEO);
   play(video);
 }
 
 function stop() {
   if (!active) return;
   active = false;
-  document.documentElement.classList.remove(ACTIVE_CLASS);
+  document.documentElement.classList.remove(SELECTORS.SEARCH_OVER_VIDEO);
   holdPreviewsOff(false);
 }
 
@@ -188,6 +193,28 @@ window.addEventListener('keydown', (evt) => {
   // What stops the video from here on is the viewer's.
   if (PAUSE_KEYS.includes(evt.keyCode)) startedAt = 0;
 }, true);
-document.addEventListener('ended', stop, true);
+// Gone from the address by the time the page has changed.
+window.addEventListener('hashchange', ({ oldURL = '' }) => {
+  const hash = oldURL.slice(oldURL.indexOf('#'));
+  if (isWatchAddress(hash)) watchAddress = hash;
+});
 
-configAddChangeListener('searchOverVideo', ({ detail }) => { if (!detail.newValue) stopAndPause(); });
+// Over with the search still open: what the other modules kept for the video ends,
+// unless Repeat Video has started it again by then (it looks every 100 ms).
+// Unloaded by YouTube meanwhile, the video no longer says that it has ended, and
+// one that plays can be the next of a playlist.
+document.addEventListener('ended', (evt) => {
+  if (evt.target !== getVideo()) return;
+  setTimeout(() => {
+    const video = getVideo();
+    if (!active || (video && !video.paused && !video.ended && playerVideoId() === searchedId)) return;
+    stop();
+    announcePage();
+  }, 300);
+}, true);
+
+configAddChangeListener('searchOverVideo', ({ detail }) => {
+  if (detail.newValue || !active) return;
+  stopAndPause();
+  announcePage();
+});

@@ -1,8 +1,9 @@
 import { configRead, configAddChangeListener, forceQualityLines, forceQualityOn } from './config.js';
 import { showNotification } from './notifications.js';
 import { isWebOS25 } from './webos-utils.js';
-import { sendKey, REMOTE_KEYS, SELECTORS, SYNTHETIC_KEY_FLAG, isWatchPage, getVideo } from './utils.js';
-import { speedCapsQuality, speedKeepsQuality, speedRecordIsPick, clearSpeedQualityPick, noteForcedQuality, reloadForQuality } from './playback-speed.js';
+import { sendKey, REMOTE_KEYS, SELECTORS, SYNTHETIC_KEY_FLAG, isWatchPage, isLiveStream, getVideo, openVideoId, playerVideoId } from './utils.js';
+import { isSearchedVideoBack, isSearchOverVideo } from './search-over-video.js';
+import { speedCapsQuality, speedKeepsQuality, speedPickedSince, clearSpeedQualityPick, noteForcedQuality, reloadForQuality } from './playback-speed.js';
 import { QUALITY_KEY, QUALITY_HEIGHTS, levelUpTo, formatsCutAt } from './speed/player-state.js';
 
 const DEBUG = false;
@@ -35,6 +36,8 @@ let kickstartInProgress = false;
 let attachGeneration = 0;
 
 const qualitySetForVideo = new Set();
+// Of those, the ones left with a level the viewer had picked: never forced again.
+const pickedVideos = new Set();
 // How often a video's quality was put back up after the stream fell on its
 // own: a second try only after a first that failed.
 const relockTries = new Map();
@@ -60,7 +63,7 @@ let previewSrc = '';
 let carriedOver = false;
 document.addEventListener('playing', (evt) => {
   const video = evt.target;
-  if (video instanceof HTMLVideoElement && !isWatchPage()) previewSrc = video.currentSrc;
+  if (video instanceof HTMLVideoElement && !isWatchPage() && !isSearchOverVideo()) previewSrc = video.currentSrc;
   // A video playing in a player built again with no page change.
   else if (dropReplacedPlayer()) handleNavigation();
 }, true);
@@ -86,7 +89,9 @@ async function ensurePlaybackStarts() {
   const MAX_ATTEMPTS = 10;
   const INTERVAL_MS = 500;
 
-  for (let i = 0; i < MAX_ATTEMPTS; i++) {
+  // Only the attempts on the watch page count: on a cold start the video can be
+  // there long before its page.
+  for (let i = 0; i < MAX_ATTEMPTS;) {
     // Its player let go meanwhile (a player built again, or the page left):
     // the in-progress flag, reset then, belongs to the next player.
     if (generation !== attachGeneration) return;
@@ -94,6 +99,8 @@ async function ensurePlaybackStarts() {
       kickstartInProgress = false;
       return;
     }
+    const onWatchPage = isWatchPage();
+    if (onWatchPage) i++;
 
     try {
       const currentState = player.getPlayerState?.();
@@ -127,8 +134,9 @@ async function ensurePlaybackStarts() {
         return;
       }
 
-      if (DEBUG) console.log(`[VideoQuality] 👊 Kick attempt ${i + 1}/${MAX_ATTEMPTS} (State: ${currentState})`);
-      player.playVideo?.();
+      if (DEBUG) console.log(`[VideoQuality] 👊 Kick attempt ${i}/${MAX_ATTEMPTS} (State: ${currentState})`);
+      // The page's own video, not a preview from Home, which YouTube or Video previews has stopped.
+      if (onWatchPage && playerVideoId() === openVideoId()) player.playVideo?.();
     } catch (e) {
       if (DEBUG) console.warn('[VideoQuality] Kick attempt failed:', e);
     }
@@ -251,13 +259,28 @@ let forcedNoteOpenUntil = 0;
 // later attempt keeps setAt.
 let forcedNoteAt = 0;
 let forcedRangeSet = null;
+// The time of the record already known as ours when the note was taken: the
+// same level asked again writes no new one, and the old one is older than `at`.
+let forcedRecordAt = null;
+
+function knownForcedRecordAt() {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(QUALITY_KEY) || 'null');
+    return parsed && parsed.data && isForcedRecord(parsed, JSON.parse(parsed.data)) ? Number(parsed.creation) : null;
+  } catch {
+    return null;
+  }
+}
 
 function noteForcedRecord(level, set) {
   if (set) forcedRangeSet = { setAt: Date.now(), setLevel: level };
-  else forcedNoteAt = Date.now();
+  else {
+    forcedRecordAt = knownForcedRecordAt();
+    forcedNoteAt = Date.now();
+  }
   const at = forcedNoteAt;
   forcedNoteOpenUntil = at + FORCED_RECORD_MS;
-  const note = { level, at, ...forcedRangeSet };
+  const note = { level, at, recordAt: forcedRecordAt, ...forcedRangeSet };
   try { window.localStorage.setItem(FORCED_RECORD_KEY, JSON.stringify(note)); } catch { /* storage denied */ }
 }
 
@@ -278,6 +301,7 @@ function isForcedRecord(parsed, data) {
   try { own = JSON.parse(window.localStorage.getItem(FORCED_RECORD_KEY) || 'null'); } catch { return false; }
   if (!own || typeof own.at !== 'number' || typeof own.level !== 'string') return false;
   const created = Number(parsed.creation);
+  if (typeof own.recordAt === 'number' && created === own.recordAt) return true;
   if (!(created >= own.at && created <= own.at + FORCED_RECORD_MS)) return false;
   if (typeof own.keyAt === 'number' && created >= own.keyAt) return false;
   return QUALITY_HEIGHTS[own.level] === data.quality;
@@ -287,22 +311,28 @@ function isForcedRecord(parsed, data) {
 // opened, or when Force Max Quality was turned on, which releases a pick.
 let pickSince = 0;
 
-/**
- * A level the viewer picked in YouTube's menu on the video playing stays when
- * the mode moves between Max and Up to: the video counts as done. True if so.
- */
-function keepViewerPick() {
+/** Whether the viewer has picked a level in YouTube's menu since `pickSince`. */
+function viewerPicked() {
   try {
-    const videoId = player?.getVideoData?.()?.video_id;
     const parsed = JSON.parse(window.localStorage.getItem(QUALITY_KEY) || 'null');
     const data = parsed && parsed.data ? JSON.parse(parsed.data) : null;
-    if (!videoId || !data || data.quality === 4320 || !(Number(parsed.creation) >= pickSince)) return false;
-    if (isForcedRecord(parsed, data) || !speedRecordIsPick()) return false;
-    qualitySetForVideo.add(videoId);
-    return true;
+    if (!data || data.quality === 4320 || !(Number(parsed.creation) >= pickSince)) return false;
+    return !isForcedRecord(parsed, data) && speedPickedSince(pickSince);
   } catch {
     return false;
   }
+}
+
+/**
+ * A level the viewer picked in YouTube's menu on the video playing stays, also
+ * when the mode moves between Max and Up to: the video counts as done. True if so.
+ */
+function keepViewerPick() {
+  let videoId = null;
+  try { videoId = player?.getVideoData?.()?.video_id; } catch { /* none */ }
+  if (!videoId || !viewerPicked()) return false;
+  qualitySetForVideo.add(videoId);
+  return true;
 }
 
 /**
@@ -349,6 +379,12 @@ function stopPositionRestore() {
   }
 }
 
+function isBuffered(video, position) {
+  const ranges = video.buffered;
+  for (let i = 0; i < ranges.length; i++) if (ranges.start(i) <= position && position <= ranges.end(i)) return true;
+  return false;
+}
+
 function restorePositionAfterReload() {
   stopPositionRestore();
   if (!IS_WEBOS_25 || !player || typeof player.getCurrentTime !== 'function') return;
@@ -373,7 +409,9 @@ function restorePositionAfterReload() {
         video.readyState >= 1 && // HAVE_METADATA
         video.readyState < 3 && // HAVE_FUTURE_DATA
         position > 1 &&
-        Math.abs(video.currentTime - position) > 1;
+        Math.abs(video.currentTime - position) > 1 &&
+        // On a long live stream the two positions are not on one scale.
+        (isLiveStream(watched, video) !== true || isBuffered(video, position));
       if (!stalled) {
         stalledChecks = 0;
         return;
@@ -518,7 +556,7 @@ function onVideoResize(evt) {
   try {
     const videoId = player.getVideoData?.()?.video_id;
     const tries = relockTries.get(videoId) || 0;
-    if (!videoId || !qualitySetForVideo.has(videoId) || tries >= MAX_RELOCK_TRIES) return;
+    if (!videoId || !qualitySetForVideo.has(videoId) || pickedVideos.has(videoId) || tries >= MAX_RELOCK_TRIES) return;
     const preference = player.getUserPlaybackQualityPreference?.() || 'auto';
     // Max's own level, which it names now, is no pick either. Up to is left as it was.
     const maxLevel = forceQualityLines(configRead('forceQuality')) ? null : targetLevel();
@@ -602,6 +640,26 @@ function onPlayerStateChange(state) {
   }
 }
 
+/** Notes the video the player has; true when it is another one than before. */
+function noteVideo(videoId) {
+  if (!videoId || videoId === lastVideoId) return false;
+  // Opened again later it is checked again: YouTube starts it at the level
+  // picked on another video by then. One picked on it stays.
+  if (viewerPicked()) {
+    pickedVideos.add(lastVideoId);
+    // Also one nothing was forced on: above 1x, or a preview carried over.
+    qualitySetForVideo.add(lastVideoId);
+  }
+  if (!pickedVideos.has(lastVideoId)) {
+    qualitySetForVideo.delete(lastVideoId);
+    relockTries.delete(lastVideoId);
+  }
+  lastVideoId = videoId;
+  pickSince = Date.now();
+  DEBUG && console.info('[VideoQuality] 🎬 New video:', videoId);
+  return true;
+}
+
 function handleStateChange(state) {
   if (isDestroyed || !player) return;
 
@@ -622,8 +680,9 @@ function handleStateChange(state) {
 
   scheduleQualityToast(actualState);
 
-  // Everything below is quality forcing only.
-  if (!_shouldForce) return;
+  // Everything below is quality forcing only, which can load the video again: not
+  // under the search, but after it (catchUpAfterSearch).
+  if (!_shouldForce || isSearchOverVideo()) return;
   // The panel row still moving (applyToPlayingVideo pending): a state event
   // meanwhile (buffering) must not force a mode stepped through on the way.
   if (applyNowTimer !== null) return;
@@ -634,19 +693,9 @@ function handleStateChange(state) {
 
     if (!videoId) return;
 
-    const isNewVideo = videoId !== lastVideoId;
+    if (noteVideo(videoId) && actualState === STATE_UNSTARTED) setLocalStorageQuality();
 
-    if (isNewVideo) {
-      lastVideoId = videoId;
-      pickSince = Date.now();
-      DEBUG && console.info('[VideoQuality] 🎬 New video:', videoId);
-
-      if (actualState === STATE_UNSTARTED) {
-        setLocalStorageQuality();
-      }
-    }
-
-    if (qualitySetForVideo.has(videoId)) {
+    if (qualitySetForVideo.has(videoId) || keepViewerPick()) {
       if (actualState === STATE_PLAYING) ensurePlaybackStarts();
       return;
     }
@@ -735,6 +784,7 @@ export function destroyVideoQuality() {
   lastVideoId = null;
   lastKnownState = null;
   qualitySetForVideo.clear();
+  pickedVideos.clear();
   relockTries.clear();
   videoBeingProcessed = null;
   _isWatchPageCached = false;
@@ -828,6 +878,23 @@ function dropReplacedPlayer() {
   return true;
 }
 
+// Back from the search: what was missed under it, a change in the panel included.
+// Not for a result opened there: the player may still have the old video then.
+function catchUpAfterSearch() {
+  if (!underSearch || !player || !isWatchPage()) return;
+  const back = isSearchedVideoBack();
+  if (back === null) return; // asked again as the address changes
+  underSearch = false;
+  if (!back) return;
+  try {
+    const videoId = player.getVideoData?.()?.video_id;
+    noteVideo(videoId);
+    if (applyNowTimer !== null) return; // the row still moving: the timer applies it
+    if (qualitySetForVideo.has(videoId)) onVideoResize({ target: getVideo() });
+    else applyToPlayingVideo();
+  } catch { /* the next state change */ }
+}
+
 function handleNavigation(event) {
   const isWatch = (event?.detail?.pageType === 'watch') || isWatchPage();
   if (isWatch) dropReplacedPlayer();
@@ -842,7 +909,11 @@ function handleNavigation(event) {
     // Attached since the start of the app: a video opened from its preview
     // plays on in the same player and sends no new PLAYING.
     try { scheduleQualityToast(player.getPlayerState?.()); } catch { /* the next state change */ }
+    catchUpAfterSearch();
+  } else if (!isWatch && isSearchOverVideo()) {
+    underSearch = true;
   } else if (!isWatch) {
+    underSearch = false;
     // Left before the put-off attach ran (Back right away): it must not run.
     clearTimeout(navInitTimer);
     navInitTimer = null;
@@ -860,6 +931,8 @@ let applyNowTimer = null;
 // A raise chosen while the video was paused: the video it waits for, applied
 // once that one plays on (onPlayingAgain).
 let raiseOnPlay = null;
+// The search lies over the video: nothing is raised meanwhile (handleStateChange).
+let underSearch = false;
 function onPlayingAgain() {
   if (!raiseOnPlay) return;
   const waited = raiseOnPlay;
@@ -918,6 +991,8 @@ function setupListeners() {
       return;
     }
     if (!wasForcing) {
+      // Not kept while off: a pick made from here on is the playing video's.
+      try { noteVideo(player?.getVideoData?.()?.video_id); } catch { /* the next state change */ }
       pickSince = Date.now();
       clearSpeedQualityPick();
       cachedQualitySettings = null;
@@ -928,6 +1003,7 @@ function setupListeners() {
     // (Off steps through Max on the way to an Up to), unless the viewer
     // picked its quality by hand.
     qualitySetForVideo.clear();
+    pickedVideos.clear();
     clearTimeout(applyNowTimer);
     applyNowTimer = null;
     raiseOnPlay = null;
@@ -953,6 +1029,7 @@ function setupListeners() {
   // Passed directly: handleNavigation falls back to isWatchPage() when the
   // event carries no pageType, and foxtended-page-update never does.
   window.addEventListener('foxtended-page-update', handleNavigation);
+  window.addEventListener('hashchange', catchUpAfterSearch);
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => handleNavigation());

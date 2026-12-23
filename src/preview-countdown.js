@@ -7,7 +7,8 @@ import { isWatchPage, isShortsPage, SELECTORS } from './utils.js';
  * preview stops, the focus moves on or a watch page opens.
  *
  * Only the focused tile whose video is the one playing is touched, and only a
- * time it shows ("2:49", "1:02:03"): a live badge or any other text stays.
+ * time it shows ("2:49", "1:02:03", "2.49" in some languages): a live badge or
+ * any other text stays.
  *
  * The time is written into the badge's own text node, not with textContent,
  * which puts a new node in every second: Fix Black Tile Previews counts an
@@ -16,7 +17,7 @@ import { isWatchPage, isShortsPage, SELECTORS } from './utils.js';
  * only change on Home while a preview played.
  */
 
-const TIME_RE = /^\d+(?::\d\d){1,2}$/;
+const TIME_RE = /^\d+(?:[:.]\d\d){1,2}$/;
 // The older tile (Home, history) and the lockup of the search results
 // (webOS 25, 2026-11): both carry the video id as props.data.contentId.
 const TILE = 'ytlr-tile-renderer, yt-lockup-view-model';
@@ -107,7 +108,8 @@ function onTimeUpdate(evt) {
   }
   if (!(duration > 0)) duration = video.duration;
   if (!(duration > 0) || !isFinite(duration)) return;
-  const shown = format(duration - video.currentTime, duration >= 3600);
+  let shown = format(duration - video.currentTime, duration >= 3600);
+  if (current.text.indexOf('.') !== -1) shown = shown.replace(/:/g, '.');
   if (current.badge.textContent !== shown) setText(current.badge, shown);
   current.shown = shown;
 }

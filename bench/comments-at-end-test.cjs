@@ -91,6 +91,16 @@ run(async () => {
     t(n('no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
   {
+    // A playlist's address can name no video: the player's is the one open.
+    const env = await boot();
+    env.win.document.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ video_id: VIDEO_ID });
+    env.win.location.hash = '#/watch?list=PL0123456789A';
+    env.state(1);
+    env.state(0);
+    await wait(SETTLE_MS);
+    t(n('a playlist with no video in its address, over: the comments button is pressed'), env.clicks.length === 1, env.clicks.join());
+  }
+  {
     const env = await boot({ openCommentsAtEnd: false });
     env.state(1);
     env.state(0);

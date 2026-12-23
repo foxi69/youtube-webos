@@ -10,11 +10,13 @@
 // Two shapes of video tile: the tileRenderer of the TV layouts, and the
 // lockupViewModel of the current one (search, some rows on webOS 25). The
 // badge goes on tileRenderers only, whose metadata lines it joins.
+import { isVideoLockup } from '../ai-video-id.js';
 import { configRead } from '../config.js';
 import { itemTitle, itemDurationSeconds } from '../feed-filters.js';
 import { TILES_PER_VIDEO, SCAN_MAX_DEPTH, SCAN_MAX_NODES, BADGE_MARK } from './constants.js';
 import { videos, showsCrowdsourced } from './state.js';
 import { settledThumbnailUrl } from '../thumbnail-quality.js';
+import { emojiText } from '../adblock.js';
 
 const VIDEO_ID_RE = /^[\w-]{11}$/;
 
@@ -52,7 +54,7 @@ function videoIdOf(node) {
     return typeof tile.contentId === 'string' && VIDEO_ID_RE.test(tile.contentId) ? tile.contentId : null;
   }
   const lockup = node.lockupViewModel;
-  if (lockup && lockup.contentType === 'LOCKUP_CONTENT_TYPE_VIDEO') {
+  if (lockup && isVideoLockup(lockup)) {
     return typeof lockup.contentId === 'string' && VIDEO_ID_RE.test(lockup.contentId) ? lockup.contentId : null;
   }
   return null;
@@ -205,7 +207,7 @@ function applyToTile(node, video) {
   const rec = originalOf(node);
   if (rec.title) {
     if (video.title) {
-      writeTitle(rec, video.title);
+      writeTitle(rec, emojiText(video.title));
       video.shownTitle = video.title;
     } else {
       restoreTitle(rec);

@@ -290,9 +290,9 @@ function parseChangelog(md) {
   return out;
 }
 
-/** Markdown's inline bits as nodes: **bold**, `code`, [text](link) as its text. */
+/** Markdown's inline bits as nodes: **bold**, *italics*, `code`, [text](link) as its text. */
 function appendInline(el, text) {
-  const re = /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\([^)]*\)/g;
+  const re = /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\([^)]*\)|\*([^*\s][^*]*)\*/g;
   let at = 0;
   let m;
   while ((m = re.exec(text))) {
@@ -305,6 +305,10 @@ function appendInline(el, text) {
       const code = document.createElement('code');
       code.textContent = m[2];
       el.appendChild(code);
+    } else if (m[4] !== undefined) {
+      const i = document.createElement('i');
+      i.textContent = m[4];
+      el.appendChild(i);
     } else {
       el.appendChild(document.createTextNode(m[3]));
     }

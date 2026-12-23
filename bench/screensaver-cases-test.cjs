@@ -150,6 +150,36 @@ run(async () => {
     t(n('screensaver request: no page errors'), env.errors.length === 0, env.errors.join(' | '));
     env.win.close();
   }
+  // The search opened over a playing video (Search over the video): the video
+  // plays on behind it, so both guards go on. With the option off the search
+  // is a page like any other.
+  for (const over of [true, false]) {
+    const m = (s) => n(`search ${over ? 'over the video' : 'with the option off'}: ${s}`);
+    const env = boot({ config: { searchOverVideo: over } });
+    env.win.localStorage.setItem('yt.leanback.default::inline-playback-enabled', '{"data":true,"creation":1}');
+    env.player.getVideoData = () => ({ video_id: 'abcdefghijk' });
+    await wait(50);
+    const video = env.addVideo();
+    Object.defineProperty(video, 'currentTime', { configurable: true, get: () => 10 });
+    video.play = () => env.win.Promise.resolve();
+    video.pause = () => { };
+    await env.page('WATCH');
+    t(m('precondition: held off on the watch page'), env.screensaver('q1') === false);
+    await env.page('SEARCH');
+    t(m('precondition: the search lies over the video or not'),
+      env.doc.documentElement.classList.contains('foxtended-search-over-video') === over);
+    const ack = env.screensaver('q2');
+    t(m(over ? 'the screensaver is held off' : 'the screensaver is allowed'), ack === !over, String(ack));
+    await env.writeStyle(video, SMALL);
+    t(m(over ? 'the video is kept full screen' : 'the video\'s size is left alone'),
+      env.size(video) === (over ? FULL : '640px 360px 100px 50px'), env.size(video));
+    await env.page('BROWSE');
+    t(m('left for Home: allowed'), env.screensaver('q3') === true);
+    await env.writeStyle(video, SMALL);
+    t(m('left for Home: the size is left alone'), env.size(video) === '640px 360px 100px 50px', env.size(video));
+    t(m('no page errors'), env.errors.length === 0, env.errors.join(' | '));
+    env.win.close();
+  }
   {
     // The TV refuses the subscription: the call is over, nothing is left to cancel.
     const env = boot();

@@ -2,16 +2,19 @@
  * More entries in the menu a long press on a video tile opens: "Add to queue",
  * "Not interested", "Don't recommend channel" and "Block channel". Where YouTube
  * opens its feedback panel instead of a menu, a menu with the usual entries
- * (Play, Watch later, Save to playlist) and these is put in its place.
+ * (Play, Watch later, Save to playlist, the panel's own "Go to channel") and
+ * these is put in its place.
  *
  * From MickLesk's fork, which adapted it from TizenTube
  * (https://github.com/reisxd/TizenTube, mods/features/adblock.js and
  * mods/utils/innerTubeCalls.js).
  */
+import { isVideoLockup } from './ai-video-id.js';
 import { configRead, configWrite } from './config.js';
 import { showNotification } from './notifications.js';
 import { ResolveCommandRegistry } from './app_api/index';
 import { addToQueue, clearQueue, queuedVideos } from './video-queue.js';
+import { dropKeptPages } from './page-store.js';
 
 // Marks our own menu entries, so a tile seen twice does not get them twice,
 // and our commands, so the resolveCommand hook knows them from YouTube's.
@@ -52,7 +55,8 @@ function actionEndpoint(action, params) {
 function tileInfo(item) {
   const tile = item.tileRenderer;
   if (tile) {
-    if (tile.style !== 'TILE_STYLE_YTLR_DEFAULT') return null;
+    // A row of a playlist page is a VERTICAL_LIST.
+    if (tile.style !== 'TILE_STYLE_YTLR_DEFAULT' && tile.style !== 'TILE_STYLE_YTLR_VERTICAL_LIST') return null;
     const watchEndpoint = tile.onSelectCommand?.watchEndpoint;
     if (!watchEndpoint || typeof tile.contentId !== 'string') return null;
     const meta = tile.metadata?.tileMetadataRenderer;
@@ -69,7 +73,7 @@ function tileInfo(item) {
 
   const lockup = item.lockupViewModel;
   if (lockup) {
-    if (lockup.contentType !== 'LOCKUP_CONTENT_TYPE_VIDEO' || typeof lockup.contentId !== 'string') return null;
+    if (!isVideoLockup(lockup) || typeof lockup.contentId !== 'string') return null;
     const context = lockup.rendererContext?.commandContext;
     const watchEndpoint = context?.onTap?.innertubeCommand?.watchEndpoint;
     if (!context || !watchEndpoint) return null;
@@ -100,6 +104,11 @@ function feedbackPanel(command) {
   const panelId = endpoint?.identifier?.tag;
   const params = endpoint?.globalConfiguration?.params;
   return typeof panelId === 'string' && typeof params === 'string' ? { panelId, params } : null;
+}
+
+// YouTube's own entry of the panel, which our menu takes the place of.
+function channelItem(panel) {
+  return serviceItem('Go to channel', actionEndpoint('openChannel', { panelId: panel.panelId, params: panel.params }));
 }
 
 function feedbackItems(panel) {
@@ -172,7 +181,7 @@ export function extendLongPressMenu(item) {
 
   const panel = feedbackPanel(command);
   if (!panel || !info.title) return;
-  const extra = [queueItem(info)].concat(feedbackItems(panel));
+  const extra = [channelItem(panel), queueItem(info)].concat(feedbackItems(panel));
   const block = blockChannelItem(info);
   if (block) extra.push(block);
   const menu = buildMenu(info, extra);
@@ -243,7 +252,7 @@ export function openFocusedLongPressMenu() {
     });
 }
 
-/* --- The TV client's API, for the feedback ---------------------------- */
+/* --- The TV client's API, for the entries of YouTube's panel ---------- */
 
 function findServiceMap() {
   const yttv = window._yttv;
@@ -266,28 +275,38 @@ function innertubeFetch(path, payload) {
   });
 }
 
-function findFeedbackToken(node, depth) {
+/** The first thing `pick` takes from this node or one below it, or null. */
+function findIn(node, pick, depth = 0) {
   if (depth > 32 || !node || typeof node !== 'object') return null;
-  if (typeof node.feedbackToken === 'string') return node.feedbackToken;
+  const own = pick(node);
+  if (own) return own;
   for (const key in node) {
-    const found = findFeedbackToken(node[key], depth + 1);
+    const found = findIn(node[key], pick, depth + 1);
     if (found) return found;
   }
   return null;
 }
 
+/** What `pick` finds in each entry of the panel, in their order. */
+function readPanel(panel, pick) {
+  return innertubeFetch('/youtubei/v1/get_panel', { panelId: panel.panelId, params: panel.params }).then((res) => {
+    const listItems = res?.content?.engagementPanelSectionListRenderer?.content?.listViewModel?.listItems;
+    if (!Array.isArray(listItems)) return [];
+    return listItems.map((item) => findIn(item && item.listItemViewModel, pick)).filter(Boolean);
+  });
+}
+
+function openChannel(panel) {
+  return readPanel(panel, (node) => (/^UC/.test(node.browseEndpoint?.browseId) ? node.browseEndpoint : null)).then(([browseEndpoint]) => {
+    if (!browseEndpoint) throw new Error('no channel in the panel');
+    return ResolveCommandRegistry.getInstance().then((registry) => { registry.dispatchCommand({ browseEndpoint }); });
+  });
+}
+
 // The panel holds the feedback entries in order: "Not interested" first, then
 // "Don't recommend channel". Their tokens are read from it and sent.
 function sendFeedback(panel, index) {
-  return innertubeFetch('/youtubei/v1/get_panel', { panelId: panel.panelId, params: panel.params }).then((res) => {
-    const listItems = res?.content?.engagementPanelSectionListRenderer?.content?.listViewModel?.listItems;
-    const tokens = [];
-    if (Array.isArray(listItems)) {
-      for (let i = 0; i < listItems.length; i++) {
-        const token = findFeedbackToken(listItems[i] && listItems[i].listItemViewModel, 0);
-        if (token) tokens.push(token);
-      }
-    }
+  return readPanel(panel, (node) => (typeof node.feedbackToken === 'string' ? node.feedbackToken : null)).then((tokens) => {
     const token = tokens[index];
     if (!token) throw new Error('no feedback token');
     return innertubeFetch('/youtubei/v1/feedback', { feedbackTokens: [token] });
@@ -310,6 +329,7 @@ export function blockChannel(name) {
     }
   }
   configWrite('blockedChannels', list.concat([channel]));
+  dropKeptPages(false);
   showNotification('Channel blocked: ' + channel);
 }
 
@@ -321,6 +341,11 @@ function runAction(custom) {
     addToQueue(String(params.videoId), String(params.title));
   } else if (custom.action === 'clearQueue') {
     clearQueue();
+  } else if (custom.action === 'openChannel') {
+    openChannel({ panelId: String(params.panelId), params: String(params.params) }).catch((err) => {
+      console.warn('[LongPress] The channel did not open:', err);
+      showNotification('Could not open the channel');
+    });
   } else if (custom.action === 'feedback') {
     const panel = { panelId: String(params.panelId), params: String(params.params) };
     sendFeedback(panel, Number(params.index) || 0).catch((err) => {

@@ -324,6 +324,14 @@ run(async () => {
     t('a known video is rewritten before YouTube sees it, without a request',
       itemsOf(again)[0].lockupViewModel.metadata.lockupMetadataViewModel.title.content === 'the iPhone review' && fetched.length === asked,
       fetched.length - asked);
+    // The search results' other lockups: a song is a video too, a film is not.
+    const [song, film] = ['LOCKUP_CONTENT_TYPE_MUSIC', 'LOCKUP_CONTENT_TYPE_MOVIE'].map((type) => {
+      const item = lockup('custom00001', 'As YouTube has it');
+      item.lockupViewModel.contentType = type;
+      return itemsOf(parse(browse([item])))[0].lockupViewModel.metadata.lockupMetadataViewModel.title.content;
+    });
+    t('a song in the search results is rewritten like a video, a film is left alone', song === 'the iPhone review' && film === 'As YouTube has it',
+      song + ' / ' + film);
     t('no jsdomError (titles)', errors.length === 0, errors[0]);
   }
 

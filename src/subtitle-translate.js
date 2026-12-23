@@ -1,6 +1,7 @@
 import { configRead } from './config.js';
 import { originalAudioTrackId } from './adblock.js';
-import { SELECTORS, SYNTHETIC_KEY_FLAG, isShortsPage, isWatchPage } from './utils.js';
+import { SELECTORS, SYNTHETIC_KEY_FLAG, isShortsPage, isWatchAddress, isWatchPage, videoIdOf } from './utils.js';
+import { isSearchOverVideo } from './search-over-video.js';
 
 /**
  * Auto-translated subtitles in a language of the viewer's choosing.
@@ -79,12 +80,15 @@ function isObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 
-/** `en` matches `en`, `en-GB`, `en-US`...; `zh-Hans` matches only itself. */
+// The other codes a video's own track in one of the languages above can carry. Not a plain `zh`: that can be either script.
+const ALIASES = { 'zh-hans': /^zh-(?:hans-.*|cn|sg)$/, no: /^n[bn](?:-|$)/ };
+
+/** `en` matches `en`, `en-GB`, `en-US`...; `zh-Hans` its aliases, never `zh-Hant`. */
 function sameLanguage(code, target) {
   if (typeof code !== 'string') return false;
   const a = code.toLowerCase();
   const b = target.toLowerCase();
-  return a === b || (b.indexOf('-') === -1 && a.split('-')[0] === b);
+  return a === b || (b.indexOf('-') === -1 && a.split('-')[0] === b) || (ALIASES[b] ? ALIASES[b].test(a) : false);
 }
 
 /**
@@ -310,8 +314,8 @@ function patchResponse(res, code) {
 function isOpenedVideo(videoId) {
   if (typeof videoId !== 'string' || !videoId || isShortsPage()) return false;
   if (document.body && /ACCOUNT_SELECTOR/.test(document.body.className)) return false;
-  const m = /^#\/watch\b.*[?&]v=([\w-]{11})/.exec(location.hash);
-  return !!m && m[1] === videoId;
+  // A playlist's address can name no video: the one that loads is its first.
+  return isWatchAddress(location.hash) && (videoIdOf(location.hash) || videoId) === videoId;
 }
 
 // The player's own memory of subtitles being on. Without it, it leaves even a
@@ -641,6 +645,7 @@ window.addEventListener('yt-player-state-change', (evt) => {
 
 window.addEventListener('foxtended-page-update', (evt) => {
   if (!evt || !evt.detail || !evt.detail.isWatch) {
+    if (isSearchOverVideo()) return;
     cancelAutoEnable();
     cancelStart();
     // The viewing is over: opened again, the video gets its attempt again.

@@ -161,9 +161,10 @@ async function main() {
     let allUnknown = true;
     for (const v of bad) {
       const r = await svc.getAiLabel(v);
-      if (r.status !== 'unknown') allUnknown = false;
+      // No expiry: one of now had its card swept again every 50 ms for good.
+      if (r.status !== 'unknown' || r.expiresAt !== 0) allUnknown = false;
     }
-    t('ids: malformed ids resolve unknown', allUnknown);
+    t('ids: malformed ids resolve unknown, never to be asked again', allUnknown);
     t('ids: malformed ids never produce a request', used() === 0, 'requests: ' + used());
     svc.getAiLabel('AbC_-123456');
     t('ids: 11-char id with _ and - is accepted', used() === 1);

@@ -18,7 +18,7 @@
 // extension's own title formatter (src/vendor/dearrow).
 import { configAddChangeListener } from '../config.js';
 import { CACHE_LIMIT, DEARROW_CONFIG_KEYS, SWEEP_DELAY } from './constants.js';
-import { videos, nextGeneration, deArrowOn, titlesActive } from './state.js';
+import { videos, forgotten, nextGeneration, deArrowOn, titlesActive } from './state.js';
 import { forgetThumbs, thumbsFull, prioritizeThumbs } from './thumbs.js';
 import { patchResponseTiles, unpatchResponses, applyToVideo, newVideo } from './tiles.js';
 import { sweepTiles } from './sweep.js';
@@ -57,24 +57,30 @@ function restoreTiles() {
 }
 
 /**
- * Forgets everything (too many videos remembered): originals back on screen
- * and in the stored responses while they are still known, then the videos,
- * the queue and the thumbnails. The videos of the tiles still drawn are looked
- * up anew: no later response names them again.
+ * Too many videos or thumbnails remembered: originals back on screen and in the
+ * stored responses while they are still known, then the queue and the
+ * thumbnails go, and of too many videos the older ones with no tile drawn are
+ * kept only as YouTube sent them.
+ * The rest are decided again when a tile shows them (the sweep), as after a
+ * change of the settings: no later response names a cached page's videos again.
  */
 function wipe() {
   const rendered = restoreTiles();
   unpatchResponses();
   nextGeneration();
   clearQueue();
-  videos.clear();
-  forgetThumbs();
-  rendered.forEach((old) => {
-    const video = newVideo(old.id, old);
-    video.tiles = old.tiles;
-    videos.set(old.id, video);
+  dropThumbs();
+  let excess = videos.size < CACHE_LIMIT ? 0 : videos.size - CACHE_LIMIT / 2;
+  videos.forEach((video, id) => {
+    video.stale = true;
+    if (excess > 0 && rendered.indexOf(video) === -1) {
+      videos.delete(id);
+      const own = newVideo(id, video);
+      own.stale = true;
+      forgotten.set(id, own);
+      excess--;
+    }
   });
-  queueLookups(rendered.map((old) => old.id));
 }
 
 /**

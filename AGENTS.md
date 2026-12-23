@@ -81,7 +81,7 @@ which TVs it is for.
 
 | Path | What is there |
 |---|---|
-| `src/` | The app. `index.js` loads the modules; `config.js` holds every setting and its storage; `settings-data.js` and `settings-panel.js` build the settings panel. |
+| `src/` | The app. `userScript.js` loads the modules; `config.js` holds every setting and its storage; `settings-data.js` and `settings-panel.js` build the settings panel. |
 | `src/polyfills.js` | Polyfills for Chromium 38 (webOS 3). Check here before you use an API. |
 | `src/hooks/` | Low-level hooks (fetch, JSON, MediaSource buffer limit). |
 | `src/speed/` | Playback speed: the MediaSource hook and the app's own audio engine. |

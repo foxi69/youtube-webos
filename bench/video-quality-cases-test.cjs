@@ -37,18 +37,19 @@ const allErrors = [];
  * whether the player takes state listeners. opts.record: the yt-player-quality
  * record in storage before the app starts.
  */
-function boot(cfg, { player = true, events = true, record, ua, quality = 'hd720', state = 1, levels, holdApply = false, qualityThrows = false, rafHook, onRange } = {}) {
+function boot(cfg, { player = true, events = true, record, ua, quality = 'hd720', state = 1, levels, holdApply = false, qualityThrows = false, rafHook, onRange, page = 'WATCH', loaded = false, speed = false } = {}) {
+  // speed: with the playback speed feature, on what it needs to install.
   const { win, errors, evaluate } = bootPage({
     code: bundle,
-    bodyClass: 'WEB_PAGE_TYPE_WATCH',
-    url: 'https://www.youtube.com/tv#/watch?v=abcdefghijk',
+    bodyClass: 'WEB_PAGE_TYPE_' + page,
+    url: 'https://www.youtube.com/tv#/' + (page === 'WATCH' ? 'watch?v=abcdefghijk' : ''),
     userAgent: ua || (modern ? UA.webos23 : UA.webos3),
     launchParams: '{}',
     xhr: failingXHR(),
     raf: 'timer',
     config: Object.assign({
       enableAdBlock: false, enableSponsorBlock: false, enableReturnYouTubeDislike: false,
-      thumbnailQuality: 'off', enableAutoLogin: false, enablePlaybackSpeed: false, forceQuality: 'max'
+      thumbnailQuality: 'off', enableAutoLogin: false, enablePlaybackSpeed: speed, forceQuality: 'max'
     }, cfg),
     storage: record ? { [KEY]: JSON.stringify(record) } : {},
     consoleErrors: false,
@@ -56,6 +57,11 @@ function boot(cfg, { player = true, events = true, record, ua, quality = 'hd720'
     fetch: () => Promise.reject(new Error('offline')),
     evaluate: false
   });
+  if (speed) {
+    win.AudioDecoder = class { };
+    win.AudioContext = class { };
+    win.MediaSource = class { addSourceBuffer() { } };
+  }
   // holdApply: the page's 600 ms timers (the panel change applied to the video
   // playing) are held, to be run by hand; cleared ones are noted.
   const applyTimers = [];
@@ -102,6 +108,7 @@ function boot(cfg, { player = true, events = true, record, ua, quality = 'hd720'
     pauseVideo() { log.calls.push('pause'); },
     loadVideoById(id, at) { log.calls.push('load:' + id + ',' + at); },
     playVideo() { log.calls.push('play'); },
+    seekTo() { },
     isInline: () => false,
     removeEventListener() { log.calls.push('removeListener'); }
   });
@@ -121,6 +128,8 @@ function boot(cfg, { player = true, events = true, record, ua, quality = 'hd720'
   };
   const mount = () => win.document.querySelector('ytlr-app').appendChild(p);
   if (player === true) mount();
+  // The app started once the page was there: the player found on Home is kept.
+  if (loaded) Object.defineProperty(win.document, 'readyState', { configurable: true, get: () => 'complete' });
   evaluate();
   if (typeof player === 'number') setTimeout(mount, player);
 
@@ -169,6 +178,14 @@ run(async () => {
     await wait(50);
     t('listed while it buffers: the range is set then, without a pause',
       log.calls.includes('range:hd1440') && !log.calls.includes('pause'), log.calls.join());
+    // The first one opened again: YouTube starts it lower once more.
+    s.videoId = 'abcdefghijk';
+    s.quality = 'hd720';
+    s.levels = ['hd2160', 'hd1080', 'hd720', 'auto'];
+    log.calls.length = 0;
+    emit(3);
+    await wait(50);
+    t('a video opened again later is put up again', log.calls.includes('range:hd2160'), log.calls.join());
     t('no jsdomError (upgrade)', errors.length === 0, errors[0]);
   }
 
@@ -288,6 +305,31 @@ run(async () => {
           variant === 'paused' ? again.join() === 'load:abcdefghijk,10' : again.length === 0, log.calls.join());
       }
     }
+  }
+  {
+    // The same raise with the search open over the video: loaded again once back on it.
+    const formats = [2160, 480].map((height) => ({ itag: height, mimeType: 'video/webm; codecs="vp9"', width: height * 16 / 9, height, qualityLabel: height + 'p' }));
+    const { win, log, emit, applyTimers, video } = boot({ forceQuality: 'up480', searchOverVideo: true },
+      { holdApply: true, quality: 'large', levels: ['large', 'medium', 'auto'] });
+    win.localStorage.setItem('yt.leanback.default::inline-playback-enabled', '{"data":true,"creation":1}');
+    win.JSON.parse(win.JSON.stringify({ responseContext: { _pad: 'z'.repeat(600) }, videoDetails: { videoId: 'abcdefghijk' }, streamingData: { adaptiveFormats: formats } }));
+    Object.defineProperties(video, {
+      paused: { configurable: true, get: () => false },
+      currentTime: { configurable: true, get: () => 10, set() { } }
+    });
+    video.play = () => win.Promise.resolve();
+    const go = async (page, hash) => { win.history.replaceState(null, '', hash); win.document.body.className = 'WEB_PAGE_TYPE_' + page; await wait(30); };
+    await wait(50);
+    emit(1);
+    await go('SEARCH', '#/search');
+    t('raise (search): precondition: the search lies over the video', win.document.documentElement.classList.contains('foxtended-search-over-video'));
+    log.calls.length = 0;
+    t('raise (search): precondition: Max chosen', setting(win, 'forceQuality').stepTo('Max', -1) === 'Max');
+    for (const h of applyTimers.filter((x) => !x.cleared && !x.ran)) { h.ran = true; h.fn(); }
+    emit(3); emit(1);
+    t('raise (search): nothing during the search', !log.calls.some((c) => /^(?:load|range)/.test(c)), log.calls.join());
+    await go('WATCH', '#/watch?v=abcdefghijk');
+    t('raise (search): back on the video, loaded again', log.calls.filter((c) => c.startsWith('load:')).join() === 'load:abcdefghijk,10', log.calls.join());
   }
   {
     // A pick of the viewer's in YouTube's menu is not ours to drop.
@@ -503,6 +545,119 @@ run(async () => {
       t('pick in the wait: the 480p picked meanwhile stays', !log.calls.some((c) => c.startsWith('range')) && s.quality === 'large',
         log.calls.join());
     }
+    // Another video, then the one with the pick again: the pick stays.
+    {
+      const { win, log, s, emit, applyTimers } = boot({}, { quality: 'hd720', state: 3, holdApply: true });
+      await wait(50);
+      t('pick, then back to it: precondition: Force set the best', log.calls.includes('range:hd2160'), log.calls.join());
+      trustedKey(win, 65);
+      await wait(5);
+      writeRecord(win, 480, 2160, Date.now());
+      s.videoId = 'nextvideo03';
+      s.quality = 'hd2160';
+      emit(-1); emit(1);
+      await wait(20);
+      s.videoId = 'abcdefghijk';
+      s.quality = 'large';
+      log.calls.length = 0;
+      emit(-1); emit(3); emit(1);
+      await wait(50);
+      t('pick, then back to it: the 480p picked on it stays', !log.calls.some((c) => c.startsWith('range')), log.calls.join());
+      // Away and back once more: the pick is older than this visit by now.
+      await wait(5);
+      s.videoId = 'nextvideo04';
+      s.quality = 'hd2160';
+      emit(-1); emit(1);
+      await wait(20);
+      s.videoId = 'abcdefghijk';
+      s.quality = 'large';
+      log.calls.length = 0;
+      emit(-1); emit(3); emit(1);
+      await wait(50);
+      t('pick, then back to it: ...also the second time', !log.calls.some((c) => c.startsWith('range')), log.calls.join());
+      win.document.querySelector('video').dispatchEvent(new win.Event('resize'));
+      t('pick, then back to it: ...and when the picture gets smaller', !log.calls.some((c) => c.startsWith('range')), log.calls.join());
+      // YouTube plays it at the other video's level by now (webOS 26, 2026-12-23): Best quality set anew applies,
+      // or it did nothing on this video any more.
+      s.quality = 'hd2160';
+      t('pick, then back to it: precondition: Up to 1080p chosen', setting(win, 'forceQuality').stepTo('Up to 1080p', 1) === 'Up to 1080p');
+      runLive(applyTimers);
+      t('pick, then back to it: a new Best quality applies', log.calls.includes('range:hd1080'), log.calls.join());
+    }
+    // A preview carried over from Home is not forced. A level picked on it stays: at once, where the
+    // pick loads the video again (webOS 25), and when it is opened again after another video.
+    for (const reloads of [false, true]) {
+      const n = (text) => `pick on a carried-over preview${reloads ? ', which loads it again' : ''}: ${text}`;
+      const { win, p, log, s, emit, video } = boot({}, { player: 20, quality: 'hd720', state: 1, page: 'BROWSE' });
+      let src = 'blob:preview';
+      Object.defineProperties(video, {
+        currentSrc: { configurable: true, get: () => src },
+        paused: { configurable: true, get: () => false }
+      });
+      p.isInline = () => !win.document.body.classList.contains('WEB_PAGE_TYPE_WATCH');
+      const load = (next) => { video.dispatchEvent(new win.Event('emptied')); src = next; };
+      const forced = () => log.calls.filter((c) => c.startsWith('range')).join();
+      await wait(50);
+      video.dispatchEvent(new win.Event('playing'));
+      win.history.replaceState(null, '', '#/watch?v=abcdefghijk');
+      win.document.body.className = 'WEB_PAGE_TYPE_WATCH';
+      const attached = await until(() => log.listeners === 1, 2000);
+      emit(1);
+      await wait(50);
+      t(n('precondition: nothing is forced on it'), attached && forced() === '', `${attached} ${forced()}`);
+      trustedKey(win, 65);
+      await wait(5);
+      writeRecord(win, 480, 720, Date.now());
+      s.quality = 'large';
+      if (reloads) {
+        load('blob:again');
+        emit(3); emit(1);
+        await wait(50);
+        t(n('the 480p stays'), forced() === '' && s.quality === 'large', `${forced()} ${s.quality}`);
+      }
+      await wait(5);
+      s.videoId = 'nextvideo06';
+      s.quality = 'hd720';
+      log.calls.length = 0;
+      load('blob:next');
+      emit(-1); emit(3);
+      t(n('precondition: the next video is raised'), forced() === 'range:hd2160', forced());
+      await wait(5);
+      s.videoId = 'abcdefghijk';
+      s.quality = 'large';
+      log.calls.length = 0;
+      load('blob:back');
+      emit(-1); emit(3); emit(1);
+      await wait(50);
+      t(n('back to it, the 480p stays'), forced() === '' && s.quality === 'large', `${forced()} ${s.quality}`);
+    }
+    // Switched on while the video plays at its best, then the pick: it is that video's.
+    {
+      const { win, log, s, emit, applyTimers } = boot({ forceQuality: 'off' }, { quality: 'hd2160', state: 1, holdApply: true });
+      await wait(50);
+      t('on, then a pick: precondition: Max chosen', stepRow(win, 'Max') === 'Max');
+      runLive(applyTimers);
+      await wait(5);
+      trustedKey(win, 65);
+      await wait(5);
+      writeRecord(win, 480, 2160, Date.now());
+      s.quality = 'large';
+      await wait(5);
+      emit(3); emit(1);
+      await wait(5);
+      s.videoId = 'nextvideo05';
+      s.quality = 'hd720';
+      log.calls.length = 0;
+      emit(-1); emit(3);
+      t('on, then a pick: precondition: the next video is raised', log.calls.includes('range:hd2160'), log.calls.join());
+      await wait(5);
+      s.videoId = 'abcdefghijk';
+      s.quality = 'large';
+      log.calls.length = 0;
+      emit(-1); emit(3); emit(1);
+      await wait(50);
+      t('on, then a pick: back to the video, the 480p picked on it stays', !log.calls.some((c) => c.startsWith('range')), log.calls.join());
+    }
     // Control: the record is Force's own: the new limit applies.
     {
       const { win, log, applyTimers } = boot({ forceQuality: 'up720' }, { quality: 'hd1080', state: 3, holdApply: true });
@@ -514,6 +669,58 @@ run(async () => {
       t('Force’s record at 1x: precondition: Up to 1080p chosen', stepRow(win, 'Up to 1080p') === 'Up to 1080p');
       runLive(applyTimers);
       t('Force’s record at 1x: the new limit applies', log.calls.includes('range:hd1080'), log.calls.join());
+    }
+    // Force asks for the same level twice, a frame apart: paused to upgrade, the
+    // video buffers, which asks too, and the player still names the old level.
+    // YouTube writes a record for the first call only: still Force's, so a raise
+    // applies. A 480p the viewer picks between the two calls stays.
+    // Also after 1.5x and back, where the speed keeps a pick over Force (seen on a TV, 2026-12-23).
+    for (const [speed, change] of [[false, false], [true, false], [true, true]]) {
+      for (const picked of [false, true]) {
+        const n = (text) => `asked twice${picked ? ', a pick between' : ''} (speed ${change ? 'changed' : speed ? 'on' : 'off'}): ${text}`;
+        let b = null;
+        let now = Date.now();
+        let calls = 0;
+        b = boot({ forceQuality: 'up480' }, {
+          state: 1, levels: ['auto'], holdApply: true, speed,
+          onRange(w) {
+            if (++calls === 1) writeRecord(w, 480, 1080, now);
+            if (calls < 3) b.s.quality = 'hd1080';
+          }
+        });
+        const { win, log, s, emit, applyTimers } = b;
+        win.Date.now = () => now;
+        t(n('precondition: the speed feature'), !!win.foxtendedSpeed === speed);
+        await wait(50);
+        now += 1000;
+        s.levels = ['hd2160', 'hd1080', 'hd720', 'large', 'auto'];
+        s.quality = 'hd1080';
+        emit(1);
+        emit(3);
+        const ranges = () => log.calls.filter((c) => c.startsWith('range')).join();
+        t(n('precondition: buffering asked for 480p'), ranges() === 'range:large', log.calls.join());
+        now += 10;
+        if (picked) {
+          trustedKey(win, 65);
+          now += 10;
+          writeRecord(win, 480, 720, now);
+          now += 10;
+        }
+        await until(() => calls === 2);
+        t(n('precondition: the frame asked for it again'), ranges() === 'range:large,range:large', log.calls.join());
+        s.quality = 'large';
+        now += 10000;
+        await wait(50);
+        if (change) {
+          win.foxtendedSpeed.setSpeed(1.5, { immediate: true });
+          win.foxtendedSpeed.setSpeed(1, { immediate: true });
+          t(n('precondition: loaded at 1.5x, and again at 1x'), log.calls.filter((c) => c.startsWith('load:')).length === 2 && s.quality === 'large', log.calls.join());
+        }
+        log.calls.length = 0;
+        t(n('precondition: Max chosen'), stepRow(win, 'Max') === 'Max');
+        runLive(applyTimers);
+        t(n(picked ? 'the pick stays' : 'the raise applies'), ranges() === (picked ? '' : 'range:hd2160'), log.calls.join());
+      }
     }
     // A pick on the video before: this one takes the new limit.
     {
@@ -674,6 +881,64 @@ run(async () => {
     await wait(400);
     t('and the style that hid them meanwhile is gone again',
       !Array.from(win.document.querySelectorAll('style')).some((st) => /^\.GLc3cc \{ opacity: 0/.test(st.textContent)));
+  }
+  // ---- webOS 25: a tile's preview on Home before any video ----
+  if (modern) {
+    const { win, log, emit } = boot({}, { ua: UA25, state: -1, quality: 'hd2160', page: 'BROWSE' });
+    const plays = () => log.calls.filter((c) => c === 'play').length;
+    const attached = await until(() => log.listeners === 1, 2000);
+    emit(-1);
+    emit(5);
+    await wait(700);
+    t('webOS 25, on Home: a preview that YouTube holds is not told to play', attached && plays() === 0, `${attached} ${plays()}`);
+    win.history.replaceState(null, '', '#/watch?v=abcdefghijk');
+    win.document.body.className = 'WEB_PAGE_TYPE_WATCH';
+    emit(-1);
+    t('...the video opened then is', await until(() => plays() > 0, 2000), log.calls.join());
+  }
+  // ---- webOS 25: the watch page comes long after the player's first events ----
+  // A cold start: the video is there before its page. From Home: a stopped preview is, and stays stopped.
+  if (modern) for (const start of ['a video', 'a playlist', '']) {
+    const cold = !!start;
+    const n = (text) => `webOS 25, ${cold ? `a cold start into ${start}` : 'a stopped preview, then a video'}: ${text}`;
+    const { win, log, s } = boot({}, { ua: UA25, player: 20, state: -1, quality: 'hd2160', page: 'BROWSE', loaded: true });
+    s.videoId = cold ? 'abcdefghijk' : 'previewvid1';
+    // The half second between two looks passes when the test says so.
+    const held = [];
+    const realSetTimeout = win.setTimeout;
+    win.setTimeout = (cb, ms, ...rest) => (ms === 500 ? held.push(cb) : realSetTimeout.call(win, cb, ms, ...rest));
+    const looks = async (count) => {
+      let done = 0;
+      for (; done < count && held.length; done++) {
+        for (const cb of held.splice(0)) cb();
+        await wait(0);
+      }
+      return done;
+    };
+    const plays = () => log.calls.filter((c) => c === 'play').length;
+    await until(() => held.length > 0, 2000);
+    const waited = await looks(12);
+    t(n('not told to play before the page is there, and still looked at'), waited === 12 && plays() === 0, `${waited} ${plays()}`);
+    if (!cold) {
+      win.document.body.className = 'WEB_PAGE_TYPE_WATCH';
+      await wait(0);
+      await looks(3);
+      t(n('nor the preview while the page has Home\u2019s address'), plays() === 0, String(plays()));
+    }
+    // A playlist's address names no video.
+    win.history.replaceState(null, '', start === 'a playlist' ? '#/watch?list=PL0123456789' : '#/watch?v=abcdefghijk');
+    win.document.body.className = 'WEB_PAGE_TYPE_WATCH';
+    await wait(0);
+    if (cold) {
+      await looks(15);
+      t(n('told to play then, ten times'), plays() === 10, String(plays()));
+      continue;
+    }
+    await looks(3);
+    t(n('nor on the page of the video'), plays() === 0, String(plays()));
+    s.videoId = 'abcdefghijk';
+    await looks(1);
+    t(n('the video is told to play'), plays() === 1, String(plays()));
   }
   // ---- webOS 25: the player replaced while its first video is told to play ----
   if (modern) {

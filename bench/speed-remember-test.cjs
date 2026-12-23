@@ -175,6 +175,51 @@ run(async () => {
       win.foxtendedSpeed.getSpeed());
   }
 
+  // ---- Another account's speed, and the next video opened with the watch page never left ----
+  for (const how of ['by itself', 'from the search over the video']) {
+    const n = (name) => `next video opened ${how}: ${name}`;
+    const search = how !== 'by itself';
+    const KEY = 'foxtended-configuration';
+    const identity = (id) => JSON.stringify({ data: { accountId: id } });
+    const settings = (speed) => JSON.stringify({ rememberPlaybackSpeed: true, savedPlaybackSpeed: speed, searchOverVideo: search });
+    const opts = {
+      storage: {
+        'yt.leanback.default::inline-playback-enabled': '{"data":true,"creation":1}',
+        'yt.leanback.default::last-identity-used': identity('abc'),
+        [KEY + '::' + hashString('accountId=abc')]: settings(2),
+        [KEY + '::' + hashString('accountId=pqr')]: settings(1.75)
+      }
+    };
+    const { win } = boot({ perAccountSettings: true }, opts);
+    const go = (hash, page) => {
+      win.history.replaceState(null, '', hash);
+      win.document.body.className = 'WEB_PAGE_TYPE_' + page;
+    };
+    let changes = 0;
+    win.addEventListener('foxtended-profile-change', () => { changes++; });
+    // The account picker over the video, which plays on: with the video's address, or its own.
+    if (search) go('#/accounts', 'WATCH');
+    win.localStorage.setItem('yt.leanback.default::last-identity-used', identity('pqr'));
+    win.dispatchEvent(new win.CustomEvent('foxtended-page-update', { detail: { isWatch: true, isAccountSelector: true } }));
+    win.dispatchEvent(new win.CustomEvent('foxtended-page-update', { detail: { isWatch: true, isAccountSelector: false } }));
+    await wait(100);
+    go('#/watch?v=aaaaaaaaaaa', 'WATCH');
+    t(n('precondition: the 1.75x account loaded, the video keeps its 2x'), changes > 0 && win.foxtendedSpeed.getSpeed() === 2,
+      `${changes} ${win.foxtendedSpeed.getSpeed()}`);
+    if (search) {
+      Object.defineProperties(win.document.querySelector('video'), {
+        paused: { get: () => false }, currentTime: { get: () => 12, set() { } }, play: { value: () => win.Promise.resolve() }
+      });
+      go('#/search', 'SEARCH');
+      await wait(50);
+      t(n('precondition: the search lies over the video, still at 2x'), win.foxtendedSpeed.getSpeed() === 2 &&
+        win.document.documentElement.classList.contains('foxtended-search-over-video'), win.foxtendedSpeed.getSpeed());
+    }
+    go('#/watch?v=bbbbbbbbbbb', 'WATCH');
+    await wait(50);
+    t(n('at the account’s own 1.75x'), win.foxtendedSpeed.getSpeed() === 1.75, win.foxtendedSpeed.getSpeed());
+  }
+
   // ---- Another account's speed while a reload still waits ----
   {
     // The viewer sets 1.5x (its reload waits 800 ms), another account (1.75x)

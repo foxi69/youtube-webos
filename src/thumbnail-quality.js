@@ -621,7 +621,10 @@ function upgradeBrowseTabs(sections) {
       const content = tabs[j]?.tabRenderer?.content;
       if (!content) continue;
       changed += upgradeSectionList(content.sectionListRenderer?.contents);
-      changed += upgradeSectionList(content.tvSurfaceContentRenderer?.content?.sectionListRenderer?.contents);
+      const surface = content.tvSurfaceContentRenderer?.content;
+      changed += upgradeSectionList(surface?.sectionListRenderer?.contents);
+      // The Library's tabs come as a bare grid, deeper than the scan below looks.
+      changed += upgradeItems(surface?.gridRenderer?.items);
     }
   }
   return changed;

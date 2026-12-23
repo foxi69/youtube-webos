@@ -164,6 +164,12 @@ run(async () => {
         r === 'newlong____', r);
     }
 
+    {
+      // Finnish, Danish, Indonesian and Sinhala write 3.10.
+      const r = ids(parse(browse([lockup('dotshort___', { duration: '3.10' }), lockup('dotlong____', { duration: '12.34' }), tile('dothour____', { duration: '1.02.03' })])));
+      t('a length written with dots is read too', r === 'dotlong____,dothour____', r);
+    }
+
     t('the history keeps watched videos (browse_id in the response)',
       ids(parse(Object.assign(feed(), browse(itemsOf(feed()), 'FEhistory')))).indexOf('watched95__') !== -1);
     win.location.hash = '#/browse?c=VLWL';
@@ -367,7 +373,7 @@ run(async () => {
     t('Hide Repeated Videos: a video keeps its first place only',
       shelf(first, 0) === 'aaaaaaaaaaa,bbbbbbbbbbb' && shelf(first, 1) === 'ccccccccccc', shelf(first, 0) + ' | ' + shelf(first, 1));
     const again = parse(twoShelves());
-    t('each response counts on its own: the same page again is the same', shelf(again, 0) === 'aaaaaaaaaaa,bbbbbbbbbbb' && shelf(again, 1) === 'ccccccccccc',
+    t('a page loaded again counts anew: it is the same', shelf(again, 0) === 'aaaaaaaaaaa,bbbbbbbbbbb' && shelf(again, 1) === 'ccccccccccc',
       shelf(again, 0) + ' | ' + shelf(again, 1));
     const playlist = parse(twoShelves('VLPLsomething'));
     t('a playlist keeps its repeats', shelf(playlist, 1) === 'bbbbbbbbbbb,ccccccccccc,aaaaaaaaaaa,ccccccccccc', shelf(playlist, 1));
@@ -421,6 +427,92 @@ run(async () => {
         }
       }
     }).contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents;
+    {
+      // Home comes in parts (webOS 26, 2026-12-22): a video of an earlier one is a repeat in the next.
+      const { win, parse: feed } = boot({ hideDuplicateVideos: true }, { url: 'https://www.youtube.com/tv#/browse?c=FEwhat_to_watch' });
+      // Its answers name another page than its address does.
+      const HOME = 'FEtopics', GAMING = 'FEtopics_gaming';
+      const answer = (name, rest) => feed(Object.assign({ responseContext: browse([], name).responseContext }, rest));
+      const shown = (list) => list.map((x) => x.shelfRenderer.content.horizontalListRenderer.items.map((i) => i.tileRenderer.contentId).join(',')).join('|');
+      const page = (name, ...ids) => itemsOf(feed(browse(ids.map((id) => tile(id)), name))).map((x) => x.tileRenderer.contentId).join(',');
+      const rows = (name, ...lists) => shown(answer(name, {
+        continuationContents: { sectionListContinuation: { contents: lists.map((ids) => row(ids.map((id) => tile(id)))) } }
+      }).continuationContents.sectionListContinuation.contents);
+      const part = (name, ...ids) => rows(name, ids);
+      // A video's page, and more of a row.
+      const watch = (...lists) => answer('', {
+        contents: { singleColumnWatchNextResults: { pivot: { sectionListRenderer: { contents: lists.map((ids) => row(ids.map((id) => tile(id)))) } } } }
+      });
+      const moreOfRow = (name, ...ids) => answer(name, { continuationContents: { horizontalListContinuation: { items: ids.map((id) => tile(id)) } } })
+        .continuationContents.horizontalListContinuation.items.map((x) => x.tileRenderer.contentId).join(',');
+      page(HOME, 'aaaaaaaaaaa', 'bbbbbbbbbbb');
+      // A preview's answer in between lists nothing.
+      answer(HOME, { streamingData: { formats: [] }, videoDetails: { videoId: 'aaaaaaaaaaa' } });
+      const second = ['ccccccccccc', 'bbbbbbbbbbb', 'ddddddddddd'];
+      let got = part(HOME, ...second);
+      t('the next part of the page: a video of the first one is the repeat', got === 'ccccccccccc,ddddddddddd', got);
+      got = part(HOME, 'eeeeeeeeeee', 'ccccccccccc');
+      t('...and so is one of the part before it', got === 'eeeeeeeeeee', got);
+      got = part(HOME, 'aaaaaaaaaaa', 'hhhhhhhhhhh', 'iiiiiiiiiii');
+      t('...also when it is the first of its part', got === 'hhhhhhhhhhh,iiiiiiiiiii', got);
+      got = rows(HOME, ['aaaaaaaaaaa', 'bbbbbbbbbbb'], ['jjjjjjjjjjj', 'kkkkkkkkkkk', 'lllllllllll']);
+      t('...also a whole row of them, which goes', got === 'jjjjjjjjjjj,kkkkkkkkkkk,lllllllllll', got);
+      got = moreOfRow(HOME, 'mmmmmmmmmmm', 'jjjjjjjjjjj');
+      t('...and in more of a row', got === 'mmmmmmmmmmm', got);
+      got = part(HOME, ...second);
+      t('a part YouTube asks for again keeps its own videos, not those of the rows above it', got === 'ccccccccccc,ddddddddddd', got);
+      got = part(HOME, 'ddddddddddd', 'ccccccccccc', 'wwwwwwwwwww');
+      t('...another part with mostly the same videos does not', got === 'wwwwwwwwwww', got);
+      page(GAMING, 'xxxxxxxxxxx');
+      got = part(GAMING, 'aaaaaaaaaaa', 'xxxxxxxxxxx', 'bbbbbbbbbbb');
+      t('another page counts its own videos only', got === 'aaaaaaaaaaa,bbbbbbbbbbb', got);
+      // A video opened and left at once: its answers come with the page back on, and name none.
+      win.location.hash = '#/browse?c=' + GAMING;
+      watch(['rrrrrrrrrrr', 'sssssssssss']);
+      got = moreOfRow('', 'xxxxxxxxxxx', 'ttttttttttt');
+      t('more of the row under a video left at once is whole', got === 'xxxxxxxxxxx,ttttttttttt', got);
+      got = part(GAMING, 'rrrrrrrrrrr', 'ttttttttttt', 'xxxxxxxxxxx');
+      t('...and the page still counts its own videos only', got === 'rrrrrrrrrrr,ttttttttttt', got);
+      got = part(HOME, 'xxxxxxxxxxx', 'aaaaaaaaaaa', 'nnnnnnnnnnn');
+      t('back on Home, which YouTube kept: its rows from before count, those of the other page do not', got === 'xxxxxxxxxxx,nnnnnnnnnnn', got);
+      const tab = (name, ...ids) => shown(answer(name, {
+        continuationContents: { tvSurfaceContentContinuation: { content: { sectionListRenderer: { contents: [row(ids.map((id) => tile(id)))] } } } }
+      }).continuationContents.tvSurfaceContentContinuation.content.sectionListRenderer.contents);
+      got = tab(HOME, 'aaaaaaaaaaa', 'ooooooooooo');
+      t('another tab of the page is whole', got === 'aaaaaaaaaaa,ooooooooooo', got);
+      got = part(HOME, 'ooooooooooo', 'aaaaaaaaaaa', 'ppppppppppp');
+      t('...and so is the next part, which can be of either', got === 'ooooooooooo,aaaaaaaaaaa,ppppppppppp', got);
+      page(HOME, 'aaaaaaaaaaa', 'ooooooooooo');
+      got = itemsOf(feed(Object.assign(browse([tile('aaaaaaaaaaa'), tile('ooooooooooo'), tile('uuuuuuuuuuu')], HOME),
+        { continuationContents: { sectionListContinuation: { contents: [row([tile('ppppppppppp')])] } } }))).map((x) => x.tileRenderer.contentId).join(',');
+      t('the page loaded again is whole, also with a part of it in the same answer', got === 'aaaaaaaaaaa,ooooooooooo,uuuuuuuuuuu', got);
+      got = part(HOME, 'aaaaaaaaaaa', 'qqqqqqqqqqq');
+      t('...which counts on from there', got === 'qqqqqqqqqqq', got);
+      // Chips over a row: the one chosen puts another list in the row's place, in an answer like more of the row.
+      const chips = { chipCloudRenderer: { chips: [] } };
+      const withChips = browse([tile('aaaaaaaaaaa'), tile('bbbbbbbbbbb')], HOME);
+      withChips.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents[0].shelfRenderer.headerRenderer = chips;
+      feed(withChips);
+      got = moreOfRow(HOME, 'bbbbbbbbbbb', 'vvvvvvvvvvv');
+      t('chips over a row: the list of the one chosen is whole', got === 'bbbbbbbbbbb,vvvvvvvvvvv', got);
+      page(HOME, 'aaaaaaaaaaa', 'bbbbbbbbbbb');
+      const chipRow = row([tile('ccccccccccc'), tile('ddddddddddd')]);
+      chipRow.shelfRenderer.headerRenderer = chips;
+      answer(HOME, { continuationContents: { sectionListContinuation: { contents: [chipRow] } } });
+      got = moreOfRow(HOME, 'ddddddddddd', 'aaaaaaaaaaa');
+      t('...also with the row in a later part of the page', got === 'ddddddddddd,aaaaaaaaaaa', got);
+
+      // Any other page can hold more than one list, and a part does not say whose it is.
+      const SUBSCRIPTIONS = 'FEsubscriptions';
+      page(SUBSCRIPTIONS, 'aaaaaaaaaaa', 'bbbbbbbbbbb');
+      tab(SUBSCRIPTIONS, 'channelvid1', 'channelvid2');
+      got = part(SUBSCRIPTIONS, 'channelvid1', 'aaaaaaaaaaa', 'channelvid1');
+      t('Subscriptions after a look at one channel: more of the list keeps that channel\'s videos, once', got === 'channelvid1,aaaaaaaaaaa', got);
+      win.location.hash = '#/watch?v=listedvid_1&list=PLmine';
+      watch(['listedvid_1', 'listedvid_2'], ['listedvid_3', 'recommended']);
+      got = moreOfRow('', 'listedvid_3', 'listedvid_4');
+      t('under a playlist: more of its row is whole, also with a video recommended before', got === 'listedvid_3,listedvid_4', got);
+    }
     t('a playlist row removed as "Most Relevant" does not hide its videos elsewhere',
       rowGone.length === 1 && rowGone[0].shelfRenderer.content.horizontalListRenderer.items.map((x) => x.tileRenderer.contentId).join(',') === 'sharedvideo,recommended', JSON.stringify(rowGone).slice(0, 300));
     t('no jsdomError (Hide Repeated Videos)', errors.length === 0, errors[0]);
@@ -540,6 +632,7 @@ run(async () => {
   {
     const resolved = [];
     const feedback = [];
+    let channelListed = true;
     let blockItem;
     const yttv = (_win) => ({
       resolver: Object.assign(function Resolver() { }, { instance: { resolveCommand: (cmd) => { resolved.push(cmd); return 'original'; } } }),
@@ -557,8 +650,10 @@ run(async () => {
                           listItems: [
                             { listItemViewModel: { rendererContext: { commandContext: { onTap: { innertubeCommand: { feedbackEndpoint: { feedbackToken: 'TOKEN_NOT_INTERESTED' } } } } } } },
                             { listItemViewModel: { title: 'Save' } },
+                            { listItemViewModel: { rendererContext: { commandContext: { onTap: { innertubeCommand: { browseEndpoint: { browseId: 'FEwhat_to_watch' } } } } } } },
+                            { listItemViewModel: { rendererContext: { commandContext: { onTap: { innertubeCommand: { browseEndpoint: { browseId: 'UCother', params: 'home' } } } } } } },
                             { listItemViewModel: { rendererContext: { commandContext: { onTap: { innertubeCommand: { feedbackEndpoint: { feedbackToken: 'TOKEN_NO_CHANNEL' } } } } } } }
-                          ]
+                          ].filter((x) => channelListed || !JSON.stringify(x).includes('UCother'))
                         }
                       }
                     }
@@ -588,7 +683,7 @@ run(async () => {
     const builtTexts = built && built.showMenuCommand ? built.showMenuCommand.menu.menuRenderer.items.map((i) =>
       (i.menuServiceItemRenderer || i.menuNavigationItemRenderer).text.runs[0].text) : [];
     t('long press: the feedback panel becomes a menu with the feedback entries',
-      builtTexts.join('|') === "Play|Save to Watch later|Save to playlist|Add to queue|Not interested|Don't recommend channel|Block channel: Other",
+      builtTexts.join('|') === "Play|Save to Watch later|Save to playlist|Go to channel|Add to queue|Not interested|Don't recommend channel|Block channel: Other",
       builtTexts.join('|'));
     // A search result's row of a channel's videos: a cluster shelf, with its
     // videos by cluster and again as plain contents (webOS 25, 2026-11-18).
@@ -628,11 +723,13 @@ run(async () => {
         item.lockupViewModel.rendererContext.commandContext.onTap.innertubeCommand.watchEndpoint.playlistId = 'RD' + id;
         return item;
       };
-      const [video, mix, playlist] = itemsOf(parse(browse([typed('videolock01', 'LOCKUP_CONTENT_TYPE_VIDEO'),
-        typed('mixlock0001', 'LOCKUP_CONTENT_TYPE_MIX'), typed('playlistlk1', 'LOCKUP_CONTENT_TYPE_PLAYLIST')])));
+      const [video, mix, playlist, music] = itemsOf(parse(browse([typed('videolock01', 'LOCKUP_CONTENT_TYPE_VIDEO'),
+        typed('mixlock0001', 'LOCKUP_CONTENT_TYPE_MIX'), typed('playlistlk1', 'LOCKUP_CONTENT_TYPE_PLAYLIST'),
+        typed('musiclock01', 'LOCKUP_CONTENT_TYPE_MUSIC')])));
       t('long press: a Mix or a playlist lockup is left alone, a video lockup beside them gets our entries',
         menuTexts(video) === 'Save|Add to queue|Block channel: Some Channel' && menuTexts(mix) === 'Save' && menuTexts(playlist) === 'Save',
         menuTexts(video) + ' / ' + menuTexts(mix) + ' / ' + menuTexts(playlist));
+      t('long press: ...and so does a song in the search results', menuTexts(music) === 'Save|Add to queue|Block channel: Some Channel', menuTexts(music));
     }
     {
       // No channel on the tile: Add to queue, but no Block channel. Beside it,
@@ -681,28 +778,67 @@ run(async () => {
       t('long press: a menu the fallback walk meets twice gets our entries once', texts === 'Save|Add to queue|Block channel: Some Channel', texts);
     }
 
+    {
+      // A playlist's own page: its rows as YouTube sends them to a TV (2026-12-22), and the rows that load further down.
+      const row = (id) => tile(id, { channel: 'Chan', longPress: menu, style: 'TILE_STYLE_YTLR_VERTICAL_LIST' });
+      const textsOf = (item) => item.tileRenderer.onLongPressCommand.showMenuCommand.menu.menuRenderer.items
+        .map((x) => x.menuServiceItemRenderer.text.runs[0].text).join('|');
+      const page = parse({
+        responseContext: { _pad: pad }, contents: {
+          tvBrowseRenderer: {
+            content: {
+              tvSurfaceContentRenderer: {
+                content: {
+                  twoColumnRenderer: { leftColumn: {}, rightColumn: { playlistVideoListRenderer: { contents: [row('plrow000001')] } } }
+                }
+              }
+            }
+          }
+        }
+      });
+      const first = page.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.twoColumnRenderer
+        .rightColumn.playlistVideoListRenderer.contents[0];
+      const more = parse({ responseContext: { _pad: pad }, continuationContents: { playlistVideoListContinuation: { contents: [row('plrow000002')] } } });
+      const second = more.continuationContents.playlistVideoListContinuation.contents[0];
+      t('long press: the videos of a playlist page get our entries, also those loaded further down',
+        textsOf(first) === 'Save|Add to queue|Block channel: Chan' && textsOf(second) === 'Save|Add to queue|Block channel: Chan',
+        textsOf(first) + ' / ' + textsOf(second));
+    }
+
     const resolve = win._yttv.resolver.instance.resolveCommand;
+    // A channel blocked drops the pages YouTube keeps as well (page-store-test).
+    const passed = () => resolved.filter((command) => !command.clearPersistentCacheAction);
     t('long press: our action is not passed to YouTube', resolve(blockItem.menuServiceItemRenderer.serviceEndpoint) === true && resolved.length === 0);
     await wait(300);
     t('long press: Block channel adds the channel', JSON.stringify(config().blockedChannels) === '["Chan"]', JSON.stringify(config().blockedChannels));
     t('long press: YouTube\'s own playlist edits pass through',
-      resolve({ playlistEditEndpoint: { playlistId: 'WL', actions: [] } }) === 'original' && resolved.length === 1);
+      resolve({ playlistEditEndpoint: { playlistId: 'WL', actions: [] } }) === 'original' && passed().length === 1);
     // webOS 25 wraps the entry's endpoint after a CLOSE_POPUP signal.
-    const blockOther = built.showMenuCommand.menu.menuRenderer.items[6].menuServiceItemRenderer.serviceEndpoint;
+    const builtEndpoint = (text) => built.showMenuCommand.menu.menuRenderer.items[builtTexts.indexOf(text)].menuServiceItemRenderer.serviceEndpoint;
+    const blockOther = builtEndpoint('Block channel: Other');
     const wrapped = resolve({ commandExecutorCommand: { commands: [{ signalAction: { signal: 'CLOSE_POPUP' } }, blockOther] } });
     await wait(300);
     t('long press: a wrapped action runs, and the signal beside it still reaches YouTube',
       wrapped === true && JSON.stringify(config().blockedChannels) === '["Chan","Other"]' &&
-      resolved.length === 2 && resolved[1].signalAction?.signal === 'CLOSE_POPUP', JSON.stringify(config().blockedChannels));
+      passed().length === 2 && passed()[1].signalAction?.signal === 'CLOSE_POPUP', JSON.stringify(config().blockedChannels));
 
-    const notInterested = built.showMenuCommand.menu.menuRenderer.items[4].menuServiceItemRenderer.serviceEndpoint;
-    const noChannel = built.showMenuCommand.menu.menuRenderer.items[5].menuServiceItemRenderer.serviceEndpoint;
-    resolve(notInterested);
-    resolve(noChannel);
+    resolve(builtEndpoint('Not interested'));
+    resolve(builtEndpoint("Don't recommend channel"));
     await wait(20);
     const sent = feedback.filter((f) => f.path === '/youtubei/v1/feedback').map((f) => f.payload.feedbackTokens[0]).join(',');
     t('long press: the feedback entries send their panel\'s tokens',
       sent === 'TOKEN_NOT_INTERESTED,TOKEN_NO_CHANNEL' && feedback[0].payload.panelId === 'PANEL_ID', sent);
+    // YouTube's own entry of the panel our menu takes the place of; a tile does not name its channel's id (webOS 26, 2026-12-22).
+    const before = passed().length;
+    resolve(builtEndpoint('Go to channel'));
+    await wait(20);
+    t('long press: Go to channel opens the channel the panel names',
+      JSON.stringify(passed().slice(before)) === '[{"browseEndpoint":{"browseId":"UCother","params":"home"}}]', JSON.stringify(passed().slice(before)));
+    channelListed = false;
+    resolve(builtEndpoint('Go to channel'));
+    await wait(20);
+    const said = win.document.querySelector('.foxtended-notification-container').textContent;
+    t('...and says so when the panel names none', passed().length === before + 1 && /Could not open the channel/.test(said), said);
 
     const off = boot({ extendLongPressMenu: false });
     const r2 = off.parse(browse([tile('tilemenu___', { channel: 'Chan', longPress: menu })]));

@@ -335,6 +335,13 @@ run(async () => {
     await env.press(D(5));
     t(n('liked already: pressed again, "Like Removed"'), env.clicks.join() === 'like,like' && /Like Removed/.test(env.toasts()),
       `${env.clicks.join()} ${env.toasts()}`);
+
+    // A guest cannot like: the button opens YouTube's own question about an account.
+    env.win.localStorage.setItem('yt.leanback.default::last-identity-used', '{"data":{"identityType":"UNAUTHENTICATED_IDENTITY_TYPE_GUEST"}}');
+    env.clearToasts();
+    await env.press(D(5));
+    t(n('a guest since: the button is pressed, and nothing is said'), env.clicks.join() === 'like,like,like' && env.toasts() === '',
+      `${env.clicks.join()} ${env.toasts()}`);
   }
   {
     const env = await boot({ shortcut_key_5: 'like_video' });
@@ -798,6 +805,55 @@ run(async () => {
     await env.press(D(K.sleep));
     t(n('...and the next press starts again at 15'), /Sleep timer: 15 min/.test(env.toasts()), env.toasts());
   }
+  // Running out between two videos (one over, the next not started): the next
+  // is paused as it starts, each time (Force Max Quality plays it again after
+  // its switch), until a key is pressed. A video paused by the timer and
+  // played again by the viewer plays.
+  for (const [label, ended, key, pauses] of [['over', true, '', 1], ['not started', false, '', 1], ['stalled', false, '', 0], ['over, then a key', true, 'key', 0], ['over, then the pointer', true, 'pointer', 0], ['playing', false, 'key', 0]]) {
+    const env = await boot();
+    Object.defineProperties(env.video, {
+      ended: { configurable: true, get: () => ended },
+      readyState: { configurable: true, get: () => (label === 'stalled' ? 2 : 4) },
+      played: { configurable: true, get: () => ({ length: label === 'not started' ? 0 : 1 }) }
+    });
+    env.vs.paused = ended;
+    await env.press(D(K.sleep));
+    const timer = env.long.find((h) => h.ms === 15 * 60000);
+    timer.fn();
+    t(n(`sleep timer, video ${label}: ${ended ? 'nothing to pause yet' : 'paused'} (precondition)`), env.vs.pauses === (ended ? 0 : 1));
+    env.vs.pauses = 0;
+    await wait(5);
+    if (key === 'key') await env.press(KEY.UP);
+    else if (key) env.video.dispatchEvent(new env.win.MouseEvent('mousedown', { bubbles: true }));
+    env.vs.paused = false;
+    env.video.dispatchEvent(new env.win.Event('playing'));
+    t(n(`sleep timer, video ${label}: ${pauses ? 'the next one is paused as it starts' : 'what plays next is left alone'}`),
+      env.vs.pauses === pauses, String(env.vs.pauses));
+    env.vs.paused = false;
+    env.video.dispatchEvent(new env.win.Event('playing'));
+    t(n(`sleep timer, video ${label}: ...${pauses ? 'also when the app plays it again' : 'then too'}`), env.vs.pauses === pauses * 2, String(env.vs.pauses));
+    await wait(5);
+    await env.press(KEY.UP);
+    env.vs.paused = false;
+    env.video.dispatchEvent(new env.win.Event('playing'));
+    t(n(`sleep timer, video ${label}: ...after a key it plays`), env.vs.pauses === pauses * 2, String(env.vs.pauses));
+  }
+
+  // Started later with no key here (a paired phone): it plays.
+  {
+    const env = await boot();
+    Object.defineProperty(env.video, 'ended', { configurable: true, get: () => true });
+    env.vs.paused = true;
+    await env.press(D(K.sleep));
+    env.long.find((h) => h.ms === 15 * 60000).fn();
+    const start = () => { env.vs.paused = false; env.video.dispatchEvent(new env.win.Event('playing')); };
+    start();
+    t(n('sleep timer, then a phone: the next video is paused (precondition)'), env.vs.pauses === 1, String(env.vs.pauses));
+    const now = env.win.Date.now();
+    env.win.Date.now = () => now + 5100;
+    start();
+    t(n('sleep timer, then a phone: played from it, it plays'), env.vs.pauses === 1, String(env.vs.pauses));
+  }
 
   // ---- Audio-only ----
   {
@@ -1002,6 +1058,22 @@ run(async () => {
     env.win.location.hash = '#/watch?v=' + VIDEO_ID + '&t=10';
     await wait(30);
     t(n('...another parameter on the same video keeps it on'), tick(599.5) === 0);
+    // A playlist's address names no video: the player says which one it has.
+    player.getVideoData = () => ({ video_id: VIDEO_ID, isLive: false });
+    env.win.location.hash = '#/watch?list=PL0123456789';
+    await wait(30);
+    t(n('...an address that names no video, this one in the player: still on'), tick(599.5) === 0);
+    await pressRepeat();
+    t(n('...and the key turns it off there'), /Repeat Video Off/.test(env.toasts()) && tick(599.5) === 599.5, env.toasts());
+    await pressRepeat();
+    t(n('...and on again'), /Repeat Video On/.test(env.toasts()) && tick(599.5) === 0, env.toasts());
+    player.getVideoData = () => ({ video_id: 'zyxwvutsrqp', isLive: false });
+    t(n('...another one in the player: it ends'), tick(599.5) === 599.5);
+    player.getVideoData = notLive;
+    env.win.location.hash = '#/watch?v=' + VIDEO_ID;
+    await wait(30);
+    await pressRepeat();
+    t(n('...on again (precondition)'), tick(599.5) === 0);
     env.doc.body.className = 'WEB_PAGE_TYPE_BROWSE';
     await wait(30);
     env.doc.body.className = 'WEB_PAGE_TYPE_WATCH';
@@ -1019,23 +1091,19 @@ run(async () => {
     t(n('no errors (repeat video)'), env.errors.length === 0, env.errors[0]);
   }
 
-  // ---- Refresh Page ----
-  {
-    const env = await boot({}, { page: 'WEB_PAGE_TYPE_BROWSE' });
-    const commands = [];
-    env.doc.addEventListener('innertube-command', (e) => commands.push(e));
-    const taken = await env.press(D(K.refresh));
-    const signal = commands[0] && commands[0].detail.signalServiceEndpoint.actions[0].signalAction.signal;
-    t(n('refresh on the home screen: a soft reload command to the app'), taken === true && commands.length === 1 &&
-      signal === 'SOFT_RELOAD_PAGE' && commands[0].target === env.doc.querySelector('ytlr-app'), String(signal));
-  }
+  // ---- Refresh Page (what it sends on each page: page-store-test) ----
   {
     const env = await boot();
-    const commands = [];
-    env.doc.addEventListener('innertube-command', (e) => commands.push(e));
+    const sent = [];
+    const resolveCommand = (cmd) => { if (cmd.signalAction) sent.push(cmd.signalAction.signal); return true; };
+    env.win._yttv = { resolver: Object.assign(function Resolver() { }, { instance: { resolveCommand } }) };
     await env.press(D(K.refresh));
-    t(n('refresh on the watch page: refused, with a toast'), commands.length === 0 &&
-      /Cannot refresh on player pages/.test(env.toasts()), env.toasts());
+    t(n('refresh on the watch page: refused, with a toast'), /Cannot refresh on player pages/.test(env.toasts()), env.toasts());
+    env.doc.body.className = 'WEB_PAGE_TYPE_BROWSE';
+    await wait(30);
+    const taken = await env.press(D(K.refresh));
+    await until(() => sent.length, 3000);
+    t(n('...on the home screen: a soft reload, the only one'), taken === true && sent.join() === 'SOFT_RELOAD_PAGE', sent.join());
   }
 
   // ---- The SponsorBlock actions ----
@@ -1220,6 +1288,16 @@ run(async () => {
     await wait(900);
     t(n('...still none: "No chapters found" and Back to close the controls'), /No chapters found/.test(env.toasts()) &&
       env.backs() === 1, `${env.sent.join()} ${env.toasts()}`);
+  }
+
+  // The controls up already: the OK would press what has the focus there.
+  for (const up of [true, false]) {
+    const env = await boot({}, { html: '<yt-focus-container idomkey="controls"><yt-button-container tabindex="-1"></yt-button-container></yt-focus-container>' });
+    if (up) env.doc.querySelector('[idomkey="controls"] yt-button-container').focus();
+    await env.press(D(5));
+    await wait(900);
+    t(n(up ? 'no progress bar, the focus on the controls: no OK is sent, "No chapters found"' : '...the controls hidden (control): OK is sent'),
+      env.sent.filter((c) => c === 13).length === (up ? 0 : 1) && /No chapters found/.test(env.toasts()), `${env.sent.join()} ${env.toasts()}`);
   }
 
   // A delayed chapter lookup must belong to the video that requested it. Its

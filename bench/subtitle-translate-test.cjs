@@ -17,7 +17,7 @@
  * state changes go through video-quality.js, which publishes them to the
  * subtitles as on the TV. The page's timers run ten times faster.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, dispatchTrusted, wait, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, dispatchTrusted, routedXHR, wait, setting } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -111,6 +111,7 @@ async function boot(cfg, opts = {}) {
       checkForUpdates: false, showWhatsNew: false, showVideoQuality: 'off'
     }, cfg),
     fetch: 'pending',
+    xhr: opts.xhr,
     evaluate: false
   });
   win.requestAnimationFrame = (cb) => setTimeout(() => cb(0), 1);
@@ -254,6 +255,16 @@ run(async () => {
     const small = JSON.stringify({ captions: { playerCaptionsTracklistRenderer: { captionTracks: [track('en')], translationLanguages: [tl('en', 'English')] } } });
     t(n('a small blob with captions is not edited'), JSON.stringify(env.parse(small)) === small, String(small.length));
     t(n('response edits: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+    env.win.close();
+  }
+
+  // The other codes a video's own track can carry: no translated copy beside it.
+  for (const [lang, codes, not] of [['zh-Hans', ['zh-CN', 'zh-SG', 'zh-Hans-CN'], ['zh', 'zh-TW', 'zh-HK', 'zh-Hant']], ['no', ['nb', 'nn', 'nb-NO'], ['nl']]]) {
+    const env = await boot({ subtitleTranslateLang: lang });
+    const own = (code) => env.parse(response({ captionTracks: [track(code)], translationLanguages: [tl(lang, 'x')] }))
+      .captions.playerCaptionsTracklistRenderer.captionTracks.length === 1;
+    t(n(`${lang}: a track in ${codes.join(', ')} is one in the language`), codes.every(own), codes.filter((c) => !own(c)).join());
+    t(n(`${lang}: one in ${not.join(', ')} is not`), !not.some(own), not.filter(own).join());
     env.win.close();
   }
 
@@ -475,6 +486,16 @@ run(async () => {
     t(n("Translated, another video (a preview): YouTube's default dropped, subtitles start off"),
       other.defaultCaptionTrackIndex === undefined && other.captionsInitialState === 'CAPTIONS_INITIAL_STATE_OFF_RECOMMENDED' &&
       env.win.localStorage.getItem(KEY) === 'false', JSON.stringify(other));
+
+    // A playlist's address can name no video: the one that loads is its first.
+    env.win.location.hash = '#/watch?list=PL0123456789A';
+    const listed = env.parse(response(caps(), VIDEO2)).captions.playerCaptionsTracklistRenderer.audioTracks[0];
+    t(n('Translated, a playlist with no video in its address: its video starts with the Hungarian track'),
+      listed.defaultCaptionTrackIndex === 1 && listed.captionsInitialState === 'CAPTIONS_INITIAL_STATE_ON_REQUIRED', JSON.stringify(listed));
+    env.win.location.hash = '#/';
+    const onHome = env.parse(response(caps(), VIDEO2)).captions.playerCaptionsTracklistRenderer.audioTracks[0];
+    t(n('...a preview on Home starts off'), onHome.defaultCaptionTrackIndex === undefined, JSON.stringify(onHome));
+    env.win.location.hash = '#/watch?v=' + VIDEO;
 
     env.win.document.body.className = 'WEB_PAGE_TYPE_ACCOUNT_SELECTOR';
     const picker = env.parse(response(caps())).captions.playerCaptionsTracklistRenderer.audioTracks[0];
@@ -842,6 +863,70 @@ run(async () => {
     ready = true;
     await pageMs(1500);
     t(n('the watch page left before the tracklist came: nothing is set'), env.p.sets.length === 0, JSON.stringify(env.p.sets));
+    env.win.close();
+  }
+
+  // The search opened over the playing video (Search Over the Video) and closed again is still the same
+  // viewing: subtitles turned off meanwhile stay off. On Home the viewing is over: they come on again.
+  for (const [page, sets] of [['SEARCH', 1], ['BROWSE', 2]]) {
+    const env = await boot(Object.assign({ searchOverVideo: true }, AUTO), { tracklist: [huHuman] });
+    const { document } = env.win;
+    const video = document.querySelector('video');
+    Object.defineProperties(video, {
+      currentTime: { configurable: true, get: () => 10 }, paused: { configurable: true, get: () => false }
+    });
+    video.play = video.pause = () => { };
+    env.win.localStorage.setItem('yt.leanback.default::inline-playback-enabled', '{"data":true,"creation":1}');
+    env.p.emit(1);
+    await pageMs(1500);
+    t(n(`subtitles on, then ${page}: turned on once (precondition)`), env.p.sets.length === 1, JSON.stringify(env.p.sets));
+    // The viewer turns them off, with a key.
+    dispatchTrusted(document.body, new env.win.KeyboardEvent('keydown', { keyCode: 13, bubbles: true }));
+    env.p.track = null;
+    document.body.className = 'WEB_PAGE_TYPE_' + page;
+    await wait(30);
+    t(n(`...the video is left playing ${page === 'SEARCH' ? 'for the search' : 'nowhere'} (precondition)`),
+      document.documentElement.classList.contains('foxtended-search-over-video') === (page === 'SEARCH'));
+    document.body.className = 'WEB_PAGE_TYPE_WATCH';
+    await wait(30);
+    env.p.emit(3);
+    env.p.emit(1);
+    await pageMs(1500);
+    t(n(`...back on the video: ${sets === 1 ? 'the subtitles stay off' : 'the subtitles come on again'}`), env.p.sets.length === sets,
+      JSON.stringify(env.p.sets));
+    env.win.close();
+  }
+
+  // YouTube refuses the translation (429 for hours, webOS 26, 2026-12-22): its player shows nothing and says nothing.
+  {
+    const env = await boot(AUTO, { xhr: routedXHR((request) => ({ status: /tlang=de/.test(request.url) ? 200 : 429 })) });
+    const { document, MutationObserver } = env.win;
+    const said = [];
+    const showing = () => /translated subtitles/.test(document.body.textContent);
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (/translated subtitles/.test(node.textContent) && node.firstElementChild && node.firstElementChild.classList.contains('message')) said.push(node.textContent);
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+    const ask = async (query) => {
+      const request = new env.win.XMLHttpRequest();
+      request.open('GET', `https://www.youtube.com/api/timedtext?v=${env.p.videoId}&lang=en${query}`);
+      request.send();
+      await wait(30);
+      return said.length;
+    };
+    const counts = [await ask('&fmt=json3'), await ask('&tlang=de&fmt=json3'), await ask('&tlang=hu&fmt=json3')];
+    t(n('a refused translation is said; a refused track of the video\'s own and a translation that comes are not'),
+      counts.join() === '0,0,1' && said[0] === 'YouTube sends no translated subtitles right now', `${counts} ${said}`);
+    // Its message gone first: the same text would not be added twice while it shows.
+    for (let i = 0; i < 300 && showing(); i++) await wait(10);
+    t(n('...once a video'), !showing() && await ask('&tlang=hu&fmt=json3') === 1, said.join(' | '));
+    env.p.videoId = VIDEO2;
+    env.win.location.hash = '#/watch?v=' + VIDEO2;
+    t(n('...and again on the next one'), await ask('&tlang=hu&fmt=json3') === 2, said.join(' | '));
+    t(n('...no page errors'), env.errors.length === 0, env.errors.join(' | '));
     env.win.close();
   }
 

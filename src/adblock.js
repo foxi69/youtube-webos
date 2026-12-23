@@ -5,9 +5,10 @@ import { getWebOSVersion } from './webos-utils';
 import { noteFormatsCut } from './speed/player-state.js';
 import { FetchRegistry } from './hooks/fetch';
 import { emptyUrl } from './hooks/empty-url.js';
+import { isSearchFiltered } from './hooks/json-stringify';
 import { upgradeResponseThumbnails } from './thumbnail-quality.js';
 import { raiseRowsAhead } from './rows-ahead.js';
-import { itemTitle, itemChannel, itemDurationSeconds, itemWatchedPercent, itemAgeDays, keepsWatchedVideos, playingPlaylistId, isMixItem } from './feed-filters.js';
+import { itemTitle, itemChannel, itemDurationSeconds, itemWatchedPercent, itemAgeDays, namedPage, keepsWatchedVideos, playingPlaylistId, isMixItem } from './feed-filters.js';
 import { extendLongPressMenu, queueShelf } from './long-press-menu.js';
 import { noteQueuePlayability } from './video-queue.js';
 import { applyDeArrow } from './dearrow/index.js';
@@ -90,6 +91,7 @@ const CONFIG_KEYS = {
   HIDE_WATCHED: 'hideWatchedVideos',
   MIN_LENGTH: 'minVideoLength',
   MAX_AGE: 'maxVideoAge',
+  SEARCH_DATE: 'searchUploadDate',
   DUPLICATES: 'hideDuplicateVideos',
   BLOCKED_CHANNELS: 'blockedChannels',
   BLOCKED_KEYWORDS: 'blockedKeywords',
@@ -108,6 +110,10 @@ const CONFIG_KEYS = {
 
 // A video counts as watched from this much of its red progress bar.
 const WATCHED_PERCENT = 90;
+
+// Search, Uploaded: how many days old a video is too old for the choice. One is
+// "1 hour ago" until it is 2 hours old, "7 days ago" until 8.
+const SEARCH_TOO_OLD = new Map([['hour', 2 / 24], ['today', 1], ['week', 8], ['month', 30], ['year', 365]]);
 
 // One emoji character: the symbols below in the BMP, or any astral character
 // (a surrogate pair).
@@ -280,6 +286,8 @@ const cfgFlags = {
   hideWatched: false,
   minLengthSeconds: 0,
   maxAgeDays: 0,
+  // Search, Uploaded: from SEARCH_TOO_OLD.
+  searchTooOldDays: 0,
   hideDuplicates: false,
   blockedChannels: null,
   blockedKeywords: null,
@@ -313,10 +321,21 @@ let hideWatchedHere = false;
 // whose row the age, repeat and watched filters leave whole (processSectionListOptimized).
 let playlistHere = null;
 // Also per response: the age and repeat filters leave those pages and search
-// alone, and the repeats are counted within one response (videoId -> the
-// item that showed it first).
+// alone.
 let listsFilterHere = false;
-const seenVideos = new Map();
+// The repeats are counted within one answer, on Home and its topics over every
+// part the page comes in: its further rows are answers of their own, also when
+// YouTube shows it again from its own store (webOS 26, 2026-12-22). Another page
+// can hold more than one list (Subscriptions one for each channel, a video the
+// playlist it plays from), and a part does not say whose it is.
+const HOME_PAGES = /^FE(?:topics|what_to_watch)/;
+// Page -> its videos and parts, each with the number of the answer that brought it.
+const seenOn = new Map();
+let seenVideos = new Map(); // those before this answer, and its own
+let answerNo = 0;
+const firstItems = new WeakSet(); // the items that showed a video first
+// Per response as well: the results of a search sent with an upload date.
+let searchDateHere = false;
 
 function lowerCasedList(value) {
   const out = [];
@@ -375,6 +394,8 @@ function recomputeFilterFlags() {
   cfgFlags.hideWatched = adBlock && !!cfgSnapshot[CONFIG_KEYS.HIDE_WATCHED];
   cfgFlags.minLengthSeconds = adBlock ? (Number(cfgSnapshot[CONFIG_KEYS.MIN_LENGTH]) || 0) * 60 : 0;
   cfgFlags.maxAgeDays = adBlock ? Number(cfgSnapshot[CONFIG_KEYS.MAX_AGE]) || 0 : 0;
+  // The search's own setting, not Ad Blocking's.
+  cfgFlags.searchTooOldDays = SEARCH_TOO_OLD.get(cfgSnapshot[CONFIG_KEYS.SEARCH_DATE]) || 0;
   cfgFlags.hideDuplicates = adBlock && !!cfgSnapshot[CONFIG_KEYS.DUPLICATES];
   const channels = adBlock ? lowerCasedList(cfgSnapshot[CONFIG_KEYS.BLOCKED_CHANNELS]) : [];
   const keywords = adBlock ? lowerCasedList(cfgSnapshot[CONFIG_KEYS.BLOCKED_KEYWORDS]) : [];
@@ -406,6 +427,7 @@ function recomputeFilterFlags() {
     cfgFlags.removeMixes ||
     cfgFlags.removeMostRelevant ||
     cfgFlags.hideRecommended ||
+    cfgFlags.searchTooOldDays ||
     cfgFlags.enableLegacyEmojiFix ||
     cfgFlags.hideEndcards ||
     cfgFlags.hidePromoButtons ||
@@ -424,6 +446,7 @@ function recomputeFilterFlags() {
   cfgFlagsEmojiOnly.badgeMask = 0;
   cfgFlagsEmojiOnly.minLengthSeconds = 0;
   cfgFlagsEmojiOnly.maxAgeDays = 0;
+  cfgFlagsEmojiOnly.searchTooOldDays = 0;
   cfgFlagsEmojiOnly.maxVideoLines = 0;
   cfgFlagsEmojiOnly.blockedChannels = null;
   cfgFlagsEmojiOnly.blockedKeywords = null;
@@ -433,6 +456,16 @@ function recomputeFilterFlags() {
 recomputeFilterFlags();
 for (const k of Object.values(CONFIG_KEYS)) {
   configAddChangeListener(k, recomputeFilterFlags);
+}
+
+// The flags that change only a video, the player or the left menu.
+const NOT_FOR_LISTS = ['enableTrackingBlock', 'hideEndcards', 'hidePromoButtons', 'removeYouThere', 'disableAutoCaptions',
+  'forceOriginalAudio', 'dropUpscaled', 'maxVideoLines', 'sidebar'];
+
+/** What the settings make of a page that lists videos, as text: another one, and the pages YouTube keeps are out of date. */
+export function listSettings() {
+  return JSON.stringify(cfgFlags, (key, value) => (NOT_FOR_LISTS.indexOf(key) === -1 ? value : undefined)) +
+    [CONFIG_KEYS.THUMBNAILS, CONFIG_KEYS.SEARCH_DATE, 'searchDuration', 'searchType', 'searchFeature'].map((key) => cfgSnapshot[key]);
 }
 
 const SCHEMA_REGISTRY = {
@@ -458,7 +491,8 @@ const SCHEMA_REGISTRY = {
       sectionPath: ['continuationContents', 'sectionListContinuation', 'contents'],
       gridPath: ['continuationContents', 'gridContinuation', 'items'],
       horizontalPath: ['continuationContents', 'horizontalListContinuation', 'items'],
-      tvSurfacePath: ['continuationContents', 'tvSurfaceContentContinuation', 'content', 'sectionListRenderer', 'contents']
+      tvSurfacePath: ['continuationContents', 'tvSurfaceContentContinuation', 'content', 'sectionListRenderer', 'contents'],
+      tvSurfaceGridPath: ['continuationContents', 'tvSurfaceContentContinuation', 'content', 'gridRenderer', 'items']
     }
   }
 };
@@ -482,6 +516,11 @@ function processEmojiString(str) {
     console.log(`[AdBlock-Emoji] Wrapped emoji in string: "${str}"`);
   }
   return replaced;
+}
+
+/** A title the app writes itself (DeArrow): its emoji wrapped as a response's are, while the fix is on. */
+export function emojiText(text) {
+  return cfgFlags.enableLegacyEmojiFix ? processEmojiString(text) : text;
 }
 
 // Idempotent by construction: the sentinels are stripped first, then re-wrapped
@@ -884,7 +923,10 @@ function filterResponse(data, text) {
   listsFilterHere = (flags.maxAgeDays || flags.hideDuplicates) && responseType !== 'SEARCH' &&
     !isSearchPage() && !keepsWatchedVideos(data);
   playlistHere = listsFilterHere || hideWatchedHere ? playingPlaylistId(data) : null;
-  seenVideos.clear();
+  // A part that names a page is a late one of the page before the search.
+  searchDateHere = flags.searchTooOldDays && isSearchFiltered() &&
+    (responseType === 'SEARCH' || (responseType === 'CONTINUATION' && isSearchPage() && !namedPage(data)));
+  if (flags.hideDuplicates && listsFilterHere) countRepeatsIn(data, text);
 
   if (isShortsPage() && responseType && IGNORE_ON_SHORTS.has(responseType)) {
     // The Shorts player gets these unfiltered, but their titles, comments
@@ -965,8 +1007,15 @@ function applySchemaFilters(data, responseType, config) {
           if (DEBUG && contents) debugLog(`${responseType}: Using fallback search`);
         }
         if (Array.isArray(contents)) processSectionListOptimized(contents, config, responseType);
-        // History comes as a bare grid, with no section list.
-        else filterItemsOptimized(getByPath(data, ['contents', 'tvBrowseRenderer', 'content', 'tvSurfaceContentRenderer', 'content', 'gridRenderer', 'items']), config);
+        else {
+          const content = getByPath(data, ['contents', 'tvBrowseRenderer', 'content', 'tvSurfaceContentRenderer', 'content']);
+          // History comes as a bare grid, with no section list.
+          filterItemsOptimized(content?.gridRenderer?.items, config);
+          // A playlist's page: rewritten, never filtered.
+          const columns = content?.twoColumnRenderer;
+          decoratePlaylistRows(columns?.rightColumn?.playlistVideoListRenderer, config);
+          if (columns && config.enableLegacyEmojiFix) findAndProcessText(columns, 20);
+        }
       }
       break;
     case 'BROWSE_TABS':
@@ -976,8 +1025,11 @@ function applySchemaFilters(data, responseType, config) {
           for (let i = 0; i < tabs.length; i++) {
             // A null tab is passed over, so the tabs after it are still filtered.
             const tab = tabs[i]?.tabRenderer?.content;
-            const gridContents = tab?.sectionListRenderer?.contents || tab?.tvSurfaceContentRenderer?.content?.sectionListRenderer?.contents;
+            const surface = tab?.tvSurfaceContentRenderer?.content;
+            const gridContents = tab?.sectionListRenderer?.contents || surface?.sectionListRenderer?.contents;
             if (Array.isArray(gridContents)) processSectionListOptimized(gridContents, config, 'BROWSE_TAB_GENERIC');
+            // The Library's tabs come as a bare grid, as History does.
+            else filterItemsOptimized(surface?.gridRenderer?.items, config);
           }
         }
       }
@@ -1080,9 +1132,16 @@ function filterContinuation(data, config) {
   const walksAfter = !!config.enableLegacyEmojiFix;
   processSectionListOptimized(getByPath(data, schema.sectionPath), config, 'CONTINUATION (Section)', walksAfter);
   processSectionListOptimized(getByPath(data, schema.tvSurfacePath), config, 'CONTINUATION (TV Surface)', walksAfter);
+  filterListLogged(getByPath(data, schema.tvSurfaceGridPath), config, 'CONTINUATION (TV Surface Grid)', walksAfter);
   filterListLogged(getByPath(data, schema.gridPath), config, 'CONTINUATION (Grid)', walksAfter);
   filterListLogged(getByPath(data, schema.horizontalPath), config, 'CONTINUATION (Horizontal)', walksAfter);
+  decoratePlaylistRows(data.continuationContents?.playlistVideoListContinuation, config);
   if (walksAfter && data.continuationContents) findAndProcessText(data.continuationContents, 20);
+}
+
+function decoratePlaylistRows(list, config) {
+  if (!config.decorateItems || !Array.isArray(list?.contents)) return;
+  for (let i = 0; i < list.contents.length; i++) decorateItem(list.contents[i], config);
 }
 
 // The received actions and the received endpoints: a body can carry both, and
@@ -1380,24 +1439,56 @@ function shouldDropItem(item, config) {
   // AI Videos: Remove: only videos ai-content-filter.js already found labelled "AI".
   if (config.removeAiVideos && isAiVideoStored(extractAiVideoId(item))) return true;
   if (config.feedFilters && dropsByFeedFilters(item, config)) return true;
+  // No age (null) is never too old.
+  if (searchDateHere && config.searchTooOldDays && itemAgeDays(item) >= config.searchTooOldDays) return true;
   if (hasWantedBadge(item, config.badgeMask)) return true;
   // Last, so the first time a video shows is one that stays.
   return !!(config.hideDuplicates && listsFilterHere && isRepeat(item));
 }
 
+/** Hide Repeated Videos: finds the videos already in the list this answer goes on with; none when it starts one. */
+function countRepeatsIn(data, text) {
+  seenVideos = new Map();
+  // By the name in the answer alone: when one comes late, the address is another page's already.
+  const page = namedPage(data);
+  if (!HOME_PAGES.test(page)) return;
+  const more = data.continuationContents || {};
+  // Another tab of the page, or chips over a row, each with a list of its own:
+  // a part after it can be of another list than the one shown.
+  if (more.tvSurfaceContentContinuation || text.indexOf('"chipCloudRenderer"') !== -1) {
+    seenOn.delete(page);
+    return;
+  }
+  if (data.contents) {
+    seenOn.set(page, seenVideos);
+    return;
+  }
+  const rows = more.sectionListContinuation?.contents;
+  // More of the page: of its grid, of a row, or whole rows.
+  const items = [more.gridContinuation?.items, more.horizontalListContinuation?.items,
+    Array.isArray(rows) && [].concat(...rows.map((row) => row?.shelfRenderer?.content?.horizontalListRenderer?.items || []))].find(Array.isArray);
+  if (!items || !seenOn.has(page)) return;
+  seenVideos = seenOn.get(page);
+  answerNo++;
+  // On a page it kept, YouTube asks for some parts again. What such a part
+  // brought before is not on the page now, and would all go as seen.
+  const part = 'part ' + items.map((item) => extractAiVideoId(item)).join();
+  const again = seenVideos.get(part);
+  if (again) seenVideos.forEach((no, key) => { if (no === again) seenVideos.delete(key); });
+  seenVideos.set(part, answerNo);
+}
+
 /**
- * Hide Repeated Videos: whether a video already showed in this response, in
+ * Hide Repeated Videos: whether a video already showed on this page, in
  * another item. The same item asked twice is not a repeat.
  */
 function isRepeat(item) {
   const videoId = extractAiVideoId(item);
-  if (!videoId) return false;
-  const first = seenVideos.get(videoId);
-  if (!first) {
-    seenVideos.set(videoId, item);
-    return false;
-  }
-  return first !== item;
+  if (!videoId || firstItems.has(item)) return false;
+  if (seenVideos.has(videoId)) return true;
+  seenVideos.set(videoId, answerNo);
+  firstItems.add(item);
+  return false;
 }
 
 function containsAny(text, needles) {
@@ -1628,10 +1719,10 @@ function processSectionListOptimized(contents, config, contextName = '', skipEmo
 }
 
 // Whether any per-item or per-shelf check or rewrite is on at all. Every
-// check counts only with Ad Blocking on (recomputeFilterFlags); the rewrites
-// have switches of their own.
+// check but the search's upload date counts only with Ad Blocking on
+// (recomputeFilterFlags); the rewrites have switches of their own.
 function anyItemCheck(config) {
-  return config.enableAdBlock || config.decorateItems;
+  return config.enableAdBlock || config.decorateItems || config.searchTooOldDays;
 }
 
 // skipEmoji: set when the caller is about to run its own findAndProcessText

@@ -18,7 +18,7 @@ const UA25 = UA.webos23.replace('webOS.TV-2023', 'webOS.TV-2025');
 
 const { t, run: report } = createReporter();
 
-async function run(ua, ready, startAt) {
+async function run(ua, ready, startAt, live, buffered = []) {
   // A modern run whatever the command line says, with no network.
   const { win, frames } = bootPage({
     code: bundle,
@@ -45,13 +45,14 @@ async function run(ua, ready, startAt) {
   let ct = startAt;
   Object.defineProperty(v, 'currentTime', { get: () => ct, set: (x) => { ct = x; }, configurable: true });
   Object.defineProperty(v, 'readyState', { get: () => ready, configurable: true });
+  Object.defineProperty(v, 'buffered', { get: () => ({ length: buffered.length, start: (i) => buffered[i][0], end: (i) => buffered[i][1] }), configurable: true });
   Object.defineProperty(v, 'seeking', { get: () => false, configurable: true });
   let q = 'hd720';
   Object.assign(p, {
     setPlaybackQualityRange() { q = 'hd1440'; }, setPlaybackQuality() { },
     getPlaybackQuality: () => q, getPlaybackQualityLabel: () => q,
     getAvailableQualityLevels: () => ['hd1440', 'hd1080', 'hd720', 'auto'],
-    getVideoData: () => ({ video_id: 'abc' }), getPlayerState: () => 1, getCurrentTime: () => 95,
+    getVideoData: () => ({ video_id: 'abc', isLive: !!live }), getPlayerState: () => 1, getCurrentTime: () => 95,
     pauseVideo() { }, playVideo() { }, isInline: () => false, addEventListener() { }
   });
   win.dispatchEvent(new win.CustomEvent('yt-navigate-finish', { detail: { pageType: 'watch' } }));
@@ -70,6 +71,10 @@ report(async () => {
   t('webOS 25, element has data: left alone', r.upgraded && r.ct === 0, JSON.stringify(r));
   r = await run(UA25, 1, 94.5);
   t('webOS 25, element within 1 s of the player: left alone', r.upgraded && r.ct === 94.5, JSON.stringify(r));
+  r = await run(UA25, 1, 0, true, [[0, 2], [90, 101]]);
+  t('webOS 25, a live stream loaded around the player position: seeked to it', r.upgraded && r.ct === 95, JSON.stringify(r));
+  r = await run(UA25, 1, 0, true, [[0, 20]]);
+  t('webOS 25, a live stream with nothing loaded there: left alone, its two positions are not on one scale', r.upgraded && r.ct === 0, JSON.stringify(r));
   r = await run(UA.webos23, 1, 0);
   t('webOS 23: never touched', r.upgraded && r.ct === 0, JSON.stringify(r));
 });

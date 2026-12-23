@@ -5,7 +5,7 @@
  */
 import { configRead, configWrite } from './config.js';
 import { showNotification } from './notifications.js';
-import { SELECTORS } from './utils.js';
+import { openVideoId, SELECTORS } from './utils.js';
 
 /**
  * The channel name of the video in the player, or '' while it is not known.
@@ -34,21 +34,6 @@ export function titleTrayChannel() {
   return line ? line.textContent.trim() : '';
 }
 
-/** The video ID in the watch page's address (#/watch?v=ID), or null. */
-export function videoIdFromHash() {
-  try {
-    const hash = window.location.hash;
-    if (!hash.startsWith('#')) return null;
-    const parts = hash.split('?');
-    if (parts.length < 2) return null;
-    if (typeof URLSearchParams !== 'undefined') return new URLSearchParams(parts[1]).get('v');
-    const match = parts[1].match(/(?:[?&]|^)v=([^&]+)/);
-    return match ? match[1] : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Whether `name` is on Never Skip on These Channels (compared without case). */
 export function isChannelWhitelisted(name) {
   if (!name) return false;
@@ -65,11 +50,11 @@ export function isChannelWhitelisted(name) {
 export function toggleChannelWhitelist() {
   // The video being watched: while the player still reports the one before
   // (the next one loading), its channel is not taken for this one's. With no
-  // video in the address (a Short without v=) there is nothing to check it by.
-  const videoID = videoIdFromHash();
+  // video open (a Short without v=) there is nothing to check it by.
+  const videoID = openVideoId();
   const name = videoID ? currentChannelName(videoID) : '';
   if (!name) {
-    // No video in the address: trying again finds none either.
+    // No video open: trying again finds none either.
     showNotification(videoID && currentChannelName() ? 'The channel is not known yet: try again in a moment' : 'No channel to add');
     return;
   }

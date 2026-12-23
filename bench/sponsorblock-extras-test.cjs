@@ -160,6 +160,15 @@ run(async () => {
       `${JSON.stringify(stored(env.win).sbWhitelistChannels)} ${env.toasts()}`);
   }
   {
+    // A playlist's address can name no video: the player's is the one open.
+    const env = await boot({ shortcut_key_8: 'sb_whitelist_channel' }, [seg('sponsor', 30, 60)]);
+    env.win.location.hash = '#/watch?list=PL0123456789A';
+    await wait(50);
+    await press(env.win, 56);
+    t(n('whitelist action, a playlist with no video in its address: the channel playing goes on the list'),
+      JSON.stringify(stored(env.win).sbWhitelistChannels) === '["Some Channel"]', JSON.stringify(stored(env.win).sbWhitelistChannels));
+  }
+  {
     // webOS 25: the player has no author, the title tray names the channel.
     const tray = '<ytlr-video-title-tray><ytlr-video-metadata-line><yt-formatted-string>Tray Channel' +
       '</yt-formatted-string></ytlr-video-metadata-line></ytlr-video-title-tray>';
@@ -1320,6 +1329,15 @@ run(async () => {
     t(n('show chapters: wheel notches move the selection (down, down, down stops at the last, up), none reaches the page'),
       rows()[1].indexOf('[selected]') !== -1 && wheels.length === 0, `${JSON.stringify(rows())} ${wheels.length}`);
     notch(-120);
+    if (!modern) {
+      // webOS 3: a pointer press sends OK to the row under it first. The click picks that row, not the selected one.
+      const pressed = env.win.document.querySelectorAll('.foxtended-chapter-row')[1];
+      trustedKey(env.win, ENTER, pressed, 'keydown', { isTrusted: undefined });
+      t(n('show chapters: the pointer\'s OK jumps nowhere by itself'), !!list() && env.state.time === 65, `${!!list()} ${env.state.time}`);
+      pressed.click();
+      t(n('show chapters: its click jumps to the row pressed'), !list() && env.state.time === 60, `${!!list()} ${env.state.time}`);
+      await press(env.win, KEY_4);
+    }
     // YouTube puts every element that scrolls back to its top (a capture listener on window): the list's
     // scrolling never reaches it.
     const scrolled = [];
