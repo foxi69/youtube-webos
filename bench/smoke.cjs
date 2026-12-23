@@ -54,6 +54,13 @@ const done = () => {
   // Fine in ES5, but webosbrew's package check takes the word for an ES2015 class
   // and fails the app on webOS 3.
   push('no property named class', !/[{,]class:/.test(readBundle()));
+  // Without the parentheses V8 reads the whole bundle once more before it runs
+  // (webpack.config.js). The coverage build starts with a comment and is not minified.
+  const bundle = readBundle();
+  if (bundle[0] !== '/') {
+    push('both wrapper functions stand in parentheses',
+      bundle.startsWith('(function(') && bundle.includes(',(function(){"use strict"'), bundle.slice(0, 40));
+  }
   push('JSON.parse was hooked', win.JSON.parse.toString().indexOf('native code') === -1);
   push('JSON.stringify was hooked', win.JSON.stringify.toString().indexOf('native code') === -1);
   // The bundle's stylesheets (src/styles.js) in one <style>: the app's own
