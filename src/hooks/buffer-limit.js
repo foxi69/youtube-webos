@@ -23,8 +23,14 @@ var MIN_TRIM_SECS = 10;
 
 var TRIM_INTERVAL_MS = 5000;
 
+// While its video seeks, a MediaSource is not trimmed, but for no longer than
+// this: a seek that never ends must not let the buffer grow without a limit.
+var MAX_SEEK_WAIT_MS = 30000;
+
 var mediaSources = [];
 var trimming = '__foxtendedTrimming';
+var seekSince = '__foxtendedSeekSince'; // on a MediaSource: when its seek was first seen
+var skippedTrims = '__foxtendedSkippedTrims'; // on a SourceBuffer: trims left out for a seek
 
 function log() {
   if (!DEBUG) return;
@@ -33,24 +39,56 @@ function log() {
   console.info.apply(console, args);
 }
 
-/** Find the currentTime of the <video> driving this MediaSource. */
-function currentTimeFor(ms) {
+/** Find the <video> driving this MediaSource, or null. */
+function videoFor(ms) {
   var videos = document.getElementsByTagName('video');
   for (var i = 0; i < videos.length; i++) {
     var v = videos[i];
-    if (v.srcObject === ms) return v.currentTime;
+    if (v.srcObject === ms) return v;
     if (ms.__foxtendedObjectUrl && v.currentSrc === ms.__foxtendedObjectUrl) {
-      return v.currentTime;
+      return v;
     }
   }
   // Single-video fallback: the TV app only ever has one real player.
   if (videos.length === 1 && videos[0].currentTime > 0) {
-    return videos[0].currentTime;
+    return videos[0];
   }
-  return -1;
+  return null;
 }
 
-function trimSourceBuffer(sb, now) {
+/** Find the currentTime of the <video> driving this MediaSource. */
+function currentTimeFor(ms) {
+  var video = videoFor(ms);
+  return video ? video.currentTime : -1;
+}
+
+function isSeeking(ms) {
+  var video = videoFor(ms);
+  return !!(video && video.seeking);
+}
+
+/**
+ * Whether the trims of `ms` are left out this round, for a seek of its video.
+ * The wait counts from the first round that saw the seek, and seeks that
+ * follow each other with no round in between count as one, so it always ends.
+ * performance.now(), as the TV's date can be set back meanwhile.
+ */
+function waitsForSeek(ms) {
+  if (!isSeeking(ms)) {
+    ms[seekSince] = null;
+    return false;
+  }
+  var t = performance.now();
+  if (typeof ms[seekSince] !== 'number') {
+    ms[seekSince] = t;
+    return true;
+  }
+  // Up to the round nearest to the limit: the rounds are a few ms early or
+  // late, and one at 29.99 s would otherwise wait for the next, at 35 s.
+  return t - ms[seekSince] < MAX_SEEK_WAIT_MS - TRIM_INTERVAL_MS / 2;
+}
+
+function trimSourceBuffer(sb, now, seekWait) {
   // JS is single-threaded, so checking `updating` and calling `remove()` in the
   // same synchronous block means the player cannot slip an append in between.
   if (sb.updating) return;
@@ -67,6 +105,11 @@ function trimSourceBuffer(sb, now) {
   var safeEnd = now - RETAIN_BEHIND_SECS;
 
   if (safeEnd - start < MIN_TRIM_SECS) return;
+
+  if (seekWait) {
+    sb[skippedTrims] = (sb[skippedTrims] || 0) + 1;
+    return;
+  }
 
   try {
     sb[trimming] = true;
@@ -288,6 +331,9 @@ function tick() {
       mediaSources.splice(i, 1); // player tore this one down
       continue;
     }
+    // In every round, also one with nothing to trim: the end of a seek seen
+    // only there must not leave its start behind for the next one.
+    var seekWait = waitsForSeek(ms);
     if (ms.readyState !== 'open') continue;
 
     var now = currentTimeFor(ms);
@@ -295,7 +341,7 @@ function tick() {
 
     var buffers = ms.sourceBuffers;
     for (var j = 0; j < buffers.length; j++) {
-      trimSourceBuffer(buffers[j], now);
+      trimSourceBuffer(buffers[j], now, seekWait);
     }
   }
 }
@@ -323,7 +369,8 @@ export function initBufferLimit(options) {
 
   // On-device verification: run __foxtendedBufferStats() in the console while a
   // video plays. `behind` should hold near RETAIN_BEHIND_SECS instead of
-  // climbing with playback position.
+  // climbing with playback position. `skippedTrims` counts the trims left out
+  // because the video was seeking.
   window.__foxtendedBufferStats = function () {
     var out = [];
     for (var i = 0; i < mediaSources.length; i++) {
@@ -339,7 +386,9 @@ export function initBufferLimit(options) {
           start: +b.start(0).toFixed(1),
           end: +b.end(b.length - 1).toFixed(1),
           behind: +(now - b.start(0)).toFixed(1),
-          ahead: +(b.end(b.length - 1) - now).toFixed(1)
+          ahead: +(b.end(b.length - 1) - now).toFixed(1),
+          seeking: isSeeking(ms),
+          skippedTrims: sb[skippedTrims] || 0
         });
       }
     }

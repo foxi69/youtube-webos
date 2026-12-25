@@ -9,6 +9,9 @@
  * that wait must also cover the first video, and a stand-in audio
  * SourceBuffer added first must not keep the real ones unguarded.
  *
+ * While the video seeks nothing is removed, for 30 s at most. The time is the
+ * test's own (`clock`), and the rounds are run by hand.
+ *
  * Usage: node bench/buffer-limit-test.cjs
  */
 const path = require('path');
@@ -22,6 +25,9 @@ const LIMIT = pathToFileURL(path.resolve(__dirname, '../src/hooks/buffer-limit.j
 const MSE = pathToFileURL(path.resolve(__dirname, '../src/speed/mse-hook.js')).href;
 
 const { t, run } = createReporter();
+
+let clock = 1000;
+Object.defineProperty(performance, 'now', { configurable: true, value: () => clock });
 
 const ranges = (list) => ({ length: list.length, start: (i) => list[i][0], end: (i) => list[i][1] });
 
@@ -54,6 +60,13 @@ function installGlobals() {
     remove(start, end) {
       this.removed.push([start, end]);
       this.updating = true;
+      this._removing = true;
+    }
+    // As a real one: refused while a remove runs, ends a running append.
+    abort() {
+      if (this._removing) throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' });
+      this.aborts = (this.aborts || 0) + 1;
+      if (this.updating) this.finish();
     }
     // As in a browser: a listener added while an event is dispatched does not
     // hear that event (Node's EventTarget calls it).
@@ -67,6 +80,7 @@ function installGlobals() {
     }
     finish() {
       this.updating = false;
+      this._removing = false;
       this._dispatching = true;
       this._late = [];
       this.dispatchEvent(new Event('updateend'));
@@ -118,11 +132,13 @@ function installGlobals() {
   });
   globalThis.URL = { createObjectURL: () => `blob:${++n}`, revokeObjectURL: () => { } };
   const video = (ct, src = '') => {
-    const v = { currentTime: ct, currentSrc: src, srcObject: null };
+    const v = { currentTime: ct, currentSrc: src, srcObject: null, seeking: false };
     videos.push(v);
     return v;
   };
-  return { SourceBuffer, MediaSource, videos, video, tick: () => tick() };
+  // The next round, `ms` after the last one.
+  const round = (ms = 5000) => { clock += ms; tick(); };
+  return { SourceBuffer, MediaSource, videos, video, tick: () => tick(), round };
 }
 
 let fresh = 0;
@@ -178,6 +194,192 @@ run(async () => {
     g.tick();
     t('trim: a closed globalThis.MediaSource is let go', globalThis.__foxtendedBufferStats().buffers.length === 0 && stats.buffers.length === 1 &&
       stats.appendPatched === true, JSON.stringify(stats));
+  }
+
+  // ---- No trim while the video seeks, for 30 s at most ----
+  {
+    const g = installGlobals();
+    const { initBufferLimit } = await loadLimit();
+    initBufferLimit();
+    const ms = new globalThis.MediaSource();
+    const v = g.video(100, URL.createObjectURL(ms));
+    const sb = ms.addSourceBuffer('video/mp4');
+    const stat = () => globalThis.__foxtendedBufferStats().buffers[0];
+    const removes = () => JSON.stringify(sb.removed);
+
+    v.seeking = true;
+    g.round();
+    g.round();
+    t('seek: nothing is removed while the video seeks', sb.removed.length === 0, removes());
+    t('seek: the stats show the seek and the trims left out', stat().seeking === true && stat().skippedTrims === 2, JSON.stringify(stat()));
+    v.seeking = false;
+    g.round();
+    t('seek: the round after its end trims again, as far as ever', removes() === '[[0,70]]', removes());
+    t('seek: the stats show its end, the count stays', stat().seeking === false && stat().skippedTrims === 2, JSON.stringify(stat()));
+    sb.finish();
+
+    // A seek with nothing to trim: no trim was left out.
+    sb._buf = [[65, 120]];
+    v.seeking = true;
+    g.round();
+    t('seek: a round with nothing to trim is not counted as left out', stat().skippedTrims === 2 && sb.removed.length === 1, JSON.stringify(stat()));
+    v.seeking = false;
+    g.round();
+
+    // A seek that never ends: held in the rounds at 0 to 25 s, trimmed at 30 s.
+    sb._buf = [[0, 120]];
+    v.seeking = true;
+    for (let i = 0; i < 6; i++) g.round();
+    t('seek: 25 s after it was first seen still nothing is removed', sb.removed.length === 1 && stat().skippedTrims === 8,
+      `${removes()} ${stat().skippedTrims}`);
+    g.round();
+    t('seek: after 30 s the trim runs although the video still seeks', sb.removed.length === 2 && sb.removed[1].join() === '0,70' &&
+      stat().seeking === true && stat().skippedTrims === 8, removes());
+    sb.finish();
+    g.round();
+    t('seek: ...and in the rounds after that too', sb.removed.length === 3, removes());
+    sb.finish();
+
+    // The next seek has 30 s of its own, also when the end of the last one was
+    // seen only in a round that trims nothing (the start of the video, or an
+    // ended stream).
+    v.seeking = false;
+    v.currentTime = 10;
+    g.round();
+    v.currentTime = 100;
+    v.seeking = true;
+    g.round();
+    t('seek: the next seek is waited for again', sb.removed.length === 3, removes());
+    for (let i = 0; i < 6; i++) g.round();
+    t('seek: ...for 30 s again', sb.removed.length === 4, removes());
+    sb.finish();
+    v.seeking = false;
+    ms.readyState = 'ended';
+    g.round();
+    ms.readyState = 'open';
+    v.seeking = true;
+    g.round();
+    t('seek: ...also when the last one ended while the stream was ended', sb.removed.length === 4, removes());
+
+    // Timers are not exact: the round at 30 s can be a few ms early.
+    for (let i = 0; i < 5; i++) g.round();
+    const before = sb.removed.length;
+    g.round(4990);
+    t('seek: a round just short of 30 s does not wait for the one at 35 s', before === 4 && sb.removed.length === 5, `${before} ${removes()}`);
+    sb.finish();
+    ms.readyState = 'closed';
+  }
+
+  // ---- A seek that starts during a trim, and seeks that follow each other ----
+  {
+    const g = installGlobals();
+    const { initBufferLimit } = await loadLimit();
+    initBufferLimit();
+    const ms = new globalThis.MediaSource();
+    const v = g.video(100, URL.createObjectURL(ms));
+    const sb = ms.addSourceBuffer('video/mp4');
+    const stat = () => globalThis.__foxtendedBufferStats().buffers[0];
+    const seen = () => `${JSON.stringify(sb.removed)} ${sb.updating} ${stat().skippedTrims} ${sb.appended.join()}`;
+
+    g.round();
+    v.seeking = true;
+    g.round(); // the first to see the seek
+    t('seek during a trim: that trim runs on, none is counted as left out', seen() === '[[0,70]] true 0 ', seen());
+    sb.appendBuffer('new');
+    sb.finish();
+    t('seek during a trim: the append for the new place waits for it, then goes in', seen() === '[[0,70]] false 0 new', seen());
+    g.round();
+
+    // Each seek ends and the next one starts between two rounds: no round sees
+    // the end, so the 30 s run on from the first one.
+    for (let i = 0; i < 4; i++) {
+      v.seeking = false;
+      v.currentTime += 1;
+      v.seeking = true;
+      g.round();
+    }
+    t('seeks in a row: nothing is removed up to 25 s', seen() === '[[0,70]] false 5 new', seen());
+    g.round();
+    t('seeks in a row: after 30 s in all the trim runs, up to the new place', seen() === '[[0,70],[0,74]] true 5 new', seen());
+    ms.readyState = 'closed';
+  }
+
+  // ---- A seek holds back the trims of its own MediaSource only ----
+  {
+    const g = installGlobals();
+    const { initBufferLimit } = await loadLimit();
+    initBufferLimit();
+    const make = () => {
+      const ms = new globalThis.MediaSource();
+      const v = g.video(100, URL.createObjectURL(ms));
+      return { v, sb: ms.addSourceBuffer('video/mp4') };
+    };
+    const a = make();
+    const b = make();
+    const seen = () => `${a.sb.removed.length} ${b.sb.removed.length}`;
+    a.v.seeking = true;
+    g.round(); // a's first
+    t('two sources: only the seeking one is not trimmed', seen() === '0 1' && b.sb.removed[0].join() === '0,70', seen());
+    const flags = globalThis.__foxtendedBufferStats().buffers.map((x) => `${x.seeking} ${x.skippedTrims}`).join();
+    t('two sources: the stats tell them apart', flags === 'true 1,false 0', flags);
+    b.sb.finish();
+    b.v.seeking = true;
+    g.round(20000); // b's first, 20 s into a's
+    g.round(10000); // a: 30 s, b: 10 s
+    t('two sources: each has its own 30 s', seen() === '1 1', seen());
+    a.sb.finish();
+    a.v.seeking = false;
+    a.sb._buf = [[70, 120]];
+    g.round(20000); // b: 30 s
+    t('two sources: ...and the second one\'s end as well', seen() === '1 2', seen());
+  }
+
+  // ---- The <video> is found as before: srcObject, or the only one there is ----
+  for (const how of ['srcObject', 'the only video']) {
+    const g = installGlobals();
+    const { initBufferLimit } = await loadLimit();
+    initBufferLimit();
+    const ms = new globalThis.MediaSource();
+    const v = g.video(100);
+    if (how === 'srcObject') {
+      v.srcObject = ms;
+      g.video(300); // another one, not seeking
+    }
+    const sb = ms.addSourceBuffer('video/mp4');
+    v.seeking = true;
+    g.round();
+    const during = sb.removed.length;
+    v.seeking = false;
+    g.round();
+    t(`seek: the video found by ${how}`, during === 0 && JSON.stringify(sb.removed) === '[[0,70]]', `${during} ${JSON.stringify(sb.removed)}`);
+  }
+
+  // ---- The player's abort() is left alone ----
+  {
+    const g = installGlobals();
+    const abort = g.SourceBuffer.prototype.abort;
+    const { initBufferLimit } = await loadLimit();
+    initBufferLimit();
+    const ms = new globalThis.MediaSource();
+    const v = g.video(100, URL.createObjectURL(ms));
+    const sb = ms.addSourceBuffer('video/mp4');
+    t('abort: not wrapped', sb.abort === abort);
+    sb.appendUpdates = true;
+    v.seeking = true;
+    sb.appendBuffer('old');
+    g.round();
+    sb.abort();
+    t('abort: during a seek it ends the running append at once', sb.aborts === 1 && !sb.updating && sb.removed.length === 0,
+      `${sb.aborts} ${sb.updating} ${sb.removed.length}`);
+    g.round();
+    let threw = null;
+    try { sb.abort(); } catch (e) { threw = e.name; }
+    t('abort: a round during the seek leaves no remove for it to fail on', threw === null && sb.aborts === 2, threw);
+    v.seeking = false;
+    g.round();
+    try { sb.abort(); } catch (e) { threw = e.name; }
+    t('abort: during a trim it is refused by the browser, as before', sb.removed.length === 1 && threw === 'InvalidStateError' &&
+      sb.aborts === 2, `${sb.removed.length} ${threw} ${sb.aborts}`);
   }
 
   // ---- The player's own remove() and endOfStream() during the trim wait for it too ----
@@ -447,6 +649,18 @@ run(async () => {
     t('speed hook: the first video\'s remove and offset during a trim wait for it, in element time', held === null && whileTrim === 2 &&
       sb.removed.length === 3 && sb.removed[2].join() === '100,110' && sb._timestampOffset === 20,
     `${held} ${whileTrim} ${JSON.stringify(sb.removed)} ${sb._timestampOffset}`);
+    // A seek at 1.5x: no trim meanwhile, then one in element time as above.
+    sb.finish();
+    sb._buf = [[0, 120]];
+    g.videos[0].seeking = true;
+    g.round();
+    const stat = globalThis.__foxtendedBufferStats().buffers[0];
+    t('speed hook: no trim during a seek, the stats in content time', sb.removed.length === 3 && stat.seeking === true &&
+      stat.skippedTrims === 1 && stat.currentTime === 150 && stat.end === 180, `${sb.removed.length} ${JSON.stringify(stat)}`);
+    g.videos[0].seeking = false;
+    g.round();
+    t('speed hook: after the seek the trim is in element time again', sb.removed.length === 4 && sb.removed[3].join() === '0,80',
+      JSON.stringify(sb.removed));
     hook.uninstall();
 
     // A SourceBuffer without one of the properties the hook converts: left

@@ -39,6 +39,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + The same voice search twice in a row opens the search again. The second one did nothing.
 + *Sign in by itself* off (*Settings, App*): when a voice search or a cast brings the app back from the background, "Who's watching?" comes first and the video plays after it. It went to Home and the video was lost. A playlist opened from another app waits for it as well.
 + On webOS 26, Back on "Who's watching?" closes the app again. YouTube also closes itself there 20 minutes after you pause, unless *Stay open when paused* (*Settings, App*) is on. Both did nothing.
++ The memory limit of the player on webOS 3 and 4: it no longer starts to remove played video while the video seeks. It goes on after the seek, or after about 30 seconds when the seek does not end.
 
 ## [1.0.1] - 2026/12/21
 

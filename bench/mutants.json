@@ -538,5 +538,9 @@
   {"id":"search-date-short","file":"src/adblock.js","from":"if (searchDateHere && config.searchTooOldDays && ","to":"if (searchDateHere && ","why":"webOS 3 and 4: a search opened from a Short loses the dated results of its first answer"},
   {"id":"library-first-tab","file":"src/adblock.js","from":"else filterItemsOptimized(surface?.gridRenderer?.items, config);","to":"","why":"the Library's first videos keep the Shorts and the blocked channels"},
   {"id":"library-later-tab","file":"src/adblock.js","from":"  filterListLogged(getByPath(data, schema.tvSurfaceGridPath), config, 'CONTINUATION (TV Surface Grid)', walksAfter);","to":"","why":"a tab of the Library opened later keeps the Shorts and the blocked channels"},
-  {"id":"library-thumbnails","file":"src/thumbnail-quality.js","from":"      changed += upgradeItems(surface?.gridRenderer?.items);","to":"","why":"Sharper thumbnails leaves the Library's first videos as they are"}
+  {"id":"library-thumbnails","file":"src/thumbnail-quality.js","from":"      changed += upgradeItems(surface?.gridRenderer?.items);","to":"","why":"Sharper thumbnails leaves the Library's first videos as they are"},
+  {"id":"buffer-seek-ignored","file":"src/hooks/buffer-limit.js","from":"if (seekWait) {","to":"if (false) {","why":"the buffer is trimmed while the video seeks"},
+  {"id":"buffer-seek-forever","file":"src/hooks/buffer-limit.js","from":"return t - ms[seekSince] < MAX_SEEK_WAIT_MS - TRIM_INTERVAL_MS / 2;","to":"return true;","why":"a seek that never ends keeps the buffer growing"},
+  {"id":"buffer-seek-late","file":"src/hooks/buffer-limit.js","from":"MAX_SEEK_WAIT_MS - TRIM_INTERVAL_MS / 2","to":"MAX_SEEK_WAIT_MS","why":"a round a few ms early waits 5 s more than the 30 s"},
+  {"id":"buffer-seek-start-kept","file":"src/hooks/buffer-limit.js","from":"ms[seekSince] = null;","to":"","why":"a later seek is not waited for, its 30 s counted from an earlier one"}
 ]

@@ -270,10 +270,7 @@ Please don't send pull requests that undo these; they were tried or decided for 
    - what was wrong or missing, and `Fixes #N` for the issue;
    - what the change does;
    - **how it was tested**: the tests added (and that they fail without the change), `npm test`, lint, and on
-     which TV or old Chromium, if any. Say what was not tested;
-   - **whether an AI tool helped**, and what you checked yourself. Say it once, in the description: leave
-     tool-made trailers and banners ("Generated with ...", AI `Co-Authored-By` lines) out of commits and
-     pull request texts.
+     which TV or old Chromium, if any. Say what was not tested.
 5. **CHANGELOG.md**: add a line under `## [Unreleased]`, in the right group (`Added`, `Changed`, `Fixed`), in
    plain words a viewer understands. Name settings as the panel does, in italics, with their topic: *Thumbnail
    size* (*Settings, Appearance*). Don't touch released sections.
