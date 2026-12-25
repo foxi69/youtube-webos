@@ -365,6 +365,18 @@ export function installMseHook(
     return false;
   }
 
+  /**
+   * The bytes of what appendBuffer was given, to read and not to write: a view
+   * on the caller's own memory. new Uint8Array(view) would copy every piece of
+   * video, and reads a DataView as empty and a Uint16Array as one byte per
+   * element, so that their init went through unseen.
+   */
+  function bytesOf(data) {
+    return ArrayBuffer.isView(data)
+      ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+      : new Uint8Array(data);
+  }
+
   function patchVideoSourceBuffer(sb, mime, speed, onError) {
     // The prototype's appendBuffer, looked up at each call rather than kept:
     // the buffer limit (hooks/buffer-limit.js) patches it only once it is
@@ -388,7 +400,7 @@ export function installMseHook(
     const isWebm = mime.includes('webm');
 
     sb.appendBuffer = function (data) {
-      const u8 = new Uint8Array(data);
+      const u8 = bytesOf(data);
       let appended = false;
       try {
         let isInit = false;
@@ -401,14 +413,12 @@ export function installMseHook(
         }
 
         if (isInit) {
-          let modified = new Uint8Array(u8);
-          if (isMp4) {
-            modified = rewriteInitTimescale(modified, speed).data;
-          } else if (isWebm) {
-            modified = rewriteTimecodeScale(modified, speed).data;
-          }
+          // Both give back a copy of their own; the caller's bytes stay as they are.
+          const modified = isMp4
+            ? rewriteInitTimescale(u8, speed).data
+            : rewriteTimecodeScale(u8, speed).data;
           appended = true;
-          origAppendBuffer.call(this, modified.buffer || modified);
+          origAppendBuffer.call(this, modified.buffer);
         } else {
           if (looksLikeInitStart(u8)) {
             // An init we cannot see whole cannot be rewritten: the video would
