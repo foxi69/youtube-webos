@@ -40,6 +40,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Sign in by itself* off (*Settings, App*): when a voice search or a cast brings the app back from the background, "Who's watching?" comes first and the video plays after it. It went to Home and the video was lost. A playlist opened from another app waits for it as well.
 + On webOS 26, Back on "Who's watching?" closes the app again. YouTube also closes itself there 20 minutes after you pause, unless *Stay open when paused* (*Settings, App*) is on. Both did nothing.
 + The memory limit of the player on webOS 3 and 4: it no longer starts to remove played video while the video seeks. It goes on after the seek, or after about 30 seconds when the seek does not end.
++ The memory limit of the player on webOS 3 and 4: it no longer starts to remove played video while video the player has already sent still waits to go in. That removal came late, and the player's next step could fail with an error. Checked in the app's own tests, not on a TV.
 + Playback speed: at any speed but 1×, the app no longer makes a needless copy of the video data on its way to the TV, and it changes the speed of the picture in whatever form the player hands that data over.
 
 ## [1.0.1] - 2026/12/21

@@ -9,6 +9,10 @@
  * that wait must also cover the first video, and a stand-in audio
  * SourceBuffer added first must not keep the real ones unguarded.
  *
+ * An update ends in two steps: `updating` is false first, updateend comes
+ * later. A round that falls between the two leaves the buffer alone while
+ * calls of the player's still wait there.
+ *
  * While the video seeks nothing is removed, for 30 s at most. The time is the
  * test's own (`clock`), and the rounds are run by hand.
  *
@@ -79,8 +83,16 @@ function installGlobals() {
       super.removeEventListener(type, fn, options);
     }
     finish() {
+      this.settle();
+      this.announce();
+    }
+    // The two halves of finish(), as a browser does them: `updating` is false
+    // first, and updateend comes in a task of its own. A timer can run between.
+    settle() {
       this.updating = false;
       this._removing = false;
+    }
+    announce() {
       this._dispatching = true;
       this._late = [];
       this.dispatchEvent(new Event('updateend'));
@@ -569,6 +581,210 @@ run(async () => {
     t('trim: a held-back append goes in before what the player appends when the trim ends, and neither is lost',
       sb.removed.length === 1 && threw === null && first === 'A' && sb.appended.join() === 'A,B',
       threw || `${sb.removed.length} removes, appended ${sb.appended.join()}`);
+  }
+
+  // ---- A round between the end of an update and its updateend ----
+  // The calls held back during a trim go in one by one, each at the updateend
+  // of the one before. `updating` is false a moment earlier: a trim asked for
+  // then went behind the calls still waiting, ran later as if it were the
+  // player's own remove, and the player's next call threw InvalidStateError.
+  {
+    // One buffer, every native call in `log`, the ones a browser refuses in
+    // `refused`: the queue swallows what throws in there.
+    const setup = async () => {
+      const g = installGlobals();
+      const log = [];
+      const refused = [];
+      const native = (updating, name) => {
+        if (updating) {
+          refused.push(name);
+          throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' });
+        }
+        log.push(name);
+      };
+      const sbProto = g.SourceBuffer.prototype;
+      const msProto = g.MediaSource.prototype;
+      const { appendBuffer, remove } = sbProto;
+      sbProto.appendBuffer = function (data) { native(this.updating, `append ${data}`); appendBuffer.call(this, data); };
+      sbProto.remove = function (start, end) { native(this.updating, `remove ${start}-${end}`); remove.call(this, start, end); };
+      const busy = (ms) => ms._sbs.some((b) => b.updating);
+      Object.defineProperty(msProto, 'duration', {
+        configurable: true,
+        get() { return this._duration; },
+        set(v) { native(busy(this), `duration ${v}`); this._duration = v; }
+      });
+      msProto.endOfStream = function () { native(busy(this), 'end'); };
+      const { initBufferLimit } = await loadLimit();
+      initBufferLimit();
+      const ms = new globalThis.MediaSource();
+      const v = g.video(100, URL.createObjectURL(ms));
+      const sb = ms.addSourceBuffer('video/mp4');
+      sb.appendUpdates = true;
+      const seen = () => `${log.join(', ')} | refused: ${refused.join(', ')}`;
+      const is = (...calls) => seen() === `${calls.join(', ')} | refused: `;
+      // What a call of the player's throws, or ''.
+      const ask = (call) => { try { call(); return ''; } catch (e) { return e.name; } };
+      const step = () => { sb.settle(); sb.announce(); };
+      // A trim is done, and A of the held-back A and B has ended: its updateend is still to come.
+      const between = () => {
+        g.round();
+        sb.appendBuffer('A');
+        sb.appendBuffer('B');
+        step();
+        sb.settle();
+      };
+      return { g, ms, v, sb, seen, is, ask, step, between };
+    };
+    const TRIM = 'remove 0-70';
+
+    {
+      const { g, sb, seen, is, ask, step, between } = await setup();
+      between();
+      t('late updateend: the first held-back append has ended, its updateend not yet come', is(TRIM, 'append A') && !sb.updating, seen());
+      g.round();
+      t('late updateend: a round then starts no trim', is(TRIM, 'append A') && !sb.updating, seen());
+      sb.announce();
+      t('late updateend: the next held-back append goes in', is(TRIM, 'append A', 'append B') && sb.updating, seen());
+      step();
+      t('late updateend: no trim comes behind the held-back appends', is(TRIM, 'append A', 'append B') && !sb.updating, seen());
+      g.round();
+      t('late updateend: the round after that trims again', is(TRIM, 'append A', 'append B', TRIM) && sb.updating, seen());
+      const threw = ask(() => sb.appendBuffer('C'));
+      t('late updateend: ...and an append during that trim waits', threw === '' && is(TRIM, 'append A', 'append B', TRIM), `${threw} ${seen()}`);
+      step();
+      t('late updateend: ...then goes in', is(TRIM, 'append A', 'append B', TRIM, 'append C') && sb.updating, seen());
+    }
+
+    // Whatever the player asks for next, once its held-back calls are in.
+    for (const [name, call] of [
+      ['append C', ({ sb }) => sb.appendBuffer('C')],
+      ['remove 100-110', ({ sb }) => sb.remove(100, 110)],
+      ['duration 500', ({ ms }) => { ms.duration = 500; }],
+      ['end', ({ ms }) => ms.endOfStream()]
+    ]) {
+      const r = await setup();
+      r.between();
+      r.g.round();
+      r.sb.announce();
+      r.step();
+      const threw = r.ask(() => call(r));
+      t(`late updateend: the player's next call goes straight in (${name})`, threw === '' &&
+        r.is(TRIM, 'append A', 'append B', name), `${threw} ${r.seen()}`);
+    }
+
+    // The source's calls, made in that moment: not before the append still
+    // held back has ended.
+    {
+      const { g, ms, sb, seen, is, ask, between } = await setup();
+      between();
+      g.round();
+      const threw = ask(() => { ms.duration = 500; ms.endOfStream(); });
+      t('late updateend: a duration and endOfStream wait for the append still held back', threw === '' && is(TRIM, 'append A'), `${threw} ${seen()}`);
+      sb.announce();
+      t('late updateend: ...also while it runs', is(TRIM, 'append A', 'append B') && sb.updating, seen());
+      sb.settle();
+      t('late updateend: ...and until its updateend', is(TRIM, 'append A', 'append B'), seen());
+      sb.announce();
+      t('late updateend: ...then go in, in their order', is(TRIM, 'append A', 'append B', 'duration 500', 'end'), seen());
+    }
+
+    // Removes among the appends keep their place, with a round at every such
+    // moment but the last, when nothing waits any more.
+    {
+      const { g, sb, seen, is, ask, step } = await setup();
+      g.round();
+      const threw = ask(() => {
+        sb.remove(100, 105);
+        sb.appendBuffer('A');
+        sb.remove(105, 110);
+        sb.appendBuffer('B');
+      });
+      const calls = [TRIM, 'remove 100-105', 'append A', 'remove 105-110', 'append B'];
+      let inOrder = threw === '' && is(TRIM);
+      for (let i = 2; i <= calls.length; i++) {
+        sb.settle();
+        g.round();
+        inOrder = inOrder && is(...calls.slice(0, i - 1));
+        sb.announce();
+        inOrder = inOrder && is(...calls.slice(0, i)) && sb.updating;
+      }
+      step();
+      t('late updateend: held-back removes and appends go in one at a time, in the order they were asked',
+        inOrder && is(...calls) && !sb.updating, `${threw} ${seen()}`);
+      g.round();
+      t('late updateend: ...and the next round trims', is(...calls, TRIM), seen());
+    }
+
+    // Nothing waits any more, only the updateend is late: the trim starts, and
+    // that updateend, heard during it, is not taken for its end.
+    {
+      const { g, ms, sb, seen, is, ask, step } = await setup();
+      g.round();
+      sb.appendBuffer('A');
+      step();
+      sb.settle();
+      t('late updateend, nothing held back: the append has ended', is(TRIM, 'append A') && !sb.updating, seen());
+      g.round();
+      t('late updateend, nothing held back: a round trims', is(TRIM, 'append A', TRIM) && sb.updating, seen());
+      const threw = ask(() => { sb.appendBuffer('B'); ms.duration = 500; });
+      sb.announce();
+      const later = ask(() => sb.appendBuffer('C'));
+      t('late updateend, nothing held back: what the player asks during the trim waits for its own end',
+        threw === '' && later === '' && is(TRIM, 'append A', TRIM) && sb.updating, `${threw} ${later} ${seen()}`);
+      step();
+      step();
+      step();
+      t('late updateend, nothing held back: ...then goes in, the source\'s after the buffer\'s',
+        is(TRIM, 'append A', TRIM, 'append B', 'append C', 'duration 500') && !sb.updating, seen());
+    }
+
+    // A trim worked out before a seek back must not run after it: it would
+    // take out what the video is about to play.
+    {
+      const { g, v, sb, seen, is, step, between } = await setup();
+      between();
+      g.round();
+      v.currentTime = 20;
+      v.seeking = true;
+      sb.appendBuffer('N');
+      sb.announce();
+      step();
+      step();
+      t('late updateend, then a seek back: no trim from before it runs after it', is(TRIM, 'append A', 'append B', 'append N') &&
+        !sb.updating, seen());
+      v.seeking = false;
+      g.round();
+      t('late updateend, then a seek back: nothing to trim at the new place', is(TRIM, 'append A', 'append B', 'append N'), seen());
+      v.currentTime = 110;
+      g.round();
+      t('late updateend, then a seek back: trimmed again further on, up to the place then',
+        is(TRIM, 'append A', 'append B', 'append N', 'remove 0-80'), seen());
+    }
+
+    // A player that always has its next piece ready, asked for as the last one
+    // ends: something waits all the time, and no round trims. The first one
+    // after a pause does.
+    {
+      const { g, sb, seen, is, step } = await setup();
+      let left = 20;
+      const pieces = [];
+      const next = () => { if (left > 0) { left--; pieces.push(`append ${left}`); sb.appendBuffer(String(left)); } };
+      sb.addEventListener('updateend', next);
+      g.round();
+      next();
+      step();
+      while (pieces.length < 20) {
+        sb.settle();
+        g.round();
+        sb.announce();
+      }
+      t('appends without a pause: no trim among them, none of them lost or out of order', pieces.length === 20 &&
+        is(TRIM, ...pieces.slice(0, 19)), seen());
+      step();
+      step();
+      g.round();
+      t('appends without a pause: the first round after them trims', is(TRIM, ...pieces, TRIM), seen());
+    }
   }
 
   // ---- A stand-in SourceBuffer added first leaves the real ones guarded ----

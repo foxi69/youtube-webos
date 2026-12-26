@@ -91,7 +91,11 @@ function waitsForSeek(ms) {
 function trimSourceBuffer(sb, now, seekWait) {
   // JS is single-threaded, so checking `updating` and calling `remove()` in the
   // same synchronous block means the player cannot slip an append in between.
-  if (sb.updating) return;
+  // `updating` is false a moment before updateend: calls of the player's can
+  // still be held back then, and our remove() would queue up behind them and run
+  // later as if it were the player's. A player that keeps the queue filled
+  // without a pause puts the trim off for that long; the first round after it trims.
+  if (sb.updating || sb[queued]) return;
 
   var buffered;
   try {
