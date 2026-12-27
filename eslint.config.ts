@@ -154,6 +154,21 @@ const configs = [
   },
 
   {
+    // Pasted as it is into the DevTools console of a TV, without Babel: a
+    // plain browser script in ES5 (bench/fox-clock-diag.md).
+    files: ['bench/fox-clock-diag.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: {
+        ...globals.browser
+      }
+    },
+    rules: {
+      'no-var': 'off'
+    }
+  },
+
+  {
     // The emoji character class names Unicode symbol blocks by their
     // characters (EMOJI_CHAR_RE): the ranges are the point.
     files: ['src/adblock.js'],
