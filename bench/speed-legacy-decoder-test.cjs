@@ -7,7 +7,9 @@
  * same file, except at the very start and end of the stream. Frame i carries
  * its number, and its samples are i * 1024 + k, so the joined output must be
  * one unbroken ramp: a click (a piece decoded without its neighbours) shows
- * as -1 or -2, a lost or doubled piece as a jump.
+ * as -1 or -2, a lost or doubled piece as a jump. The right channel is the
+ * left one negated, plus a million times the frame's version (frame()'s second
+ * argument), so audio sent again can be told from the old audio of its time.
  *
  * Usage: node bench/speed-legacy-decoder-test.cjs
  */
@@ -43,6 +45,7 @@ function setup(total, { hold = false } = {}) {
     decodeAudioData(buffer, ok, err) {
       const u8 = new Uint8Array(buffer);
       const idx = [];
+      const versions = [];
       for (let p = 0; p < u8.length;) {
         if (u8[p] !== 0xff || (u8[p + 1] & 0xf0) !== 0xf0) {
           Promise.resolve().then(() => err(new Error('bad ADTS')));
@@ -50,6 +53,7 @@ function setup(total, { hold = false } = {}) {
         }
         const len = ((u8[p + 3] & 3) << 11) | (u8[p + 4] << 3) | (u8[p + 5] >> 5);
         idx.push(new DataView(u8.buffer, p + 7, 4).getUint32(0));
+        versions.push(u8[p + 11]);
         p += len;
       }
       calls.push(idx);
@@ -62,7 +66,7 @@ function setup(total, { hold = false } = {}) {
         for (let k = 0; k < 1024; k++) {
           const s = v === null ? f * 1024 + k : v;
           ch[0][j * 1024 + k] = s;
-          ch[1][j * 1024 + k] = -s;
+          ch[1][j * 1024 + k] = versions[j] * 1e6 - s;
         }
       });
       const audio = { length: n, sampleRate: this.rate, numberOfChannels: 2, getChannelData: (c) => ch[c] };
@@ -92,9 +96,10 @@ function setup(total, { hold = false } = {}) {
   return { win, calls, fire, timers, held, release };
 }
 
-const frame = (i) => {
+const frame = (i, version = 0) => {
   const data = new Uint8Array(6);
   new DataView(data.buffer).setUint32(0, i);
+  data[4] = version;
   return { type: 'key', timestamp: i * DUR, duration: DUR, data };
 };
 
@@ -137,6 +142,123 @@ function ramp(out, first, end) {
   }
   return expect === end * 1024 ? true : `ends at sample ${expect}, expected ${end * 1024}`;
 }
+
+/** What was seen, each thing once, in order: '1' is version 1 all the way. */
+const seen = (keys) => [...new Set(keys)].join(' ');
+
+/**
+ * The speed engine at 1.5x on the real stand-in decoder, its clocks moved by
+ * hand; the ranges below are in frames.
+ */
+async function engineOn(mod, env) {
+  const { AudioEngine } = await import(ENGINE);
+  const sources = [];
+  let tickFn = null;
+  const ctx = {
+    currentTime: 10,
+    sampleRate: RATE,
+    state: 'running',
+    destination: {},
+    createGain: () => ({ gain: { value: 1 }, connect() { } }),
+    createBuffer(channels, length) {
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { length, data, copyToChannel(src, c) { data[c].set(src); } };
+    },
+    createBufferSource() {
+      const node = { connect() { }, start(when) { node.when = when; }, stop(at) { node.stoppedAt = at; } };
+      sources.push(node);
+      return node;
+    },
+    close() { ctx.state = 'closed'; }
+  };
+  const win = Object.assign({}, env.win, {
+    AudioContext: function AudioContext() { return ctx; },
+    setInterval: (fn) => { tickFn = fn; return 1; },
+    clearInterval: () => { }
+  });
+  const codecs = mod.legacyAudioCodecs(win);
+  const inputs = [];
+  const { decode } = codecs.AudioDecoder.prototype;
+  codecs.AudioDecoder.prototype.decode = function (chunk) {
+    inputs.push({ frame: Math.round(chunk.timestamp / DUR), version: chunk.data[4] });
+    return decode.call(this, chunk);
+  };
+  const errors = [];
+  const engine = new AudioEngine({ win, speed: 1.5, onError: (e) => errors.push(e), codecs });
+  const video = { currentTime: 0, paused: false, addEventListener() { }, removeEventListener() { } };
+  engine.attachVideo(video);
+  engine.configure(CFG);
+  await settle();
+
+  const push = (from, to, version) => {
+    const chunks = [];
+    for (let i = from; i < to; i++) {
+      const f = frame(i, version);
+      chunks.push({ pts: f.timestamp / 1e6, duration: DUR / 1e6, key: true, data: f.data });
+    }
+    engine.push(chunks);
+  };
+  /** Ticks of 50 ms, every decode started finishing in its tick. */
+  const play = async (ticks) => {
+    for (let i = 0; i < ticks; i++) {
+      ctx.currentTime += 0.05;
+      video.currentTime += 0.05 * 1.5;
+      tickFn();
+      await settle();
+      env.release();
+      await settle();
+    }
+  };
+  const discard = (from, to) => engine.discard((from * DUR) / 1e6, (to * DUR) / 1e6);
+  const sent = (mark, version) => inputs.slice(mark).filter((x) => x.version === version).map((x) => x.frame).join();
+  /**
+   * The decoded audio held for the frames: '-' none, '2' version 2 once, '1+2'
+   * both, '?' a click or another time. A cut may be a sample off (discard()
+   * rounds down), so a frame's first and last samples are not looked at.
+   */
+  const held = (from, to) => {
+    const keys = [];
+    for (let f = from; f < to; f++) {
+      for (const k of [8, 512, 1015]) {
+        const s = f * 1024 + k;
+        const here = [];
+        for (const p of engine.pcm) {
+          const at = s - Math.round(p.t * RATE);
+          if (at < 0 || at >= p.n) continue;
+          here.push(Math.abs(p.ch[0][at] - s) < 1.5 ? (p.ch[0][at] + p.ch[1][at]) / 1e6 : '?');
+        }
+        keys.push(here.join('+') || '-');
+      }
+    }
+    return seen(keys);
+  };
+  /**
+   * What is heard while the picture shows the frames, but 0.15 s at each end:
+   * '-' silence, '2' version 2 within 60 ms of the picture, 'off' another
+   * time, 'mix' two versions blended. The clocks have moved evenly from 10 and 0.
+   */
+  const heard = (from, to) => {
+    const keys = [];
+    for (let c = (from * DUR) / 1e6 + 0.15; c < (to * DUR) / 1e6 - 0.15; c += 0.01) {
+      const T = 10 + c / 1.5;
+      const s = sources.find((x) => x.when <= T && T < x.when + x.buffer.length / RATE &&
+        (x.stoppedAt === undefined || x.stoppedAt > T));
+      if (!s) {
+        keys.push('-');
+        continue;
+      }
+      const n = Math.floor((T - s.when) * RATE);
+      const left = s.buffer.data[0][n];
+      const version = (left + s.buffer.data[1][n]) / 1e6;
+      if (Math.abs(left / RATE - c) > 0.06) keys.push('off');
+      else keys.push(Math.abs(version - Math.round(version)) < 0.02 ? Math.round(version) : 'mix');
+    }
+    return seen(keys);
+  };
+  return { engine, errors, inputs, push, play, discard, sent, held, heard };
+}
+
+const frames = (from, to) => Array.from({ length: to - from }, (_, i) => from + i).join();
 
 run(async () => {
   const mod = await import(MODULE);
@@ -350,6 +472,147 @@ run(async () => {
       decoding && engine.pcm.length > 0 && overlap.length === 0,
       `decoding ${decoding}, ${engine.pcm.length} blocks, overlapping ${overlap.map((p) => `${p.t}+${p.n / p.rate}`).join(',')}`);
     engine.destroy();
+  }
+
+  // ---- In the engine: audio decoded, removed and sent again ----
+  // The controls first: no removal, then one with nothing sent again.
+  {
+    const e = await engineOn(mod, setup(400));
+    e.push(0, 390, 1);
+    await e.play(12);
+    // The picture at 0.9 s: sent up to 3.9 s, three whole pieces decoded.
+    t('engine, decode once: every frame is sent once, in order', e.sent(0, 1) === frames(0, 168), e.sent(0, 1));
+    t('engine, decode once: each sample is held once', e.held(0, 129) === '1', e.held(0, 129));
+    const mark = e.inputs.length;
+    // Past what is queued to be heard (to 1.65 s, frame 71), which a removal stops.
+    e.discard(80, 110);
+    await e.play(40);
+    const heard = `${e.heard(10, 80)} | ${e.heard(80, 110)} | ${e.heard(120, 160)}`;
+    t('engine, removed, not sent again: silent there, heard before and after it', heard === '1 | - | 1', heard);
+    t('engine, removed, not sent again: only the frames that come next are sent', e.sent(mark, 1) === frames(168, 298), e.sent(mark, 1));
+    t('engine, removed, not sent again: no error', e.errors.length === 0, e.errors.map(String).join());
+    e.engine.destroy();
+  }
+  {
+    const env = setup(400);
+    const e = await engineOn(mod, env);
+    e.push(0, 390, 1);
+    await e.play(12);
+    const mark = e.inputs.length;
+    const decodes = env.calls.length;
+    const before = e.held(80, 110);
+    e.discard(80, 110);
+    const around = () => `${e.held(20, 80)} | ${e.held(80, 110)} | ${e.held(110, 129)}`;
+    t('engine, sent again: the range was decoded, and only it is gone once removed', before === '1' && around() === '1 | - | 1',
+      `${before}, then ${around()}`);
+    e.push(80, 110, 2);
+    await settle();
+    t('engine, sent again: the decoder gets each new frame once', e.sent(mark, 2) === frames(80, 110),
+      `new frames sent: ${e.sent(mark, 2) || 'none'}`);
+    // With the 4 frames before and after them, which are not kept twice.
+    t('engine, sent again: they are decoded in one piece, with their neighbours',
+      env.calls.length === decodes + 1 && env.calls[decodes].join() === frames(76, 114),
+      `${env.calls.length - decodes} more decodes`);
+    t('engine, sent again: the range holds the new audio, the rest is untouched', around() === '1 | 2 | 1', around());
+    await e.play(40);
+    t('engine, sent again: nothing around it is sent again', e.sent(mark, 1) === frames(168, 298), e.sent(mark, 1));
+    t('engine, sent again: the new audio is heard in the range, in step', e.heard(80, 110) === '2', e.heard(80, 110));
+    e.engine.destroy();
+  }
+
+  // ---- The same, the old audio still being decoded ----
+  {
+    const env = setup(400, { hold: true });
+    const e = await engineOn(mod, env);
+    e.push(0, 67, 1);
+    await e.play(4);
+    e.push(67, 390, 1);
+    await settle();
+    const last = env.calls[env.calls.length - 1];
+    t('engine, late output: the piece with the range is being decoded', env.held.length === 1 && last.join() === frames(39, 90) &&
+      e.held(43, 86) === '-', `${env.held.length} held, ${last.join()}, ${e.held(43, 86)}`);
+    e.discard(50, 80);
+    const mark = e.inputs.length;
+    e.push(50, 80, 2);
+    env.release();
+    const around = () => `${e.held(43, 50)} | ${e.held(50, 80)} | ${e.held(80, 86)}`;
+    t('engine, late output: the old audio does not come back into the removed range', around() === '1 | - | 1', around());
+    await settle();
+    env.release();
+    await settle();
+    t('engine, late output: the new frames are sent, once', e.sent(mark, 2) === frames(50, 80),
+      `new frames sent: ${e.sent(mark, 2) || 'none'}`);
+    t('engine, late output: the range holds the new audio', around() === '1 | 2 | 1', around());
+    await e.play(40);
+    t('engine, late output: the new audio is heard in the range, in step', e.heard(50, 80) === '2', e.heard(50, 80));
+    t('engine, late output: no error', e.errors.length === 0, e.errors.map(String).join());
+    e.engine.destroy();
+  }
+
+  // ---- The same times sent again with no removal ----
+  {
+    const env = setup(400, { hold: true });
+    const e = await engineOn(mod, env);
+    e.push(0, 67, 1);
+    await e.play(4);
+    e.push(67, 390, 1);
+    await settle();
+    const mark = e.inputs.length;
+    e.push(50, 60, 1);
+    t('engine, the same audio again: nothing is sent again', e.inputs.length === mark, e.sent(mark, 1));
+    // Frames 43 to 85 are being decoded.
+    e.push(50, 80, 2);
+    env.release();
+    const around = () => `${e.held(20, 50)} | ${e.held(50, 80)} | ${e.held(80, 86)}`;
+    t('engine, replaced while being decoded: the old audio is left out, the rest is kept', around() === '1 | - | 1', around());
+    await settle();
+    env.release();
+    await settle();
+    t('engine, replaced: the new frames are sent, once, and only they', e.sent(mark, 2) === frames(50, 80) && e.sent(mark, 1) === '',
+      `${e.sent(mark, 2) || 'none'} / ${e.sent(mark, 1)}`);
+    t('engine, replaced: the new audio is held, once', around() === '1 | 2 | 1', around());
+    // Decoded this time; the decoder is at the next piece, one at a time.
+    const next = env.calls[env.calls.length - 1];
+    t('engine, replaced once decoded: the next piece is being decoded', env.held.length === 1 && next.join() === frames(82, 133),
+      `${env.held.length} held, ${next.join()}`);
+    e.push(50, 80, 3);
+    for (let i = 0; i < 2; i++) {
+      await settle();
+      env.release();
+    }
+    await settle();
+    t('engine, replaced once decoded: the newest audio is held, once', around() === '1 | 3 | 1', around());
+    await e.play(40);
+    t('engine, replaced: the newest audio is heard, in step', e.heard(50, 80) === '3', e.heard(50, 80));
+    e.engine.destroy();
+  }
+
+  // ---- A reset or a seek while a piece is being decoded ----
+  // The stand-in drops its old piece itself: the engine keeps the decoder.
+  for (const route of ['reset', 'seek']) {
+    const env = setup(400, { hold: true });
+    const e = await engineOn(mod, env);
+    e.push(0, 130, 1);
+    await settle();
+    const { decoder: dec } = e.engine;
+    const { gen } = dec;
+    const old = env.held.splice(0);
+    t(`engine, ${route}: a piece is being decoded`, old.length === 1 && e.held(0, 43) === '-', `${old.length} held, ${e.held(0, 43)}`);
+    if (route === 'reset') e.engine.reset();
+    else e.engine.onSeeking();
+    t(`engine, ${route}: the same decoder goes on, in a new generation`, e.engine.decoder === dec && dec.state === 'configured' &&
+      dec.gen > gen, `${dec.state}, ${gen} to ${dec.gen}`);
+    e.push(0, 130, 2);
+    await settle();
+    old.forEach((f) => { f(); });
+    t(`engine, ${route}: the old piece gives nothing`, e.engine.pcm.length === 0, e.engine.pcm.length);
+    for (let i = 0; i < 3; i++) {
+      env.release();
+      await settle();
+    }
+    t(`engine, ${route}: the new audio is held, once`, e.held(0, 86) === '2', e.held(0, 86));
+    t(`engine, ${route}: no error`, e.errors.length === 0, e.errors.map(String).join());
+    e.engine.destroy();
   }
 
   // ---- The player's offer without WebCodecs ----

@@ -11,6 +11,10 @@
  * start again in step, hold a slowly drifting clock in step, and keep only a
  * few seconds of decoded audio.
  *
+ * Audio the player removes and sends again must be heard from the new data:
+ * there the frames carry a version (push()'s third argument), which their
+ * right channel plays, so old and new audio of the same time can be told apart.
+ *
  * Usage: node bench/speed-engine-test.cjs
  */
 const path = require('path');
@@ -61,24 +65,38 @@ function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = []
     clearInterval: () => { cleared = true; }
   };
 
-  // Decodes at once: frame k of the stream holds its own content time.
+  // Decodes at once: frame k of the stream holds its own content time. With
+  // hold.on the outputs wait, in order, for release(), as a real decoder's
+  // come later; reset() and close() drop those still waiting, as WebCodecs does,
+  // but with hold.leaky they come out all the same.
   const decoded = [];
+  const inputs = [];
   const decoders = [];
+  const hold = { on: false, leaky: false, waiting: [] };
+  const release = (n = hold.waiting.length) => hold.waiting.splice(0, n).forEach((w) => {
+    if (hold.leaky || w.epoch === w.decoder.epoch) w.decoder.output(w.data);
+  });
   class Decoder {
     static isConfigSupported(cfg) { return Promise.resolve({ supported: cfg.codec !== 'ac-3' }); }
     constructor({ output, error }) {
       this.output = output;
       this.error = error;
       this.state = 'unconfigured';
+      this.epoch = 0;
       decoders.push(this);
     }
-    configure() { this.state = 'configured'; }
-    reset() { this.state = 'unconfigured'; }
-    close() { this.state = 'closed'; }
+    configure(cfg) {
+      this.state = 'configured';
+      this.cfg = cfg;
+    }
+    reset() { this.state = 'unconfigured'; this.epoch++; }
+    close() { this.state = 'closed'; this.epoch++; }
     decode(chunk) {
+      const version = chunk.bytes[0];
       decoded.push(chunk.timestamp);
+      inputs.push({ ts: chunk.timestamp, version, decoder: this });
       const t0 = chunk.timestamp / 1e6;
-      this.output({
+      const data = {
         timestamp: chunk.timestamp,
         sampleRate: pcmRate,
         numberOfFrames: FRAME,
@@ -91,14 +109,22 @@ function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = []
             for (let i = 0; i < FRAME * 2; i++) buf[i] = (t0 + (i >> 1) / pcmRate) * (i & 1 ? -1 : 1);
             return;
           }
-          for (let i = 0; i < FRAME; i++) buf[i] = (t0 + i / pcmRate) * (planeIndex ? -1 : 1);
+          if (planeIndex && version) buf.fill(version);
+          else for (let i = 0; i < FRAME; i++) buf[i] = (t0 + i / pcmRate) * (planeIndex ? -1 : 1);
         },
-        close() { }
-      });
+        closed: 0,
+        close() { data.closed++; }
+      };
+      if (hold.on) hold.waiting.push({ decoder: this, epoch: this.epoch, data });
+      else this.output(data);
     }
   }
+  // As EncodedAudioChunk: its bytes only by copyTo(), no `data`.
   class Chunk {
-    constructor(init) { Object.assign(this, init); }
+    constructor({ type, timestamp, duration, data }) {
+      Object.assign(this, { type, timestamp, duration, bytes: data.slice(), byteLength: data.byteLength });
+    }
+    copyTo(dest) { dest.set(this.bytes); }
   }
 
   const listeners = {};
@@ -119,10 +145,10 @@ function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = []
   engine.attachVideo(video);
 
   /** The video's frames for `from` to `to` seconds of content, as the SourceBuffer hands them over. */
-  const push = (from, to) => {
+  const push = (from, to, version = 0) => {
     const chunks = [];
     for (let k = Math.round(from / frameS); k * frameS < to; k++) {
-      chunks.push({ pts: k * frameS, duration: frameS, data: new Uint8Array(4), key: true });
+      chunks.push({ pts: k * frameS, duration: frameS, data: new Uint8Array([version, 0, 0, 0]), key: true });
     }
     engine.push(chunks);
   };
@@ -159,7 +185,7 @@ function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = []
     }
   };
 
-  return { engine, ctx, video, push, run, runSteps, trueTime: () => trueT, decoded, decoders, errors, win, cleared: () => cleared };
+  return { engine, ctx, video, push, run, runSteps, trueTime: () => trueT, decoded, inputs, hold, release, decoders, errors, win, cleared: () => cleared };
 }
 
 /** The live queue: sources not stopped, by start time. */
@@ -195,6 +221,52 @@ function offsets(sources, video, { skip = 0.06 } = {}) {
 const max = (a) => a.reduce((m, v) => Math.max(m, v), 0);
 /** Every offset under `limit`, and at least one measured (none would prove nothing). */
 const within = (off, limit) => off.length > 0 && max(off) < limit;
+
+/** What was seen, each thing once, in order: '1' is version 1 all the way. */
+const seen = (keys) => [...new Set(keys)].join(' ');
+
+/**
+ * The decoded audio the engine holds for [from, to), sample by sample: '-'
+ * none, '2' version 2 once, '1+2' both on top of each other, '?' a sample of
+ * another time than its block says.
+ */
+function pcmIn(engine, from, to, rate) {
+  const keys = [];
+  for (let i = Math.round(from * rate); i < Math.round(to * rate); i++) {
+    const here = [];
+    for (const p of engine.pcm) {
+      const at = i - Math.round(p.t * p.rate);
+      if (at < 0 || at >= p.n) continue;
+      here.push(Math.abs(p.ch[0][at] - i / rate) < 1e-4 ? p.ch[1][at] : '?');
+    }
+    keys.push(here.join('+') || '-');
+  }
+  return seen(keys);
+}
+
+/**
+ * What is heard while the picture shows [from, to), every 10 ms: '-' silence,
+ * '2' version 2 in step with the picture (within 60 ms), 'off' another time,
+ * 'mix' two versions blended. `at(c)` is the audio time the picture shows c.
+ */
+function heardIn(ctx, from, to, at) {
+  const keys = [];
+  for (let i = 0; from + i * 0.01 < to; i++) {
+    const c = from + i * 0.01;
+    const T = at(c);
+    const s = ctx.sources.find((x) => x.when <= T && T < x.when + x.buffer.length / x.buffer.sampleRate &&
+      (x.stoppedAt === undefined || x.stoppedAt > T));
+    if (!s) {
+      keys.push('-');
+      continue;
+    }
+    const n = Math.floor((T - s.when) * s.buffer.sampleRate);
+    const version = s.buffer.data[1][n];
+    if (Math.abs(s.buffer.data[0][n] - c) > 0.06) keys.push('off');
+    else keys.push(Math.abs(version - Math.round(version)) < 0.02 ? Math.round(version) : 'mix');
+  }
+  return seen(keys);
+}
 
 runTest(async () => {
   const { AudioEngine } = await import(ENGINE);
@@ -760,5 +832,397 @@ runTest(async () => {
     t('a second resync during the wait: nothing heard is played again', replayed < 0.02,
       `${replayed.toFixed(3)} s played twice`);
     env.engine.destroy();
+  }
+
+  // ---- Audio removed and sent again ----
+  // YouTube may remove() a range that is decoded already and append the same
+  // times again. At 32 kHz a frame is 32 ms exactly, so the ranges below
+  // start and end on a frame: 4 s is frame 125.
+  const R = 32000;
+  const CFG32 = { ...CFG, sampleRate: R };
+  const frames = (from, to) => Array.from({ length: to - from }, (_, i) => from + i).join();
+  /** The frames of `version` sent to the decoder since `mark`. */
+  const sent = (env, mark, version) => env.inputs.slice(mark).filter((x) => x.version === version)
+    .map((x) => Math.round(((x.ts / 1e6) * R) / FRAME)).join();
+  /** Version 1 up to `to` playing at 1.5x, the picture at 3 s. */
+  const playing = async (to) => {
+    const env = setup(AudioEngine, { pcmRate: R, ctxRate: R });
+    env.engine.configure(CFG32);
+    await tick();
+    env.push(0, to, 1);
+    env.run(2);
+    const c0 = env.ctx.currentTime;
+    const v0 = env.video.currentTime;
+    env.pcm = (from, end) => pcmIn(env.engine, from, end, R);
+    env.heard = (from, end) => heardIn(env.ctx, from, end, (c) => c0 + (c - v0) / 1.5);
+    return env;
+  };
+
+  // The controls: no removal, or nothing sent again, or a new decoder state.
+  {
+    const env = await playing(30);
+    t('decode once: every frame up to 3 s ahead is decoded once, in order', sent(env, 0, 1) === frames(0, 188), sent(env, 0, 1));
+    t('decode once: each sample is held once', env.pcm(1.2, 6) === '1', env.pcm(1.2, 6));
+    env.video.paused = true;
+    env.run(1);
+    t('decode once: ticks on a paused video decode nothing again', env.inputs.length === 188 && env.pcm(1.2, 6) === '1',
+      `${env.inputs.length} decoded, ${env.pcm(1.2, 6)}`);
+    env.video.paused = false;
+    env.run(1);
+    t('decode once: playing on decodes only what comes next', sent(env, 0, 1) === frames(0, 235), sent(env, 188, 1));
+    env.engine.destroy();
+  }
+  {
+    const env = await playing(30);
+    const mark = env.inputs.length;
+    const before = env.pcm(4, 4.96);
+    env.engine.discard(4, 4.96);
+    env.run(3);
+    t('removed, not sent again: silent there, heard before and after it',
+      before === '1' && env.heard(3.1, 3.85) === '1' && env.heard(4.15, 4.81) === '-' && env.heard(5.3, 7) === '1',
+      `held ${before}; heard ${env.heard(3.1, 3.85)} | ${env.heard(4.15, 4.81)} | ${env.heard(5.3, 7)}`);
+    t('removed, not sent again: only the frames that come next are decoded', sent(env, mark, 1) === frames(188, 329),
+      sent(env, mark, 1));
+    env.engine.destroy();
+  }
+  {
+    const env = await playing(30);
+    const mark = env.inputs.length;
+    env.engine.reset();
+    env.push(0, 30, 2);
+    // From 0.1 s behind the picture to 3 s ahead.
+    t('reset, then the same times: each frame is decoded again, once',
+      sent(env, mark, 2) === frames(91, 188) && sent(env, mark, 1) === '', `${sent(env, mark, 2)} / ${sent(env, mark, 1)}`);
+    t('reset, then the same times: only the new audio is held', env.pcm(2.912, 6) === '2', env.pcm(2.912, 6));
+    env.run(2);
+    t('reset, then the same times: the new audio is heard', env.heard(3.3, 5.5) === '2', env.heard(3.3, 5.5));
+    env.engine.destroy();
+  }
+  {
+    // As changeType() and the init after it do (mse-hook.js).
+    const env = await playing(30);
+    const mark = env.inputs.length;
+    env.engine.reset();
+    env.engine.configure({ ...CFG32, description: new Uint8Array([0x12, 0x90]) });
+    env.push(0, 30, 2);
+    await tick();
+    t('another configuration: its decoder gets each frame once, none of the old audio',
+      // The reset's decoder, then the configuration's.
+      env.decoders.length === 3 && sent(env, mark, 2) === frames(91, 188) && sent(env, mark, 1) === '' &&
+      env.inputs.slice(mark).every((x) => x.decoder === env.decoders[2]),
+      `${env.decoders.length} decoders, ${sent(env, mark, 2)} / ${sent(env, mark, 1)}`);
+    env.run(2);
+    t('another configuration: only its audio is held and heard', env.pcm(4.1, 9) === '2' && env.heard(3.3, 5.5) === '2',
+      `held ${env.pcm(4.1, 9)}, heard ${env.heard(3.3, 5.5)}`);
+    env.engine.destroy();
+  }
+
+  // The range is decoded, removed, and sent again with new audio.
+  {
+    const env = await playing(30);
+    const mark = env.inputs.length;
+    const before = env.pcm(4, 4.96);
+    env.engine.discard(4, 4.96);
+    t('sent again: the range was decoded, and is gone once removed', before === '1' && env.pcm(4, 4.96) === '-',
+      `${before}, then ${env.pcm(4, 4.96)}`);
+    env.push(4, 4.96, 2);
+    env.run(0.1);
+    t('sent again: the decoder gets each new frame once', sent(env, mark, 2) === frames(125, 155),
+      `new frames decoded: ${sent(env, mark, 2) || 'none'}`);
+    t('sent again: the range holds the new audio, once', env.pcm(4, 4.96) === '2', env.pcm(4, 4.96));
+    env.run(2.9);
+    t('sent again: the new audio is heard in the range, in step', env.heard(4.15, 4.81) === '2', env.heard(4.15, 4.81));
+    env.engine.destroy();
+  }
+
+  // Only the middle of what is decoded is removed: the rest stays as it is.
+  {
+    const env = await playing(30);
+    const mark = env.inputs.length;
+    const held = () => `${env.pcm(1.2, 4)} | ${env.pcm(4, 4.48)} | ${env.pcm(4.48, 6)}`;
+    env.engine.discard(4, 4.48);
+    t('a middle part removed: gone, the audio around it untouched', held() === '1 | - | 1', held());
+    env.push(4, 4.48, 2);
+    t('a middle part sent again: its frames are decoded, once', sent(env, mark, 2) === frames(125, 140),
+      `new frames decoded: ${sent(env, mark, 2) || 'none'}`);
+    t('a middle part sent again: nothing around it is decoded again', sent(env, mark, 1) === '', sent(env, mark, 1));
+    t('a middle part sent again: every sample is held once, at its time', held() === '1 | 2 | 1', held());
+    env.run(2.5);
+    const q = env.ctx.sources;
+    let gaps = 0;
+    for (let i = 1; i < q.length; i++) {
+      if (Math.abs(q[i].when - (q[i - 1].when + q[i - 1].buffer.length / R)) > 1e-6) gaps++;
+    }
+    const cut = q.filter((s) => s.stoppedAt !== undefined).length;
+    t('a middle part sent again: the audio goes on with no gap, overlap or cut', q.length > 40 && gaps === 0 && cut === 0,
+      `${q.length} buffers, ${gaps} gaps, ${cut} stopped`);
+    const heard = `${env.heard(3.1, 3.85)} | ${env.heard(4.15, 4.33)} | ${env.heard(4.63, 6.5)}`;
+    t('a middle part sent again: old, new and old audio are heard in turn, in step', heard === '1 | 2 | 1', heard);
+    env.engine.destroy();
+  }
+
+  // The decoder's output comes only after its range was removed and sent again.
+  {
+    const env = await playing(4);
+    env.hold.on = true;
+    env.push(4, 6, 1);
+    const old = env.hold.waiting.length;
+    t('late output: the old frames are with the decoder, nothing has come out', old === 63 && env.pcm(4, 6) === '-',
+      `${old} waiting, ${env.pcm(4, 6)}`);
+    env.engine.discard(4, 4.96);
+    const mark = env.inputs.length;
+    env.push(4, 4.96, 2);
+    env.release(old);
+    t('late output: the old audio does not come back into the removed range', env.pcm(4, 4.96) === '-', env.pcm(4, 4.96));
+    env.hold.on = false;
+    env.release();
+    t('late output: the new frames are decoded, once', sent(env, mark, 2) === frames(125, 155),
+      `new frames decoded: ${sent(env, mark, 2) || 'none'}`);
+    t('late output: the audio after the range is held once', env.pcm(4.96, 6) === '1', env.pcm(4.96, 6));
+    env.run(2);
+    t('late output: the new audio is heard in the range, in step', env.heard(4.15, 4.81) === '2', env.heard(4.15, 4.81));
+    env.engine.destroy();
+  }
+
+  // The range starts and ends in the middle of a frame (125 and 140).
+  {
+    const env = await playing(30);
+    const mark = env.inputs.length;
+    env.engine.discard(4.016, 4.496);
+    const cut = `${env.pcm(1.2, 4.016)} | ${env.pcm(4.016, 4.496)} | ${env.pcm(4.496, 6)}`;
+    t('mid-frame ends: only the range itself is gone', cut === '1 | - | 1', cut);
+    env.push(4, 4.512, 2);
+    t('mid-frame ends: the frames the range touches are decoded, once, and no other',
+      sent(env, mark, 2) === frames(125, 141) && sent(env, mark, 1) === '', `${sent(env, mark, 2)} / ${sent(env, mark, 1)}`);
+    const held = `${env.pcm(1.2, 4)} | ${env.pcm(4, 4.512)} | ${env.pcm(4.512, 6)}`;
+    t('mid-frame ends: what was left of those frames is not held twice', held === '1 | 2 | 1', held);
+    t('nothing being decoded: the decoder stays', env.decoders.length === 1, env.decoders.length);
+    env.engine.destroy();
+  }
+
+  // Removed and sent again twice, the second time while the first is being
+  // decoded and the start of its first frame is still held from before. The
+  // old outputs come last, backwards, and closing their decoder stops none.
+  {
+    const env = await playing(30);
+    env.hold.on = true;
+    env.hold.leaky = true;
+    env.engine.discard(4.024, 4.96);
+    env.push(4, 4.96, 2);
+    const first = env.hold.waiting.splice(0);
+    const mark = env.inputs.length;
+    env.engine.discard(4, 4.48);
+    env.push(4, 4.48, 3);
+    t('removed twice: the frames still to come out go to a new decoder, in order, the removed ones do not',
+      first.length === 30 && env.decoders.length === 2 && sent(env, mark, 3) === frames(125, 140) &&
+      sent(env, mark, 2) === frames(140, 155) && sent(env, mark, 1) === '' &&
+      env.inputs.slice(mark).every((x, i) => x.decoder === env.decoders[1] && Math.round(((x.ts / 1e6) * R) / FRAME) === 125 + i),
+      `${first.length} waiting, ${env.decoders.length} decoders, ${sent(env, mark, 3)} / ${sent(env, mark, 2)}`);
+    env.release();
+    const held = () => `${env.pcm(1.2, 4)} | ${env.pcm(4, 4.48)} | ${env.pcm(4.48, 4.96)} | ${env.pcm(4.96, 6)}`;
+    t('removed twice: the new decoder\'s audio is held, once', held() === '1 | 3 | 2 | 1', held());
+    env.hold.waiting.push(...first.reverse());
+    env.release();
+    t('removed twice: old audio after it, in any order, changes nothing', held() === '1 | 3 | 2 | 1', held());
+    env.decoders[0].error(new Error('late'));
+    t('removed twice: nor does an error of the old decoder', env.errors.length === 0, env.errors.map(String).join());
+    env.hold.on = false;
+    env.run(2.5);
+    t('removed twice: the last audio sent is heard', env.heard(4.15, 4.33) === '3' && env.heard(4.63, 4.81) === '2',
+      `${env.heard(4.15, 4.33)} | ${env.heard(4.63, 4.81)}`);
+    env.engine.destroy();
+  }
+
+  // Other audio for the same times with no removal: a SourceBuffer replaces it.
+  {
+    const env = await playing(30);
+    const mark = env.inputs.length;
+    env.push(4, 4.96, 1);
+    t('the same audio again: nothing is decoded again', env.inputs.length === mark, sent(env, mark, 1));
+    env.push(4, 4.96, 2);
+    const held = () => `${env.pcm(1.2, 4)} | ${env.pcm(4, 4.96)} | ${env.pcm(4.96, 6)}`;
+    t('replaced: the new frames are decoded, once, and no other', sent(env, mark, 2) === frames(125, 155) && sent(env, mark, 1) === '',
+      `${sent(env, mark, 2) || 'none'} / ${sent(env, mark, 1)}`);
+    t('replaced: only the new audio is held there', held() === '1 | 2 | 1', held());
+    env.hold.on = true;
+    env.hold.leaky = true;
+    env.push(4, 4.96, 3);
+    const late = env.hold.waiting.splice(0);
+    env.push(4, 4.96, 4);
+    env.release();
+    env.hold.waiting.push(...late);
+    env.release();
+    t('replaced while being decoded: the old audio does not come back', late.length === 30 && held() === '1 | 4 | 1', held());
+    env.hold.on = false;
+    env.run(2.9);
+    t('replaced: the new audio is heard', env.heard(4.15, 4.81) === '4', env.heard(4.15, 4.81));
+    env.engine.destroy();
+  }
+
+  // A removal, then a configuration, the old audio still being decoded.
+  for (const same of [true, false]) {
+    const name = `removed, then ${same ? 'the same' : 'another'} configuration`;
+    const env = await playing(4);
+    env.hold.on = true;
+    env.hold.leaky = true;
+    env.push(4, 6, 1);
+    const late = env.hold.waiting.splice(0);
+    env.engine.discard(4, 6);
+    env.engine.configure({ ...CFG32, description: new Uint8Array(same ? CFG32.description : [0x12, 0x90]) });
+    const old = late.splice(0, 30);
+    env.hold.waiting.push(...old);
+    env.release();
+    t(`${name}: old audio before the new decoder is ready is dropped`, old.length === 30 && env.pcm(4, 6) === '-', env.pcm(4, 6));
+    await tick();
+    env.push(4, 6, 2);
+    env.release();
+    env.hold.waiting.push(...late);
+    env.release();
+    t(`${name}: only the new audio is held, once`, late.length === 33 && env.pcm(4, 6) === '2' && env.pcm(2.912, 4) === '1',
+      `${env.pcm(2.912, 4)} | ${env.pcm(4, 6)}`);
+    t(`${name}: ${same ? 'one new decoder, for the removal' : 'the last decoder is for it'}`,
+      env.decoders.length === (same ? 2 : 3) && env.engine.decoder === env.decoders[env.decoders.length - 1] &&
+      env.errors.length === 0, `${env.decoders.length} decoders`);
+    env.engine.destroy();
+  }
+
+  // ---- Old audio after a seek or a reset ----
+  // The decoder's callbacks are called by hand after its reset() or close():
+  // whatever a browser still sends then must not reach the engine.
+  /** Hands the outputs to the callbacks of the decoders they came from. */
+  const feed = (env, outputs) => {
+    env.hold.waiting.push(...outputs);
+    env.release();
+  };
+  const closedOnce = (outputs) => outputs.every((w) => w.data.closed === 1);
+  /** Version 1 playing, the picture at 3 s, frames 125 to 187 (4 to 6 s) still being decoded. */
+  const decoding = async () => {
+    const env = await playing(4);
+    env.hold.on = true;
+    env.hold.leaky = true;
+    env.push(4, 6, 1);
+    env.late = env.hold.waiting.splice(0);
+    return env;
+  };
+  const seekTo = (env, to) => {
+    env.video.currentTime = to;
+    env.video.fire('seeking');
+  };
+  for (const [route, at, from, end] of [['reset', 3, 91, 188], ['seek', 4, 122, 219]]) {
+    for (const order of ['new audio first', 'old audio first']) {
+      const name = `${route}, ${order}`;
+      const env = await decoding();
+      const { late } = env;
+      const [old] = env.decoders;
+      t(`${name}: the old frames are being decoded`, late.length === 63 && late.every((w) => w.decoder === old) &&
+        env.engine.decoder === old && env.pcm(4, 6) === '-', `${late.length} waiting, ${env.pcm(4, 6)}`);
+      if (route === 'reset') env.engine.reset();
+      else seekTo(env, at);
+      const now = env.engine.decoder;
+      t(`${name}: a new decoder with the same configuration, the old one closed`,
+        env.decoders.length === 2 && now === env.decoders[1] && now.state === 'configured' && now.cfg === old.cfg &&
+        old.state === 'closed', `${env.decoders.length} decoders, the old one ${old.state}`);
+      const mark = env.inputs.length;
+      env.push(2.88, 9.6, 2);
+      const fresh = env.hold.waiting.splice(0);
+      t(`${name}: the new decoder gets the new frames, once`, sent(env, mark, 2) === frames(from, end) &&
+        sent(env, mark, 1) === '' && fresh.every((w) => w.decoder === now), `${sent(env, mark, 2)} / ${sent(env, mark, 1)}`);
+      if (order === 'new audio first') {
+        feed(env, fresh);
+        feed(env, late);
+      } else {
+        feed(env, late);
+        t(`${name}: the old audio alone leaves nothing`, env.engine.pcm.length === 0, env.engine.pcm.length);
+        feed(env, fresh);
+      }
+      t(`${name}: only the new audio is held, once`, env.engine.pcm.length === fresh.length && env.pcm(4, 6) === '2',
+        `${env.engine.pcm.length} blocks, ${env.pcm(4, 6)}`);
+      t(`${name}: every output is closed, once`, closedOnce(late) && closedOnce(fresh));
+      old.error(new Error('late'));
+      t(`${name}: an error of the old decoder is not reported`, env.errors.length === 0, env.errors.map(String).join());
+      env.hold.on = false;
+      env.video.fire('playing');
+      const c0 = env.ctx.currentTime;
+      env.run(2);
+      const heard = heardIn(env.ctx, at + 0.3, at + 2.5, (c) => c0 + (c - at) / 1.5);
+      t(`${name}: only the new audio is heard, in step`, heard === '2', heard);
+      env.engine.destroy();
+    }
+  }
+
+  // A seek keeps the frames it has: those being decoded go to the new decoder.
+  {
+    const env = await decoding();
+    const mark = env.inputs.length;
+    seekTo(env, 4);
+    env.run(TICK_S);
+    const again = env.hold.waiting.splice(0);
+    t('seek, nothing sent again: the frames being decoded go to the new decoder, once',
+      sent(env, mark, 1) === frames(125, 188) &&again.every((w) => w.decoder === env.decoders[1]),
+      sent(env, mark, 1));
+    feed(env, again);
+    feed(env, env.late);
+    t('seek, nothing sent again: their audio is held once', env.pcm(4, 6) === '1', env.pcm(4, 6));
+    env.engine.destroy();
+  }
+
+  // Two resets, each with audio still being decoded: only the last decoder's counts.
+  for (const order of [[2, 0, 1], [0, 1, 2], [1, 2, 0]]) {
+    const name = `two resets, outputs of decoders ${order.map((i) => i + 1).join(', ')}`;
+    const env = await decoding();
+    const outputs = [env.late];
+    for (const version of [2, 3]) {
+      env.engine.reset();
+      env.push(2.88, 6, version);
+      outputs.push(env.hold.waiting.splice(0));
+    }
+    t(`${name}: three decoders, the last in use, the others closed`, env.decoders.length === 3 &&
+      env.engine.decoder === env.decoders[2] && env.decoders.map((d) => d.state).join() === 'closed,closed,configured' &&
+      outputs.every((list, i) => list.length > 0 && list.every((w) => w.decoder === env.decoders[i])),
+    `${env.decoders.map((d) => d.state).join()}, ${outputs.map((o) => o.length).join()} waiting`);
+    order.forEach((i) => { feed(env, outputs[i]); });
+    t(`${name}: only the third's audio is held, once`, env.engine.pcm.length === outputs[2].length && env.pcm(4, 6) === '3',
+      `${env.engine.pcm.length} blocks, ${env.pcm(4, 6)}`);
+    env.decoders[0].error(new Error('late'));
+    env.decoders[1].error(new Error('late'));
+    const before = env.errors.length;
+    env.decoders[2].error(new Error('now'));
+    t(`${name}: only the third's error is reported`, before === 0 && env.errors.map((e) => e.message).join() === 'now',
+      `${before}, then ${env.errors.map(String).join()}`);
+    env.engine.destroy();
+  }
+
+  // ---- Callbacks after destroy() ----
+  // The speed falls back to 1x and the video reloads only through onError
+  // (playback-speed.js). The control: the same callbacks with no destroy() act.
+  for (const destroyed of [false, true]) {
+    const env = await decoding();
+    const { late } = env;
+    const [old] = env.decoders;
+    const queued = env.ctx.sources.length;
+    if (destroyed) env.engine.destroy();
+    const held = env.engine.pcm.length;
+    feed(env, late);
+    old.error(new Error('late'));
+    const got = `${env.engine.pcm.length - held} blocks, ${env.errors.length} errors`;
+    if (!destroyed) {
+      t('not destroyed: the late audio is held and the error reported', got === '63 blocks, 1 errors', got);
+      env.engine.destroy();
+      continue;
+    }
+    t('destroy: the decoder is closed and let go', old.state === 'closed' && env.engine.decoder === null, old.state);
+    t('destroy: late audio is not held, its outputs closed once', late.length === 63 && env.engine.pcm.length === 0 && closedOnce(late), got);
+    t('destroy: a late error is not reported, so no reload and no change of speed',
+      env.errors.length === 0 && !env.engine.failed && env.engine.speed === 1.5, got);
+    t('destroy: no new decoder, nothing queued', env.decoders.length === 1 && env.ctx.sources.length === queued,
+      `${env.decoders.length} decoders, ${env.ctx.sources.length - queued} queued`);
+  }
+  {
+    const env = setup(AudioEngine);
+    env.engine.configure(CFG);
+    env.engine.destroy();
+    await tick();
+    t('destroy while the configuration is checked: no decoder is made', env.decoders.length === 0 && env.engine.decoder === null,
+      `${env.decoders.length} decoders`);
   }
 });
