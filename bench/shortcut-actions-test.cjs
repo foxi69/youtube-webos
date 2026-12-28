@@ -589,6 +589,28 @@ run(async () => {
     t(n('subtitles: ...else its base language'), set.length === 2 && set[1].languageCode === 'pt', JSON.stringify(set));
   }
   {
+    // A TV language whose region says the script (Taiwan: Traditional Chinese), or
+    // that YouTube writes with another code. Of no Chinese in that script, the other.
+    const env = await boot();
+    const player = env.doc.getElementById('ytlr-player__player-container-player');
+    let tag = '';
+    let list = [];
+    const set = [];
+    Object.defineProperty(env.win.navigator, 'language', { configurable: true, get: () => tag });
+    player.getOption = (m, k) => (k === 'track' ? {} : list);
+    player.setOption = (m, k, v) => set.push(v.languageCode);
+    for (const [is, ...codes] of [
+      ['zh-TW', 'en', 'zh-Hans', 'zh-Hant'], ['zh-Hant-HK', 'zh-CN', 'zh-TW'], ['zh-CN', 'zh-Hant', 'zh-Hans'], ['zh-TW', 'en', 'zh-Hans'],
+      ['nb-NO', 'de', 'no'], ['he-IL', 'de', 'iw'], ['fi-FI', 'de', 'fil']
+    ]) {
+      tag = is;
+      list = codes.map((code) => ({ languageCode: code, languageName: code }));
+      await env.press(D(K.subs));
+    }
+    t(n('subtitles: ...the script of the TV\'s Chinese, and YouTube\'s code for its Norwegian or Hebrew'),
+      set.join() === 'zh-Hant,zh-TW,zh-Hans,zh-Hans,no,iw,de', set.join());
+  }
+  {
     // A subtitle language set, but no track in it: the player's own choice.
     const env = await boot({ subtitleTranslateLang: 'hu' });
     const player = env.doc.getElementById('ytlr-player__player-container-player');

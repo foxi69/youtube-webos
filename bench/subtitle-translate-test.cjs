@@ -17,7 +17,7 @@
  * state changes go through video-quality.js, which publishes them to the
  * subtitles as on the TV. The page's timers run ten times faster.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, dispatchTrusted, routedXHR, wait, stepTime, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, dispatchTrusted, trustedKey, routedXHR, wait, stepTime, setting } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -168,6 +168,133 @@ function manualClock(win) {
   };
 }
 
+const PICKED = 'yt-player-caption-language-preferences';
+
+/**
+ * YouTube's player and its app where subtitles are concerned, as their code has
+ * it (2026-12): the default track of an answer goes on as the video loads; each
+ * track put on is asked for, and another one breaks that request off; a refusal
+ * leaves the track on with nothing shown; a second after the start the app puts
+ * on the track last picked in its menu, else the player's default. `server`
+ * answers a request by its short name: 'en', 'en asr', 'en>hu', `delay` ms later.
+ */
+async function bootTv(cfg, server, delay) {
+  const named = (url) => {
+    const q = new URL(url).searchParams;
+    return q.get('lang') + (q.get('kind') ? ' asr' : '') + (q.get('tlang') ? '>' + q.get('tlang') : '');
+  };
+  // on: what shows; asked: every request; read: the answers that reached the player; said: the app's messages.
+  const tv = { on: null, asked: [], read: [], said: [], sound: null, picked: null, video: VIDEO };
+  const Request = class extends routedXHR((request) => (/\/api\/timedtext/.test(request.url) ? server(named(request.url)) : undefined), { delay }) {
+    constructor() {
+      super();
+      this.status = 0;
+      this.response = '';
+    }
+    // Every listener is called, in the order they were added.
+    addEventListener(type, fn) {
+      const before = this['on' + type];
+      this['on' + type] = before ? () => { before.call(this); fn.call(this); } : fn;
+    }
+    // Broken off while it runs, it ends without an answer.
+    abort() {
+      super.abort();
+      if (this.readyState !== 4 && this.onloadend) this.onloadend();
+    }
+  };
+  const env = await boot(cfg, { xhr: Request, appDecision: () => tv.decide() });
+  const { p, win } = env;
+  const el = win.document.getElementById(PLAYER_ID);
+  const session = win.sessionStorage;
+  let request = null;
+  const putOn = (t) => {
+    if (request) request.abort();
+    request = null;
+    tv.on = t;
+    if (!t) return;
+    const mine = request = new win.XMLHttpRequest();
+    mine.addEventListener('loadend', () => { if (!mine.aborted) tv.read.push(`${named(mine.url)} ${mine.status}`); });
+    mine.open('GET', t.url + (t.translationLanguage ? '&tlang=' + t.translationLanguage.languageCode : '') + '&fmt=json3');
+    // What comes right after the answer, before any timer of the page.
+    mine.addEventListener('loadend', () => { if (tv.next) tv.next(); });
+    tv.asked.push(named(mine.url));
+    mine.send();
+  };
+  const given = (t) => (t ? {
+    languageCode: t.languageCode, languageName: t.languageName, displayName: t.languageName + (t.translationLanguage ? ' >> Magyar' : ''),
+    kind: t.kind, vss_id: t.vssId, ...(t.translationLanguage && { translationLanguage: t.translationLanguage })
+  } : {});
+  const listed = (asr) => [false, true].slice(0, asr ? 2 : 1).map((speech) =>
+    tv.sound.captionTracks.filter((t) => (t.kind === 'asr') === speech)).flat();
+  // The first in the language, a later one only when it has the same name; the one already on is not asked for again.
+  const set = (value) => {
+    if (!value.languageCode) return putOn(null);
+    let found = null;
+    for (const t of listed(true)) {
+      if (t.languageCode !== value.languageCode || (found && t.languageName !== value.displayName)) continue;
+      found = value.translationLanguage ? Object.assign({}, t, { translationLanguage: value.translationLanguage }) : t;
+    }
+    if (!found || found === tv.on) return;
+    // It notes the language as one the viewer picked, for its Auto-translate menu.
+    const languages = tv.noted().concat((found.translationLanguage || found).languageCode);
+    session.setItem(PICKED, JSON.stringify({ data: JSON.stringify(languages), creation: 1 }));
+    putOn(found);
+  };
+  const get = (name, options) => (name === 'track' ? given(tv.on) :
+    name === 'tracklist' ? listed(options && options.includeAsr).map(given) :
+      name === 'serverDefaultTrack' && tv.sound.B ? given(tv.sound.B) : null);
+  Object.assign(el, {
+    getOption: (module, name, options) => (module === 'captions' ? get(name, options) : null),
+    setOption: (module, name, value) => { p.sets.push(value); set(value); },
+    getAudioTrack: () => tv.sound
+  });
+  Object.assign(tv, {
+    /** Opens `videoId` with this answer; its default goes on. */
+    load(renderer, videoId = VIDEO) {
+      win.location.hash = '#/watch?v=' + videoId;
+      const r = env.parse(response(renderer, videoId)).captions.playerCaptionsTracklistRenderer;
+      const tracks = r.captionTracks.map((t) => t && ({ languageCode: t.languageCode, languageName: t.name.runs[0].text, kind: t.kind, vssId: t.vssId, url: t.baseUrl.replace(VIDEO, videoId) }));
+      const at = r.audioTracks[0];
+      p.videoId = tv.video = videoId;
+      tv.sound = {
+        captionTracks: at.captionTrackIndices.map((i) => tracks[i]), captionsInitialState: at.captionsInitialState,
+        D: null, B: tracks[at.defaultCaptionTrackIndex] || null
+      };
+      putOn(at.captionsInitialState === 'CAPTIONS_INITIAL_STATE_ON_REQUIRED' ? tv.sound.B : null);
+    },
+    /** It plays; `ms` of the page's later. */
+    async start(ms = 6500) {
+      p.emit(1);
+      await wait(ms / SPEED);
+    },
+    decide() {
+      const on = tv.sound.captionsInitialState === 'CAPTIONS_INITIAL_STATE_ON_REQUIRED';
+      const before = tv.picked && get('tracklist', { includeAsr: true }).find((t) => t.languageCode === tv.picked);
+      set((on && (before || get('serverDefaultTrack'))) || {});
+    },
+    /** A track picked in YouTube's menu with OK, or with the Magic Remote's pointer. */
+    pick(track, pointer) {
+      const { KeyboardEvent, MouseEvent } = win;
+      dispatchTrusted(win.document.body, pointer ? new MouseEvent('click', { bubbles: true }) : new KeyboardEvent('keydown', { keyCode: 13, bubbles: true }));
+      tv.picked = track.languageCode;
+      set(track);
+    },
+    listed: (id) => get('tracklist', { includeAsr: true }).find((t) => t.vss_id === id),
+    /** The languages it has noted as picked. */
+    noted: () => JSON.parse(JSON.parse(session.getItem(PICKED) || '{"data":"[]"}').data),
+    /** The captions module drops its track, as it can while it settles. */
+    drop: () => putOn(null)
+  });
+  new win.MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (/subtitles/i.test(node.textContent) && node.firstElementChild && node.firstElementChild.classList.contains('message')) tv.said.push(node.textContent);
+      }
+    }
+  }).observe(win.document.body, { childList: true, subtree: true });
+  return Object.assign(tv, { win, p, errors: env.errors });
+}
+
 run(async () => {
   const f = modern ? 'modern' : 'legacy';
   const n = (s) => `${f}: ${s}`;
@@ -200,8 +327,8 @@ run(async () => {
     t(n('...made from the human track, not the ASR one before it'),
       !!url && url.searchParams.get('lang') === 'de' && !url.searchParams.get('kind'), added.baseUrl);
     t(n('...keeping the signature of the URL it was made from'), !!url && url.searchParams.get('signature') === 'SIG', added.baseUrl);
-    t(n('...as a clean Hungarian track of its own'),
-      added.languageCode === 'hu' && added.vssId === '.hu' && added.isTranslatable === false && !('kind' in added) &&
+    t(n('...as a clean Hungarian track of its own, its id naming the one it is made from'),
+      added.languageCode === 'hu' && added.vssId === 't.de.hu' && added.isTranslatable === false && !('kind' in added) &&
       added.trackName === 'Magyar (auto-translated)' &&
       JSON.stringify(added.name) === '{"runs":[{"text":"Magyar (auto-translated)"}]}', JSON.stringify(added));
     t(n('...on every audio track that lists caption tracks'),
@@ -259,8 +386,101 @@ run(async () => {
     env.win.close();
   }
 
+  // What the translated track is made from: the uploaded one that says what is
+  // said, then the English one, then the first; speech recognition comes last.
+  {
+    const env = await boot({ subtitleTranslateLang: 'hu' });
+    const source = (sound, ...tracks) => {
+      const r = env.parse(response({
+        captionTracks: tracks.map((c) => (typeof c === 'string' ? track(c) : c)), translationLanguages: [tl('en', 'English')],
+        audioTracks: [{ audioTrackId: sound, captionTrackIndices: tracks.map((c, i) => i) }]
+      })).captions.playerCaptionsTracklistRenderer;
+      const added = r.captionTracks.slice(tracks.length).map((c) => new URL(c.baseUrl).searchParams);
+      return added.map((q) => `${q.get('lang')}${q.get('kind') ? ' asr' : ''}>${q.get('tlang')}`).join();
+    };
+    const enAsr = track('en', { kind: 'asr' });
+    const got = [
+      source('es-419.4', 'ar', 'de', 'en', 'es', enAsr), source('zh-TW.4', 'ar', 'en', 'zh-Hant'), source('fr.4', 'ar', 'de', 'en-GB', 'es', enAsr),
+      source('fr.4', enAsr, 'ar', 'de'), source('es.4', 'ar', 'en', track('es', { isTranslatable: false })), source('en.4', enAsr)
+    ].join();
+    t(n('translated from the uploaded track in the language spoken, else in English, else the first, else speech recognition'),
+      got === 'es>hu,zh-Hant>hu,en-GB>hu,ar>hu,en>hu,en asr>hu', got);
+    const codes = [source('he.4', 'ar', 'en', 'iw'), source('nb-NO.4', 'ar', 'en', 'no'), source('iw.4', 'ar', 'en', 'he')].join();
+    t(n('...also when the sound has another code for the language than its track'), codes === 'iw>hu,no>hu,he>hu', codes);
+    env.win.close();
+  }
+
+  // A dubbed video has a speech recognition track for each of its sounds, timed
+  // to that sound: here a Spanish original and its English dub.
+  {
+    const dub = (plays, lists = [[0], [1]]) => ({
+      captionTracks: [track('en', { kind: 'asr' }), track('es', { kind: 'asr' })],
+      translationLanguages: [tl('en', 'English')],
+      audioTracks: [{ audioTrackId: 'en.3', captionTrackIndices: lists[0] }, { audioTrackId: 'es.4', captionTrackIndices: lists[1] }],
+      defaultAudioTrackIndex: plays
+    });
+    const seen = (res) => {
+      const r = res.captions.playerCaptionsTracklistRenderer;
+      return r.captionTracks.slice(2).map((c) => (c ? new URL(c.baseUrl).searchParams.get('lang') + '>' + c.languageCode : '')).join() +
+        ' starts:' + r.audioTracks.map((at) => at.defaultCaptionTrackIndex).join();
+    };
+    const parse = (env, renderer) => seen(env.parse(response(renderer)));
+    const START = { subtitlesAtStart: 'translated' };
+
+    let env = await boot(Object.assign({ subtitleTranslateLang: 'hu' }, START));
+    let got = parse(env, dub(1));
+    t(n('a dubbed video, the original plays: translated from its own speech recognition, not the dub\'s'), got === 'es>hu starts:2,2', got);
+    got = parse(env, dub(0));
+    t(n('...the dub plays: from the dub\'s'), got === 'en>hu starts:2,2', got);
+    env.win.close();
+
+    env = await boot(Object.assign({ subtitleTranslateLang: 'en' }, START));
+    got = parse(env, dub(1));
+    t(n('...in English: the dub\'s own track is not one for the Spanish sound, a translated one is added and starts'), got === 'es>en starts:2,2', got);
+    got = parse(env, dub(0));
+    t(n('...the dub plays: its own track is, nothing is added'), got === ' starts:0,0', got);
+    // Nothing said about the sound that plays, or one sound only, which the recognition is of.
+    const single = dub(0, [[1]]);
+    single.audioTracks.pop();
+    got = [parse(env, dub(1, [[0], []])), parse(env, dub(1, [[0], undefined])), parse(env, single)].join();
+    t(n('...no tracks listed for the sound that plays, or a video with one sound: nothing is left out'),
+      got === ' starts:0,0, starts:0,0, starts:0', got);
+    const odd = dub(1);
+    odd.captionTracks.push(null);
+    got = parse(env, odd);
+    t(n('...with an empty entry in the list: the same'), got === ',es>en starts:3,3', got);
+    // The only track of the Spanish sound may not be translated: there is nothing to start.
+    const fixed = dub(1);
+    fixed.captionTracks[1] = track('es', { isTranslatable: false });
+    got = parse(env, fixed);
+    t(n('...with nothing to translate for the sound that plays: starts without, not with the dub\'s'), got === ' starts:,', got);
+    env.win.close();
+
+    // Original language on: the formats say the original plays, though the dub is the default.
+    env = await boot(Object.assign({ subtitleTranslateLang: 'en', forceOriginalAudio: true }, START));
+    const body = JSON.parse(response(dub(0)));
+    body.responseContext = {}; // as in every real response: the format filter looks only at those
+    body.streamingData = {
+      adaptiveFormats: [{ itag: 251, audioTrack: { id: 'en.3', audioIsDefault: true } },
+        { itag: 250, audioTrack: { id: 'es.4' }, xtags: Buffer.from('\n\x05acont\x12\x08original').toString('base64url') }] // acont=original
+    };
+    got = seen(env.parse(JSON.stringify(body)));
+    t(n('...the dub is the default, but Original language is on: translated from the original\'s'), got === 'es>en starts:2,2', got);
+    // Captions that list the dub only: the formats still say what the original speaks.
+    const listed = body.captions.playerCaptionsTracklistRenderer;
+    listed.captionTracks = [track('ar'), track('es')];
+    listed.audioTracks.pop();
+    got = seen(env.parse(JSON.stringify(body)));
+    t(n('...also when the captions do not list the original sound: from the uploaded Spanish ones'), got === 'es>en starts:2', got);
+    env.win.close();
+  }
+
   // The other codes a video's own track can carry: no translated copy beside it.
-  for (const [lang, codes, not] of [['zh-Hans', ['zh-CN', 'zh-SG', 'zh-Hans-CN'], ['zh', 'zh-TW', 'zh-HK', 'zh-Hant']], ['no', ['nb', 'nn', 'nb-NO'], ['nl']]]) {
+  for (const [lang, codes, not] of [
+    ['zh-Hans', ['zh-CN', 'zh-SG', 'zh-Hans-CN'], ['zh', 'zh-TW', 'zh-HK', 'zh-Hant']], ['no', ['nb', 'nn', 'nb-NO'], ['nl']],
+    ['zh-Hant', ['zh-TW', 'zh-HK', 'zh-MO', 'zh-Hant-HK'], ['zh', 'zh-CN', 'zh-SG', 'zh-Hans']], ['iw', ['he', 'he-IL'], ['hu']],
+    ['fil', ['tl', 'fil-PH'], ['fi', 'tr']]
+  ]) {
     const env = await boot({ subtitleTranslateLang: lang });
     const own = (code) => env.parse(response({ captionTracks: [track(code)], translationLanguages: [tl(lang, 'x')] }))
       .captions.playerCaptionsTracklistRenderer.captionTracks.length === 1;
@@ -276,8 +496,30 @@ run(async () => {
       captionTracks: [track('zh-Hant')], translationLanguages: [tl('zh-Hant', 'Chinese (Traditional)')]
     })).captions.playerCaptionsTracklistRenderer;
     t(n('zh-Hans: a zh-Hant track does not count, a zh-Hans one is added'),
-      r.captionTracks.length === 2 && r.captionTracks[1].vssId === '.zh-Hans' &&
+      r.captionTracks.length === 2 && r.captionTracks[1].vssId === 't.zh-Hant.zh-Hans' &&
       r.translationLanguages[0].languageName.runs[0].text === '中文 简体', JSON.stringify(r.captionTracks.map((c) => c.vssId)));
+    env.win.close();
+  }
+
+  // The languages the TV app leaves out, picked in the settings: each is asked
+  // of YouTube by the code it knows (iw for Hebrew), and named in itself.
+  {
+    const env = await boot({});
+    const language = setting(env.win, 'subtitleTranslateLang');
+    const names = language.list().map((line) => line.name);
+    const got = ['Català (Catalan)', 'Eesti (Estonian)', 'Latviešu (Latvian)', 'Lietuvių (Lithuanian)', 'עברית (Hebrew)', 'فارسی (Persian)', 'اردو (Urdu)',
+      'বাংলা (Bengali)', 'தமிழ் (Tamil)', 'తెలుగు (Telugu)', 'Bahasa Melayu (Malay)', 'Filipino', '中文 繁體 (Chinese, Traditional)', 'Kiswahili (Swahili)', 'Afrikaans']
+      .map((name) => {
+        if (names.indexOf(name) === -1) return 'no ' + name;
+        language.pick(name);
+        const added = env.parse(response({ captionTracks: [track('en')], translationLanguages: [tl('en', 'English')] }))
+          .captions.playerCaptionsTracklistRenderer.captionTracks[1];
+        return new URL(added.baseUrl).searchParams.get('tlang') + ' ' + added.name.runs[0].text.replace(' (auto-translated)', '');
+      }).join();
+    t(n('15 more languages: each is added under YouTube\'s code for it, in its own name'),
+      got === 'ca Català,et Eesti,lv Latviešu,lt Lietuvių,iw עברית,fa فارسی,ur اردو,bn বাংলা,ta தமிழ்,te తెలుగు,ms Bahasa Melayu,fil Filipino,zh-Hant 中文 繁體,sw Kiswahili,af Afrikaans',
+      got);
+    t(n('the list: Off and 47 languages, no name twice'), names.length === 48 && new Set(names).size === 48 && names[0] === 'Off', names.length + ' ' + names.join());
     env.win.close();
   }
 
@@ -819,7 +1061,7 @@ run(async () => {
     await clock.advance(6000);
     const s = env.p.sets[0] || {};
     t(n('no tracklist from the API: the auto-translated track of the response is turned on'),
-      env.p.sets.length === 1 && s.languageCode === 'hu' && s.vss_id === '.hu' && s.kind === undefined, JSON.stringify(env.p.sets));
+      env.p.sets.length === 1 && s.languageCode === 'hu' && s.vss_id === 't.en.hu' && s.kind === undefined, JSON.stringify(env.p.sets));
     env.win.close();
   }
 
@@ -840,16 +1082,17 @@ run(async () => {
     env.win.close();
   }
 
-  // The viewer presses a key while the tracklist is awaited: their choice wins.
-  {
+  // The viewer presses a key while the tracklist is awaited, or the Magic Remote's OK with its pointer: their choice wins.
+  for (const pointer of [false, true]) {
     let ready = false;
     const env = await boot(AUTO, { tracklist: () => (ready ? [huHuman] : []) });
+    const { KeyboardEvent, MouseEvent } = env.win;
     env.p.emit(1);
     await pageMs(100);
-    dispatchTrusted(env.win.document.body, new env.win.KeyboardEvent('keydown', { keyCode: 13, bubbles: true }));
+    dispatchTrusted(env.win.document.body, pointer ? new MouseEvent('click', { bubbles: true }) : new KeyboardEvent('keydown', { keyCode: 13, bubbles: true }));
     ready = true;
     await pageMs(1500);
-    t(n('a key pressed before the tracklist came: nothing is set'), env.p.sets.length === 0, JSON.stringify(env.p.sets));
+    t(n(`${pointer ? 'a click' : 'a key pressed'} before the tracklist came: nothing is set`), env.p.sets.length === 0, JSON.stringify(env.p.sets));
     env.win.close();
   }
 
@@ -898,37 +1141,458 @@ run(async () => {
     env.win.close();
   }
 
-  // YouTube refuses the translation (429 for hours, webOS 26, 2026-12-22): its player shows nothing and says nothing.
-  {
-    const env = await boot(AUTO, { xhr: routedXHR((request) => ({ status: /tlang=de/.test(request.url) ? 200 : 429 })) });
-    const { document, MutationObserver } = env.win;
-    const said = [];
-    const showing = () => /translated subtitles/.test(document.body.textContent);
-    new MutationObserver((records) => {
-      for (const record of records) {
-        for (const node of record.addedNodes) {
-          if (/translated subtitles/.test(node.textContent) && node.firstElementChild && node.firstElementChild.classList.contains('message')) said.push(node.textContent);
-        }
+  // A page opened over the video (Subscriptions by its key, a channel) leaves it loaded, paused, and Back goes on with it:
+  // what the viewer did with the subtitles stays. Unloaded meanwhile, for the preview of a tile there, it starts anew
+  // (youtube.com/tv, 2026-12-28).
+  const en = { languageCode: 'en', vss_id: '.en' };
+  for (const [mode, byHand, atStart] of [['translated', null, huHuman], ['off', en, {}]]) {
+    for (const [meanwhile, wanted] of [['nothing', byHand], ['a preview', atStart], ['its start', atStart], ['its start half done', atStart]]) {
+      const halfDone = meanwhile === 'its start half done';
+      const env = await boot(Object.assign({}, AUTO, { subtitlesAtStart: mode }), { tracklist: halfDone ? [] : [huHuman, en], track: mode === 'off' ? en : null });
+      const { document } = env.win;
+      const video = document.querySelector('video');
+      let ready = 4;
+      Object.defineProperty(video, 'readyState', { configurable: true, get: () => ready });
+      env.p.emit(1);
+      // What was still being done for its start as the page opened is done after it.
+      if (halfDone) {
+        await pageMs(1200);
+        if (mode === 'off') env.p.track = en;
+        await pageMs(800);
+        t(n(`${mode}, its start under way (precondition)`), mode === 'off' ? env.p.sets.length === 2 : env.p.listAsked > 0 && !env.p.sets.length,
+          `${JSON.stringify(env.p.sets)}, asked ${env.p.listAsked} times`);
+      } else if (meanwhile !== 'its start') {
+        // Watched for 5 s by the clock, which runs ten times slower here than the timers.
+        await pageMs(60000);
+        t(n(`${mode}, its start over (precondition)`), JSON.stringify(env.p.track) === JSON.stringify(atStart), JSON.stringify(env.p.track));
+        dispatchTrusted(document.body, new env.win.KeyboardEvent('keydown', { keyCode: 13, bubbles: true }));
+        env.p.track = byHand;
       }
-    }).observe(document.body, { childList: true, subtree: true });
-    const ask = async (query) => {
-      const request = new env.win.XMLHttpRequest();
-      request.open('GET', `https://www.youtube.com/api/timedtext?v=${env.p.videoId}&lang=en${query}`);
-      request.send();
+      document.body.className = 'WEB_PAGE_TYPE_BROWSE';
+      env.p.emit(2);
       await wait(30);
-      return said.length;
-    };
-    const counts = [await ask('&fmt=json3'), await ask('&tlang=de&fmt=json3'), await ask('&tlang=hu&fmt=json3')];
-    t(n('a refused translation is said; a refused track of the video\'s own and a translation that comes are not'),
-      counts.join() === '0,0,1' && said[0] === 'YouTube sends no translated subtitles right now', `${counts} ${said}`);
-    // Its message gone first: the same text would not be added twice while it shows.
-    for (let i = 0; i < 300 && showing(); i++) await wait(10);
-    t(n('...once a video'), !showing() && await ask('&tlang=hu&fmt=json3') === 1, said.join(' | '));
-    env.p.videoId = VIDEO2;
-    env.win.location.hash = '#/watch?v=' + VIDEO2;
-    t(n('...and again on the next one'), await ask('&tlang=hu&fmt=json3') === 2, said.join(' | '));
-    t(n('...no page errors'), env.errors.length === 0, env.errors.join(' | '));
+      if (meanwhile === 'a preview') {
+        env.p.videoId = VIDEO2;
+        ready = 0;
+        video.dispatchEvent(new env.win.Event('emptied'));
+        await wait(30);
+        env.p.videoId = VIDEO;
+      }
+      document.body.className = 'WEB_PAGE_TYPE_WATCH';
+      await wait(30);
+      env.p.emit(3);
+      env.p.emit(1);
+      if (halfDone) {
+        // Only now YouTube lists the subtitles, or puts its own on.
+        env.p.tracklist = [huHuman, en];
+        if (mode === 'off') env.p.track = en;
+      }
+      await pageMs(4000);
+      t(n(`${mode}, a page over the video and Back, with ${meanwhile} meanwhile: ${wanted === byHand ? "the viewer's subtitles stay" : 'as at its start'}`),
+        JSON.stringify(env.p.track) === JSON.stringify(wanted), JSON.stringify(env.p.track));
+      env.win.close();
+    }
+  }
+
+  {
+    // Loaded again on its own page, for another speed: no new start.
+    const env = await boot(AUTO, { tracklist: [huHuman, en] });
+    env.p.emit(1);
+    await pageMs(60000);
+    dispatchTrusted(env.win.document.body, new env.win.KeyboardEvent('keydown', { keyCode: 13, bubbles: true }));
+    env.p.track = null;
+    env.win.document.querySelector('video').dispatchEvent(new env.win.Event('emptied'));
+    env.p.emit(3);
+    env.p.emit(1);
+    await pageMs(4000);
+    t(n("the video loaded again on its page: the viewer's subtitles stay"), env.p.track === null && env.p.sets.length === 1, JSON.stringify(env.p.sets));
     env.win.close();
+  }
+
+  // YouTube refuses the translation (429 for hours, webOS 26, 2026-12-22): its player leaves the track on, shows nothing
+  // and says nothing.
+  const SAID = 'YouTube sends no translated subtitles right now: the original ones are shown';
+  const REFUSING = (name) => ({ status: />/.test(name) ? 429 : 200, body: '{"events":[]}' });
+  const WORKING = () => ({ status: 200, body: '{"events":[]}' });
+  const sounds = (...tracks) => ({
+    captionTracks: tracks, translationLanguages: [tl('en', 'English')], audioTracks: [{ captionTrackIndices: tracks.map((c, i) => i) }]
+  });
+  const enDe = () => sounds(track('de'), track('en'));
+  const HOUR = 60 * 60 * 1000;
+  {
+    const tv = await bootTv(AUTO, WORKING);
+    tv.load(enDe());
+    await tv.start();
+    t(n('a translation that comes: asked for once, it stays, nothing is said'),
+      tv.asked.join() === 'en>hu' && tv.read.join() === 'en>hu 200' && tv.on.vssId === 't.en.hu' && !tv.said.length,
+      `${tv.asked} | ${tv.read} | ${tv.on && tv.on.vssId} | ${tv.said}`);
+    tv.win.close();
+  }
+  {
+    const tv = await bootTv(AUTO, REFUSING);
+    const stored = () => JSON.stringify([Object.assign({}, tv.win.localStorage), Object.assign({}, tv.win.sessionStorage)]);
+    await wait(500); // the app's own first writes
+    tv.load(enDe());
+    const before = stored();
+    t(n('refused as the video loads: the translation is asked for (precondition)'), tv.asked.join() === 'en>hu' && !tv.read.length, `${tv.asked} | ${tv.read}`);
+    await wait(30);
+    t(n('...the track it is made from goes on at once, once the player has read the refusal'),
+      tv.on.vssId === '.en' && tv.read.join() === 'en>hu 429,en 200', `${tv.on && tv.on.vssId} | ${tv.read}`);
+    t(n('...and both are said'), tv.said.join() === SAID, tv.said.join(' | '));
+    t(n('...nothing is stored of it'), stored() === before && /"subtitleTranslateLang\\":\\"hu/.test(before), stored());
+    await tv.start();
+    t(n('...it stays through the start, YouTube\'s own and the app\'s: one request more, nothing else said'),
+      tv.on.vssId === '.en' && tv.asked.join() === 'en>hu,en' && tv.said.length === 1, `${tv.on && tv.on.vssId} | ${tv.asked} | ${tv.said}`);
+
+    // The next videos of that hour: the original from the first line, no translation asked for, nothing said.
+    const next = enDe();
+    next.captionTracks.unshift(null);
+    next.audioTracks[0].captionTrackIndices = [1, 2];
+    tv.load(next, VIDEO2);
+    t(n('the next video: its original goes on as it loads, no translation is asked for'), tv.asked.slice(2).join() === 'en' && tv.on.vssId === '.en', tv.asked.join());
+    await tv.start();
+    t(n('...and stays, nothing is said or loaded again'),
+      tv.asked.length === 3 && tv.on.vssId === '.en' && tv.said.length === 1 && !tv.p.loads.length, `${tv.asked} | ${tv.said} | ${tv.p.loads}`);
+    tv.load(sounds(track('en', { kind: 'asr' })), 'speechonly1');
+    await tv.start();
+    t(n('...one with speech recognition only: that'), tv.asked.slice(3).join() === 'en asr' && tv.on.vssId === 'a.en', tv.asked.join());
+    tv.load(sounds(track('en'), track('hu')), 'hungarian12');
+    await tv.start();
+    t(n('...one with a Hungarian track of its own: that'), tv.asked.slice(4).join() === 'hu' && tv.on.vssId === '.hu', tv.asked.join());
+    t(n('...no page errors'), tv.errors.length === 0, tv.errors.join(' | '));
+    tv.win.close();
+  }
+
+  // It starts to play right after the refusal, before any timer of the page (seen on YouTube's page).
+  {
+    const tv = await bootTv(AUTO, REFUSING);
+    tv.load(enDe());
+    let read = null;
+    tv.next = () => {
+      tv.next = null;
+      read = tv.read.join();
+      tv.p.emit(1);
+    };
+    await wait(650);
+    t(n('refused, and the video starts at that moment: the original goes on, and both are said'),
+      read === 'en>hu 429' && tv.asked.join() === 'en>hu,en' && tv.on.vssId === '.en' && tv.said.join() === SAID,
+      `${read} | ${tv.asked} | ${tv.on && tv.on.vssId} | ${tv.said}`);
+    tv.win.close();
+  }
+
+  // The hour counts from the last refusal, by the TV's clock.
+  {
+    const tv = await bootTv(AUTO, REFUSING);
+    let now = Date.now();
+    tv.win.Date.now = () => now;
+    const first = now;
+    tv.load(enDe());
+    await wait(30);
+    const asks = (at, id) => {
+      now = at;
+      const from = tv.asked.length;
+      tv.load(enDe(), id);
+      return tv.asked.slice(from).join();
+    };
+    t(n('a millisecond short of an hour: the original'), asks(first + HOUR - 1, 'video000001') === 'en', tv.asked.join());
+    // Picked by hand at that moment, and refused: the hour starts again.
+    tv.pick(tv.listed('t.en.hu'));
+    await wait(30);
+    t(n('...a pick by hand is asked for; refused, the original again'), tv.asked.slice(-2).join() === 'en>hu,en' && tv.on.vssId === '.en', tv.asked.join());
+    t(n('...the hour starts again with it'), asks(first + 2 * HOUR - 2, 'video000002') === 'en', tv.asked.join());
+    t(n('...an hour after the last refusal: the translation is asked for'), asks(first + 2 * HOUR - 1, 'video000003') === 'en>hu', tv.asked.join());
+    await wait(30);
+    t(n('...a clock set back does not make the hour longer'), asks(first, 'video000004') === 'en>hu', tv.asked.join());
+    tv.win.close();
+  }
+
+  // A pick by hand is asked for in that hour too: said once a video. A translation that comes ends the hour, an empty answer does not.
+  {
+    let server = REFUSING;
+    const tv = await bootTv(AUTO, (name) => server(name));
+    tv.load(enDe());
+    await tv.start();
+    tv.load(enDe(), VIDEO2);
+    await tv.start(15000);
+    t(n('in the hour, before a pick (precondition)'), tv.asked.join() === 'en>hu,en,en' && tv.said.length === 1, `${tv.asked} | ${tv.said}`);
+    tv.pick(tv.listed('t.en.hu'));
+    await wait(30);
+    t(n('picked by hand in the hour: asked for, refused, the original again, and said'),
+      tv.asked.slice(3).join() === 'en>hu,en' && tv.on.vssId === '.en' && tv.said.join() === `${SAID},${SAID}`, `${tv.asked} | ${tv.said}`);
+    await wait(700);
+    tv.pick(tv.listed('t.en.hu'));
+    await wait(30);
+    t(n('...picked once more: asked for again, not said again'), tv.asked.slice(5).join() === 'en>hu,en' && tv.said.length === 2, `${tv.asked} | ${tv.said}`);
+    t(n('...YouTube notes the picks, not the original'), tv.noted().join() === 'hu,hu', tv.noted().join());
+    // YouTube's app remembers the pick and puts it on in the next video, after its start: refused, the original again. Nobody picked it there.
+    await wait(1500);
+    tv.load(enDe(), 'remembered1');
+    await tv.start();
+    t(n('...remembered by YouTube in the next video: the original in the end, one request more, nothing said'),
+      tv.asked.slice(7).join() === 'en,en>hu,en' && tv.on.vssId === '.en' && tv.said.length === 2, `${tv.asked} | ${tv.said}`);
+    // The player reads some answers as text, others as bytes.
+    for (const [label, answer, id, from] of [
+      ['an empty answer, read as text', { status: 200, body: '' }, 'emptytext01', 10],
+      ['an empty answer, read as bytes', { status: 200, body: new ArrayBuffer(0) }, 'emptybytes1', 12],
+      ['no answer, the network is gone', { network: true }, 'nonetwork01', 14]
+    ]) {
+      server = (name) => (/>/.test(name) ? answer : WORKING());
+      tv.pick(tv.listed('t.en.hu'));
+      await wait(30);
+      t(n(`${label}: the pick stays on`), tv.asked.slice(from).join() === 'en>hu' && tv.on.vssId === 't.en.hu' && tv.said.length === 2, `${tv.asked} | ${tv.said}`);
+      tv.picked = null;
+      tv.load(enDe(), id);
+      t(n('...it is no translation: the next video still starts with the original'), tv.asked.slice(from + 1).join() === 'en', tv.asked.join());
+    }
+    server = WORKING;
+    tv.pick(tv.listed('t.en.hu'), true);
+    await wait(30);
+    tv.picked = null;
+    tv.load(enDe(), 'afterwards1');
+    await tv.start();
+    t(n('a translation that comes ends the hour: the next video starts translated'),
+      tv.asked.slice(16).join() === 'en>hu,en>hu' && tv.on.vssId === 't.en.hu', tv.asked.join());
+    server = REFUSING;
+    await wait(1500);
+    tv.load(enDe(), 'refusedtwo1');
+    await wait(30);
+    t(n('...refused again there: said again'), tv.on.vssId === '.en' && tv.said.length === 3, `${tv.asked} | ${tv.said}`);
+    tv.win.close();
+  }
+
+  // The first refusal of the hour in a preview on Home, which asks for the track last picked in YouTube's menu as well (seen on YouTube's
+  // page): nothing is said there. In the first video opened after it, then, and in that one only: also when the answer takes longer than
+  // the app's own start-up, 0.15 s after YouTube's, which breaks that request off.
+  for (const [answers, delay] of [['', 5], [', slow answers', 30]]) {
+    let server = WORKING;
+    const tv = await bootTv(AUTO, (name) => server(name), delay);
+    tv.load(enDe());
+    await tv.start();
+    tv.pick(tv.listed('t.en.hu'));
+    await wait(1500);
+    server = REFUSING;
+    tv.load(enDe(), 'thepreview1');
+    tv.win.location.hash = '#/';
+    await wait(80);
+    t(n(`refused in a preview${answers}: the original there, nothing is said`), tv.read.slice(-2).join() === 'en>hu 429,en 200' && tv.on.vssId === '.en' && !tv.said.length, `${tv.read} | ${tv.said}`);
+    let from = tv.asked.length;
+    tv.load(enDe(), VIDEO2);
+    await tv.start();
+    t(n('...then a video opened, where YouTube puts the pick on again: the original, and both are said'),
+      tv.asked.slice(from).join() === 'en,en>hu,en' && tv.read.filter((answer) => /429/.test(answer)).length === (answers ? 1 : 2) &&
+      tv.on.vssId === '.en' && tv.said.join() === SAID, `${tv.asked.slice(from)} | ${tv.read} | ${tv.said}`);
+    from = tv.asked.length;
+    tv.load(enDe(), 'thenextone1');
+    await tv.start();
+    t(n('...and the one after it: the same, not said again'), tv.asked.slice(from).join() === 'en,en>hu,en' && tv.on.vssId === '.en' && tv.said.length === 1, `${tv.asked.slice(from)} | ${tv.said}`);
+    tv.win.close();
+  }
+
+  // Refused while the search is open over the video: nothing is said there either. In the next video, which starts with the original.
+  {
+    const tv = await bootTv(AUTO, REFUSING);
+    tv.load(enDe());
+    tv.win.location.hash = '#/search';
+    await wait(30);
+    t(n('refused with the search open over the video: the original, nothing is said'), tv.read.join() === 'en>hu 429,en 200' && tv.on.vssId === '.en' && !tv.said.length, `${tv.read} | ${tv.said}`);
+    tv.load(enDe(), VIDEO2);
+    await tv.start(1100);
+    t(n('...the next video: the original as it loads'), tv.asked.join() === 'en>hu,en,en' && tv.on.vssId === '.en' && !tv.said.length, `${tv.asked} | ${tv.said}`);
+    await wait(500);
+    t(n('...both are said once it plays, with no request more'), tv.asked.join() === 'en>hu,en,en' && tv.said.join() === SAID, `${tv.asked} | ${tv.said}`);
+    tv.load(enDe(), 'thenextone1');
+    await tv.start();
+    t(n('...and not again in the one after it'), tv.asked.join() === 'en>hu,en,en,en' && tv.on.vssId === '.en' && tv.said.length === 1, `${tv.asked} | ${tv.said}`);
+    tv.win.close();
+  }
+
+  // YouTube's own Auto-translate, whatever the settings: the same track, not translated. Here speech recognition, beside an uploaded one.
+  {
+    const tv = await bootTv({}, REFUSING);
+    tv.load(sounds(track('en', { name: { runs: [{ text: 'English' }] } }), track('en', { kind: 'asr', name: { runs: [{ text: 'English (auto-generated)' }] } })));
+    t(n('YouTube\'s own translation: nothing is on before the pick (precondition)'), tv.on === null && !tv.asked.length, tv.asked.join());
+    tv.pick(Object.assign(tv.listed('a.en'), { translationLanguage: { languageCode: 'fr', languageName: 'Français' } }));
+    await wait(30);
+    t(n('...refused: the track it is made from, and said'),
+      tv.asked.join() === 'en asr>fr,en asr' && tv.on.vssId === 'a.en' && !tv.on.translationLanguage && tv.said.join() === SAID, `${tv.asked} | ${tv.said}`);
+    tv.win.close();
+  }
+
+  // The original refused as well: no more is asked.
+  {
+    const tv = await bootTv(AUTO, () => ({ status: 429 }));
+    tv.load(enDe());
+    await tv.start();
+    t(n('the original refused too: two requests in all'), tv.asked.join() === 'en>hu,en' && tv.said.length === 1, `${tv.asked} | ${tv.said}`);
+    tv.win.close();
+  }
+
+  // A player that is not as expected: only what was done is said. `start`: what it starts with after that.
+  const ONLY_REFUSED = 'YouTube sends no translated subtitles right now';
+  for (const [label, change, sets, said, start] of [
+    ['the original is not in its list', (tv) => { tv.sound.captionTracks = tv.sound.captionTracks.filter((c) => c.vssId !== '.en'); }, 0, ONLY_REFUSED, 't.en.hu'],
+    ['it throws', (tv, el) => { el.setOption = () => { throw new Error('captions module busy'); }; }, 0, ONLY_REFUSED, 't.en.hu'],
+    ['it does not name its sound', (tv, el) => { el.getAudioTrack = undefined; }, 1, SAID, 't.en.hu'],
+    ['the sound lacks the original', (tv, el) => { tv.sound = Object.assign({}, tv.sound); el.getAudioTrack = () => Object.assign(tv.sound, { captionTracks: [] }); }, 1, SAID, 't.en.hu'],
+    ['the page may not use its session storage', (tv) => { Object.defineProperty(tv.win, 'sessionStorage', { get() { throw new Error('denied'); } }); }, 1, SAID, '.en']
+  ]) {
+    const tv = await bootTv(AUTO, REFUSING);
+    tv.load(enDe());
+    change(tv, tv.win.document.getElementById(PLAYER_ID));
+    await wait(30);
+    t(n(`refused, and ${label}: ${sets ? 'the original goes on, both are said' : 'only the refusal is said'}`),
+      tv.p.sets.length === sets && tv.asked.join() === (sets ? 'en>hu,en' : 'en>hu') && tv.said.join() === said && tv.sound.B.vssId === start && !tv.errors.length,
+      `${tv.p.sets.length} | ${tv.asked} | ${tv.said} | ${tv.sound.B && tv.sound.B.vssId} | ${tv.errors}`);
+    tv.win.close();
+  }
+
+  // A refusal that comes late, not the player's own request (it breaks that off): another track is on by then, none, or another video.
+  // Theirs stays. Neither does one for another language count, or for none.
+  for (const { label, renderer = enDe, meanwhile = () => { }, tlang = 'hu', on, asked = '', said = 0 } of [
+    { label: 'another track picked', meanwhile: (tv) => tv.pick(tv.listed('.de')), on: '.de' },
+    { label: 'subtitles turned off', meanwhile: (tv) => tv.pick({}) },
+    { label: 'another video, with a translation on', meanwhile: (tv) => tv.load(enDe(), VIDEO2), on: 't.en.hu' },
+    { label: 'the video\'s own track in the language on', renderer: () => sounds(track('en'), track('hu')), on: '.hu' },
+    { label: 'for another language', tlang: 'fr', on: 't.en.hu' },
+    { label: 'for no language', tlang: '', on: 't.en.hu' },
+    { label: 'the video left', meanwhile: (tv) => { tv.win.location.hash = '#/'; }, on: '.en', asked: 'en' },
+    { label: 'none of these (control)', on: '.en', asked: 'en', said: 1 }
+  ]) {
+    const tv = await bootTv(AUTO, WORKING);
+    tv.load(renderer());
+    await wait(30);
+    meanwhile(tv);
+    await wait(30);
+    const before = tv.asked.length;
+    const late = new tv.win.XMLHttpRequest();
+    late.open('GET', `https://www.youtube.com/api/timedtext?v=${VIDEO}&lang=en&tlang=${tlang}&fmt=json3`);
+    late.status = 429;
+    if (late.onloadend) late.onloadend();
+    await wait(30);
+    t(n(`a late refusal, ${label}: ${asked ? 'the original goes on' : 'nothing changes'}, ${said ? 'and both are said' : 'nothing is said'}`),
+      (tv.on || {}).vssId === on && tv.asked.slice(before).join() === asked && tv.said.length === said && !tv.errors.length,
+      `${(tv.on || {}).vssId} | ${tv.asked} | ${tv.said} | ${tv.errors}`);
+    tv.win.close();
+  }
+
+  // Put on by the app after the start (the setting changed since the answer came), and refused: its own second look leaves the original,
+  // and puts that back when the player drops it.
+  {
+    const tv = await bootTv({ subtitleTranslateLang: 'hu' }, REFUSING);
+    tv.load(enDe());
+    t(n('As in YouTube: nothing goes on as the video loads (precondition)'), tv.on === null && !tv.asked.length, tv.asked.join());
+    setting(tv.win, 'subtitlesAtStart').pick('Translated');
+    await tv.start(1600);
+    t(n('turned on after the start, and refused: the original'), tv.asked.join() === 'en>hu,en' && tv.on.vssId === '.en', tv.asked.join());
+    t(n('...YouTube notes the translation as before'), tv.noted().join() === 'hu', tv.noted().join());
+    await wait(100);
+    t(n('...the app\'s second look leaves it'), tv.asked.length === 2 && tv.on.vssId === '.en', tv.asked.join());
+    tv.drop();
+    await wait(500);
+    t(n('...dropped by the player: the original is put back'), tv.asked.slice(2).join() === 'en' && tv.on.vssId === '.en', tv.asked.join());
+    tv.win.close();
+  }
+  {
+    const tv = await bootTv({ subtitleTranslateLang: 'hu' }, REFUSING);
+    tv.load(enDe());
+    setting(tv.win, 'subtitlesAtStart').pick('Translated');
+    await tv.start(1600);
+    const el = tv.win.document.getElementById(PLAYER_ID);
+    const list = el.getOption;
+    el.getOption = (module, name, options) => (name === 'tracklist' ? [] : list(module, name, options));
+    tv.drop();
+    await wait(600);
+    t(n('...dropped with its list gone too: the translation is not asked for again'), tv.asked.join() === 'en>hu,en' && tv.on === null, tv.asked.join());
+    tv.win.close();
+  }
+
+  // In that hour the app's own attempt after the start puts the original on, also when the player lists its tracks late. When it never
+  // does, the track of the answer is named, but not a translation YouTube refuses.
+  for (const [label, refused, emptyLists, asked] of [
+    ['in the hour', true, 0, 'en'],
+    ['in the hour, the tracks listed late', true, 2, 'en'],
+    ['in the hour, no tracks listed', true, Infinity, ''],
+    ['no tracks listed, nothing refused (control)', false, Infinity, 'en>hu']
+  ]) {
+    const tv = await bootTv(AUTO, refused ? REFUSING : WORKING);
+    tv.load(enDe());
+    await wait(30);
+    setting(tv.win, 'subtitlesAtStart').pick('As in YouTube');
+    tv.load(enDe(), VIDEO2);
+    const before = tv.asked.length;
+    t(n(`turned on after the start, ${label}: nothing is on yet (precondition)`), tv.on === null && before === (refused ? 2 : 1), tv.asked.join());
+    setting(tv.win, 'subtitlesAtStart').pick('Translated');
+    const el = tv.win.document.getElementById(PLAYER_ID);
+    const list = el.getOption;
+    let looks = 0;
+    el.getOption = (module, name, options) => {
+      if (emptyLists === Infinity) { looks++; return null; }
+      return name === 'tracklist' && looks++ < emptyLists ? [null] : list(module, name, options);
+    };
+    await tv.start();
+    t(n(`...${asked || 'nothing'} is asked for, nothing more is said`),
+      tv.asked.slice(before).join() === asked && looks > 0 && tv.said.length === (refused ? 1 : 0) && !tv.errors.length, `${tv.asked} | ${looks} | ${tv.said} | ${tv.errors}`);
+    tv.win.close();
+  }
+
+  // The video left, another language chosen, and Back to it: it goes on with the answer it had, by the settings of now. In the hour
+  // too: a track of its own in that language, else the original.
+  for (const [language, refused, from, to] of [
+    ['Deutsch (German)', true, '.en', '.de'],
+    ['Français (French)', true, '.en', '.en'],
+    ['Deutsch (German)', false, 't.en.hu', '.de']
+  ]) {
+    const tv = await bootTv(AUTO, refused ? REFUSING : WORKING);
+    const { body } = tv.win.document;
+    tv.load(enDe());
+    await tv.start();
+    const before = tv.on.vssId;
+    body.className = 'WEB_PAGE_TYPE_BROWSE';
+    await wait(30);
+    setting(tv.win, 'subtitleTranslateLang').pick(language);
+    body.className = 'WEB_PAGE_TYPE_WATCH';
+    await wait(30);
+    tv.p.emit(3);
+    await tv.start();
+    t(n(`${refused ? 'in the hour' : 'nothing refused (control)'}, Back to a video with ${language} chosen since: ${from} before, ${to} now`),
+      before === from && (tv.on || {}).vssId === to && !tv.errors.length, `${before} | ${(tv.on || {}).vssId} | ${tv.asked} | ${tv.errors}`);
+    tv.win.close();
+  }
+
+  // Refused while the player names another video: the start puts the original on.
+  {
+    const tv = await bootTv(AUTO, REFUSING);
+    tv.load(enDe());
+    tv.p.videoId = 'another0001';
+    await wait(30);
+    t(n('refused while the player names another video: nothing is changed there'), tv.asked.join() === 'en>hu' && tv.on.vssId === 't.en.hu' && !tv.said.length, `${tv.asked} | ${tv.said}`);
+    tv.p.videoId = VIDEO;
+    await tv.start();
+    t(n('...then the video starts: the original'), tv.asked.join() === 'en>hu,en' && tv.on.vssId === '.en', tv.asked.join());
+    tv.win.close();
+  }
+
+  // The Subtitles key (Shortcuts) in that hour: the original at once, named so; the translation before and after it.
+  {
+    let server = WORKING;
+    const tv = await bootTv({ subtitleTranslateLang: 'hu', shortcut_key_4: 'toggle_subs' }, (name) => server(name));
+    const press = async () => {
+      trustedKey(tv.win, 52);
+      trustedKey(tv.win, 52, undefined, 'keyup');
+      await wait(200);
+    };
+    tv.load(enDe());
+    await press();
+    t(n('the Subtitles key: the translation (control)'), tv.asked.join() === 'en>hu' && tv.said.join() === 'Subtitles: ON (Magyar (auto-translated))', `${tv.asked} | ${tv.said}`);
+    await press();
+    server = REFUSING;
+    tv.pick(tv.listed('t.en.hu'));
+    await wait(30);
+    await press();
+    tv.asked.length = tv.said.length = 0;
+    await press();
+    t(n('...in the hour after a refusal: the original, by its name'), tv.asked.join() === 'en' && tv.on.vssId === '.en' && tv.said.join() === 'Subtitles: ON (en)', `${tv.asked} | ${tv.said}`);
+    tv.win.close();
   }
 
   // The player refuses the track: a warning, no error, no second try.

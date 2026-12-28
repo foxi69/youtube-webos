@@ -16,7 +16,8 @@ import logoOrangeUrl from './icons/logo-orange.png';
 import logoBlueUrl from './icons/logo-blue.png';
 import logoRedUrl from './icons/logo-red.png';
 import logoDarkUrl from './icons/logo-dark.png';
-import { pickTrack, currentTarget } from './subtitle-translate.js';
+import { pickTrack, currentTarget, listedCode } from './subtitle-translate.js';
+import { originalInstead } from './translated-tracks.js';
 import { showNotification, setNotificationOled, setNotificationTheme } from './notifications.js';
 import { openFocusedLongPressMenu } from './long-press-menu.js';
 import { createSettingsPanel } from './settings-panel.js';
@@ -994,16 +995,16 @@ function captionTracks(player, trackList) {
 
 // A track to switch on when the player cannot choose one itself: in the TV's
 // language, picked as Subtitles When a Video Starts picks (pickTrack: its own
-// words before speech recognition), its region or script first (zh-TW, then
-// zh); else the video's default; else the first. No translation entry in any
-// of the three. The first alone is no choice: the list is in alphabetical
-// order (Afrikaans first on a TED talk with many translations, measured on
-// the TV).
+// words before speech recognition), its region first, then its script, then
+// any (zh-TW, zh-Hant, zh); else the video's default; else the first. No
+// translation entry in any of the three. The first alone is no choice: the
+// list is in alphabetical order (Afrikaans first on a TED talk with many
+// translations, measured on the TV).
 function pickCaptionTrack(tracks) {
   if (!tracks || !tracks.length) return null;
   const tag = String((typeof navigator !== 'undefined' && navigator.language) || '').toLowerCase();
   const base = tag.split('-')[0];
-  const inTvLanguage = (tag ? pickTrack(tracks, tag) : null) || (base && base !== tag ? pickTrack(tracks, base) : null);
+  const inTvLanguage = tag ? pickTrack(tracks, tag) || pickTrack(tracks, listedCode(tag)) || pickTrack(tracks, base) : null;
   if (inTvLanguage) return inTvLanguage;
   for (let i = 0; i < tracks.length; i++) if (usableTrack(tracks[i]) && (tracks[i].is_default || tracks[i].isDefault)) return tracks[i];
   for (let i = 0; i < tracks.length; i++) if (usableTrack(tracks[i])) return tracks[i];
@@ -1042,7 +1043,8 @@ function toggleSubtitlesLogic(player) {
           // The viewer's subtitle language, when one is set.
           // Also among the video's own tracks, before the player's choice:
           // the list can lack the one in that language.
-          const preferred = preferredCaptionTrack(tracks) || preferredCaptionTrack(videoCaptionTracks(player));
+          // While YouTube refuses to translate, what it is made from.
+          const preferred = originalInstead(player, preferredCaptionTrack(tracks) || preferredCaptionTrack(videoCaptionTracks(player)));
           if (preferred) switchOn(preferred);
           // Else the player's own choice, as its captions button makes it:
           // the viewer's last language, else the video's (English on that

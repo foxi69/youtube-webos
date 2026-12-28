@@ -1,23 +1,30 @@
 /**
- * YouTube refuses many machine translations of subtitles (429, for hours:
- * webOS 26, 2026-12-22), and its player then shows none and says nothing. The
- * viewer is told, once a video. The player asks with XMLHttpRequest; imported
- * before adblock.js for the reason in preview-history.js.
+ * Notes what YouTube answers when its player asks for translated subtitles: it
+ * refuses many (translated-tracks.js), and the player then keeps the track on,
+ * shows nothing and says nothing. subtitle-translate.js puts the original on.
+ * The player asks with XMLHttpRequest; imported before adblock.js for the
+ * reason in preview-history.js.
  */
-import { showNotification } from './notifications.js';
-import { openVideoId } from './utils.js';
+import { noteTranslation, translationsRefused } from './translated-tracks.js';
+import { videoIdOf } from './utils.js';
 
-let saidFor = null;
-
-function sayRefused() {
-  const videoId = openVideoId();
-  if (this.status < 400 || !videoId || videoId === saidFor) return;
-  saidFor = videoId;
-  showNotification('YouTube sends no translated subtitles right now');
+function answered(request, url, askedAt) {
+  if (request.status < 400) {
+    // An empty answer is no translation.
+    if (request.response && request.response.byteLength !== 0) noteTranslation(true);
+    return;
+  }
+  const detail = { videoId: videoIdOf(url), code: /[?&]tlang=([\w-]+)/.exec(url)[1], askedAt, again: translationsRefused() };
+  noteTranslation(false);
+  window.dispatchEvent(new CustomEvent('foxtended-translation-refused', { detail }));
 }
 
 const originalOpen = XMLHttpRequest.prototype.open;
 XMLHttpRequest.prototype.open = function (method, url) {
-  if (/\/api\/timedtext\?(?:.*&)?tlang=/.test(url)) this.addEventListener('load', sayRefused);
+  if (/\/api\/timedtext\?(?:.*&)?tlang=[\w-]/.test(url)) {
+    const askedAt = Date.now();
+    // Its last event, once the player has read the answer: another track put on before that breaks the request off.
+    this.addEventListener('loadend', () => answered(this, url, askedAt));
+  }
   return originalOpen.apply(this, arguments);
 };

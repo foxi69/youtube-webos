@@ -6,12 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## Added
+
++ *Translate to* (*Settings, Subtitles*) has 15 more languages: Catalan, Estonian, Latvian, Lithuanian, Hebrew, Persian, Urdu, Bengali, Tamil, Telugu, Malay, Filipino, Traditional Chinese, Swahili and Afrikaans.
+
 ## Changed
 
 + YouTube's pages take less work to load: the app asks YouTube for its answers in their short form, and its own look through them is quicker. Measured in desktop Chromium (TV test soon): a video's page takes half the time to read on Chromium 53 (webOS 4), a third less on 132 (webOS 26) and a quarter less on 38 (webOS 3).
 + DeArrow: when the app starts, videos that were in your lists before have their DeArrow titles from the first moment, on Home above all. What DeArrow said about the latest 1000 videos now stays on the TV; switching DeArrow off deletes it. A title viewers have written since comes without closing the app: a video that had neither a title nor a picture from viewers is asked about again after 12 hours, any other after 3 days.
 + DeArrow and *Original titles* (*Settings, Browsing*): the title over the player's controls is the same as on the video's tile. It was YouTube's own there, and still is in the video's Description. When the controls come up before the new title is known (of a video opened from another app, say), they show YouTube's, and the new one the next time (TV test soon).
 + DeArrow and *Original titles* (*Settings, Browsing*): while you move through the rows with the arrow keys, the app leaves the titles and pictures alone until the rows stand still, for 1.5 seconds at most. After a long video or a long pause, a question the server never got is sent once more: the first list kept YouTube's titles for a minute or longer.
++ *Translate to* (*Settings, Subtitles*): when YouTube refuses to translate, the subtitles in the original language show instead, and a message says so. Before, there were none at all. With *When a video starts* on *Translated*, videos start with the original ones for the next hour; a translated track you pick in YouTube's menu is always asked for (TV test soon).
 + *AI videos* (*Settings, Home feed*): on *Marked*, a video already found to be AI has its badge at once, and the app asks YouTube about it again after a week, not at every start. On *Hidden*, it stays out of the Shorts player too. The ones found so far are looked up once more. The badge no longer shows on the wrong video for a moment while you move along a row.
 + *More in the long-press menu* (*Settings, Browsing*): after "Not interested", "Don't recommend channel" or "Block channel" the video goes from the page at once. After "Block channel" it stays on the channel's own page and in playlists.
 + The settings: each topic opens on the row you left it on, as long as the app runs. It went back to its first row each time. Each change you make takes the TV less work, as the screen is drawn once for it, not twice.
@@ -33,7 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Sleep timer*: when it runs out between two videos, the next one is paused too.
 + *Shorter than* (*Settings, Home feed*) and the time left on a playing preview also work in the languages that write a length as 3.10 (Finnish, Danish, Indonesian, Sinhala).
 + *More in the long-press menu* (*Settings, Browsing*) also works on the videos of a playlist's page.
-+ *Translate to* (*Settings, Subtitles*): a video's own subtitles in simplified Chinese or Norwegian are found under their other codes too, so no translated copy comes beside them. When YouTube refuses to translate, a message says so.
++ *Translate to* (*Settings, Subtitles*): a video's own subtitles in simplified Chinese or Norwegian are found under their other codes too, so no translated copy comes beside them.
 + Feed filters, DeArrow and *Sharper thumbnails* (*Settings, Browsing*) also work on the pages you have already had open, as soon as the settings close. YouTube shows a page again for 20 minutes without loading it, and until then they did nothing there. A channel blocked from the long-press menu goes from those pages too. *Keep the chosen row's size*, *Preview opens the video* and *Previews in playlists* (*Settings, Browsing*) no longer wait for the next start.
 + *Reload the page* with a button of the remote also reloads a search. It did nothing there.
 + *Repeated videos* (*Settings, Home feed*): a video of Home's first rows no longer comes again in the rows that load further down.
@@ -63,6 +68,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Sharper thumbnails* (*Settings, Browsing*) also sharpens the pictures of playlists in the search.
 + *Carry the preview on* (*Settings, Browsing*) and *Shrink beside menus* (*Settings, Player*): they stay on when YouTube starts after the app. They went off until YouTube had its settings from the server.
 + DeArrow: a title with "<" in it, as in "I <3 this", shows it. A quotation mark stood there.
++ *Translate to* (*Settings, Subtitles*): the translation is made from the uploaded subtitles in the language spoken, else from the uploaded English ones, and from automatic ones last. On a video that is also dubbed, only those for the sound it starts with count. It was made from the first uploaded ones in the list, whatever their language, or from the dub's words while the original sound played.
++ *Delay* (*Settings, Subtitles*) set to earlier: a line at the start of the video that is over by then no longer stays on the screen for 5 seconds, and the words of the first automatic line come in step with the sound.
++ *Subtitles* with a button of the remote, while *Translate to* (*Settings, Subtitles*) is *Off* and YouTube's player has no choice of its own: on a TV set to Traditional Chinese, Norwegian or Hebrew it turns on the video's subtitles in that language. It could turn on others.
 + Links to a video from a phone, another app or home automation (youtu.be, m.youtube.com, vnd.youtube, a Short, a live stream) open the video, with its playlist or its start time. Most of them opened Home. A video or a voice search asked for while the app still waits for the internet opens once the TV is online. It could end on YouTube's error page, or on Home when the app's icon was pressed meanwhile (TV test soon).
 + An update installs the newest version: when the last look is more than ten minutes old, or the last installation failed, the app looks it up again first. It could install an older one, or the same broken package again and again. *App version* (*Settings, App*) and the "Update available" window show the same installation and how far it is; when the Homebrew Channel is silent for two minutes, a message says so and you can try again.
 + "Update available" and What's new: an OK meant for YouTube, pressed or held just as the window comes, no longer starts the update or closes the notes. The window opens once no button was pressed for two seconds.

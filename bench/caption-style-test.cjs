@@ -29,6 +29,24 @@ function boot(config, storage, setup) {
   return page;
 }
 
+/**
+ * What the player shows of a caption track, as its parser takes it: each word
+ * from its own time to the end of its line. A line with no length, or 0, is
+ * 5 s long. One without a list of words throws there, and the video then has
+ * no subtitles at all.
+ */
+function shown(track) {
+  const out = [];
+  for (const event of track.events) {
+    if (event.id) continue; // a window
+    for (let i = 0; i < event.segs.length; i++) {
+      const { utf8, tOffsetMs = 0 } = event.segs[i];
+      out.push(`${event.tStartMs + tOffsetMs}-${event.tStartMs + (event.dDurationMs || 5000)} ${utf8}`);
+    }
+  }
+  return out.join(' | ');
+}
+
 const record = (win) => JSON.parse(win.localStorage.getItem(KEY) || 'null');
 const settings = (win) => JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}');
 
@@ -140,11 +158,29 @@ run(async () => {
     const back = earlier.parse(track());
     t('0.5 s Earlier: 500 ms earlier, never before 0', back.events[0].tStartMs === 500 && back.events[1].tStartMs === 0,
       JSON.stringify(back.events));
-    // An event cut at 0 ends where it would have: 0.3-1.3 s, moved 0.5 s earlier, is 0-0.8 s; one over before 0 is 0 long.
-    const cut = earlier.parse({ wireMagic: 'pb3', events: [{ tStartMs: 300, dDurationMs: 1000 }, { tStartMs: 100, dDurationMs: 200 }] });
-    t('0.5 s Earlier: a line cut at 0 keeps its end, one already over is 0 long',
-      cut.events[0].tStartMs === 0 && cut.events[0].dDurationMs === 800 && cut.events[1].tStartMs === 0 && cut.events[1].dDurationMs === 0,
-      JSON.stringify(cut.events));
+    // A line cut at 0 ends where it would have: 0.3-1.3 s, moved 0.5 s earlier,
+    // is 0-0.8 s. One over by then (0.1-0.4 s) is not shown, for 5 s least of all.
+    const lines = () => ({ wireMagic: 'pb3', events: [
+      { tStartMs: 100, dDurationMs: 300, segs: [{ utf8: 'over' }] },
+      { tStartMs: 300, dDurationMs: 1000, segs: [{ utf8: 'cut' }] },
+      { tStartMs: 4200, dDurationMs: 1800, segs: [{ utf8: 'whole' }] }] });
+    t('three lines, 0.5 s Later: precondition: all three are shown',
+      shown(later.parse(lines())) === '600-900 over | 800-1800 cut | 4700-6500 whole', shown(later.parse(lines())));
+    t('0.5 s Earlier: a line cut at 0 keeps its end, one already over is not shown',
+      shown(earlier.parse(lines())) === '0-800 cut | 3700-5500 whole', shown(earlier.parse(lines())));
+    // Automatic subtitles time each word from the start of its line, here 0.3 s.
+    const words = () => ({ wireMagic: 'pb3', events: [{ tStartMs: 300, dDurationMs: 3000, wWinId: 1, segs: [
+      { utf8: 'one' }, { utf8: 'two', tOffsetMs: 100 }, { utf8: 'three', tOffsetMs: 600 }, { utf8: 'four', tOffsetMs: 1200 }] }] });
+    t('...the words of automatic subtitles come later with their line',
+      shown(later.parse(words())) === '800-3800 one | 900-3800 two | 1400-3800 three | 2000-3800 four', shown(later.parse(words())));
+    t('...and 0.5 s earlier when their line is cut at 0, none before 0',
+      shown(earlier.parse(words())) === '0-2800 one | 0-2800 two | 400-2800 three | 1000-2800 four', shown(earlier.parse(words())));
+    // The windows the lines are placed in: a length of 0 is to the end of the video.
+    const windows = earlier.parse({ wireMagic: 'pb3', events: [
+      { tStartMs: 0, dDurationMs: 60000, id: 1 }, { tStartMs: 0, dDurationMs: 400, id: 2 }, { tStartMs: 0, dDurationMs: 0, id: 3 }, { tStartMs: 0, id: 4 }] });
+    t('...a window ends 0.5 s earlier too, one over by then does not stay, one with no end keeps none',
+      windows.events.map((e) => e.dDurationMs).join() === '59500,1,0,' && windows.events.every((e) => e.tStartMs === 0),
+      JSON.stringify(windows.events));
     const reordered = later.parse({ events: [{ tStartMs: 1000, dDurationMs: 2000 }], wireMagic: 'pb3' });
     t('a track with wireMagic after its events is moved too', reordered.events[0].tStartMs === 1500, JSON.stringify(reordered.events));
     const other = later.parse({ responseContext: {}, events: [{ tStartMs: 1000 }] });

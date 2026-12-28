@@ -10,12 +10,15 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { createReporter } = require('./harness.cjs');
 
-const MODULE = pathToFileURL(path.resolve(__dirname, '../src/speed/player-state.js')).href;
+const source = (file) => pathToFileURL(path.resolve(__dirname, '../src', file)).href;
 
 const { t, run: runTest } = createReporter();
 
 const EN = { languageCode: 'en', vss_id: '.en', kind: '' };
 const EN_AUTO = { languageCode: 'en', vss_id: 'a.en', kind: 'asr' };
+// Translated by YouTube: the app's own track, and one of YouTube's from speech recognition.
+const HU_FROM_EN = { languageCode: 'hu', vss_id: 't.en.hu' };
+const HU_FROM_AUTO = { languageCode: 'en', vss_id: 'a.en', kind: 'asr', translationLanguage: { languageCode: 'hu' } };
 
 /** A player whose captions module answers like YouTube's; one-shot timers run by run(). */
 function setup(track) {
@@ -25,7 +28,9 @@ function setup(track) {
     videoId: 'abcdefghijk',
     getVideoData() { return { video_id: this.videoId }; },
     sets: [],
-    getOption(module, name) {
+    list: [EN, EN_AUTO, HU_FROM_EN],
+    getOption(module, name, options) {
+      if (module === 'captions' && name === 'tracklist') return this.list.filter((x) => x.kind !== 'asr' || (options && options.includeAsr));
       if (module !== 'captions' || name !== 'track') throw new Error('unknown option');
       return this.track;
     },
@@ -51,7 +56,9 @@ function storage(data, expiration = Date.now() + 1e9) {
   return { getItem: () => value };
 }
 
-runTest(() => import(MODULE).then(({ readCaptions, keepCaptions, readQualityRecord }) => {
+runTest(() => Promise.all([import(source('speed/player-state.js')), import(source('translated-tracks.js'))]).then(([
+  { readCaptions, keepCaptions, readQualityRecord }, { noteTranslation }
+]) => {
   {
     // Turned off by hand, then the reload turns the default track back on.
     const s = setup({});
@@ -176,6 +183,37 @@ runTest(() => import(MODULE).then(({ readCaptions, keepCaptions, readQualityReco
       s.run();
       t('a transient caption failure that recovers does not warn', s.player.track === EN && warnings.length === 0);
     } finally { console.warn = warn; }
+  }
+
+  // Translated before the reload, and refused after it: the original is on by then (subtitle-translate.js).
+  for (const [name, translation, original] of [['the app\'s translated track', HU_FROM_EN, EN], ['YouTube\'s own translation', HU_FROM_AUTO, EN_AUTO]]) {
+    const reload = (then) => {
+      const s = setup(translation);
+      const warnings = [];
+      const warn = console.warn;
+      console.warn = (...args) => warnings.push(args);
+      try {
+        const saved = readCaptions(s.player);
+        s.player.track = original;
+        then(s);
+        keepCaptions(s.win, s.player, saved, () => 0, { videoId: 'abcdefghijk', keyAt: 0 });
+        s.run();
+      } finally { console.warn = warn; }
+      return `${s.player.sets.map((x) => x.vss_id + (x.translationLanguage ? ' translated' : ''))} | ${warnings.length}`;
+    };
+    noteTranslation(true);
+    const kept = reload(() => { });
+    t(`${name} comes back after the reload`, kept === (translation === HU_FROM_EN ? 't.en.hu | 0' : 'a.en translated | 0'), kept);
+    noteTranslation(false);
+    const refused = reload(() => { });
+    t('...refused since, the original stays', refused === ' | 0', refused);
+    const dropped = reload((s) => { s.player.track = {}; });
+    t('...dropped meanwhile, the original is what comes back', dropped === `${original.vss_id} | 0`, dropped);
+    const unlisted = reload((s) => { s.player.list = []; });
+    t('...not in the player\'s list, nothing is set and nothing is wrong', unlisted === ' | 0', unlisted);
+    const silent = reload((s) => { s.player.getOption = () => { throw new Error('captions module busy'); }; });
+    t('...the player gives no list, the same', silent === ' | 0', silent);
+    noteTranslation(true);
   }
 
   const level = (s, now = Date.now()) => { const r = readQualityRecord(s, now); return r && r.level; };

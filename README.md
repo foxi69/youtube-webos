@@ -50,7 +50,7 @@
   <tr>
     <td valign="top">
       <h3>🌍 Your subtitle language</h3>
-      Auto-translated subtitles in about 30 languages, Hungarian included, where the TV app normally offers about 16. Original audio in place of dubbed tracks.
+      Auto-translated subtitles in 47 languages, Hungarian included, where the TV app normally offers about 16. Original audio in place of dubbed tracks.
     </td>
     <td valign="top">
       <h3>🖤 OLED care</h3>
@@ -170,7 +170,7 @@ in the [settings](#%EF%B8%8F-settings).
 - The video beside the comments and menus, not behind them.
 
 **Subtitles and audio**
-- Auto-translated subtitles in about 30 languages, and a choice of subtitles at the start of a video.
+- Auto-translated subtitles in 47 languages, and a choice of subtitles at the start of a video.
 - Colour, outline, background, strength, position and delay of the subtitles.
 - The original sound in place of dubbed tracks.
 
@@ -382,7 +382,7 @@ bars.
 | Setting | What it does | Default |
 | ------- | ------------ | ------- |
 | **When a video starts** | Translated turns on only subtitles in the language below. Applies from the next video. *As in YouTube, Off, Translated* | As in YouTube |
-| **Translate to** | Adds subtitles in this language when the video has none. YouTube translates them. Applies from the next video. *32 languages, see below* | Off |
+| **Translate to** | Adds subtitles in this language when the video has none. YouTube translates them. Applies from the next video. *47 languages, see below* | Off |
 | **None if it is spoken** | With Translated: a video already in that language starts without subtitles. Applies from the next video. | Off |
 | **Delay** | For subtitles out of step with the sound. Applies from the next subtitles. *0.25 to 2 s earlier or later* | Off |
 | **Position** | Lifts the subtitles, for a soundbar that covers the bottom of the picture. *Normal, Higher, Highest* | Normal |
@@ -391,10 +391,16 @@ bars.
 | **Background** | The box behind the letters. *As in YouTube, None, Black 50%, Black 75%, Black 100%* | As in YouTube |
 | **Strength** | Lower is fainter. Kind to an OLED screen. *100% to 5%* | 100% |
 
-**Translate to** offers Hungarian, English, German, Spanish, French, Italian, Portuguese, Dutch, Polish, Czech, Slovak, Romanian, Croatian,
-Serbian, Slovenian, Bulgarian, Greek, Turkish, Ukrainian, Russian, Swedish, Danish, Finnish, Norwegian, Arabic, Hindi, Indonesian, Vietnamese,
-Thai, Japanese, Korean and Chinese. The chosen language is pinned to the top of the subtitle menu; if the video has no subtitle in it, a
-"*Language* (auto-translated)" track is added, translated by YouTube's own servers.
+**Translate to** offers Hungarian, English, German, Spanish, French, Italian, Portuguese, Catalan, Dutch, Polish, Czech, Slovak, Romanian,
+Croatian, Serbian, Slovenian, Bulgarian, Greek, Turkish, Ukrainian, Russian, Swedish, Danish, Finnish, Norwegian, Estonian, Latvian, Lithuanian,
+Arabic, Hebrew, Persian, Urdu, Hindi, Bengali, Tamil, Telugu, Indonesian, Malay, Filipino, Vietnamese, Thai, Japanese, Korean, Chinese (Simplified
+and Traditional), Swahili and Afrikaans. The chosen language is pinned to the top of the subtitle menu; if the video has no subtitle in it, a
+"*Language* (auto-translated)" track is added, translated by YouTube's own servers. It is made from the subtitles in the language spoken, else
+from the English ones, else from another uploaded one, else from YouTube's speech recognition.
+
+YouTube refuses to translate at times, for hours. The subtitles the translation is made from then show in its place, with a message. With
+*Translated*, videos start with those for an hour after that. A translated track picked by hand is always asked for, and the first one that comes
+ends the hour.
 
 The subtitle style picked in YouTube's own settings is kept: YouTube gives it an expiry date, and lost it whenever its storage was emptied. A
 choice under *How they look* other than *As in YouTube* overrides that style; set it back to use YouTube's own again.

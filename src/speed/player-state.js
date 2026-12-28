@@ -7,6 +7,8 @@
 // - Quality: the one the viewer picked in YouTube's menu, which YouTube keeps
 //   in the yt-player-quality record (video-quality.js writes its own there).
 
+import { originalInstead } from '../translated-tracks.js';
+
 export const QUALITY_KEY = 'yt-player-quality';
 export const QUALITY_HEIGHTS = {
   highres: 4320, hd2880: 2880, hd2160: 2160, hd1440: 1440, hd1080: 1080, hd720: 720,
@@ -129,10 +131,12 @@ export function keepCaptions(win, player, saved, userKeyAt, { videoId, keyAt }) 
       if (final) stop();
       return;
     }
-    const error = applyCaptions(player, saved);
+    // A translation YouTube has refused by now: what it is made from.
+    const wanted = originalInstead(player, saved);
+    const error = applyCaptions(player, wanted);
     if (final) {
       const current = readCaptions(player);
-      if (error || (current && !sameCaptions(current, saved))) {
+      if (error || (current && wanted && !sameCaptions(current, wanted))) {
         console.warn('[PlaybackSpeed] Could not restore subtitles: message: ' +
           (error?.message || 'the player did not keep the track'));
       }
