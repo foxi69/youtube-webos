@@ -8,6 +8,7 @@ import { escapeText } from './markup.js';
 import { configGetDesc } from './config.js';
 import { entryName, getSidebarEntries } from './sidebar.js';
 import { skipKeyName } from './sponsorblock-skip-button.js';
+import { localTimeFormat } from './utils.js';
 import { VERSION_LABEL } from './version.js';
 import qrKofiUrl from './icons/qr-kofi.svg';
 import qrGithubUrl from './icons/qr-github.svg';
@@ -51,8 +52,11 @@ function gone(key) {
 
 const CLOCK = { time: '20:15', datetime: '18 Dec, 20:15', daydatetime: 'Fri, 18 Dec, 20:15', fulldaydatetime: 'Friday, 18 December, 20:15' };
 
+// A quarter past eight and later, as the app writes it.
+const evening = (minute) => localTimeFormat({ hour: 'numeric', minute: 'numeric' }, look.get('clockHours'))(new Date(2026, 11, 18, 20, minute).getTime());
+
 const clockBox = (mode) => (CLOCK[mode] ? `<span style="font-size:18px;font-weight:600;padding:2px 8px;border-radius:5px;background:rgba(255,255,255,${look.get('clockBackground') === 'faint' ? 0.04 : 0.14})">` +
-  `${CLOCK[mode]}${on('showWatchTime') ? ' (1 h 5 min)' : ''}</span>` : '');
+  `${CLOCK[mode].replace('20:15', evening(15))}${on('showWatchTime') ? ' (1 h 5 min)' : ''}</span>` : '');
 
 function home(key) {
   // Too short goes whatever its kind, but for the tile this row is about.
@@ -68,7 +72,7 @@ function home(key) {
   const logo = look.get('logoStyle');
   // A row greyed out until something else is on is drawn as with that on: here, and for DeArrow and SponsorBlock.
   const clock = key === 'clockHiddenInMenus' && on(key) ? 'off' :
-    !CLOCK[look.get('clockMode')] && /^(?:clockHiddenInMenus|showWatchTime|clockBackground)$/.test(key) ? 'time' : look.get('clockMode');
+    !CLOCK[look.get('clockMode')] && /^(?:clockHours|clockHiddenInMenus|showWatchTime|clockBackground)$/.test(key) ? 'time' : look.get('clockMode');
   const tiles = keep.slice(0, 6).map((x) => {
     const [kind, title, badge] = x.tile;
     return `<div class="t${x === hit ? ' hit' : ''}"><div class="p">${art(x.i)}${kind === 'hideWatchedVideos' ? '<span class="wb"></span>' : ''}` +
@@ -159,7 +163,7 @@ function player(key, scene) {
     h += '<svg viewBox="0 0 544 44" style="left:24px;right:24px;bottom:48px;top:auto;width:544px;height:44px"><path d="M0 44V34c40-4 60-24 96-20s50 22 90 20 44-34 84-32 46 34 90 30 60-18 96-14 52 14 88 16v10z" fill="rgba(255,255,255,.62)"/></svg>';
   }
   const left = key === 'timeRemainingMode' ? look.get(key) : 'off';
-  h += times(left === 'remaining' ? '10:42 left' : left === 'end' ? 'ends at 20:26' : left === 'both' ? '10:42 left, ends at 20:26' : '18:24', box);
+  h += times(left === 'remaining' ? '10:42 left' : left === 'end' ? `ends at ${evening(26)}` : left === 'both' ? `10:42 left, ends at ${evening(26)}` : '18:24', box);
   if (key === 'enableScrollSeek' && on(key)) {
     h += note('Wheel: back or forward') + '<div style="position:absolute;left:42%;bottom:33px;width:22px;height:22px;border-radius:11px;background:#f03;box-shadow:0 0 0 4px #fff"></div>';
   }
@@ -169,6 +173,10 @@ function player(key, scene) {
   if (key === 'seekStep') h += note(look.get(key) === '0' ? 'Jumps as YouTube does' : 'Jumps ' + escapeText(look.text(key)));
   if (key === 'hideEndcards' && !on(key)) {
     h += `<div style="position:absolute;right:24px;top:40px;display:flex">${thumbs([1, 2], 150)}</div>`;
+  }
+  if (key === 'hideLiveChat' && !on(key)) {
+    h += at('right:24px;top:84px;width:226px;padding:10px 14px;border-radius:10px;background:rgba(0,0,0,.6);font-size:17px;line-height:27px;font-weight:500',
+      [['Anna', 'Hello from Oslo'], ['Ben', 'What a view!'], ['Mia', 'Is this live?']].map(([name, says]) => `<div><b style="color:#aaa">${name}</b>&nbsp; ${says}</div>`).join(''));
   }
   return h + '</div>';
 }

@@ -14,7 +14,7 @@
  * is counted. The sleep timer's and the keep-alive's long timers are held by
  * the test and run when it says.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime, until } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, setting, trustedKey, wait, stepTime, until } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -245,6 +245,60 @@ run(async () => {
     await wait(200);
     t(n('...pressed again: off, with no Back'), /Live Chat: OFF/.test(env.toasts()) && env.backs() === 0 &&
       env.clicks.length === 2, env.toasts());
+  }
+  {
+    // Live chat on Hidden: the stream's own button for it is not there. The one after Like, where some layouts have the
+    // comments, is Save then.
+    const env = await boot({ hideLiveChat: true }, { html: '<ytlr-redux-connect-ytlr-like-button-renderer></ytlr-redux-connect-ytlr-like-button-renderer><ytlr-button-renderer><ytlr-button></ytlr-button></ytlr-button-renderer>' });
+    env.byHtml('ytlr-button', 'save');
+    const stream = (videoId, page = { conversationBar: { liveChatRenderer: {} } }) => env.win.JSON.parse(JSON.stringify({
+      responseContext: { _pad: 'z'.repeat(600) }, currentVideoEndpoint: { watchEndpoint: { videoId } },
+      contents: { singleColumnWatchNextResults: page }
+    }));
+    stream('otherstream');
+    stream(VIDEO_ID, {});
+    await env.press(D(K.comments));
+    t(n('precondition: with no chat taken out of this video the button there is pressed'), env.clicks.join() === 'save' && env.toasts() === '', env.clicks.join() + ' ' + env.toasts());
+    stream(VIDEO_ID);
+    await env.press(D(K.comments));
+    t(n('a live stream with Live chat on Hidden: a message says so, and no button is pressed'),
+      env.toasts() === 'Live chat is hidden in the settings' && env.clicks.join() === 'save' && env.backs() === 0, env.toasts() + ' ' + env.clicks.join());
+    // YouTube asks for the next video's page before this one ends.
+    stream('nextstream1');
+    await env.press(D(K.comments));
+    t(n('...also after the answer of the next stream has come'), env.toasts() === 'Live chat is hidden in the settings' && env.clicks.join() === 'save', env.toasts());
+    // Set back to Shown over the stream: it is still without its chat, but not because of the settings any more.
+    const hidden = async (on) => {
+      setting(env.win, 'hideLiveChat').set(on);
+      await wait(600); // the settings do not close in their first half second
+      env.win.foxtended_showOptionsPanel(false);
+    };
+    await hidden(false);
+    await env.press(D(K.comments));
+    t(n('...set back to Shown: it comes with the next video'), env.toasts() === 'Live chat comes with the next video' && env.clicks.join() === 'save', env.toasts() + ' ' + env.clicks.join());
+    await hidden(true);
+    // The same stream opened again with Live chat on Shown has its button.
+    env.doc.querySelector('ytlr-button').remove();
+    const toggle = env.doc.querySelector('ytlr-app').appendChild(env.doc.createElement('ytlr-live-chat-toggle-button'));
+    toggle.appendChild(env.doc.createElement('yt-button-container'));
+    env.byHtml('ytlr-live-chat-toggle-button yt-button-container', 'chat');
+    await env.press(D(K.comments));
+    await wait(300); // its message comes a quarter of a second after the press
+    t(n('...opened again with its chat: the button of the chat is pressed'), env.clicks.join() === 'save,chat' && env.toasts() === 'Live Chat: OFF', env.clicks.join() + ' ' + env.toasts());
+    toggle.remove();
+    await env.press(D(K.comments));
+    t(n('...and without that button the message is there again'), env.toasts() === 'Live chat is hidden in the settings' && env.clicks.join() === 'save,chat', env.toasts());
+    // With comments beside the chat they open, however their button is known.
+    const labelled = env.doc.querySelector('ytlr-app').appendChild(env.doc.createElement('yt-button-container'));
+    labelled.setAttribute('aria-label', 'Comments');
+    env.byHtml('yt-button-container', 'labelled');
+    await env.press(D(K.comments));
+    t(n('...with a button labelled Comments: that one'), env.clicks.join() === 'save,chat,labelled' && env.toasts() === '', env.clicks.join() + ' ' + env.toasts());
+    labelled.remove();
+    env.playerButton({ icon: { iconType: 'COMMENT' } }, 'comments');
+    await env.press(D(K.comments));
+    t(n('...with one known by its icon: that one'), env.clicks.join() === 'save,chat,labelled,comments' && env.toasts() === '', env.clicks.join() + ' ' + env.toasts());
+    t(n('live chat hidden: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
   {
     const env = await boot();

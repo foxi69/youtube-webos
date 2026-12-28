@@ -71,7 +71,7 @@ run(async () => {
     t(n('...once'), sent === '', sent);
     sent = await after(() => { setting(win, 'removeGlobalShorts').click(); setting(win, 'removeGlobalShorts').click(); });
     t(n('switched there and back: nothing'), sent === '', sent);
-    sent = await after(() => { setting(win, 'hideEndcards').click(); setting(win, 'forceQuality').step(); setting(win, 'seekStep').step(); });
+    sent = await after(() => { setting(win, 'hideEndcards').click(); setting(win, 'hideLiveChat').click(); setting(win, 'forceQuality').step(); setting(win, 'seekStep').step(); });
     t(n('settings of the player: nothing'), sent === '', sent);
     sent = await after(() => setting(win, 'thumbnailQuality').step());
     t(n('Sharper thumbnails from Fast to Smooth: loaded again'), sent === RELOADED && setting(win, 'thumbnailQuality').value === 'Smooth', sent);

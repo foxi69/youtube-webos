@@ -1,5 +1,5 @@
 import { configRead, configAddChangeListener } from './config.js';
-import { isWatchPage, getVideo, SELECTORS } from './utils.js';
+import { isWatchPage, getVideo, localTimeFormat, SELECTORS } from './utils.js';
 import { formatTime } from './sponsorblock-labels.js';
 import './time-remaining.css';
 
@@ -24,17 +24,24 @@ import './time-remaining.css';
  * the controls come up on a key press, the text is looked at again 100 ms
  * after one, so a duration rebuilt as they come up is not left without it for
  * up to a second. A live stream has no end, so it shows nothing.
+ *
+ * At normal speed the time left is in whole seconds, as YouTube writes the
+ * time played and the length beside it, and is made just after the video's own
+ * second changes, so the two add up to the length.
  */
 
 const DURATION_SELECTOR = '[idomkey="time-label"] [idomkey="duration"]';
 const ATTR = 'data-foxtended-remaining';
 const BAR_SELECTOR = 'ytlr-progress-bar, ytlr-multi-markers-player-bar-renderer';
 const TICK_MS = 1000;
+// YouTube writes the time played anew at a timeupdate, up to 250 ms into the second.
+const INTO_SECOND_MS = 100;
 
 let host = null; // the duration element carrying our attribute
 let text = '';
 let timer = null;
-let endFormatter = null;
+let seenAt = 0; // the video's time at the last tick
+let formatEndTime = null;
 
 /** Puts `next` on `el` (none: takes it off), and off any duration it was on before. */
 function write(next, el) {
@@ -58,9 +65,8 @@ function controlsVisible() {
 }
 
 function formatEnd(ms) {
-  // Intl is in Chrome 24+, so on webOS 3 too.
-  if (!endFormatter) endFormatter = new Intl.DateTimeFormat(navigator.language, { hour: 'numeric', minute: 'numeric' });
-  return endFormatter.format(new Date(ms));
+  if (!formatEndTime) formatEndTime = localTimeFormat({ hour: 'numeric', minute: 'numeric' }, configRead('clockHours'));
+  return formatEndTime(ms);
 }
 
 /**
@@ -71,7 +77,7 @@ export function buildText(duration, currentTime, playbackRate, now, mode = 'both
   if (!(duration > 0) || !isFinite(duration) || isNaN(currentTime)) return '';
   const remaining = Math.max(0, duration - currentTime) / (playbackRate > 0 ? playbackRate : 1);
   const parts = [];
-  if (mode !== 'end') parts.push(`-${formatTime(remaining)}`);
+  if (mode !== 'end') parts.push(`-${formatTime(playbackRate === 1 ? Math.floor(duration) - Math.floor(currentTime) : remaining)}`);
   if (mode !== 'remaining') parts.push(`ends ${formatEnd(now + remaining * 1000)}`);
   return parts.join(' · ');
 }
@@ -100,13 +106,23 @@ function tick() {
     : '', el);
 }
 
+/** A tick a second, each moved to just after the start of a second of a video at normal speed. */
+function run() {
+  const video = getVideo();
+  const at = video && video.playbackRate === 1 ? video.currentTime : seenAt;
+  // Not while it stands still (paused, waiting for data): the next second does not come.
+  const late = Math.abs(at - seenAt) > 0 ? at % 1 * 1000 - INTO_SECOND_MS : 0;
+  seenAt = at;
+  timer = setTimeout(run, TICK_MS - late);
+  tick();
+}
+
 function sync() {
   const on = configRead('timeRemainingMode') !== 'off' && isWatchPage() && !document.hidden;
   if (on && !timer) {
-    timer = setInterval(tick, TICK_MS);
-    tick();
+    run();
   } else if (!on && timer) {
-    clearInterval(timer);
+    clearTimeout(timer);
     timer = null;
     write('');
   }
@@ -118,6 +134,10 @@ document.addEventListener('visibilitychange', sync);
 // From one shown mode to another the timer keeps running: the text changes at once.
 configAddChangeListener('timeRemainingMode', () => {
   sync();
+  if (timer) tick();
+});
+configAddChangeListener('clockHours', () => {
+  formatEndTime = null;
   if (timer) tick();
 });
 // A key brings the controls up, and YouTube may rebuild the duration as they

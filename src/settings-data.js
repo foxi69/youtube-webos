@@ -5,7 +5,7 @@
  * config.js.
  */
 import {
-  aiVideoModes, clockBackgroundModes, clockModes, configGetDefault, configRead, dearrowThumbnailFallbacks,
+  aiVideoModes, clockBackgroundModes, clockHourModes, clockModes, configGetDefault, configRead, dearrowThumbnailFallbacks,
   dearrowTitleFormats, forceQualityModes, logoStyles, maxVideoAgeModes, minVideoLengthModes, sbMinSegmentLengthModes,
   sbModes, sbModesHighlight, searchDurationModes, searchFeatureModes, searchTypeModes, searchUploadDateModes,
   seekStepModes, shortcutActions, startPageModes, subtitleBackgroundModes, subtitleDelayModes, subtitleOpacityModes,
@@ -120,6 +120,7 @@ export const TOPICS = [
       ['enableReturnYouTubeDislike', 'Brings the number back. The id of every video you open goes to Return YouTube Dislike.'],
       ['hideEndcards', 'The video tiles that cover the picture in the last seconds.'],
       ['hidePromoButtons', "Three buttons in the player's row.", 'next video'],
+      ['hideLiveChat', "The viewers' messages over a live stream. Hidden, the TV does not load them either.", 'next video'],
       ['shrinkVideoBesideMenus', 'The video gets smaller and plays on next to the comments and menus, not behind them.'],
       ['searchOverVideo', 'Yellow opens the search and the video plays on behind it. Yellow again returns to the video.'],
       ['openCommentsAtEnd', 'Opens the comments when the video is over. Only with autoplay off.'],
@@ -200,6 +201,7 @@ export const TOPICS = [
       ['logoStyle', 'The logo at the top of every page.'],
       'Clock',
       ['clockMode', 'Shows the time in the corner.'],
+      ['clockHours', "For the clock, and for the time a video ends. The TV's language decides, unless you pick."],
       ['clockDuringPlayback', 'Keeps the clock on the screen while a video plays.'],
       ['clockHiddenInMenus', 'Hides the clock on Home, Search and the other pages. It shows only with a video.'],
       ['showWatchTime', 'Beside the clock: how long videos have played since the app started.'],
@@ -271,13 +273,14 @@ const TABLES = {
   subtitleOpacity: subtitleOpacityModes, seekStep: seekStepModes, timeRemainingMode: timeRemainingModes,
   sbMinSegmentLength: sbMinSegmentLengthModes, sbMode_highlight: sbModesHighlight,
   dearrowTitleFormatting: titleFormatChoices(dearrowTitleFormats), dearrowThumbnailFallback: dearrowThumbnailFallbacks,
-  uiTheme: uiThemes, logoStyle: logoStyles, clockMode: clockModes, clockBackground: clockBackgroundModes
+  uiTheme: uiThemes, logoStyle: logoStyles, clockMode: clockModes, clockHours: clockHourModes,
+  clockBackground: clockBackgroundModes
 };
 
 // Switches that take something away say so; the two named "disable..." are shown the right way round.
 const HIDES = ['enableAdBlock', 'removeGlobalShorts', 'removeLiveVideos', 'removeUpcomingVideos', 'removeMembersOnly',
   'removeMixes', 'removeTopLiveGames', 'removeMostRelevant', 'hideRecommendedVideos', 'hideWatchedVideos',
-  'hideDuplicateVideos', 'hideEndcards', 'hidePromoButtons'];
+  'hideDuplicateVideos', 'hideEndcards', 'hidePromoButtons', 'hideLiveChat'];
 const REVERSED = ['disableNotifications', 'disableAnimations'];
 
 function percents(from, to, by) {
@@ -337,6 +340,7 @@ export function needOf(row) {
   if (scene === 'dearrow' && key !== 'enableDeArrow' && !configRead('enableDeArrow')) return 'Turn on DeArrow first.';
   if (key === 'dearrowThumbnailFallback' && !configRead('dearrowCrowdThumbnails')) return 'Turn on Better pictures first.';
   if (['clockDuringPlayback', 'clockHiddenInMenus', 'showWatchTime', 'clockBackground'].indexOf(key) !== -1 && configRead('clockMode') === 'off') return 'Turn on the clock first.';
+  if (key === 'clockHours' && configRead('clockMode') === 'off' && ['end', 'both'].indexOf(configRead('timeRemainingMode')) === -1) return 'Turn on the clock first, or Ends at under Player.';
   if ((key === 'enablePlaybackSpeed' || key === 'rememberPlaybackSpeed') && !speedRuns()) return 'Not on this TV.';
   if (key === 'rememberPlaybackSpeed' && !configRead('enablePlaybackSpeed')) return 'Turn on the speed menu first.';
   if (key === 'videoShelfOpacity' && !configRead('enableOledCareMode')) return 'Turn on OLED care first.';

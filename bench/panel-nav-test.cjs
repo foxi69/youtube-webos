@@ -387,7 +387,7 @@ run(async () => {
   // These work in the background: there is nothing to see.
   const UNSEEN = ['sbReportSkips', 'perAccountSettings', 'enableTrackingBlock', 'blockWebosCast', 'checkForUpdates'];
   // How many drawings the choices share: the same picture is right for some, as Off and Max are both 2160p60 here.
-  const SHARED = { minVideoLength: 4, maxVideoAge: 2, forceQuality: 6, subtitlesAtStart: 2, subtitleTranslateLang: 6, subtitleTextColor: 8 };
+  const SHARED = { minVideoLength: 4, maxVideoAge: 2, forceQuality: 6, subtitlesAtStart: 2, subtitleTranslateLang: 6, subtitleTextColor: 8, clockHours: 2 };
   const bare = [];
   const still = [];
   let walked = 0;
@@ -456,7 +456,7 @@ run(async () => {
     `${walked} ${bare.join()} left out: ${dead.join()}`);
   t(n('...and it changes with the choice, but for what works unseen'), !still.length, still.join());
 
-  for (const [topic, main, key, seen] of [['Appearance', 'clockMode', 'clockBackground', /20:15/], ['DeArrow', 'enableDeArrow', 'dearrowCrowdTitles', /With DeArrow/], ['SponsorBlock', 'enableSponsorBlock', 'sbMode_sponsor', /skipped/]]) {
+  for (const [topic, main, key, seen] of [['Appearance', 'clockMode', 'clockBackground', /8:15 PM/], ['Appearance', 'clockMode', 'clockHours', /8:15 PM/], ['DeArrow', 'enableDeArrow', 'dearrowCrowdTitles', /With DeArrow/], ['SponsorBlock', 'enableSponsorBlock', 'sbMode_sponsor', /skipped/]]) {
     const other = setting(win, main);
     const was = other.value;
     if (main === 'clockMode') other.pick('Off'); else other.set(false);
@@ -464,6 +464,26 @@ run(async () => {
     await wait(250);
     t(n(`${key}, greyed out: its drawing still shows what it does`), lit().classList.contains('dead') && seen.test(drawing()), drawing().slice(-300));
     if (main === 'clockMode') other.pick(was); else other.set(/On/.test(was));
+  }
+
+  // 12 or 24 hours: the time in the drawings, of the clock and of a video's end.
+  {
+    const rows = ['clockMode', 'clockHours', 'timeRemainingMode'].map((key) => setting(win, key));
+    const was = rows.map((row) => row.value);
+    rows[0].pick('Date and time');
+    for (const [hours, clock, end] of [['12 hours', '18 Dec, 8:15 PM<', 'ends at 8:26 PM<'], ['24 hours', '18 Dec, 20:15<', 'ends at 20:26<']]) {
+      rows[1].pick(hours);
+      goTo('Appearance', 'clockHours');
+      await wait(250);
+      t(n(`${hours}: the clock's drawing has them`), drawing().includes(clock), drawing().slice(0, 900));
+      for (const [left, before] of [['Ends at', '>'], ['Both', '>10:42 left, ']]) {
+        rows[2].pick(left);
+        goTo('Player', 'timeRemainingMode');
+        await wait(250);
+        t(n(`...and the one of ${left}`), drawing().includes(before + end), drawing().slice(-300));
+      }
+    }
+    for (const i of [2, 1, 0]) rows[i].pick(was[i]);
   }
 
   {

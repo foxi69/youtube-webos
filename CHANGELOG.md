@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Added
 
++ **Live chat** (*Settings, Player*, *Shown* by default): on *Hidden*, a live stream opens without its chat and without the button for it. The whole picture is free, and the TV no longer asks for new messages every few seconds. *Comments* on a button of the remote then says that the chat is hidden (TV test soon).
++ **12 or 24 hours** (*Settings, Appearance*, *As the TV* by default): the clock in the corner and the time a video ends in *12 hours* or *24 hours*, whatever language the TV is set to.
 + *Translate to* (*Settings, Subtitles*) has 15 more languages: Catalan, Estonian, Latvian, Lithuanian, Hebrew, Persian, Urdu, Bengali, Tamil, Telugu, Malay, Filipino, Traditional Chinese, Swahili and Afrikaans.
 
 ## Changed
@@ -19,6 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Translate to* (*Settings, Subtitles*): when YouTube refuses to translate, the subtitles in the original language show instead, and a message says so. Before, there were none at all. With *When a video starts* on *Translated*, videos start with the original ones for the next hour; a translated track you pick in YouTube's menu is always asked for (TV test soon).
 + *AI videos* (*Settings, Home feed*): on *Marked*, a video already found to be AI has its badge at once, and the app asks YouTube about it again after a week, not at every start. On *Hidden*, it stays out of the Shorts player too. The ones found so far are looked up once more. The badge no longer shows on the wrong video for a moment while you move along a row.
 + *More in the long-press menu* (*Settings, Browsing*): after "Not interested", "Don't recommend channel" or "Block channel" the video goes from the page at once. After "Block channel" it stays on the channel's own page and in playlists.
++ *Dislike count* (*Settings, Player*) is cut and not rounded, as YouTube does with the likes beside it: 4.3K, 12K, 1.9M. The same counts read 4.4k, 12.9k and 2m. When Return YouTube Dislike answers without a count, a dash stays there, not a 0.
++ *Most replayed graph* (*Settings, Player*): a short peak is drawn at its full height. It stood up to a quarter too low.
 + The settings: each topic opens on the row you left it on, as long as the app runs. It went back to its first row each time. Each change you make takes the TV less work, as the screen is drawn once for it, not twice.
 + *Look by itself* (*Settings, App*): the app also looks for an update when it comes back from the background, still once a day at most. It only did so when it started, so a TV that keeps the app open for days never told you of a new version.
 
@@ -71,6 +75,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Translate to* (*Settings, Subtitles*): the translation is made from the uploaded subtitles in the language spoken, else from the uploaded English ones, and from automatic ones last. On a video that is also dubbed, only those for the sound it starts with count. It was made from the first uploaded ones in the list, whatever their language, or from the dub's words while the original sound played.
 + *Delay* (*Settings, Subtitles*) set to earlier: a line at the start of the video that is over by then no longer stays on the screen for 5 seconds, and the words of the first automatic line come in step with the sound.
 + *Subtitles* with a button of the remote, while *Translate to* (*Settings, Subtitles*) is *Off* and YouTube's player has no choice of its own: on a TV set to Traditional Chinese, Norwegian or Hebrew it turns on the video's subtitles in that language. It could turn on others.
++ webOS 3 and 4: *Clock* (*Settings, Appearance*) and the time a video ends show the TV's own time. In a country that has changed its time since 2016 they could be an hour off: in Türkiye the clock was an hour behind all winter. Checked in the app's own tests, not on a TV.
++ *Time left* (*Settings, Player*): at normal speed the time played and the time left add up to the video's length. They were often a second out.
++ *Best quality* (*Settings, Picture and sound*): *Up to 480p* no longer leaves out the 480p of some upright videos, nor *Up to 2160p* the 2160p of some 360° ones. They played a step lower.
++ *Original language* (*Settings, Picture and sound*): Shorts play in their own language too. They stayed dubbed.
 + Links to a video from a phone, another app or home automation (youtu.be, m.youtube.com, vnd.youtube, a Short, a live stream) open the video, with its playlist or its start time. Most of them opened Home. A video or a voice search asked for while the app still waits for the internet opens once the TV is online. It could end on YouTube's error page, or on Home when the app's icon was pressed meanwhile (TV test soon).
 + An update installs the newest version: when the last look is more than ten minutes old, or the last installation failed, the app looks it up again first. It could install an older one, or the same broken package again and again. *App version* (*Settings, App*) and the "Update available" window show the same installation and how far it is; when the Homebrew Channel is silent for two minutes, a message says so and you can try again.
 + "Update available" and What's new: an OK meant for YouTube, pressed or held just as the window comes, no longer starts the update or closes the notes. The window opens once no button was pressed for two seconds.

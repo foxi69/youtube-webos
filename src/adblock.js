@@ -88,6 +88,7 @@ const CONFIG_KEYS = {
   EMOJI_FIX: 'enableLegacyEmojiFix',
   ENDCARDS: 'hideEndcards',
   PROMO_BUTTONS: 'hidePromoButtons',
+  LIVE_CHAT: 'hideLiveChat',
   THUMBNAILS: 'thumbnailQuality',
   // "Are you still watching?" is one of the nag screens this switch bypasses.
   NAG_SCREENS: 'enableAutoLogin',
@@ -264,8 +265,8 @@ const cfgSnapshot = configGetAll();
 // preview fix run before them.
 let anyResponseFilterEnabled = false;
 // The filters the fallback walk of an unrecognized response serves: all but
-// the player-format ones (dropUpscaled, maxVideoLines), which act on the
-// player response only.
+// the player-format ones (dropUpscaled, maxVideoLines) and the live chat's,
+// which act on the player's and the watch page's response only.
 let fallbackFiltersEnabled = false;
 let cfgEmojiFixEffective = false;
 
@@ -288,6 +289,7 @@ const cfgFlags = {
   enableLegacyEmojiFix: false,
   hideEndcards: false,
   hidePromoButtons: false,
+  hideLiveChat: false,
   upgradeThumbnails: false,
   removeYouThere: false,
   disableAutoCaptions: false,
@@ -398,6 +400,7 @@ function recomputeFilterFlags() {
   cfgFlags.enableLegacyEmojiFix = cfgEmojiFixEffective;
   cfgFlags.hideEndcards = !!cfgSnapshot[CONFIG_KEYS.ENDCARDS];
   cfgFlags.hidePromoButtons = !!cfgSnapshot[CONFIG_KEYS.PROMO_BUTTONS];
+  cfgFlags.hideLiveChat = !!cfgSnapshot[CONFIG_KEYS.LIVE_CHAT];
   cfgFlags.upgradeThumbnails = (cfgSnapshot[CONFIG_KEYS.THUMBNAILS] || 'off') !== 'off';
   cfgFlags.removeYouThere = !!cfgSnapshot[CONFIG_KEYS.NAG_SCREENS];
   // Translated as well: only the translated subtitles, never YouTube's own
@@ -457,7 +460,7 @@ function recomputeFilterFlags() {
     cfgFlags.decorateItems ||
     cfgFlags.deArrow
   );
-  anyResponseFilterEnabled = fallbackFiltersEnabled || cfgFlags.dropUpscaled || cfgFlags.maxVideoLines > 0;
+  anyResponseFilterEnabled = fallbackFiltersEnabled || cfgFlags.hideLiveChat || cfgFlags.dropUpscaled || cfgFlags.maxVideoLines > 0;
 
   Object.assign(cfgFlagsNoEmoji, cfgFlags);
   cfgFlagsNoEmoji.enableLegacyEmojiFix = false;
@@ -478,7 +481,7 @@ for (const k of Object.values(CONFIG_KEYS)) {
 }
 
 // The flags that change only a video, the player or the left menu.
-const NOT_FOR_LISTS = ['enableTrackingBlock', 'hideEndcards', 'hidePromoButtons', 'removeYouThere', 'disableAutoCaptions',
+const NOT_FOR_LISTS = ['enableTrackingBlock', 'hideEndcards', 'hidePromoButtons', 'hideLiveChat', 'removeYouThere', 'disableAutoCaptions',
   'forceOriginalAudio', 'dropUpscaled', 'maxVideoLines', 'sidebar'];
 
 /** What the settings make of a page that lists videos, as text: another one, and the pages YouTube keeps are out of date. */
@@ -961,9 +964,14 @@ function filterResponse(data, text) {
   if (flags.hideDuplicates && listsFilterHere) countRepeatsIn(data, text);
 
   if (isShortsPage() && responseType && IGNORE_ON_SHORTS.has(responseType)) {
-    // The Shorts player gets these unfiltered, but their titles, comments
-    // and descriptions still need the emoji wrapped on webOS 3 and 4, or
-    // they render as boxes there (NicholasBly/youtube-webos#74).
+    // The Shorts player gets these unfiltered. A dubbed Short still plays in
+    // the language of its own where that is asked for.
+    if (flags.forceOriginalAudio && responseType === 'PLAYER') {
+      keepOriginalAudio(data);
+      keepOriginalAudio(data.playerResponse);
+    }
+    // Their titles, comments and descriptions still need the emoji wrapped on
+    // webOS 3 and 4, or they render as boxes there (NicholasBly/youtube-webos#74).
     if (flags.enableLegacyEmojiFix) {
       applySchemaFilters(data, responseType, cfgFlagsEmojiOnly);
       if (data.frameworkUpdates) walkAndProcess(data.frameworkUpdates, 20);
@@ -1114,7 +1122,8 @@ function applySchemaFilters(data, responseType, config) {
       if (config.hideEndcards) {
         removeEndcardsOptimized(data);
       }
-      if (config.hidePromoButtons) removePromoButtons(data);
+      if (config.hidePromoButtons) removePlayerButtons(data, PROMO_BUTTON_RE);
+      if (config.hideLiveChat && responseType === 'NEXT') removeLiveChat(data);
       if (config.removeYouThere) removeYouThere(data);
       if (config.disableAutoCaptions && responseType === 'PLAYER') disableAutoCaptions(data);
       if (config.forceOriginalAudio) {
@@ -1875,14 +1884,37 @@ function clearArrayIfExists(obj, key) {
 // YOUCHAT is the Ask button. All three seen in YouTube's TV responses (2026-12-15).
 const PROMO_BUTTON_RE = /^TRANSPORT_CONTROLS_BUTTON_TYPE_(?:YOUCHAT_BUTTON|SUPER_THANKS|SHOPPING)$/;
 
-/** Hide the Ask, Super Thanks and Shopping Buttons: takes them out of the player's button row. */
-function removePromoButtons(data) {
+/** Takes the buttons whose type matches out of the player's button row. */
+function removePlayerButtons(data, type) {
   const controls = (data.transportControls || data.playerOverlays?.playerOverlayRenderer?.transportControls)?.transportControlsRenderer;
   if (!controls) return;
   // Signed in they come in `engagementActions`, signed out in `buttons`, with all the rest.
   for (const key of Object.keys(controls)) {
-    if (Array.isArray(controls[key])) controls[key] = controls[key].filter((action) => !PROMO_BUTTON_RE.test(action?.type));
+    if (Array.isArray(controls[key])) controls[key] = controls[key].filter((action) => !type.test(action?.type));
   }
+}
+
+const CHAT_BUTTON_RE = /^TRANSPORT_CONTROLS_BUTTON_TYPE_LIVE_CHAT_BUTTON$/;
+// The videos whose chat was taken out (isChatHidden).
+const chatHiddenOn = new Set();
+
+/**
+ * Live chat, Hidden: a live stream's page as YouTube sends it for one whose
+ * owner has the chat off, with neither the chat nor its button. YouTube then
+ * does not ask for the messages, which it does every few seconds otherwise.
+ */
+function removeLiveChat(data) {
+  const page = data.contents.singleColumnWatchNextResults;
+  if (page.conversationBar?.liveChatRenderer) {
+    delete page.conversationBar;
+    chatHiddenOn.add(data.currentVideoEndpoint?.watchEndpoint?.videoId);
+  }
+  removePlayerButtons(data, CHAT_BUTTON_RE);
+}
+
+/** Whether a video's page came with a live chat that was taken out of it. */
+export function isChatHidden(videoId) {
+  return chatHiddenOn.has(videoId);
 }
 
 function removeEndcardsOptimized(data) {
@@ -2082,19 +2114,22 @@ function isUpscaledFormat(format) {
 }
 
 /**
- * A video format's size in lines, as YouTube labels it, or 0: a landscape one
- * by its 16:9 height (a 21:9 2560x1072 is 1440p, a 4:3 1440x1080 is 1080p),
- * a vertical one by its short side (1080x1920 and 1080x2400 are 1080p).
- * A size or label of another shape counts as not known (0), not an error
+ * A video format's size in lines, or 0: the number in YouTube's own label for
+ * it ("1080p60", a 360° video's "2160s"), which need not be a side of the
+ * picture: an upright 608x1080 is 480p. One without a label goes by its size: a
+ * landscape one by its 16:9 height (a 21:9 2560x1072 is 1440p, a 4:3 1440x1080
+ * is 1080p), a vertical one by its short side (1080x1920 and 1080x2400 are
+ * 1080p). A label or size of another shape counts as not known (0), not an error
  * that would stop the response's other filters.
  */
 const sizeOf = (v) => (typeof v === 'number' || typeof v === 'string' ? Number(v) || 0 : 0);
 function formatLines(format) {
+  const match = /(\d{3,4})[ps]/.exec(typeof format.qualityLabel === 'string' ? format.qualityLabel : '');
+  if (match) return Number(match[1]);
   const w = sizeOf(format.width);
   const h = sizeOf(format.height);
   if (w > 0 && h > 0) return h > w ? w : Math.max(h, Math.round((w * 9) / 16));
-  const match = /(\d{3,4})p/.exec(typeof format.qualityLabel === 'string' ? format.qualityLabel : '');
-  return match ? Number(match[1]) : 0;
+  return 0;
 }
 
 const isVideoFormat = (format) => !!format && typeof format.mimeType === 'string' && format.mimeType.indexOf('video/') === 0;

@@ -360,8 +360,8 @@ buttons play no preview, as YouTube opens its video 8 s into one.
 | **Sound only saves data** | In sound-only mode the picture is not downloaded either. Works at normal speed. | Off |
 
 **Best quality** plays the best quality the video has. With *Up to*, it plays the best up to that size:
-- The bigger qualities are left out, so YouTube's own adaptive stream stays under the limit too. A landscape video counts by its 16:9 height, a
-  vertical one by its short side.
+- The bigger qualities are left out, so YouTube's own adaptive stream stays under the limit too. Each counts by the number YouTube gives it: an
+  upright video's 608x1080 is 480p.
 - A change applies at once, to the playing video too. Raised above the limit the video loaded under, the video is loaded again where it is; a
   paused one when it plays on.
 - It is no hard limit: a video with nothing that small (Up to 480p on a video of 720p and 1080p) keeps all its qualities, rather than play no
@@ -422,6 +422,7 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 | **Dislike count** | Brings the number back. The id of every video you open goes to Return YouTube Dislike. | Off |
 | **End cards** | The video tiles that cover the picture in the last seconds. | Shown |
 | **Ask, Thanks, Shopping** | Three buttons in the player's row. Applies from the next video. | Shown |
+| **Live chat** | The viewers' messages over a live stream. Hidden, the TV does not load them either. Applies from the next video. | Shown |
 | **Shrink beside menus** | The video gets smaller and plays on next to the comments and menus, not behind them. | Off |
 | **Search over the video** | Yellow opens YouTube's search and the video plays on, darkened, behind it and its results. Yellow again returns to the video. Previews of the results stay off meanwhile, and SponsorBlock waits until you are back. | Off |
 | **Comments at the end** | Opens the comments when the video is over. Only with autoplay off. | Off |
@@ -527,6 +528,7 @@ The actions are listed under [Remote control](#-remote-control).
 | **Animations** | Off makes the menus feel quicker on an old TV. | On |
 | **YouTube logo** | The logo at the top of every page. *As in YouTube, Premium, Hidden* | As in YouTube |
 | **Clock** | Shows the time in the corner. *Off, Time, Date and time, Short day, date, time, Full day, date, time* | Off |
+| **12 or 24 hours** | For the clock, and for the time a video ends. The TV's language decides, unless you pick. Needs the clock, or *Ends at* under *Player*. *As the TV, 12 hours, 24 hours* | As the TV |
 | **Also during a video** | Keeps the clock on the screen while a video plays. Needs the clock. | Off |
 | **Not in the menus** | Hides the clock on Home, Search and the other pages. It shows only with a video. Needs the clock. | Off |
 | **Time watched** | Beside the clock: how long videos have played since the app started. Needs the clock. | Off |

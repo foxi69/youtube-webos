@@ -49,15 +49,22 @@ function dislikeLabel() {
   return DISLIKE_LABELS[lang] || DISLIKE_LABELS[lang.split(/[-_]/)[0]] || 'Dislikes';
 }
 
-// "4,3 E" in Hungarian, as YouTube writes its like count. Only where the
-// browser has compact number formatting (not webOS 3-6) and not in English,
-// which keeps the "4.3k" form below.
+// "4,3 E" in Hungarian, as YouTube writes its like count: cut, not rounded
+// (formatNumber). Only where the browser has compact number formatting (webOS 6
+// and newer) and not in English, which keeps the "4.3K" form below.
 function compactFormat(num) {
   const lang = uiLang();
   if (lang.indexOf('en') === 0 || typeof Intl === 'undefined' || !Intl.NumberFormat) return null;
   try {
-    const nf = new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 1 });
-    return nf.resolvedOptions().notation === 'compact' ? nf.format(num) : null;
+    const nf = new Intl.NumberFormat(lang, { notation: 'compact' });
+    if (nf.resolvedOptions().notation !== 'compact') return null;
+    // The digits before the unit's word say where to cut. The units differ (ten
+    // thousands in Japanese), so they are counted on the power of ten below num,
+    // which has as many and is not rounded up to one more.
+    const digits = String(num).length;
+    const whole = nf.formatToParts(10 ** (digits - 1)).reduce((sum, part) => sum + (part.type === 'integer' ? part.value.length : 0), 0);
+    const step = 10 ** (digits - Math.max(2, whole));
+    return nf.format(Math.floor(num / step) * step);
   } catch {
     return null;
   }
@@ -215,7 +222,8 @@ class ReturnYouTubeDislike {
 
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
-      const dislikes = response.data?.dislikes || 0;
+      const dislikes = response.data?.dislikes;
+      if (!Number.isInteger(dislikes) || dislikes < 0) throw new Error('no count in the answer');
       dislikeCache.set(videoID, { dislikes, timestamp: Date.now() });
       if (dislikeCache.size > 50) dislikeCache.delete(dislikeCache.keys().next().value);
       if (isStale()) return;
@@ -795,16 +803,13 @@ class ReturnYouTubeDislike {
     }
   }
 
+  // As YouTube writes the likes beside it: one decimal below 10, none above,
+  // and cut, never rounded (49,781,834 views are "49M" in its answer).
   formatNumber(num) {
     const compact = compactFormat(num);
     if (compact) return compact;
-    // Rounded first, so a count just under a unit moves up to it: 999,950 is
-    // "1m", not "1000k".
-    const fmt = (value, unit) => value.toFixed(1).replace(/\.0$/, '') + unit;
-    if (num >= 1e6) return fmt(num / 1e6, 'm');
-    if (num >= 1e3) {
-      const k = Math.round(num / 100) / 10;
-      return k >= 1000 ? fmt(k / 1000, 'm') : fmt(k, 'k');
+    for (const [unit, letter] of [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']]) {
+      if (num >= unit) return (num < unit * 10 ? Math.floor(num * 10 / unit) / 10 : Math.floor(num / unit)) + letter;
     }
     return num.toString();
   }

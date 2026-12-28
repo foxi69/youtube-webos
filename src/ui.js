@@ -10,7 +10,7 @@ import { toggleChannelWhitelist, titleTrayChannel } from './sponsorblock-extras.
 import { formatTime } from './sponsorblock-labels.js';
 import { toggleAudioOnly } from './audio-only.js';
 import { sendKey, isPointerOk, REMOTE_KEYS, COLOR_CODE_MAP, isWatchPage, isShortsPage, isSearchPage, SELECTORS, getVideo, SYNTHETIC_KEY_FLAG, isSyntheticKeyEcho, isAutoplayOn, isGuestMode, isLiveStream, openVideoId, rendererChapterStarts, rendererChapters } from './utils.js';
-import { initTrackingBlock, destroyTrackingBlock, listSettings } from './adblock.js';
+import { initTrackingBlock, destroyTrackingBlock, isChatHidden, listSettings } from './adblock.js';
 import { dropKeptPages } from './page-store.js';
 import logoOrangeUrl from './icons/logo-orange.png';
 import logoBlueUrl from './icons/logo-blue.png';
@@ -1087,16 +1087,23 @@ function toggleSubtitlesLogic(player) {
 }
 
 function toggleCommentsLogic() {
-  const target = findPlayerButton(isCommentsButton) || resolveCached('comments', COMMENT_SELECTORS);
+  const chatTarget = document.querySelector('ytlr-live-chat-toggle-button yt-button-container, yt-button-container[aria-label="Live chat"]');
+  let target = findPlayerButton(isCommentsButton);
+  if (!target && !chatTarget && isChatHidden(openVideoId())) {
+    // The chat's button is gone from the row: the places in COMMENT_SELECTORS are another one's.
+    target = document.querySelector(END_COMMENT_SELECTORS);
+    if (!target) {
+      showNotification(configRead('hideLiveChat') ? 'Live chat is hidden in the settings' : 'Live chat comes with the next video');
+      return;
+    }
+  }
+  if (!target) target = resolveCached('comments', COMMENT_SELECTORS);
   let commBtn = target ? target.closest('yt-button-container, ytlr-button') : null;
   let isLiveChat = false;
 
-  if (!commBtn) {
-    const chatTarget = document.querySelector('ytlr-live-chat-toggle-button yt-button-container, yt-button-container[aria-label="Live chat"]');
-    if (chatTarget) {
-      commBtn = chatTarget;
-      isLiveChat = true;
-    }
+  if (!commBtn && chatTarget) {
+    commBtn = chatTarget;
+    isLiveChat = true;
   }
 
   const isBtnActive = commBtn && (commBtn.getAttribute('aria-pressed') === 'true' || commBtn.getAttribute('aria-selected') === 'true');

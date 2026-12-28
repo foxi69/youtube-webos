@@ -136,8 +136,43 @@ async function main() {
   // ---- graph ----
   const d = m.buildHeatmapPath(a);
   t('path starts at the bottom-left and closes along the bottom', /^M0,100L0,0L/.test(d) && /L1000,100Z$/.test(d), d);
-  t('path has one smoothing segment per gap', (d.match(/Q/g) || []).length === 2, d);
+  t('path has one smoothing segment per gap', (d.match(/[CQ]/g) || []).length === 2, d);
   t('path spans 0-1000 only', d.split(/[^\d.-]+/).filter(Boolean).every((n) => +n >= 0 && +n <= 1000), d);
+
+  // Where the line goes: 20 points a segment, a bend by its control points.
+  const line = (path) => {
+    const at = [];
+    let from = [0, 100];
+    for (const [, numbers] of path.matchAll(/[MLCQ]([^MLCQZ]*)/g)) {
+      const pulls = [from].concat(numbers.trim().split(' ').map((xy) => xy.split(',').map(Number)));
+      for (let k = 1; k <= 20; k++) {
+        let row = pulls;
+        while (row.length > 1) row = row.slice(1).map((b, i) => [0, 1].map((c) => row[i][c] + (b[c] - row[i][c]) * k / 20));
+        at.push(row[0]);
+      }
+      from = pulls[pulls.length - 1];
+    }
+    return at;
+  };
+  const graph = (values, lengths) => {
+    let start = 0;
+    return line(m.buildHeatmapPath(values.map((value, i) => {
+      const duration = lengths ? lengths[i] : 10;
+      start += duration;
+      return { start: start - duration, duration, value };
+    })));
+  };
+  // The parts' middles at 100, 300, ... of 1000, their values downwards from 100.
+  const uneven = [0.2, 0.9, 0.3, 0.6, 0.5];
+  const bends = graph(uneven);
+  const missed = uneven.filter((v, i) => !bends.some((p) => Math.abs(p[0] - (100 + i * 200)) < 0.01 && Math.abs(p[1] - (100 - v * 100)) < 0.01));
+  t('the line goes through the middle of each marker, at its value', missed.length === 0, 'not through ' + missed.join());
+  const top = (points) => Math.min(...points.map((p) => p[1])).toFixed(1);
+  t('a peak of one marker is as high as its value', top(graph([0, 0, 1, 0, 0])) === '0.0', top(graph([0, 0, 1, 0, 0])) + ' of 100 below the top');
+  const flat = graph([0, 1, 1, 0, 0, 1]);
+  t('it stays in the box beside steep parts', flat.every((p) => p[1] >= 0 && p[1] <= 100), JSON.stringify(flat.filter((p) => p[1] < 0 || p[1] > 100)));
+  const along = graph([0.5, 0.1, 0.9, 0.2, 0.4], [1, 90, 1, 1, 60]);
+  t('it never runs back, with markers of any length', along.every((p, i) => i === 0 || p[0] >= along[i - 1][0]), JSON.stringify(along));
   const uri = m.buildHeatmapUri(a, 6.42);
   t('uri is an SVG data URI without raw quotes or spaces',
     uri.indexOf('data:image/svg+xml,') === 0 && !/["' ]/.test(uri.slice(19)), uri.slice(0, 80));

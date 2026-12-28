@@ -72,6 +72,13 @@ export const clockModes = {
   fulldaydatetime: 'Full day, date, time'
 };
 
+/** The hours of the clock, and of the time a video ends. */
+export const clockHourModes = {
+  tv: 'As the TV',
+  '12h': '12 hours',
+  '24h': '24 hours'
+};
+
 /** The clock's box: the see-through dark grey, or the old faint one. */
 export const clockBackgroundModes = {
   glass: 'Glass',
@@ -472,6 +479,8 @@ const configOptions = new Map([
   ['sbMode_highlight', { default: 'seek_bar', desc: 'Highlight' }],
   ['hideEndcards', { default: false, desc: 'End cards' }],
   ['hidePromoButtons', { default: false, desc: 'Ask, Thanks, Shopping' }],
+  // The chat taken out of a live stream's page, so that YouTube never loads it (adblock.js).
+  ['hideLiveChat', { default: false, desc: 'Live chat' }],
   // ui.js: the comments panel at the end of a watched video, autoplay off only.
   ['openCommentsAtEnd', { default: false, desc: 'Comments at the end' }],
   // The player responses say whether subtitles start on; this says off.
@@ -508,6 +517,7 @@ const configOptions = new Map([
   ['autoSelectAccount', { default: true, desc: 'Sign in by itself' }],
   ['logoStyle', { default: 'default', desc: 'YouTube logo' }],
   ['clockMode', { default: 'off', desc: 'Clock' }],
+  ['clockHours', { default: 'tv', desc: '12 or 24 hours' }],
   ['clockDuringPlayback', { default: false, desc: 'Also during a video' }],
   ['clockHiddenInMenus', { default: false, desc: 'Not in the menus' }],
   // How long videos have played since the app started, after the time (watch-time.js).

@@ -43,8 +43,14 @@ const SR = 'CgcKAnNyEgEx';
 const SR_AFTER_OTHER = b64url('\n\u0009\n\u0002ab\u0012\u0003xyz' + '\n\u0007\n\u0002sr\u0012\u00011');
 const NOT_SR = b64url('\n\u0007\n\u0002sr\u0012\u00010');
 
+// A size's level, as YouTube's player tells it: one up to 1.3 times as big still counts to it.
+const LEVELS = [4320, 2880, 2160, 1440, 1080, 720, 480, 360, 240, 144];
+const levelOf = (w, h) => {
+  const smaller = LEVELS.findIndex((lines) => Math.max(w, h) >= Math.floor(lines * 16 / 9) * 1.3 || Math.min(w, h) >= lines * 1.3);
+  return smaller === -1 ? 144 : LEVELS[Math.max(smaller - 1, 0)];
+};
 const video = (itag, w, h, xtags) => {
-  const f = { itag, mimeType: 'video/webm; codecs="vp9"', width: w, height: h, qualityLabel: Math.min(w, h) + 'p' };
+  const f = { itag, mimeType: 'video/webm; codecs="vp9"', width: w, height: h, qualityLabel: levelOf(w, h) + 'p' };
   if (xtags) f.xtags = xtags;
   return f;
 };
@@ -171,12 +177,20 @@ run(async () => {
       itags(fits) === '266,136,251', itags(fits));
   }
 
-  // ---- A wide or vertical size counts by its 16:9 height, as YouTube labels it ----
+  // ---- A format counts as what YouTube names it, one without a name by its size ----
   {
-    const wide = boot({ forceQuality: 'up1080', removeUpscaledFormats: false })
-      .parse(player([video(400, 2560, 1072), video(399, 1920, 800), video(398, 1080, 1920), video(396, 1080, 2400), video(397, 640, 480), audio]));
-    t('Up to 1080p: a 21:9 2560x1072 (1440p) goes; 1920x800, vertical 1080x1920 and 1080x2400 (20:9, a phone size) and 640x480 stay',
-      itags(wide) === '399,398,396,397,251', itags(wide));
+    const upTo = (lines, formats) => itags(boot({ forceQuality: 'up' + lines, removeUpscaledFormats: false }).parse(player(formats.concat(audio))));
+    const sizes = () => [video(400, 2560, 1072), video(399, 1920, 800), video(398, 1080, 1920), video(396, 1080, 2400), video(397, 640, 480)];
+    const unnamed = sizes().map((format) => { delete format.qualityLabel; return format; });
+    const wide = upTo(1080, sizes()) + ' / ' + upTo(1080, unnamed);
+    t('Up to 1080p: a 21:9 2560x1072 (1440p) goes; 1920x800, vertical 1080x1920 and 1080x2400 (20:9, a phone size) and 640x480 stay, with a label or without',
+      wide === '399,398,396,397,251 / 399,398,396,397,251', wide);
+    const upright = [video(136, 720, 1280), video(137, 608, 1080), video(134, 406, 720)];
+    t('precondition: YouTube names an upright 608x1080 480p', upright.map((format) => format.qualityLabel).join() === '720p,480p,360p', upright.map((format) => format.qualityLabel).join());
+    t('Up to 480p: ...and it stays, the 720x1280 goes', upTo(480, upright) === '137,134,251', upTo(480, upright));
+    // The name of a 360° video's formats ends in s.
+    const round = [[402, 5120, 2560], [401, 4096, 2048], [400, 2560, 1280]].map((x) => { const format = video(...x); format.qualityLabel = levelOf(x[1], x[2]) + 's60'; return format; });
+    t('Up to 2160p: a 360° video keeps its 4096x2048 (2160s), its 5120x2560 (2880s) goes', upTo(2160, round) === '401,400,251', upTo(2160, round));
   }
 
   // ---- Up to as the only filter on ----

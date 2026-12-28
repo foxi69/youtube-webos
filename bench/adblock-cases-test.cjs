@@ -37,6 +37,15 @@ const ad = () => ({ adSlotRenderer: { id: 'ad' } });
 const ids = (items) => (items || []).map((i) => (i.tileRenderer ? i.tileRenderer.contentId : Object.keys(i)[0])).join(',');
 const shelf = (items) => ({ shelfRenderer: { content: { horizontalListRenderer: { items } } } });
 const xtags = (text) => Buffer.from(text, 'latin1').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** A video dubbed into German, which plays by itself; the original is English. */
+const audioFormats = () => [
+  { itag: 137, mimeType: 'video/mp4' },
+  { itag: 140, audioTrack: { id: 'en.4', audioIsDefault: false }, xtags: xtags('\n\u0015\n\u0005acont\u0012\boriginal') },
+  { itag: 251, audioTrack: { id: 'en.4', audioIsDefault: false } },
+  { itag: 141, audioTrack: { id: 'de.3', audioIsDefault: true }, xtags: xtags('\n\u0013\n\u0005acont\u0012\u0006dubbed') },
+  { itag: 249, audioTrack: { id: 'fr.3', audioIsDefault: false }, xtags: '%%%not-base64' },
+  null
+];
 
 function boot(cfg = {}, opts = {}) {
   // The TV's XMLHttpRequest, recording what it is asked.
@@ -340,6 +349,59 @@ run(async () => {
     t(n('promo buttons, switched off in the panel: they stay from the next video'), types(on.P(full())).split(',').length === 5);
   }
 
+  // ---- Live chat: Hidden ----
+  {
+    // A live stream's watch page as the TV gets it (2026-12-28): the chat in a field of its own, its button between
+    // Like and Save. One whose owner has the chat off comes without the two.
+    const TYPE = 'TRANSPORT_CONTROLS_BUTTON_TYPE_';
+    const stream = (list = ['LIKE_BUTTON', 'LIVE_CHAT_BUTTON', 'ADD_TO_PLAYLIST'], holder = 'engagementActions') => ({
+      responseContext: { _pad: pad },
+      contents: { singleColumnWatchNextResults: {
+        results: { results: { contents: [] } }, autoplay: { autoplay: { sets: [] } }, pivot: { sectionListRenderer: { contents: [shelf([tile('next0000001')])] } },
+        conversationBar: { liveChatRenderer: { continuations: [{ reloadContinuationData: { continuation: 'chat' } }], initialDisplayState: 'LIVE_CHAT_DISPLAY_STATE_EXPANDED' } }
+      } },
+      currentVideoEndpoint: { watchEndpoint: { videoId: 'stream00001' } },
+      playerOverlays: { playerOverlayRenderer: { liveIndicatorText: { runs: [{ text: 'LIVE' }] } } },
+      transportControls: { transportControlsRenderer: { promotedActions: [{ type: TYPE + 'SUBSCRIBE' }], [holder]: list.map((x) => ({ type: TYPE + x, button: {} })) } }
+    });
+    const seen = (r) => {
+      const { transportControls: { transportControlsRenderer: { promotedActions, engagementActions, buttons } } } = r;
+      return Object.keys(r.contents.singleColumnWatchNextResults).join() + ' / ' +
+        promotedActions.concat(engagementActions || buttons).map((x) => x.type.slice(TYPE.length)).join();
+    };
+    const ON = 'results,autoplay,pivot / SUBSCRIBE,LIKE_BUTTON,ADD_TO_PLAYLIST';
+    const OFF = 'results,autoplay,pivot,conversationBar / SUBSCRIBE,LIKE_BUTTON,LIVE_CHAT_BUTTON,ADD_TO_PLAYLIST';
+    t(n('live chat, shown (the default): a stream comes with its chat and the button for it'), seen(P(stream())) === OFF, seen(P(stream())));
+    const on = boot({ hideLiveChat: true });
+    t(n('live chat, hidden: both go, and nothing else'), seen(on.P(stream())) === ON, seen(on.P(stream())));
+    const one = seen(on.P(stream(undefined, 'buttons')));
+    t(n('...with the row in one list, as for a guest\'s video, too'), one === ON, one);
+    // The one setting that is on: nothing else asks for the watch page's answer.
+    const alone = boot({ hideLiveChat: true, enableAdBlock: false, hideEndcards: false, forceOriginalAudio: false, enableAutoLogin: false,
+      enableLegacyEmojiFix: false, subtitlesAtStart: 'youtube', removeUpscaledFormats: false });
+    t(n('live chat, hidden with every other filter off: the same'), seen(alone.P(stream())) === ON, seen(alone.P(stream())));
+    const video = () => { const r = stream(['LIKE_BUTTON', 'COMMENTS', 'ADD_TO_PLAYLIST']); delete r.contents.singleColumnWatchNextResults.conversationBar; return r; };
+    t(n('live chat, hidden: a video with none stays as it is'), seen(on.P(video())) === 'results,autoplay,pivot / SUBSCRIBE,LIKE_BUTTON,COMMENTS,ADD_TO_PLAYLIST', seen(on.P(video())));
+    const other = stream(['LIKE_BUTTON', 'ADD_TO_PLAYLIST']);
+    other.contents.singleColumnWatchNextResults.conversationBar = { someOtherRenderer: {} };
+    t(n('...nor does a bar with something else in it go'), seen(on.P(other)) === OFF.replace('LIVE_CHAT_BUTTON,', ''), seen(on.P(other)));
+    // The player's own answer has no page: what is taken out of it still is.
+    const asked = on.P({ responseContext: { _pad: pad }, playabilityStatus: { status: 'OK' }, videoDetails: { videoId: 'stream00001' }, streamingData: { adaptiveFormats: [] }, messages: [{ youThereRenderer: {} }, { mealbarPromoRenderer: {} }] });
+    t(n('live chat, hidden: the player\'s answer loses "Are you still watching?" as before'), JSON.stringify(asked.messages) === '[{"mealbarPromoRenderer":{}}]', JSON.stringify(asked.messages));
+    // Only one of the two: each goes where it is.
+    const bare = stream();
+    delete bare.transportControls;
+    delete bare.currentVideoEndpoint;
+    t(n('live chat, hidden: an answer without the row of buttons loses the chat'), !('conversationBar' in on.P(bare).contents.singleColumnWatchNextResults));
+    const button = stream();
+    delete button.contents.singleColumnWatchNextResults.conversationBar;
+    t(n('...and one without the chat its button'), seen(on.P(button)) === ON, seen(on.P(button)));
+    t(n('live chat: no page errors'), on.errors.length === 0 && alone.errors.length === 0, on.errors.concat(alone.errors).join(' | '));
+    t(n('live chat: its row reads Hidden'), setting(on.win, 'hideLiveChat').value === 'Hidden', setting(on.win, 'hideLiveChat').value);
+    setting(on.win, 'hideLiveChat').set(false);
+    t(n('live chat, switched back to Shown in the settings: there again from the next stream'), seen(on.P(stream())) === OFF, seen(on.P(stream())));
+  }
+
   // ---- The tiles at the foot of a channel, each a page of its own ----
   {
     // As a TV got it (2026-12-27): only the icon tells them apart in every language.
@@ -527,14 +589,6 @@ run(async () => {
 
   // ---- A player response with another one inside ----
   {
-    const audioFormats = () => [
-      { itag: 137, mimeType: 'video/mp4' },
-      { itag: 140, audioTrack: { id: 'en.4', audioIsDefault: false }, xtags: xtags('\n\u0015\n\u0005acont\u0012\boriginal') },
-      { itag: 251, audioTrack: { id: 'en.4', audioIsDefault: false } },
-      { itag: 141, audioTrack: { id: 'de.3', audioIsDefault: true }, xtags: xtags('\n\u0013\n\u0005acont\u0012\u0006dubbed') },
-      { itag: 249, audioTrack: { id: 'fr.3', audioIsDefault: false }, xtags: '%%%not-base64' },
-      null
-    ];
     const inner = () => ({
       adPlacements: [{ a: 1 }], playerAds: [{ a: 1 }], adSlots: [{ a: 1 }],
       endscreen: { cards: 1 }, paidContentOverlay: { text: 'Includes paid promotion' },
@@ -821,6 +875,18 @@ run(async () => {
       videoDetails: { title: 'Short ' + SMILE }, frameworkUpdates: { entityBatchUpdate: { title: { simpleText: 'Fw ' + SMILE } } }
     });
     t(n('Shorts page: the player response is left unfiltered (its ads stay)'), player.adPlacements.length === 1);
+    const dubbed = () => ({ adPlacements: [{ a: 1 }], streamingData: { adaptiveFormats: audioFormats() } });
+    const sounds = (page) => {
+      const r = page.P(Object.assign({ responseContext: { _pad: pad }, playerResponse: dubbed() }, dubbed()));
+      return [r, r.playerResponse].map((x) => `${x.streamingData.adaptiveFormats.map((o) => o && o.itag).join()} ads ${x.adPlacements.length}`).join(' | ');
+    };
+    let got = sounds(env);
+    t(n('Shorts page, Original language on: only the original sound is left, the ads stay'), got === '137,140,251, ads 1 | 137,140,251, ads 1', got);
+    const asSent = boot({ forceOriginalAudio: false });
+    asSent.doc.body.className = 'WEB_PAGE_TYPE_SHORTS';
+    await wait(30);
+    got = sounds(asSent);
+    t(n('...off: every sound stays'), got === '137,140,251,141,249, ads 1 | 137,140,251,141,249, ads 1', got);
     const fw = player.frameworkUpdates.entityBatchUpdate.title;
     t(n(modern ? 'Shorts page, webOS 23: no emoji wrapped' : 'Shorts page, webOS 3: the emoji are still wrapped'),
       modern ? fw.simpleText === 'Fw ' + SMILE : !!fw.runs && fw.runs[1].text === OPEN + SMILE + CLOSE, JSON.stringify(fw));

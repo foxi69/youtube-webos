@@ -732,9 +732,11 @@ run(async () => {
   }
 
   for (const file of ['most-replayed.js', 'time-remaining.js']) {
-    // Intervals by handle: clearing must stop the one that runs.
-    const intervals = new Map();
+    // Timers by handle: clearing must stop the one that runs. One set by setTimeout is gone when it fires.
+    const timers = new Map();
     let next = 0, reads = 0;
+    const set = (repeats) => (fn) => { timers.set(++next, { fn, repeats }); return next; };
+    const clear = (handle) => { timers.delete(handle); };
     const doc = new EventTarget();
     doc.hidden = false;
     doc.querySelector = () => { reads++; return null; };
@@ -744,25 +746,29 @@ run(async () => {
     const ctx = {
       document: doc, window: win, SELECTORS: { PLAYER_ID: 'player' },
       configRead: () => true, configAddChangeListener() { }, isWatchPage: () => watch,
-      getVideo: () => null, setInterval(fn) { intervals.set(++next, fn); return next; },
-      clearInterval(handle) { intervals.delete(handle); }
+      getVideo: () => null, setInterval: set(true), setTimeout: set(false), clearInterval: clear, clearTimeout: clear
     };
     vm.runInNewContext(source(file), ctx);
-    t(`${file}: one visible timer`, intervals.size === 1);
+    t(`${file}: one visible timer`, timers.size === 1);
+    const [[handle, { fn, repeats }]] = timers;
+    if (!repeats) timers.delete(handle);
+    fn();
+    t(`${file}: still one after it has fired`, timers.size === 1);
     const before = reads;
+    const made = next;
     doc.hidden = true; doc.dispatchEvent(new Event('visibilitychange'));
-    t(`${file}: hidden, the running interval is the one cleared, with no page read`,
-      intervals.size === 0 && reads === before, `${intervals.size} ${reads - before}`);
+    t(`${file}: hidden, the running timer is the one cleared, with no page read`,
+      timers.size === 0 && reads === before, `${timers.size} ${reads - before}`);
     doc.dispatchEvent(new Event('visibilitychange'));
-    t(`${file}: repeated hidden event has no work`, reads === before && intervals.size === 0);
+    t(`${file}: repeated hidden event has no work`, reads === before && timers.size === 0);
     doc.hidden = false; doc.dispatchEvent(new Event('visibilitychange'));
-    t(`${file}: resume immediately checks the page, with exactly one interval`, intervals.size === 1 && reads > before);
+    t(`${file}: resume immediately checks the page, with exactly one timer`, timers.size === 1 && reads > before);
     doc.dispatchEvent(new Event('visibilitychange'));
-    t(`${file}: no duplicate visible timer`, intervals.size === 1 && next === 2);
+    t(`${file}: no duplicate visible timer`, timers.size === 1 && next === made + 1);
     watch = false; win.dispatchEvent(new Event('foxtended-page-update'));
-    t(`${file}: leaving watch clears timer`, intervals.size === 0);
+    t(`${file}: leaving watch clears timer`, timers.size === 0);
     doc.dispatchEvent(new Event('visibilitychange'));
-    t(`${file}: browse page stays idle`, intervals.size === 0 && next === 2);
+    t(`${file}: browse page stays idle`, timers.size === 0 && next === made + 1);
   }
   finished = true;
 });
