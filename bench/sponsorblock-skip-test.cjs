@@ -9,7 +9,7 @@
  * The <video> is a stand-in whose time the test moves: a 'timeupdate' after
  * each move, 'seeking'/'seeked' after each seek the bundle makes.
  */
-const { createReporter, flavorFromArgs, wait, stepTime, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, wait, stepTime, setting, trustedKey } = require('./harness.cjs');
 const { VIDEO_ID, PRIMARY, FALLBACK, seg, bootSponsorBlock } = require('./sponsorblock-fixtures.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
@@ -391,6 +391,282 @@ run(async () => {
     await wait(40);
     t(n('highlight mode changed while it waited: no jump once loaded'), env.state.seeks.length === 0 &&
       !/Jumped to Highlight/.test(env.toasts()), `${mode} | ${env.state.seeks.join(',')} ${env.toasts()}`);
+  }
+
+  // ---- A TV that comes out before the place of a jump, inside the segment again (#358) ----
+  const jumps = (env) => env.state.seeks.join(',');
+  const said = (env) => (env.toasts().match(/Skipped/g) || []).length;
+  const counted = async (env) => {
+    await wait(250); // stored 0.2 s later
+    const cfg = JSON.parse(env.win.localStorage.getItem('foxtended-configuration'));
+    return `${cfg.sbSkipCount} skips, ${Math.round(cfg.sbTimeSaved)} s`;
+  };
+  const happens = async (env, type) => {
+    env.video.dispatchEvent(new env.win.Event(type));
+    await wait(40);
+  };
+  // Plays on a quarter of a second at a time, from wherever a jump comes
+  // out: 'playing' is sent after each one, as a browser does.
+  const playOn = async (env, end) => {
+    let made = -1;
+    for (let i = 0; i < 120 && env.state.time < end; i++) {
+      if (env.state.seeks.length !== made) {
+        made = env.state.seeks.length;
+        await happens(env, 'playing');
+      }
+      await env.playTo(Math.round(env.state.time * 100 + 25) / 100);
+    }
+  };
+  // The picture a decoder can start with, one every 5 s.
+  const keyframe = (to) => Math.floor(to / 5) * 5;
+  {
+    const env = await boot({}, [seg('sponsor', 30, 63)], { land: keyframe });
+    await env.playTo(10);
+    await env.playTo(30.2);
+    t(n('a jump comes out 3 s early, in the segment again'), jumps(env) === '63' && env.state.time === 60,
+      `${jumps(env)} at ${env.state.time}`);
+    await happens(env, 'playing');
+    await env.playTo(60.25);
+    t(n('...it is made once more, a hair further on'), jumps(env) === '63,63.02' && env.state.time === 60,
+      `${jumps(env)} at ${env.state.time}`);
+    const total = await counted(env);
+    t(n('...said and counted once'), said(env) === 1 && total === '1 skips, 33 s', `${env.toasts()} | ${total}`);
+    await playOn(env, 66);
+    t(n('...and no third time: the rest of the segment plays'), jumps(env) === '63,63.02' && env.state.time >= 66,
+      `${jumps(env)} at ${env.state.time}`);
+    env.state.land = null;
+    await env.seekTo(40);
+    t(n('...gone back into later, it is skipped again'), jumps(env) === '63,63.02,40,63' && env.state.time === 63,
+      `${jumps(env)} at ${env.state.time}`);
+  }
+  {
+    const env = await boot({}, [seg('sponsor', 30, 63)], { land: (to) => to - 0.9 });
+    await env.playTo(10);
+    await env.playTo(30.2);
+    await playOn(env, 66);
+    t(n('a jump that comes out 0.9 s early is left at that'), jumps(env) === '63' && env.state.time >= 66,
+      `${jumps(env)} at ${env.state.time}`);
+  }
+  {
+    const env = await boot({}, [seg('sponsor', 30, 50), seg('intro', 50, 63)], { land: keyframe });
+    await env.playTo(10);
+    await env.playTo(30.2);
+    await playOn(env, 66);
+    t(n('one jump over two parts that comes out in the second: made once more, said once'), jumps(env) === '63,63.02' &&
+      said(env) === 1 && env.toasts().includes('Skipped sponsored and intro segment'), `${jumps(env)} | ${env.toasts()}`);
+  }
+  {
+    const env = await boot({}, [seg('intro', 0, 3)], { land: keyframe });
+    await playOn(env, 6);
+    t(n('the start chain that comes out at 0:00 again: made once more, then the segment plays'),
+      jumps(env) === '3,3.02' && env.state.time >= 6, `${jumps(env)} at ${env.state.time}`);
+    const total = await counted(env);
+    t(n('...said and counted once'), said(env) === 1 && total === '1 skips, 3 s', `${env.toasts()} | ${total}`);
+  }
+  {
+    // The second one's jump comes out inside the first one.
+    const env = await boot({}, [seg('sponsor', 10, 20), seg('selfpromo', 20.5, 23)], { land: (to) => Math.min(to, 17) });
+    await env.playTo(9);
+    await env.playTo(10.1);
+    await playOn(env, 26);
+    t(n('two segments whose jumps come out in the first one: two jumps each, no circle'),
+      jumps(env) === '20,20.02,23,23.02' && env.state.time >= 26, `${jumps(env)} at ${env.state.time}`);
+  }
+  {
+    // Gone back before the segment by hand while its jump was still coming out early.
+    const env = await boot({}, [seg('sponsor', 30, 63)], { land: (to) => (to >= 63 ? 60 : to) });
+    await env.playTo(10);
+    await env.playTo(30.2);
+    await playOn(env, 61);
+    env.state.land = null;
+    await env.seekTo(20);
+    await happens(env, 'playing');
+    await env.playTo(30.2);
+    t(n('...and by hand to before it: skipped again as playback comes to it'), jumps(env) === '63,63.02,20,63' &&
+      env.state.time === 63, `${jumps(env)} at ${env.state.time}`);
+  }
+
+  // ---- Repeat Video, or played again after its end: each round is skipped like the first ----
+  for (const once of [false, true]) {
+    const env = await boot({ shortcut_key_5: 'repeat_video', skipSegmentsOnce: once },
+      [seg('intro', 0, 8), seg('sponsor', 30, 60), seg('outro', 580, 600)], { author: 'Some Channel' });
+    env.player.getVideoData = () => ({ video_id: VIDEO_ID, author: 'Some Channel', isLive: false });
+    trustedKey(env.win, 53, env.doc.body, 'keydown');
+    await wait(40);
+    t(n(`repeat (Skip Segments Once ${once ? 'on' : 'off'}): on, the intro skipped`), /Repeat Video On/.test(env.toasts()) &&
+      jumps(env) === '8', `${jumps(env)} ${env.toasts()}`);
+    const rounds = [];
+    for (let i = 0; i < 4; i++) {
+      const from = env.state.seeks.length;
+      for (const at of [10, 30.2, 62, 300, 580.2]) await env.playTo(at);
+      rounds.push(env.state.seeks.slice(from).join(','));
+    }
+    // To the outro's end, from there to the start, and past the intro again.
+    const round = `60,${modern ? 600 : 599.75},0,8`;
+    t(n('...four rounds, every part skipped in each'), rounds.join(' | ') === [round, round, round, round].join(' | '), rounds.join(' | '));
+    const total = await counted(env);
+    t(n('...and counted in each'), total.indexOf('13 skips') === 0, total);
+  }
+  {
+    // Played to its end, not skipped there: Repeat Video sends it back a moment before.
+    const env = await boot({ shortcut_key_5: 'repeat_video', skipSegmentsOnce: true }, [seg('sponsor', 30, 60)], { author: 'Some Channel' });
+    env.player.getVideoData = () => ({ video_id: VIDEO_ID, author: 'Some Channel', isLive: false });
+    trustedKey(env.win, 53, env.doc.body, 'keydown');
+    for (const at of [10, 30.2, 62, 300, 599.9]) await env.playTo(at);
+    await wait(150);
+    t(n('repeat, Skip Segments Once, played to the end: back at the start'), jumps(env) === '60,0' && env.state.time === 0,
+      `${jumps(env)} at ${env.state.time}`);
+    for (const at of [10, 30.2]) await env.playTo(at);
+    t(n('...where the part is skipped again'), jumps(env) === '60,0,60', jumps(env));
+  }
+  {
+    // Nothing at the start to jump to, and no 'playing' after the seek.
+    const env = await boot({ shortcut_key_5: 'repeat_video' }, [seg('sponsor', 30, 60), seg('outro', 580, 600)], { author: 'Some Channel' });
+    env.player.getVideoData = () => ({ video_id: VIDEO_ID, author: 'Some Channel', isLive: false });
+    trustedKey(env.win, 53, env.doc.body, 'keydown');
+    await wait(40);
+    for (let i = 0; i < 2; i++) for (const at of [10, 30.2, 62, 300, 580.2]) await env.playTo(at);
+    const round = `60,${modern ? 600 : 599.75},0`;
+    t(n('repeat, no part at the start: skipped in both rounds'), jumps(env) === `${round},${round}`, jumps(env));
+  }
+  {
+    const env = await boot({ skipSegmentsOnce: true }, [seg('sponsor', 30, 60)]);
+    await env.playTo(10);
+    await env.playTo(30.2);
+    await env.seekTo(20);
+    await env.playTo(30.2);
+    t(n('Skip Segments Once, gone back by hand: the part plays'), jumps(env) === '60,20' && env.state.time === 30.2,
+      `${jumps(env)} at ${env.state.time}`);
+    env.playerState(0);
+    await env.seekTo(0);
+    env.playerState(1);
+    await env.playTo(30.2);
+    t(n('...played again after its end: skipped as the first time'), jumps(env) === '60,20,0,60' && env.state.time === 60,
+      `${jumps(env)} at ${env.state.time}`);
+  }
+  for (const once of [true, false]) {
+    // From the end back into the part skipped last, to see it: that is going back, not playing the video again.
+    const env = await boot({ skipSegmentsOnce: once }, [seg('sponsor', 30, 60), seg('outro', 580, 600)]);
+    const end = modern ? 600 : 599.75;
+    await env.playTo(579);
+    await env.playTo(580.2);
+    env.playerState(0);
+    await env.seekTo(590);
+    env.playerState(1);
+    await env.playTo(590.3);
+    if (once) {
+      t(n('Skip Segments Once, gone back from the end: the part plays'), jumps(env) === `${end},590` && env.state.time === 590.3,
+        `${jumps(env)} at ${env.state.time}`);
+    } else {
+      const total = await counted(env);
+      t(n('...with it off: skipped again, and counted again'), jumps(env) === `${end},590,${end}` && total.indexOf('2 skips') === 0,
+        `${jumps(env)} | ${total}`);
+    }
+  }
+  for (const seek of [true, false]) {
+    // By a seek to the start, or with the video loaded anew: no 'seeked' then, only the player's state.
+    const env = await boot({ skipSegmentsOnce: true }, [seg('intro', 0, 8), seg('sponsor', 30, 60)]);
+    await env.playTo(10);
+    await env.playTo(30.2);
+    env.playerState(0);
+    if (seek) await env.seekTo(0);
+    else {
+      env.state.time = 0;
+      env.playerState(1);
+      await wait(40);
+    }
+    const start = seek ? '8,60,0,8' : '8,60,8';
+    t(n(`Skip Segments Once, played again ${seek ? 'by a seek' : 'without a seek'}: the part at the start skipped at once`), jumps(env) === start,
+      `${jumps(env)} at ${env.state.time}`);
+    await env.playTo(30.2);
+    t(n('...and the next one'), jumps(env) === `${start},60`, `${jumps(env)} at ${env.state.time}`);
+  }
+
+  // ---- Less than half a second of a part left: not worth the jump ----
+  {
+    const env = await boot({}, [seg('sponsor', 30, 60)]);
+    await env.seekTo(59.6);
+    await env.playTo(59.65);
+    const total = await counted(env);
+    t(n('a seek to 0.4 s before the end of a part: no jump, nothing said or counted'), jumps(env) === '59.6' &&
+      env.state.time === 59.65 && said(env) === 0 && total === '0 skips, 0 s', `${jumps(env)} | ${env.toasts()} | ${total}`);
+    await env.playTo(60.2);
+    await env.seekTo(59.4);
+    t(n('...to 0.6 s before it: skipped'), jumps(env) === '59.6,59.4,60' && env.state.time === 60 && said(env) === 1,
+      `${jumps(env)} | ${env.toasts()}`);
+  }
+
+  // ---- A mute starts and ends at its own time, not at the next 'timeupdate' (up to 250 ms apart) ----
+  for (const rate of [1, 2]) {
+    const env = await boot({ enableMutedSegments: true }, [seg('sponsor', 30, 30.4, 'mute')]);
+    env.video.playbackRate = rate;
+    env.state.time = 29.7;
+    env.video.dispatchEvent(new env.win.Event('timeupdate'));
+    await wait(300 / rate - 10);
+    t(n(`mute at ${rate}x: not before its start`), env.state.muted === false, String(env.state.muted));
+    env.state.time = 30.01;
+    await wait(20);
+    t(n('...on at its start'), env.state.muted === true, String(env.state.muted));
+    env.state.time = 30.3;
+    await wait(390 / rate - 30);
+    t(n('...on to its end'), env.state.muted === true, String(env.state.muted));
+    env.state.time = 30.41;
+    await wait(40);
+    t(n('...off at its end'), env.state.muted === false, String(env.state.muted));
+  }
+  {
+    // The time a TV gives can stand still for a while: looked at again until it is there.
+    const env = await boot({ enableMutedSegments: true }, [seg('sponsor', 30, 30.4, 'mute')]);
+    env.state.time = 29.9;
+    env.video.dispatchEvent(new env.win.Event('timeupdate'));
+    await wait(180);
+    const early = env.state.muted;
+    env.state.time = 30.1;
+    await wait(110);
+    t(n('a mute on a TV whose time stands still for a while: on once it moves'), early === false && env.state.muted === true,
+      `${early} ${env.state.muted}`);
+    env.video.pause();
+    await wait(500);
+    env.state.time = 30.41;
+    await wait(500);
+    t(n('...paused: nothing goes on looking'), env.state.muted === true, String(env.state.muted));
+    env.state.paused = false;
+    env.video.dispatchEvent(new env.win.Event('timeupdate'));
+    t(n('...playing again: off at once'), env.state.muted === false, String(env.state.muted));
+  }
+
+  // ---- A seek of YouTube's own under way: its player would not hear of ours ----
+  {
+    const env = await boot({}, [seg('intro', 0, 15)], { seeking: true });
+    t(n('a segment from 0:00 while YouTube seeks: no jump yet'), jumps(env) === '', jumps(env));
+    env.state.seeking = false;
+    await happens(env, 'seeked');
+    t(n('...one once that seek is over'), jumps(env) === '15' && env.state.time === 15, `${jumps(env)} at ${env.state.time}`);
+  }
+  {
+    const env = await boot({ sbMode_highlight: 'auto_skip' }, [seg('poi_highlight', 120, 120, 'poi')], { seeking: true });
+    t(n('highlight on Go straight to it while YouTube seeks: no jump yet'), jumps(env) === '' && !/Jumped/.test(env.toasts()),
+      `${jumps(env)} ${env.toasts()}`);
+    env.state.seeking = false;
+    await happens(env, 'seeked');
+    t(n('...one once that seek is over, with its toast'), jumps(env) === '120' && /Jumped to Highlight/.test(env.toasts()),
+      `${jumps(env)} ${env.toasts()}`);
+  }
+  {
+    // The seek's 'seeked' is lost, as on the TV.
+    const env = await boot({ sbMode_highlight: 'auto_skip' }, [seg('poi_highlight', 120, 120, 'poi')], { seeking: true });
+    t(n("highlight, a seek of YouTube's own without its 'seeked': no jump yet"), jumps(env) === '', jumps(env));
+    env.state.seeking = false;
+    await happens(env, 'playing');
+    t(n('...one once the video plays'), jumps(env) === '120', jumps(env));
+  }
+  {
+    const env = await boot({}, [seg('intro', 0, 15)], { seeking: true });
+    env.state.seeking = false;
+    await happens(env, 'playing');
+    await env.playTo(0.25);
+    t(n("a segment from 0:00, YouTube's seek without its 'seeked': skipped as the video plays"), jumps(env) === '15',
+      `${jumps(env)} at ${env.state.time}`);
   }
 
   // ---- The fallback server ----

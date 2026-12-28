@@ -33,8 +33,7 @@ stepTime();
  * video (net.other for OTHER_ID), net.status what both servers answer.
  * opts.noVideo: the <video> is not in the page yet.
  *
- * The refresh's timers are held for the test to fire; with opts.fastRetry the
- * 2 s and 4 s waits before asking failed servers again are cut short.
+ * The refresh's timers are held for the test to fire.
  */
 async function boot(cfg, segments, opts = {}) {
   const held = [];
@@ -46,7 +45,6 @@ async function boot(cfg, segments, opts = {}) {
       let nextId = 1e7;
       win.setTimeout = (fn, ms, ...args) => {
         if (REFRESH_DELAYS.indexOf(ms) !== -1) { held.push({ fn, ms, id: ++nextId }); return nextId; }
-        if (opts.fastRetry && (ms === 2000 || ms === 4000)) return realTimeout(fn, 1, ...args);
         return realTimeout(fn, ms, ...args);
       };
       win.clearTimeout = (id) => {
@@ -168,8 +166,16 @@ run(async () => {
       env.refreshes().length === 0);
   }
   {
-    const env = await boot({}, [], { status: 500, fastRetry: true });
-    t(n('both servers failing at open: asked three times each, the official one first'), env.net.asked.length === 6 &&
+    const env = await boot({}, [], { status: 500 });
+    const asks = [env.net.asked.length / 2];
+    for (const s of [2, 4, 14, 1, 29, 1, 59]) {
+      await wait(s * 1000);
+      asks.push(env.net.asked.length / 2);
+    }
+    t(n('both servers failing at open: asked again after 2, 4, 15, 30 and 60 s'), asks.join() === '1,2,3,3,4,4,5,5' &&
+      env.refreshes().length === 0, `${asks} | ${env.refreshes()}`);
+    await wait(1000);
+    t(n('...six times each in all, the official one first'), env.net.asked.length === 12 &&
       env.net.asked.every((u, i) => u.indexOf(i % 2 === 0 ? 'https://sponsor.ajay.app/' : 'https://sponsorblock.inf.re/') === 0),
     env.net.asked.join(' '));
     t(n('...then again in 5 minutes'), env.refreshes().join() === '5', JSON.stringify(env.refreshes()));
@@ -180,8 +186,43 @@ run(async () => {
   }
 
   {
+    // The network comes up a while after the video, as on a TV just switched on.
+    const env = await boot({}, [], { status: 500 });
+    await wait(10000);
+    env.net.status = 200;
+    env.net.segments = [seg('sponsor', 30, 60)];
+    await wait(12000);
+    t(n('the server back after 10 s: its parts are there after 21 s'), env.net.asked.length === 7 && env.lefts() === '5',
+      `${env.net.asked.length} ${env.lefts()}`);
+    await env.playTo(29);
+    await env.playTo(30.2);
+    t(n('...and skipped'), env.state.time === 60, env.state.seeks.join(','));
+    t(n('...then checked every 15 minutes'), env.refreshes().join() === '15', JSON.stringify(env.refreshes()));
+  }
+
+  for (const [back, answer] of [[5, 6], [10, 21]]) {
+    // Highlight on Go straight to it: with the third try, 6 s after the start, it still goes there. Later the viewer is watching.
+    const env = await boot({ sbMode_highlight: 'auto_skip' }, [], { status: 500 });
+    env.state.time = 15;
+    await wait(back * 1000);
+    env.net.status = 200;
+    env.net.segments = [seg('poi_highlight', 12, 12, 'poi')];
+    await wait((answer - back) * 1000 + 500);
+    const jumped = env.state.seeks.join();
+    if (answer === 6) {
+      t(n('the highlight known after 6 s: gone to'), jumped === '12' && /Jumped to Highlight/.test(env.toasts()), `${jumped} ${env.toasts()}`);
+    } else {
+      t(n('...after 21 s: only offered'), jumped === '' && /Highlight available: Press Blue to jump/.test(env.toasts()),
+        `${jumped} ${env.toasts()}`);
+      const ok = env.sb().handleBlueButton();
+      t(n('...and Blue goes there'), ok === true && env.state.seeks.join() === '12', `${ok} ${env.state.seeks.join()}`);
+    }
+  }
+
+  {
     // Look for new parts off: that is for later parts, the first answer is still waited for.
-    const env = await boot({ sbPeriodicRefresh: false }, [], { status: 500, fastRetry: true });
+    const env = await boot({ sbPeriodicRefresh: false }, [], { status: 500 });
+    await wait(112000);
     t(n('both servers failing with the refresh off: asked again in 5 minutes'), env.refreshes().join() === '5' &&
       !env.sb().isDestroyed, JSON.stringify(env.refreshes()));
     env.net.status = 200;
@@ -268,6 +309,93 @@ run(async () => {
     await wait(40);
     t(n('...the old one is left alone'), old.time === 30.5 && old.seeks.length === 0, old.seeks.join(','));
     t(n('replaced <video>: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+  }
+
+  // ---- A video opened again: its parts are known at once ----
+  {
+    const clock = {};
+    const env = await boot({}, [seg('sponsor', 30, 60)], { clock });
+    env.net.other = [seg('selfpromo', 300, 360)];
+    // As YouTube's app does it: the same <video>, emptied by the time the address changes.
+    const open = async (id) => {
+      env.state.time = 0;
+      env.state.ready = 0;
+      env.win.location.hash = `#/watch?v=${id}`;
+      await wait(300);
+      env.state.ready = 4;
+      for (const type of ['loadedmetadata', 'playing']) env.video.dispatchEvent(new env.win.Event(type));
+    };
+    // From here on every request is kept without an answer until the test gives it.
+    const held = [];
+    const answer = env.win.fetch;
+    env.win.fetch = (resource, init) => (/\/skipSegments\//.test(String(resource && resource.url || resource)) ?
+      new Promise((resolve) => { held.push(() => resolve(answer(resource, init))); }) : answer(resource, init));
+    await open(OTHER_ID);
+    await env.playTo(300.2);
+    t(n('a video not seen yet, no answer from the server: nothing to skip'), held.length === 1 && env.state.time === 300.2,
+      `${held.length} ${env.state.time}`);
+    await open(VIDEO_ID);
+    await env.playTo(20);
+    await env.playTo(30.2);
+    t(n('back at the first one within 5 minutes: skipped, and the server is not asked'), env.sb().videoID === VIDEO_ID &&
+      held.length === 1 && env.state.time === 60, `${held.length} ${env.state.time}`);
+
+    await open(OTHER_ID);
+    clock.now += 5 * 60 * 1000;
+    env.net.segments = [seg('sponsor', 30, 60), seg('intro', 90, 120)];
+    await open(VIDEO_ID);
+    await env.playTo(20);
+    await env.playTo(30.2);
+    t(n('...later: skipped before the server has answered'), env.state.time === 60 && env.state.seeks.length === 2,
+      env.state.seeks.join(','));
+    t(n('...and the server is asked'), held.length === 3 && env.net.asked.length === 1, `${held.length} ${env.net.asked.length}`);
+    held[2]();
+    await wait(50);
+    t(n('...its new part is told'), /1 new segment/.test(env.toasts()), env.toasts());
+    await env.playTo(90.2);
+    t(n('...and skipped'), env.state.time === 120, String(env.state.time));
+
+    await open(OTHER_ID);
+    await open(VIDEO_ID);
+    await env.playTo(90.2);
+    t(n('...known from then on'), held.length === 4 && env.state.time === 120, `${held.length} ${env.state.time}`);
+
+    // Its parts all removed on the server: nothing is kept of them.
+    await open(OTHER_ID);
+    clock.now += 5 * 60 * 1000;
+    env.net.segments = [];
+    await open(VIDEO_ID);
+    held[held.length - 1]();
+    await wait(50);
+    await open(OTHER_ID);
+    await open(VIDEO_ID);
+    await env.playTo(30.2);
+    t(n('...its parts removed on the server: not skipped, asked again'), env.state.time === 30.2 && held.length === 8,
+      `${held.length} ${env.state.time}`);
+    t(n('a video opened again: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+  }
+
+  {
+    // Eight videos are remembered: the ninth one takes the place of the oldest.
+    const env = await boot({}, [seg('sponsor', 30, 60)]);
+    const others = Array.from({ length: 8 }, (_, i) => `other-vide${i}`);
+    let asked = 0;
+    env.win.fetch = (resource) => {
+      if (!/\/skipSegments\//.test(String(resource))) return new Promise(() => { });
+      asked++;
+      const body = others.concat(VIDEO_ID).map((videoID) => ({ videoID, segments: [seg('sponsor', 30, 60)] }));
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+    };
+    const open = async (id) => {
+      env.win.location.hash = `#/watch?v=${id}`;
+      await wait(60);
+      return `${env.sb().segments.length} ${asked}`;
+    };
+    const first = [];
+    for (const id of others) first.push(await open(id));
+    t(n('eight more videos: each one asked for'), first.join() === '1 1,1 2,1 3,1 4,1 5,1 6,1 7,1 8', first.join());
+    const again = [await open(others[0]), await open(others[3]), await open(VIDEO_ID)];
+    t(n('...then all eight are known, the ninth from the end is not'), again.join() === '1 8,1 8,1 9', again.join());
   }
 
   // ---- Another video ----

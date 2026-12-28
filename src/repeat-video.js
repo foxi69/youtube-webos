@@ -57,6 +57,12 @@ export function toggleRepeat() {
   return 'Repeat Video On';
 }
 
+/** Back to the start, where SponsorBlock skips again what it skipped in the round before. */
+function restart(video) {
+  video.currentTime = 0;
+  if (window.sponsorblock) window.sponsorblock.startOver();
+}
+
 function check() {
   if (repeatId !== null && isOtherVideo(openVideoId())) repeatId = null;
   if (repeatId === null) {
@@ -82,7 +88,7 @@ function check() {
   // duration is not always Infinity, so the player is asked. Only a video it
   // says is not live goes back; when it cannot say, the video is left alone.
   if (isLiveStream(document.getElementById(SELECTORS.PLAYER_ID), video) !== false) return;
-  video.currentTime = 0;
+  restart(video);
   // An ended video stays paused at the start without this.
   if (video.paused) {
     const played = video.play();
@@ -103,7 +109,7 @@ document.addEventListener('seeking', (evt) => {
   if (!isFinite(duration) || duration <= END_MARGIN_S * 2) return;
   if (video.currentTime < duration - snapWindow(duration)) return;
   if (isLiveStream(document.getElementById(SELECTORS.PLAYER_ID), video) !== false) return;
-  video.currentTime = 0;
+  restart(video);
 }, true);
 
 window.addEventListener('foxtended-page-update', (evt) => {
