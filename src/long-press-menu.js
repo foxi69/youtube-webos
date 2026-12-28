@@ -119,10 +119,11 @@ function feedbackItems({ panelId, params }, { videoId }) {
   ];
 }
 
+// The ID Play opens: a tile's contentId need not be it.
+const playedId = (info) => info.watchEndpoint.videoId || info.videoId;
+
 function queueItem(info) {
-  // The ID Play opens: a tile's contentId need not be it.
-  const videoId = info.watchEndpoint.videoId || info.videoId;
-  return serviceItem('Add to queue', actionEndpoint('addToQueue', { videoId, title: info.title }));
+  return serviceItem('Add to queue', actionEndpoint('addToQueue', { videoId: playedId(info), title: info.title }));
 }
 
 // `stays`: in a playlist, which keeps a blocked channel's videos.
@@ -229,6 +230,24 @@ function focusedCard() {
   if (fromFocus) return fromFocus;
   const marked = document.querySelectorAll('ytlr-tile-renderer.zylon-focus, yt-lockup-view-model.zylon-focus, ytlr-playlist-panel-video-wrapper-renderer.zylon-focus');
   return marked.length ? marked[marked.length - 1] : null;
+}
+
+/** Adds the focused video to the queue, as its long-press menu's entry does. */
+export function addFocusedToQueue() {
+  const card = focusedCard();
+  if (!card) {
+    showNotification('No video tile focused');
+    return;
+  }
+  const data = card.__instance && card.__instance.props && card.__instance.props.data;
+  const item = card.nodeName === PLAYLIST_ROW ? data && data.primaryRenderer
+    : card.nodeName === 'YTLR-TILE-RENDERER' ? { tileRenderer: data } : { lockupViewModel: data };
+  const info = item && tileInfo(item);
+  if (!info) {
+    showNotification('Only a video can be queued');
+    return;
+  }
+  addToQueue(playedId(info), info.title);
 }
 
 /**

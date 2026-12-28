@@ -454,7 +454,7 @@ run(async () => {
     win.location = { hash: '#/watch?v=current0001' };
     const ctx = {
       window: win, console, setTimeout, clearTimeout, showNotification() { },
-      ResolveCommandRegistry: { getInstance: () => new Promise((resolve) => { release = resolve; }) }
+      ResolveCommandRegistry: { setHooks: async () => { }, getInstance: () => new Promise((resolve) => { release = resolve; }) }
     };
     vm.runInNewContext(source('video-queue.js') + '\nthis.addToQueue = addToQueue;', ctx);
     const registry = { dispatchCommand: (command) => { dispatched.push(command.watchEndpoint.videoId); } };
@@ -488,11 +488,11 @@ run(async () => {
       env.ctx = {
         window: win, console: { warn() { } }, setTimeout, clearTimeout,
         showNotification: (note) => { env.notes.push(note); },
-        ResolveCommandRegistry: { getInstance: () => new Promise((resolve, reject) => { env.lookups.push({ resolve, reject }); }) }
+        ResolveCommandRegistry: { setHooks: async () => { }, getInstance: () => new Promise((resolve, reject) => { env.lookups.push({ resolve, reject }); }) }
       };
       vm.runInNewContext(source('video-queue.js') +
         '\nthis.addToQueue = addToQueue; this.clearQueue = clearQueue; this.playNextInQueue = playNextInQueue;' +
-        ' this.noteQueuePlayability = noteQueuePlayability;', env.ctx);
+        ' this.noteQueuePlayability = noteQueuePlayability; this.playQueued = playQueued;', env.ctx);
       env.registry = { dispatchCommand: (command) => { env.dispatched.push(command.watchEndpoint.videoId); } };
       env.state = (s, videoId) => win.dispatchEvent(Object.assign(new Event('yt-player-state-change'), { detail: { state: s, videoId } }));
       return env;
@@ -514,6 +514,25 @@ run(async () => {
       env.lookups[1].resolve(env.registry);
       await flush();
       t('...and the second plays at the end of the first', env.dispatched.join() === 'aaaaaaaaaaa,bbbbbbbbbbb', env.dispatched.join());
+    }
+    {
+      // One chosen from the list while the first command waits: that one plays,
+      // and the others keep their order.
+      const env = queueEnv();
+      for (const id of ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']) env.ctx.addToQueue(id, id);
+      env.ctx.playNextInQueue();
+      env.ctx.playQueued('ccccccccccc');
+      for (const lookup of env.lookups) lookup.resolve(env.registry);
+      await flush();
+      t('queue: one chosen from the list during the lookup plays, not the one that waits', env.dispatched.join() === 'ccccccccccc', env.dispatched.join());
+      for (const id of ['ccccccccccc', 'aaaaaaaaaaa']) {
+        env.ctx.window.location.hash = `#/watch?v=${id}`;
+        env.state(1, id);
+        env.state(0, id);
+        env.lookups[env.lookups.length - 1].resolve(env.registry);
+        await flush();
+      }
+      t('...and the others play after it, in their order', env.dispatched.join() === 'ccccccccccc,aaaaaaaaaaa,bbbbbbbbbbb', env.dispatched.join());
     }
     {
       // An earlier attempt for the same video fails after a newer one started

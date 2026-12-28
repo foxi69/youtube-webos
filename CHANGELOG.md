@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Added
 
++ Queue: two new actions for a button of the remote (*Settings, Remote*). *Add to the queue* adds the focused video without its long-press menu. *Show the queue* lists the queued videos from any page, next first; OK plays the one you choose, and the others keep their order. On the search page YouTube takes the numbers itself: use a colour button there.
 + **Live chat** (*Settings, Player*, *Shown* by default): on *Hidden*, a live stream opens without its chat and without the button for it. The whole picture is free, and the TV no longer asks for new messages every few seconds. *Comments* on a button of the remote then says that the chat is hidden (TV test soon).
 + **12 or 24 hours** (*Settings, Appearance*, *As the TV* by default): the clock in the corner and the time a video ends in *12 hours* or *24 hours*, whatever language the TV is set to.
 + *Translate to* (*Settings, Subtitles*) has 15 more languages: Catalan, Estonian, Latvian, Lithuanian, Hebrew, Persian, Urdu, Bengali, Tamil, Telugu, Malay, Filipino, Traditional Chinese, Swahili and Afrikaans.
@@ -62,6 +63,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + The memory limit of the player on webOS 3 and 4: it no longer starts to remove played video while the video seeks. It goes on after the seek, or after about 30 seconds when the seek does not end.
 + The memory limit of the player on webOS 3 and 4: it no longer starts to remove played video while video the player has already sent still waits to go in. That removal came late, and the player's next step could fail with an error. Checked in the app's own tests, not on a TV.
 + Playback speed: at any speed but 1×, the app no longer makes a needless copy of the video data on its way to the TV, and it changes the speed of the picture in whatever form the player hands that data over.
++ Queue: the player's own next button, and *Next video* on a button of the remote, play the next video of the queue. They went past it, to a video YouTube recommends. The player's previous button goes back to the video before, and the next button then leads to the one you left. A button pressed right at the end of a video no longer skips the queued one that is about to start.
 + The app asks the TV to keep its screensaver away from a playing video or Short also after the TV has closed the app by itself, from a live stream or a premiere about to start (2 minutes before its time to 10 minutes after it), and from the *Black screen*, also when the video is paused or over. On webOS 25, and perhaps on newer TVs, an app cannot ask this. When the picture stays frozen as you play on after a screensaver, the app's push that brings it back now goes a little forward, not to the very same spot (TV test soon).
 + *Black screen* (a button of the remote, Red by default) ends when you leave the app or turn the TV off, so the app no longer comes back black.
 + *"Most relevant" row* and *Top live games* (*Settings, Home feed*): on *Hidden*, the rows go in every language. They only went in English and Hungarian (TV test soon).

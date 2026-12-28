@@ -19,9 +19,9 @@ import logoDarkUrl from './icons/logo-dark.png';
 import { pickTrack, currentTarget, listedCode } from './subtitle-translate.js';
 import { originalInstead } from './translated-tracks.js';
 import { showNotification, setNotificationOled, setNotificationTheme } from './notifications.js';
-import { openFocusedLongPressMenu } from './long-press-menu.js';
+import { addFocusedToQueue, openFocusedLongPressMenu } from './long-press-menu.js';
 import { createSettingsPanel } from './settings-panel.js';
-import { clearQueue, playNextInQueue } from './video-queue.js';
+import { clearQueue, nextFromQueue, playNextInQueue, playQueued, queuedVideos } from './video-queue.js';
 import { toggleRepeat } from './repeat-video.js';
 import { onWebClientRefused } from './web-client.js';
 import { ResolveCommandRegistry } from './app_api/index';
@@ -31,7 +31,7 @@ import { closeSearchOverVideo } from './search-over-video.js';
 // listener on window), which pinned the settings pages there: the remote moved
 // the focus below the panel's edge and the page never followed. Registered
 // at load, this stops the event before YouTube's sees the panel's own
-// scrolling, or the chapter list's (Show Chapters), when it comes first.
+// scrolling, or a list's (Show chapters, Show the queue), when it comes first.
 const OWN_SCROLLERS = '.foxtended-ui-container, .foxtended-dialog-backdrop, .foxtended-chapter-list';
 window.addEventListener('scroll', (evt) => {
   const target = evt.target;
@@ -213,6 +213,8 @@ const ACTION_SCOPES = {
   like_video: 'VIDEO',
   sb_whitelist_channel: 'VIDEO',
   // From any page: the queue is filled on Home, and can be started there.
+  queue_add: 'GLOBAL',
+  queue_list: 'GLOBAL',
   queue_next: 'GLOBAL',
   queue_clear: 'GLOBAL',
   // Tiles are on the browse pages and below the player too.
@@ -333,7 +335,7 @@ function showOptionsPanel(visible) {
   if (visible && !optionsPanelVisible) {
     panelReturnFocus = document.activeElement;
     // Left open, it would take the settings' arrows, OK and Back.
-    closeChapterList();
+    closeList();
     // The blackout sits above the panel, which would open unseen.
     endOledBlackout();
 
@@ -453,7 +455,7 @@ function resetPendingSeek() {
 function cancelDelayedPlaybackActions() {
   playbackActionGeneration++;
   resetPendingSeek();
-  closeChapterList();
+  closeList();
   // A chapter lookup waiting for the old playback lets go: a press on the new
   // one is taken, and may send its own Enter.
   if (chapterLoad.loading) {
@@ -664,10 +666,80 @@ async function skipChapter(direction = 'next') {
   }
 }
 
-// --- Show Chapters ---
-// The open chapter list: { box, rows, items, index, video }, or null.
-let chapterList = null;
+// --- The list pop-up: Show chapters, Show the queue ---
+// The open list: { box, rows, index, pick, closed }, or null.
+let listPopup = null;
 
+function selectListRow(index) {
+  const { box, rows } = listPopup;
+  if (rows[listPopup.index]) rows[listPopup.index].classList.remove('selected');
+  listPopup.index = index;
+  const row = rows[index];
+  row.classList.add('selected');
+  // Scrolled by hand: scrollIntoView takes no options before Chrome 61. From
+  // the boxes, not offsetTop: rows are fractions of a pixel high, and whole
+  // pixels left every fifth row's bottom a pixel or two out of sight.
+  const list = box.querySelector('.foxtended-chapter-rows');
+  const listBox = list.getBoundingClientRect();
+  const rowBox = row.getBoundingClientRect();
+  if (rowBox.top < listBox.top) list.scrollTop -= Math.ceil(listBox.top - rowBox.top);
+  else if (rowBox.bottom > listBox.bottom) list.scrollTop += Math.ceil(rowBox.bottom - listBox.bottom);
+}
+
+function closeList() {
+  if (!listPopup) return;
+  const { box, closed } = listPopup;
+  listPopup = null;
+  box.remove();
+  if (closed) closed();
+}
+
+function pickListRow(index) {
+  const { pick } = listPopup;
+  closeList();
+  pick(index);
+}
+
+/**
+ * Opens a list with a row for each of `items` ({ mark, text }), the one at
+ * `selected` chosen first. pick(index) runs for the row taken, once the list
+ * has closed; closed() whenever it closes. Returns the rows.
+ */
+function showList({ title, className, items, selected, pick, closed }) {
+  const theme = configRead('uiTheme');
+  const rows = items.map((item, i) => createElement('div', {
+    className: 'foxtended-chapter-row',
+    events: { click: () => { if (listPopup) pickListRow(i); } }
+  }, createElement('span', { className: 'foxtended-chapter-time', text: item.mark }),
+  createElement('span', { className: 'foxtended-chapter-name', text: item.text })));
+  const box = createElement('div', {
+    className: `foxtended-chapter-list ${className}` +
+      (configRead('enableOledCareMode') ? ' oled-care' : '') +
+      (theme === 'classic-red' || theme === 'fox' ? ` theme-${theme}` : '')
+  }, createElement('div', { className: 'foxtended-chapter-title', text: title }),
+  createElement('div', { className: 'foxtended-chapter-rows' }, ...rows));
+  document.body.appendChild(box);
+  listPopup = { box, rows, index: -1, pick, closed };
+  selectListRow(selected);
+  return rows;
+}
+
+/** Show the queue: its videos, next first; OK plays one. The same key again closes it. */
+function showQueueList() {
+  swallowHeldKey();
+  if (listPopup) { closeList(); return; }
+  const videos = queuedVideos();
+  if (!videos.length) { showNotification('The queue is empty'); return; }
+  showList({
+    title: `Queue (${videos.length})`,
+    className: 'foxtended-queue-list',
+    items: videos.map((video, i) => ({ mark: String(i + 1), text: video.title })),
+    selected: 0,
+    pick: (index) => playQueued(videos[index].videoId)
+  });
+}
+
+// --- Show chapters ---
 /**
  * What Show Chapters lists: the video's own chapters (named from the bar's
  * data; from the bar's widths, unnamed, when the data has no start times),
@@ -691,52 +763,11 @@ function currentChapterIndex(items, now) {
   return current;
 }
 
-function selectChapterRow(index) {
-  const { box, rows } = chapterList;
-  if (rows[chapterList.index]) rows[chapterList.index].classList.remove('selected');
-  chapterList.index = index;
-  const row = rows[index];
-  row.classList.add('selected');
-  // Scrolled by hand: scrollIntoView takes no options before Chrome 61. From
-  // the boxes, not offsetTop: rows are fractions of a pixel high, and whole
-  // pixels left every fifth row's bottom a pixel or two out of sight.
-  const list = box.querySelector('.foxtended-chapter-rows');
-  const listBox = list.getBoundingClientRect();
-  const rowBox = row.getBoundingClientRect();
-  if (rowBox.top < listBox.top) list.scrollTop -= Math.ceil(listBox.top - rowBox.top);
-  else if (rowBox.bottom > listBox.bottom) list.scrollTop += Math.ceil(rowBox.bottom - listBox.bottom);
-}
-
-function closeChapterList() {
-  if (!chapterList) return;
-  chapterList.video.removeEventListener('timeupdate', chapterList.follow);
-  chapterList.box.remove();
-  chapterList = null;
-}
-
-function pickChapter(index) {
-  const { video, items } = chapterList;
-  closeChapterList();
-  if (video.isConnected) video.currentTime = items[index].start;
-}
-
 function openChapterList(video, items) {
   const current = currentChapterIndex(items, video.currentTime);
-  const theme = configRead('uiTheme');
-  const rows = items.map((item, i) => createElement('div', {
-    className: 'foxtended-chapter-row' + (i === current ? ' current' : ''),
-    events: { click: () => { if (chapterList) pickChapter(i); } }
-  }, createElement('span', { className: 'foxtended-chapter-time', text: formatTime(item.start) }),
-  createElement('span', { className: 'foxtended-chapter-name', text: item.name || `Chapter ${i + 1}` })));
-  const box = createElement('div', {
-    className: 'foxtended-chapter-list' +
-      (configRead('enableOledCareMode') ? ' oled-care' : '') +
-      (theme === 'classic-red' || theme === 'fox' ? ` theme-${theme}` : '')
-  }, createElement('div', { className: 'foxtended-chapter-title', text: 'Chapters' }),
-  createElement('div', { className: 'foxtended-chapter-rows' }, ...rows));
-  document.body.appendChild(box);
   // The mark follows the playback while the list is open; the selection stays.
-  let marked = current;
+  let marked = -1;
+  let rows = [];
   const follow = () => {
     const now = currentChapterIndex(items, video.currentTime);
     if (now === marked) return;
@@ -744,9 +775,16 @@ function openChapterList(video, items) {
     if (rows[now]) rows[now].classList.add('current');
     marked = now;
   };
+  rows = showList({
+    title: 'Chapters',
+    className: '',
+    items: items.map((item, i) => ({ mark: formatTime(item.start), text: item.name || `Chapter ${i + 1}` })),
+    selected: current === -1 ? 0 : current,
+    pick: (index) => { if (video.isConnected) video.currentTime = items[index].start; },
+    closed: () => video.removeEventListener('timeupdate', follow)
+  });
+  follow();
   video.addEventListener('timeupdate', follow);
-  chapterList = { box, rows, items, index: -1, video, follow };
-  selectChapterRow(current === -1 ? 0 : current);
 }
 
 /** Show Chapters: opens the list, or closes it when open (the same key again). */
@@ -754,7 +792,7 @@ async function showChapterList() {
   // Its key is held back until released, opening or closing (as Back's is):
   // its repeats and its keyup never reach YouTube.
   swallowHeldKey();
-  if (chapterList) { closeChapterList(); return; }
+  if (listPopup) { closeList(); return; }
   const loaded = await loadChapters();
   if (!loaded) return;
   const { video, chapterEls, wasForcedNow, closeForcedControls } = loaded;
@@ -768,13 +806,13 @@ async function showChapterList() {
 }
 
 /**
- * The list's keys, ahead of YouTube's: Up/Down move, OK jumps to the chapter,
+ * A list's keys, ahead of YouTube's: Up/Down move, OK takes the selected row,
  * Back closes. Left/Right do nothing (they would seek). The key that closed
  * the list is held back until released, as the settings panel's is. Keys the
  * mod sends itself pass. Other keys go on, a bound one still runs its action.
  */
-function handleChapterListKey(evt) {
-  if (!chapterList || isSyntheticKey(evt)) return;
+function handleListKey(evt) {
+  if (!listPopup || isSyntheticKey(evt)) return;
   const code = evt.keyCode;
   const k = REMOTE_KEYS;
   const handled = code === k.UP.code || code === k.DOWN.code || code === k.LEFT.code || code === k.RIGHT.code ||
@@ -782,28 +820,28 @@ function handleChapterListKey(evt) {
   if (!handled) return;
   evt.preventDefault();
   evt.stopImmediatePropagation();
-  // The pointer's OK is not for the selected row: the click jumps to the one pressed.
+  // The pointer's OK is not for the selected row: the click takes the one pressed.
   if (evt.type !== 'keydown' || isPointerOk(evt)) return;
-  const last = chapterList.rows.length - 1;
-  if (code === k.UP.code) selectChapterRow(Math.max(0, chapterList.index - 1));
-  else if (code === k.DOWN.code) selectChapterRow(Math.min(last, chapterList.index + 1));
-  else if (code === k.ENTER.code) { pickChapter(chapterList.index); swallowHeldKey(); }
-  else if (code === k.BACK.code || code === 27) { closeChapterList(); swallowHeldKey(); }
+  const last = listPopup.rows.length - 1;
+  if (code === k.UP.code) selectListRow(Math.max(0, listPopup.index - 1));
+  else if (code === k.DOWN.code) selectListRow(Math.min(last, listPopup.index + 1));
+  else if (code === k.ENTER.code) { pickListRow(listPopup.index); swallowHeldKey(); }
+  else if (code === k.BACK.code || code === 27) { closeList(); swallowHeldKey(); }
 }
 
 /**
- * The Magic Remote's wheel while the list is open: a notch down selects the
- * next chapter, up the one before. Taken from YouTube and from Scroll Wheel
+ * The Magic Remote's wheel while a list is open: a notch down selects the
+ * next row, up the one before. Taken from YouTube and from Scroll Wheel
  * Seeks (registered below, after this), so it never seeks behind the list.
  */
-function handleChapterListWheel(evt) {
-  if (!chapterList || !evt.deltaY) return;
+function handleListWheel(evt) {
+  if (!listPopup || !evt.deltaY) return;
   evt.preventDefault();
   evt.stopImmediatePropagation();
-  const last = chapterList.rows.length - 1;
-  selectChapterRow(Math.max(0, Math.min(last, chapterList.index + (evt.deltaY > 0 ? 1 : -1))));
+  const last = listPopup.rows.length - 1;
+  selectListRow(Math.max(0, Math.min(last, listPopup.index + (evt.deltaY > 0 ? 1 : -1))));
 }
-window.addEventListener('wheel', handleChapterListWheel, { passive: false, capture: true });
+window.addEventListener('wheel', handleListWheel, { passive: false, capture: true });
 
 function performBurstSeek(seconds, video) {
   if (!video) video = getVideo();
@@ -893,9 +931,9 @@ function playerControlsShown(notFound = true) {
 }
 
 function handleSeekStepKey(evt) {
-  // The chapter list open: Left and Right are its own (it ignores them), never
-  // a seek behind it. This listener runs before the list's.
-  if (isSyntheticKey(evt) || chapterList) return;
+  // A list open: Left and Right are its own (it ignores them), never a seek
+  // behind it. This listener runs before the list's.
+  if (isSyntheticKey(evt) || listPopup) return;
   const code = evt.keyCode;
   if (code !== REMOTE_KEYS.LEFT.code && code !== REMOTE_KEYS.RIGHT.code) return;
   if (evt.type === 'keyup') {
@@ -1315,7 +1353,7 @@ function nextVideoLogic(video) {
   const isCurrent = capturePlaybackContext(video);
   ResolveCommandRegistry.getInstance()
     .then((registry) => {
-      if (isCurrent()) registry.dispatchCommand({ signalAction: { signal: 'PLAYER_PLAY_NEXT' } });
+      if (isCurrent() && !nextFromQueue()) registry.dispatchCommand({ signalAction: { signal: 'PLAYER_PLAY_NEXT' } });
     })
     .catch((err) => {
       console.warn('[Shortcut] Next video failed:', err);
@@ -1449,6 +1487,14 @@ function handleShortcutAction(action) {
   }
   if (action === 'sleep_timer') {
     cycleSleepTimer();
+    return;
+  }
+  if (action === 'queue_add') {
+    addFocusedToQueue();
+    return;
+  }
+  if (action === 'queue_list') {
+    showQueueList();
     return;
   }
   if (action === 'queue_clear') {
@@ -1769,10 +1815,10 @@ const eventHandler = (evt) => {
 // a trusted yellow keydown at all. The userScript runs before YouTube's app
 // code, so registering here first resolves our binding before theirs. Keys
 // with no binding return without preventDefault and propagate as before.
-// The chapter list's keys: after the held-key tracking above (a key that
-// closes the list is held back with it), before the shortcuts and YouTube.
-window.addEventListener('keydown', handleChapterListKey, true);
-window.addEventListener('keyup', handleChapterListKey, true);
+// A list's keys: after the held-key tracking above (a key that closes the
+// list is held back with it), before the shortcuts and YouTube.
+window.addEventListener('keydown', handleListKey, true);
+window.addEventListener('keyup', handleListKey, true);
 window.addEventListener('keydown', eventHandler, true);
 
 // --- Initialization & CSS Injection ---

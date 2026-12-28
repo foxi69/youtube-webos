@@ -1,7 +1,7 @@
 /**
- * A play queue: videos added from the long-press menu play one after another
- * when the current video ends, before YouTube's autoplay does. It lasts until
- * the app closes.
+ * A play queue: videos added from the long-press menu or with a key play one
+ * after another when the current video ends, before YouTube's autoplay does,
+ * and at the player's Next. It lasts until the app closes.
  *
  * The idea is from MickLesk's fork (src/video-queue.ts).
  */
@@ -17,19 +17,36 @@ const REFUSAL_SETTLE_MS = 2000;
 const queue = [];
 // A video can report its end more than once.
 let endHandled = false;
-// The queued video on its way to the screen: { videoId, title }.
+// When the queue last went on at an end. A Next pressed for the video that was
+// ending comes up to END_PRESS_MS later, as the queued one loads.
+let endedAt = 0;
+const END_PRESS_MS = 1000;
+// The queued video on its way to the screen: { videoId, title, from, at }. It
+// leaves the screen to the one before for OPENING_MS at most.
 let opening = null;
+const OPENING_MS = 3000;
 let refusalTimer = null;
 // The queued video whose command still waits for the TV app's resolver (only
 // while it is being looked for; once found, the command goes at once).
 let dispatching = null;
 
+// The queued videos that have had their turn, the one on screen last: the
+// player's Previous goes back along them, and Next leads to the one it left.
+const played = [];
+// As far back as YouTube's own Previous goes.
+const PLAYED_MAX = 10;
+// When the player's Previous was pressed, 0 once it is dealt with. The video
+// before it is on its way at once; a press that only starts the video over
+// changes no address, and is forgotten after PREVIOUS_MS.
+let previousAt = 0;
+const PREVIOUS_MS = 5000;
+
+const isQueued = (videoId) => queue.some((item) => item.videoId === videoId);
+
 export function addToQueue(videoId, title) {
-  for (let i = 0; i < queue.length; i++) {
-    if (queue[i].videoId === videoId) {
-      showNotification('Already in the queue');
-      return;
-    }
+  if (isQueued(videoId)) {
+    showNotification('Already in the queue');
+    return;
   }
   queue.push({ videoId, title });
   showNotification(`Added to queue (${queue.length}): ${title}`);
@@ -42,6 +59,7 @@ export function queuedVideos() {
 
 export function clearQueue() {
   queue.length = 0;
+  played.length = 0;
   // A video whose command still waits goes too: it is neither sent late nor
   // put back. One already sent plays on.
   if (dispatching) {
@@ -80,11 +98,14 @@ function playNext() {
   if (dispatching) queue.unshift(dispatching);
   const item = queue.shift();
   if (!item) return false;
+  previousAt = 0;
   // Each attempt is its own object, so a late answer to an earlier attempt for
   // the same video finds it no longer current and leaves this one alone.
-  // `from`: the video the watch page showed when this attempt began.
-  const next = { videoId: item.videoId, title: item.title, from: watchedId() };
+  // `from`: the video the watch page showed when this attempt began, `at`: when that was.
+  const next = { videoId: item.videoId, title: item.title, from: watchedId(), at: Date.now() };
   clearTimeout(refusalTimer);
+  // One skipped while it was loading has had its turn: Previous leads to it.
+  if (opening && !dispatching) noteTurn(opening);
   opening = next;
   showNotification(`Next in queue: ${next.title} (${queue.length} left)`);
   // YouTube's own command: a new address alone loses to the step back to Home
@@ -116,13 +137,35 @@ function playNext() {
   return true;
 }
 
+/** Whether a press now was meant for the video that has just ended: the queued one is on its way, not the one behind it. */
+const pressedAtEnd = () => !!opening && Date.now() - endedAt < END_PRESS_MS;
+
 export function playNextInQueue() {
   // Next pressed again while the next video's command waits: it is on its way.
-  if (dispatching) {
-    showNotification(`On its way: ${dispatching.title}`);
+  if (dispatching || pressedAtEnd()) {
+    showNotification(`On its way: ${(dispatching || opening).title}`);
     return;
   }
   if (!playNext()) showNotification('The queue is empty');
+}
+
+/** Plays this queued video now; the others stay, in their order. */
+export function playQueued(videoId) {
+  if (dispatching) putBack(dispatching);
+  const index = queue.findIndex((item) => item.videoId === videoId);
+  if (index === -1) return;
+  queue.unshift(queue.splice(index, 1)[0]);
+  playNext();
+}
+
+/**
+ * The player's Next, for the queue: false when it is YouTube's. Its own goes
+ * to a video it recommends, past the queue.
+ */
+export function nextFromQueue() {
+  if (!watchedId()) return false;
+  if (pressedAtEnd()) return true;
+  return playNext();
 }
 
 function skipRefused() {
@@ -146,6 +189,35 @@ export function noteQueuePlayability(status) {
   refusalTimer = setTimeout(skipRefused, REFUSAL_SETTLE_MS);
 }
 
+/** A queued video plays: it is not played again at the next end. */
+function noteTurn(item) {
+  played.push(item);
+  if (played.length > PLAYED_MAX) played.shift();
+}
+
+// The player's Previous went from a queued video, playing or still loading, to
+// the one before it: the one it left is next again.
+window.addEventListener('hashchange', () => {
+  const left = opening || played[played.length - 1];
+  const shown = watchedId();
+  if (!left || !shown || shown === left.videoId || Date.now() - previousAt > PREVIOUS_MS) return;
+  previousAt = 0;
+  if (opening) opening = null;
+  else played.pop();
+  if (!isQueued(left.videoId)) queue.unshift(left);
+});
+
+ResolveCommandRegistry.setHooks({
+  signalAction: (resolveCommand, payload, extra) => {
+    const signal = payload.signalAction && payload.signalAction.signal;
+    if (signal === 'PLAYER_PLAY_NEXT' && nextFromQueue()) return true;
+    if (signal === 'PLAYER_PLAY_PREVIOUS') previousAt = Date.now();
+    return resolveCommand(payload, extra);
+  }
+}).catch((err) => {
+  console.warn('[Queue] resolveCommand hook not installed:', err);
+});
+
 window.addEventListener('yt-player-state-change', ({ detail }) => {
   if (!detail) return;
   // Another video playing on the watch page while the queued one's command
@@ -156,15 +228,22 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
   // event may name no video.
   if (detail.state === 1 && dispatching && choseAnother(dispatching)) putBack(dispatching);
   if (detail.state === 1 && opening && detail.videoId === opening.videoId) {
+    noteTurn(opening);
     opening = null;
     clearTimeout(refusalTimer);
+  } else if (detail.state === 1 && opening && !dispatching && choseAnother(opening)) {
+    // Left for that one while it was loading.
+    opening = null;
   }
   // A queued video the viewer opened from the Queue row (or anywhere): it has
   // had its turn, and is not played again at the next end. On the watch page
   // only: its preview playing behind the home screen is no turn.
   if (detail.state === 1 && detail.videoId && watchedId() === detail.videoId) {
     const index = queue.findIndex((item) => item.videoId === detail.videoId);
-    if (index !== -1) queue.splice(index, 1);
+    if (index !== -1) noteTurn(queue.splice(index, 1)[0]);
+    // Another video, of the viewer's own choice: Previous from it leaves
+    // nothing of the queue's.
+    else if (played.length && played[played.length - 1].videoId !== detail.videoId) played.length = 0;
   }
   if (detail.state !== 0) {
     endHandled = false;
@@ -173,5 +252,9 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
   // Previews behind the home screen end too.
   if (endHandled || !queue.length || !window.location.hash.startsWith('#/watch')) return;
   endHandled = true;
+  // The queued one is on its way: Next was pressed just before the end, or the
+  // ended video was loaded again for a speed and has ended once more.
+  if (opening && !dispatching && detail.videoId && detail.videoId !== opening.videoId && Date.now() - opening.at < OPENING_MS) return;
+  endedAt = Date.now();
   playNext();
 });

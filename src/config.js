@@ -164,6 +164,8 @@ export const shortcutActions = {
   speed_1_75: 'Speed 1.75x',
   speed_2: 'Speed 2x',
   like_video: 'Like',
+  queue_add: 'Add to the queue',
+  queue_list: 'Show the queue',
   queue_next: 'Next in queue',
   queue_clear: 'Clear the queue',
   long_press_menu: 'Long-press menu'

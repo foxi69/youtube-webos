@@ -68,7 +68,7 @@
     </td>
     <td valign="top">
       <h3>📋 A video queue</h3>
-      "Add to queue" in the long-press menu of any video (with <i>More in the long-press menu</i> on): the queued videos play one after another, and a Queue row under the player shows them.
+      "Add to queue" in the long-press menu of any video (with <i>More in the long-press menu</i> on), or a button of the remote: the queued videos play one after another, the player's own next button goes along them, and a Queue row under the player shows them.
     </td>
     <td valign="top">
       <h3>🔔 Updates on the TV</h3>
@@ -165,7 +165,7 @@ in the [settings](#%EF%B8%8F-settings).
 - The best quality, or the best up to a limit, without YouTube's AI-upscaled ones; the video codec of your choice.
 - Speed from 0.25× to 2× with the pitch kept, on webOS 4 and newer, older TVs included; the last speed remembered, and one-press speed keys.
 - Zoom: Fit, or Fill to crop the black bars around a 4:3 video.
-- A video queue from the long-press menu, repeat, a chapter list, jump to live, a sleep timer and a sound-only mode.
+- A video queue from the long-press menu or a button of the remote, repeat, a chapter list, jump to live, a sleep timer and a sound-only mode.
 - Time left and end time, the video's quality under its title, and YouTube's "most replayed" graph above the seek bar.
 - The video beside the comments and menus, not behind them.
 
@@ -225,7 +225,7 @@ and the [Releases](https://github.com/foxi69/youtube-webos/releases) page.
 
 Every colour button and number key can do any of these; pick it under **Remote** in the settings:
 
-- **Playback:** Play or pause, **Next video** (as the player's own Next button), Fast forward, Rewind, Next chapter, Previous chapter (the notice names the chapter),
+- **Playback:** Play or pause, **Next video** (as the player's own Next button; with videos in the queue both play the next one of those), Fast forward, Rewind, Next chapter, Previous chapter (the notice names the chapter),
   **Show chapters** (a list of the video's chapters with their start times, the one playing marked: Up/Down
   or the wheel to move, OK or a click to jump to one, Back to close; on a video with none, the ones SponsorBlock's viewers made, with
   *Viewers' chapters* on), **Jump to live** (back to the live edge of a live stream), Speed up, Speed down, Speed back to 1x,
@@ -240,7 +240,8 @@ Every colour button and number key can do any of these; pick it under **Remote**
 - **Screen:** Black screen, **Stats for nerds** (on and off), **Zoom** (Fit or Fill), **Sound only** (hides the picture and keeps the sound; ends
   when you leave the video), **Sleep timer** (each press steps 15/30/60/90/120 min, then off; pauses the video
   when it runs out)
-- **App:** Open settings, Reload the page, Next in queue, Clear the queue, **Long-press menu** (the
+- **App:** Open settings, Reload the page, **Add to the queue** (the focused video), **Show the queue** (a list of its
+  videos, next first: Up/Down or the wheel to move, OK or a click to play one, Back to close), Next in queue, Clear the queue, **Long-press menu** (the
   menu a held OK opens on the focused video, for phone remotes that cannot hold a key)
 
 Holding a key that runs a seek keeps seeking; holding any other bound key runs it once and is not passed on
