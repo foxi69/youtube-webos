@@ -66,9 +66,60 @@ function rms(x) {
   return Math.sqrt(s / Math.max(1, x.length));
 }
 
+/** Noise, the same for the same seed. */
+function noise(n, seed) {
+  const out = new Float32Array(n);
+  let a = seed >>> 0;
+  for (let i = 0; i < n; i++) {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let x = Math.imul(a ^ (a >>> 15), a | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    out[i] = ((x ^ (x >>> 14)) >>> 0) / 2 ** 32 - 0.5;
+  }
+  return out;
+}
+
+/** A voice of sorts: pulses at a gliding pitch, ringing at three moving formants, in syllables over a little breath. */
+function voice(n) {
+  const out = new Float32Array(n);
+  const breath = noise(n, 5);
+  const ring = [[700, 1220, 2600], [300, 2300, 3000], [450, 800, 2830], [600, 1700, 2400]];
+  const y = [[0, 0], [0, 0], [0, 0]];
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    const s = i / RATE;
+    phase += (118 * (1 + 0.12 * Math.sin(2.1 * s) + 0.02 * Math.sin(34 * s))) / RATE;
+    const pulse = phase >= 1 ? 1 : 0;
+    phase -= pulse;
+    const x = pulse * Math.max(0, Math.sin(2 * Math.PI * 3.3 * s)) + 0.02 * breath[i];
+    const at = 4 * s;
+    const a = ring[Math.floor(at) % 4];
+    const b = ring[(Math.floor(at) + 1) % 4];
+    for (let j = 0; j < 3; j++) {
+      const r = Math.exp((-Math.PI * (60 + 40 * j)) / RATE);
+      const f = a[j] * (1 - (at % 1)) + b[j] * (at % 1);
+      const v = x + 2 * r * Math.cos((2 * Math.PI * f) / RATE) * y[j][0] - r * r * y[j][1];
+      y[j] = [v, y[j][0]];
+      out[i] += 0.02 * v;
+    }
+  }
+  return out;
+}
+
+/** How much `n` samples from `a` look like those from `b`: 1 the same shape, 0 nothing in common. */
+function likeness(x, a, b, n) {
+  let ab = 0, aa = 1e-12, bb = 1e-12;
+  for (let i = 0; i < n; i++) {
+    ab += x[a + i] * x[b + i];
+    aa += x[a + i] ** 2;
+    bb += x[b + i] ** 2;
+  }
+  return ab / Math.sqrt(aa * bb);
+}
+
 /** Runs `input` (one array per channel) through a stretcher at `speed`: pushes of `pushN`, pulls of `pullN` (all there is with 0). */
-function stretch(Wsola, input, speed, { pushN = 4800, pullN = 0, opts = {} } = {}) {
-  const w = new Wsola({ sampleRate: RATE, channels: input.length, ...opts });
+function stretch(Wsola, input, speed, { pushN = 4800, pullN = 0 } = {}) {
+  const w = new Wsola({ sampleRate: RATE, channels: input.length });
   w.setSpeed(speed);
   const out = input.map(() => []);
   const drain = () => {
@@ -93,13 +144,11 @@ const sameSamples = (a, b) => a.length === b.length && a.every((v, i) => v === b
 
 async function wsolaTests() {
   const { WsolaStretcher } = await import(WSOLA);
-  // As the engine makes it (audio-engine.js).
-  const engineOpts = { searchStep: 2, corrStep: 2 };
   const N = RATE * 4;
   const tone = sine(440, N);
 
   for (const speed of SPEEDS) {
-    const { out } = stretch(WsolaStretcher, [tone], speed, { opts: engineOpts });
+    const { out } = stretch(WsolaStretcher, [tone], speed);
     const got = out[0];
     // The stretcher holds back no more than a frame of input (46 ms) and half
     // its search range (6 ms), which come out 1/speed as long: every final
@@ -126,7 +175,7 @@ async function wsolaTests() {
   // A change of pitch half way: the output follows, at the same speed.
   {
     const twoTones = concat([sine(300, RATE * 2), sine(600, RATE * 2)]);
-    const { out } = stretch(WsolaStretcher, [twoTones], 1.5, { opts: engineOpts });
+    const { out } = stretch(WsolaStretcher, [twoTones], 1.5);
     const half = Math.floor((RATE * 2) / 1.5);
     const f1 = frequency(out[0].subarray(Math.floor(0.2 * RATE), half - Math.floor(0.2 * RATE)));
     const f2 = frequency(out[0].subarray(half + Math.floor(0.2 * RATE), out[0].length - Math.floor(0.2 * RATE)));
@@ -136,9 +185,9 @@ async function wsolaTests() {
 
   // How the input is cut into pushes, and the output into pulls, changes nothing.
   for (const speed of [0.5, 1.25, 2]) {
-    const ref = stretch(WsolaStretcher, [tone], speed, { pushN: N, opts: engineOpts }).out[0];
-    const small = stretch(WsolaStretcher, [tone], speed, { pushN: 4410, opts: engineOpts }).out[0];
-    const odd = stretch(WsolaStretcher, [tone], speed, { pushN: 997, pullN: 313, opts: engineOpts }).out[0];
+    const ref = stretch(WsolaStretcher, [tone], speed, { pushN: N }).out[0];
+    const small = stretch(WsolaStretcher, [tone], speed, { pushN: 4410 }).out[0];
+    const odd = stretch(WsolaStretcher, [tone], speed, { pushN: 997, pullN: 313 }).out[0];
     // The last pull of each run can stop at a different point: compare what both have.
     const n = Math.min(ref.length, small.length, odd.length);
     t(`WSOLA ${speed}x: the same output for one push, 0.1 s pushes and odd pushes and pulls`,
@@ -152,14 +201,14 @@ async function wsolaTests() {
   {
     const left = sine(440, RATE * 2);
     const right = left.map((v) => -v);
-    const { out } = stretch(WsolaStretcher, [left, right], 1.5, { opts: engineOpts });
+    const { out } = stretch(WsolaStretcher, [left, right], 1.5);
     t('WSOLA stereo: the channels stay in step', out[0].length === out[1].length &&
       out[0].every((v, i) => v === -out[1][i]));
   }
 
   // reset() leaves nothing of the earlier input behind.
   {
-    const w = new WsolaStretcher({ sampleRate: RATE, channels: 1, ...engineOpts });
+    const w = new WsolaStretcher({ sampleRate: RATE, channels: 1 });
     w.setSpeed(2);
     w.push([sine(1000, RATE)]);
     while (w.available()) w.pull(w.available());
@@ -168,14 +217,14 @@ async function wsolaTests() {
       s.push([tone.subarray(0, RATE)]);
       return s.pull(s.available())[0];
     };
-    const fresh = new WsolaStretcher({ sampleRate: RATE, channels: 1, ...engineOpts });
+    const fresh = new WsolaStretcher({ sampleRate: RATE, channels: 1 });
     fresh.setSpeed(2);
     t('WSOLA reset: the same output as a new stretcher', sameSamples(run(w), run(fresh)));
   }
 
   // Pulling more than there is gives what there is; nothing is pulled twice.
   {
-    const w = new WsolaStretcher({ sampleRate: RATE, channels: 1, ...engineOpts });
+    const w = new WsolaStretcher({ sampleRate: RATE, channels: 1 });
     w.setSpeed(1.5);
     w.push([tone.subarray(0, RATE)]);
     const avail = w.available();
@@ -190,6 +239,123 @@ async function wsolaTests() {
     const w = new WsolaStretcher({ sampleRate: RATE, channels: 1 });
     w.push([tone.subarray(0, 1000)]);
     t('WSOLA 1x: the input unchanged', sameSamples(w.pull(5000)[0], tone.subarray(0, 1000)));
+  }
+
+  // The search for the place where the next frame joins best: to the sample,
+  // wherever in the range it lies, at both rates YouTube's sound comes in.
+  for (const rate of [48000, 44100]) {
+    const w = new WsolaStretcher({ sampleRate: rate, channels: 1 });
+    const target = 5000;
+    const from = 9000;
+    const to = from + w.S;
+    const missed = [];
+    for (const at of [from, from + 1, from + 3, from + 137, from + 288, to - 5, to - 1, to]) {
+      const x = noise(20000, at);
+      const buf = x.slice();
+      // What follows the last frame, again at `at`: the only place that goes on like it.
+      buf.set(x.subarray(target, target + w.Hs), at);
+      w.inBuffer[0] = buf;
+      const got = w._bestStart(target, from, to);
+      if (got !== at) missed.push(`${at - from}: ${got - from}`);
+    }
+    t(`WSOLA search at ${rate} Hz: the place that goes on like the last frame, to the sample`, missed.length === 0, missed.join(', '));
+  }
+
+  // By its shape, not its loudness: a louder place that fits worse is not taken.
+  {
+    const w = new WsolaStretcher({ sampleRate: RATE, channels: 1 });
+    const x = noise(20000, 1);
+    const buf = x.slice();
+    const target = 5000;
+    for (let i = 0; i < w.Hs; i++) {
+      buf[9000 + i] = 0.1 * x[target + i];
+      buf[9000 + w.Hs + i] = 0;
+    }
+    buf.set(noise(w.S, 2).map((v) => 8 * v), 9000 + w.Hs);
+    w.inBuffer[0] = buf;
+    t('WSOLA search: a louder place that fits worse is not taken', w._bestStart(target, 9000, 9000 + w.S) === 9000,
+      String(w._bestStart(target, 9000, 9000 + w.S) - 9000));
+  }
+
+  // Silence has no best place: the first is as good, and nothing divides by zero.
+  {
+    const w = new WsolaStretcher({ sampleRate: RATE, channels: 1 });
+    w.inBuffer[0] = new Float32Array(20000);
+    t('WSOLA search in silence: a place in the range', w._bestStart(5000, 9000, 9000 + w.S) === 9000);
+    // From noise into silence: the running sums must not go below nothing.
+    const buf = new Float32Array(20000);
+    buf.set(noise(9100, 3));
+    w.inBuffer[0] = buf;
+    const got = w._bestStart(5000, 9000, 9000 + w.S);
+    t('WSOLA search from noise into silence: a place in the range', got >= 9000 && got <= 9000 + w.S, String(got));
+  }
+
+  // Only within the range, though the sound goes on better just outside it: past
+  // its end the frame would need samples that are not there yet.
+  {
+    const w = new WsolaStretcher({ sampleRate: RATE, channels: 1 });
+    const from = 9000;
+    const to = from + w.S;
+    const got = [from - 2, to + 2].map((at) => {
+      const x = noise(20000, at);
+      const buf = x.slice();
+      buf.set(x.subarray(5000, 5000 + w.Hs), at);
+      w.inBuffer[0] = buf;
+      return w._bestStart(5000, from, to);
+    });
+    t('WSOLA search: no place outside the range', got.every((at) => at >= from && at <= to), got.map((at) => at - from).join(', '));
+  }
+
+  // What it costs: the search is most of the engine's work, on the page's one
+  // thread. The samples read for one frame, from every array the stretcher
+  // holds; every second one at every second place was 319 000 of them.
+  {
+    const w = new WsolaStretcher({ sampleRate: RATE, channels: 1 });
+    let reads = 0;
+    const counted = (samples) => new Proxy(samples, {
+      get(x, key) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+        return x[key];
+      }
+    });
+    for (const key of Object.keys(w)) if (w[key] instanceof Float32Array) w[key] = counted(w[key]);
+    w.inBuffer[0] = counted(noise(20000, 4));
+    w._bestStart(5000, 9000, 9000 + w.S);
+    t('WSOLA search: no more than 32000 samples read for a frame', reads > 0 && reads <= 32000, String(reads));
+  }
+
+  // How well the frames join, over a voice: as well as with every sample at
+  // every place compared.
+  {
+    const x = voice(RATE * 5);
+    const joins = (search) => {
+      const w = new WsolaStretcher({ sampleRate: RATE, channels: 1 });
+      const own = w._bestStart;
+      const all = [];
+      w._bestStart = function (target, from, to) {
+        const at = (search || own).call(this, target, from, to);
+        all.push(likeness(this.inBuffer[0], target, at, this.Hs));
+        return at;
+      };
+      w.setSpeed(1.5);
+      for (let i = 0; i + 7200 <= x.length; i += 7200) {
+        w.push([x.subarray(i, i + 7200)]);
+        w.pull(w.available());
+      }
+      return { n: all.length, mean: all.reduce((a, b) => a + b, 0) / all.length };
+    };
+    const got = joins();
+    const best = joins(function (target, from, to) {
+      let top = -Infinity;
+      let at = from;
+      for (let o = from; o <= to; o++) {
+        const like = likeness(this.inBuffer[0], target, o, this.Hs);
+        if (like > top) { top = like; at = o; }
+      }
+      return at;
+    });
+    t('WSOLA search over a voice: the frames join as well as by a search of every sample at every place',
+      got.n > 100 && got.n === best.n && got.mean > best.mean - 0.01, `${got.mean.toFixed(3)} against ${best.mean.toFixed(3)}, ${got.n} joins`);
   }
 }
 

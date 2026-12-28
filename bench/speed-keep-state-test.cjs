@@ -50,9 +50,11 @@ function setup(track) {
   return { player, win, run, timers };
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+const WRITTEN = Date.now() - 60000;
 /** A yt-player-quality record as YouTube and Force Max Quality write it. */
-function storage(data, expiration = Date.now() + 1e9) {
-  const value = data === null ? null : JSON.stringify({ data: JSON.stringify(data), creation: 1234, expiration });
+function storage(data, expiration = Date.now() + 1e9, creation = WRITTEN) {
+  const value = data === null ? null : JSON.stringify({ data: JSON.stringify(data), creation, expiration });
   return { getItem: () => value };
 }
 
@@ -218,7 +220,7 @@ runTest(() => Promise.all([import(source('speed/player-state.js')), import(sourc
 
   const level = (s, now = Date.now()) => { const r = readQualityRecord(s, now); return r && r.level; };
   const r720 = readQualityRecord(storage({ quality: 720, previousQuality: 1080 }), Date.now());
-  t('a 720p record, with when it was written', r720 && r720.level === 'hd720' && r720.at === 1234, JSON.stringify(r720));
+  t('a 720p record, with when it was written', r720 && r720.level === 'hd720' && r720.at === WRITTEN, JSON.stringify(r720));
   t('4320 (Force Max Quality, or a range of Max) names no pick',
     level(storage({ quality: 4320, previousQuality: 1080 })) === null);
   t('an expired record is not read',
@@ -227,8 +229,15 @@ runTest(() => Promise.all([import(source('speed/player-state.js')), import(sourc
   const until = Date.now() + 5000;
   const finite = readQualityRecord(storage({ quality: 720, previousQuality: 720 }, until), Date.now());
   t('a record\'s expiry is read', finite && finite.expires === until, JSON.stringify(finite));
-  const noExpiry = { getItem: () => JSON.stringify({ data: JSON.stringify({ quality: 720, previousQuality: 720 }), creation: 1234 }) };
-  const open = readQualityRecord(noExpiry, Date.now());
-  t('...and one without an expiry never expires', open && open.level === 'hd720' && open.expires === Infinity, String(open && open.expires));
+  // YouTube counts it for 30 days from its creation, whatever its expiry (WM() in its player).
+  const picked = (days, expiration) => readQualityRecord(storage({ quality: 720, previousQuality: 720 }, expiration, WRITTEN - days * DAY), WRITTEN);
+  const old = picked(29, WRITTEN + 336 * DAY);
+  t('a pick 29 days old counts for one more day, though it expires in 336', old && old.level === 'hd720' && old.expires === WRITTEN + DAY,
+    JSON.stringify(old));
+  t('...and one 31 days old no more', picked(31, WRITTEN + 334 * DAY) === null, JSON.stringify(picked(31, WRITTEN + 334 * DAY)));
+  const partial = (rest) => readQualityRecord({ getItem: () => JSON.stringify({ data: JSON.stringify({ quality: 720, previousQuality: 720 }), ...rest }) }, WRITTEN);
+  const open = partial({ creation: WRITTEN - 29 * DAY });
+  t('one without an expiry ends after the 30 days too', open && open.level === 'hd720' && open.expires === WRITTEN + DAY, JSON.stringify(open));
+  t('...and one without a creation counts for nothing', partial({ expiration: WRITTEN + DAY }) === null);
   t('no storage, nothing read', readQualityRecord(undefined, Date.now()) === null);
 }));

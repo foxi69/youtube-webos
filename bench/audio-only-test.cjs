@@ -2,7 +2,7 @@
  * Audio-Only Mode (src/audio-only.js): the action hides the picture; with
  * Audio-Only Mode Streams Audio Only on it also makes the player responses
  * audio-only (playAudioOnly, the TV's audio-only music type) and loads the
- * video again where it is, on and off. Leaving the watch page ends it.
+ * video again where it is, on and off. Leaving the video for good ends it.
  *
  * Usage: node bench/audio-only-test.cjs [bundle] [legacy|modern]
  */
@@ -113,6 +113,52 @@ run(async () => {
     t('subtitles: the track in use before the reload is put back', set.length >= 1 && set[set.length - 1].languageCode === 'en',
       JSON.stringify(set));
   }
+  for (const [button, code, step] of [['Fast forward', 56, 5], ['Rewind', 57, -5]]) {
+    // As YouTube's player: until it has the answer to the load it says 0 and its <video> is empty, then it names the place, and takes
+    // another. A time written to the empty <video> is where it starts, and a seek before the answer starts it at 0:00.
+    const env = boot({ audioOnlyStream: true, shortcut_key_8: 'seek_15_fwd', shortcut_key_9: 'seek_15_back' });
+    await wait(100);
+    const player = env.win.document.getElementById('ytlr-player__player-container-player');
+    const video = env.win.document.querySelector('video');
+    let [state, at, picture] = [1, 42.5, true];
+    const { loadVideoById, cueVideoById } = player;
+    const opened = (as, place) => { [state, at, picture] = [as, place, false]; video.dispatchEvent(new env.win.Event('emptied')); };
+    const asked = [];
+    Object.assign(player, {
+      getCurrentTime: () => (state === 3 ? 0 : at), getPlayerState: () => state,
+      loadVideoById: (id, place) => { loadVideoById(id, place); opened(3, place); },
+      cueVideoById: (opts) => { cueVideoById(opts); opened(5, opts.startSeconds); },
+      seekTo: (place) => { asked.push(place); at = state === 3 ? 0 : place; if (state === 5) state = 3; }
+    });
+    Object.defineProperties(video, {
+      readyState: { configurable: true, get: () => (picture ? 4 : 0) }, currentTime: { configurable: true, get: () => (picture ? at : 0), set: (place) => { at = place; } }
+    });
+    const key = async (ms = 1500) => {
+      for (const type of ['keydown', 'keyup']) trustedKey(env.win, code, env.win.document.body, type);
+      await wait(ms);
+    };
+    await env.press();
+    t(`${button} and Sound only: precondition: loaded again where it was`, env.loads.join() === 'aaaaaaaaaaa@42.5' && !picture, env.loads.join());
+    await key(300);
+    await key(400);
+    t(`${button} twice while it loads again: nothing is asked before YouTube has the answer`, asked.length === 0 && at === 42.5, `${at} ${asked.join()}`);
+    state = -1;
+    await wait(100);
+    const to = 42.5 + 2 * step;
+    t('...then it starts there', asked.join() === String(to) && at === to, `${at} ${asked.join()}`);
+    [state, picture] = [1, true];
+    video.dispatchEvent(new env.win.Event('playing'));
+    await wait(1300);
+    await key();
+    t('...and once more as it plays: from there', at === to + step && asked.length === 1 && env.loads.length === 1, `${at} ${asked.join()}`);
+    // Paused, it is not loaded but cued: it waits for Play, which a seek of the player's would be.
+    state = 2;
+    await env.press();
+    await key();
+    t('...cued, as it was paused: cued again further on, not started', env.loads.join() === `aaaaaaaaaaa@42.5,cue:aaaaaaaaaaa@${to + step},cue:aaaaaaaaaaa@${to + 2 * step}` && state === 5 && asked.length === 1,
+      `${env.loads.join()} ${state} ${asked.join()}`);
+    t(`${button} and Sound only: no page errors`, env.errors.length === 0, env.errors.join(' | '));
+  }
   {
     const env = boot({ audioOnlyStream: false });
     await wait(100);
@@ -151,6 +197,67 @@ run(async () => {
     env.win.location.hash = '#/';
     await wait(300);
     t('leaving the watch page ends it', !env.on() && untouched(env.parse(response())));
+  }
+  // A page opened over the video (Subscriptions by its key, a channel) leaves it in the player, paused, and Back
+  // goes on with it. The previews of that page's tiles play in the same player and <video>: they have their picture.
+  // For a video left for good YouTube stops its player (5) (youtube.com/tv, 2026-12-28).
+  for (const audioOnlyStream of [true, false]) {
+    const n = (s) => `${audioOnlyStream ? 'the sound alone' : 'the picture hidden'}: ${s}`;
+    const over = async (how) => {
+      const env = boot({ audioOnlyStream });
+      await wait(100);
+      const { document } = env.win;
+      const player = document.getElementById('ytlr-player__player-container-player');
+      let state = 1;
+      player.getPlayerState = () => state;
+      const page = async (type, hash) => {
+        document.body.className = 'WEB_PAGE_TYPE_' + type;
+        await wait(10);
+        if (hash) env.win.location.hash = hash;
+        await wait(30);
+      };
+      const load = (id, as = 1) => { env.playing.id = id; state = as; document.querySelector('video').dispatchEvent(new env.win.Event('emptied')); };
+      await env.press();
+      const before = env.on();
+      const said = await how({
+        cover: async () => { state = 2; await page('BROWSE', '#/browse?c=FEsubscriptions'); },
+        preview: () => load('previewPREV'),
+        page,
+        back: () => page('WATCH', '#/watch?v=aaaaaaaaaaa'),
+        stop: () => load('aaaaaaaaaaa', 5),
+        load
+      }, env);
+      const shown = !env.on() && untouched(env.parse(response()));
+      const kept = env.on() && (audioOnlyStream ? audioOnly : untouched)(env.parse(response()));
+      t(n('...no page error'), before && env.errors.length === 0, `${before} ${env.errors[0]}`);
+      return { said, now: shown ? 'picture' : kept ? 'sound only' : 'mixed' };
+    };
+    const picture = (env) => !env.on() && untouched(env.parse(response()));
+    let r = await over(async (tv, env) => { await tv.cover(); const said = picture(env); await tv.back(); return said; });
+    t(n('on a page opened over the video a preview has its picture'), r.said === true);
+    t(n('...and Back on the video Sound only is still on'), r.now === 'sound only', r.now);
+    r = await over(async (tv) => { await tv.cover(); tv.preview(); await tv.back(); tv.load('aaaaaaaaaaa'); });
+    t(n('...also after a preview'), r.now === 'sound only', r.now);
+    r = await over(async (tv) => { await tv.cover(); await tv.page('WATCH'); await tv.page('WATCH', '#/watch?v=aaaaaaaaaaa'); });
+    t(n('...where the address comes after the page'), r.now === 'sound only', r.now);
+    r = await over(async (tv) => { await tv.cover(); tv.load('bbbbbbbbbbb'); await tv.page('WATCH', '#/watch?v=bbbbbbbbbbb'); });
+    t(n('another video opened from that page has its picture'), r.now === 'picture', r.now);
+    r = await over(async (tv) => {
+      await tv.cover();
+      await tv.page('WATCH', '#/watch?v=bbbbbbbbbbb');
+      tv.load('bbbbbbbbbbb', 5);
+      await tv.page('BROWSE', '#/browse?c=FEsubscriptions');
+      await tv.back();
+    });
+    t(n('...and so has the first one, opened again after it'), r.now === 'picture', r.now);
+    for (const [way, how] of [
+      ['left for Home', async (tv) => { tv.stop(); await tv.page('BROWSE', '#/'); }],
+      ['left, its player stopped only a moment after', async (tv) => { await tv.page('BROWSE', '#/browse?c=FEsubscriptions'); await wait(600); tv.stop(); }],
+      ['left from the page over it for Home, after a preview', async (tv) => { await tv.cover(); tv.preview(); await tv.page('BROWSE', '#/'); }]
+    ]) {
+      r = await over(async (tv, env) => { await how(tv); const said = picture(env); await tv.back(); tv.load('aaaaaaaaaaa'); return said; });
+      t(n(`${way}, it is off, also in the same video opened again`), r.said === true && r.now === 'picture', `${r.said} ${r.now}`);
+    }
   }
   {
     // A paused video is cued where it is, not loaded: it waits there with no

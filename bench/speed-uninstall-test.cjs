@@ -122,7 +122,12 @@ run(async () => {
   t('at 1x, a rate that is none of the speeds (a live catch-up) stays', rateAfter(1.03) === 1.03, String(rate));
   rate = 1;
 
-  // Subtitles off; 1.5x reloads the video, which turns them on, then plays.
+  // Subtitles off in a video that has played for 3 s (at its start they are not known yet);
+  // 1.5x reloads the video, which turns them on, then plays.
+  const { now } = Date;
+  Date.now = () => now() - 3000;
+  video.dispatchEvent(new win.Event('playing'));
+  Date.now = now;
   feature.controller.setSpeed(1.5, { immediate: true });
   t('at 1.5x the rate of the video is left alone', rateAfter(1.5) === 1.5, String(rate));
   await wait(700);

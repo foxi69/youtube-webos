@@ -1,6 +1,7 @@
 // After a speed change reloads the video, on webOS 25:
 // - loadVideoById(id, at) starts up to ~25 s before `at`, even at 1x without
-//   the engine: once the video plays, it is moved back.
+//   the engine: once the video plays, it is moved back. One that plays from
+//   later on was moved there while it loaded, by the viewer or SponsorBlock.
 // - Above CAP_ABOVE (playback-speed.js) the 1080p cap is set again then: the
 //   reload drops it, and with a 60 fps video the frames a 60 Hz screen cannot
 //   show count as dropped, so YouTube falls to 480p. 2160p cannot keep up at
@@ -62,13 +63,19 @@ const MAX_RATE = 2;
  * @param {string} [targetId] the video the speed changed on (else the one the player names now)
  * @param {() => void} [onEnd] runs when the check ends by itself (25 s, another
  *   video, a player that throws), not when the caller stops it
- * @returns {(() => void) & {running: () => boolean}} stops the check; running() is false once it ended
+ * @returns {(() => void) & {running: () => boolean, moveBy: (seconds: number) => number|null, placeFor: (now: number) => number}}
+ *   stops the check; running() is false once it ended; moveBy() moves the position the reload continues from while
+ *   the video still loads and returns the new one, null when there is none to move; placeFor() says where another
+ *   load goes on from, with the player at `now`
  */
 export function watchPosition(win, player, at, onPlaying, quality, targetId, onEnd) {
   let ticks = 0;
   let stalled = 0;
   let seeks = 0;
   let played = false;
+  // By the viewer while the video loads, and whether YouTube's player knows.
+  let moved = false;
+  let told = true;
   let low = 0;
   let caps = 0;
   // Where the cap was last set, while its reload may still come (null: none).
@@ -124,9 +131,43 @@ export function watchPosition(win, player, at, onPlaying, quality, targetId, onE
     try { videoId = idOf(); } catch { /* checked on each tick */ }
   }
 
+  // Whether the video plays from somewhere else than it was loaded for.
+  const isOff = (now) => (moved ? Math.abs(now - at) : at - now) > OFF_BY_S;
+  // YouTube's player names the place asked once it has the answer for the video,
+  // and takes another: it starts there, however late Play comes. It says 0 before,
+  // and a seek then starts it at 0:00. A cued one (left for Home) is let be: a
+  // seek would play it.
+  const tellPlace = (state, now) => {
+    if (told || played || state === 1 || state === 5 || !(now > 0)) return;
+    told = true;
+    player.seekTo(at, true);
+  };
+
   let running = true;
   const stop = () => { running = false; win.clearInterval(timer); };
   stop.running = () => running;
+  stop.moveBy = (seconds) => {
+    // Loaded again from 0 before YouTube had its answer, it goes on where the
+    // viewer left it: a place nobody knows yet.
+    if (!running || played || at === null || (!at && !moved)) return null;
+    try {
+      const id = idOf();
+      if (videoId && id && id !== videoId) return null;
+    } catch { /* busy: still this one */ }
+    at = Math.max(0, at + seconds);
+    moved = true;
+    told = false;
+    try { tellPlace(player.getPlayerState(), player.getCurrentTime()); } catch { /* there once it plays */ }
+    return at;
+  };
+  // A load before this check has seen the video play and put it right. With no
+  // picture yet `now` is no early start: it is the place asked, or where the
+  // viewer went on YouTube's seek bar.
+  stop.placeFor = (now) => {
+    if (!running || played || at === null) return now;
+    const video = win.document.querySelector('video');
+    return (moved || (video && video.readyState)) && isOff(now) ? at : now;
+  };
   const end = () => {
     stop();
     if (onEnd) onEnd();
@@ -180,11 +221,12 @@ export function watchPosition(win, player, at, onPlaying, quality, targetId, onE
     lastNow = now;
     lastNowAt = clock();
 
+    tellPlace(state, now);
     if (state === 1) {
       stalled = 0;
       if (!played) {
         played = true;
-        const target = at !== null && Math.abs(now - at) > OFF_BY_S ? at : null;
+        const target = at !== null && isOff(now) ? at : null;
         if (target !== null) {
           player.seekTo(target, true);
           // The read before the seek tells nothing of a loop after it.

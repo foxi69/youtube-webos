@@ -109,11 +109,10 @@ async function setup(speedFn) {
     getSpeed: speedFn,
     createAudioSink: ({ speed, element }) => {
       const sink = {
-        speed, element, video: element, configs: [], pushed: [], discards: [], resets: 0,
+        speed, element, video: element, configs: [], pushed: [], discards: [],
         configure(cfg) { sink.configs.push(cfg); },
         push(samples) { sink.pushed.push(...samples); },
-        discard(a, b) { sink.discards.push([a, b]); },
-        reset() { sink.resets++; }
+        discard(a, b) { sink.discards.push([a, b]); }
       };
       env.sinks.push(sink);
       return sink;
@@ -318,6 +317,140 @@ run(async () => {
     }
   }
 
+  // ---- 1.5x: the same forms for the audio, which the app reads itself ----
+  // A DataView read as empty and a Uint16Array as one byte per element: the sound's
+  // init was not seen, and the video had none. A view was copied twice.
+  {
+    const BEFORE = 6;
+    const embed = (content) => {
+      const all = new Uint8Array(BEFORE + content.length + 10).fill(0x55);
+      all.set(content, BEFORE);
+      return all.buffer;
+    };
+    const forms = {
+      'ArrayBuffer': (c) => Uint8Array.from(c).buffer,
+      'subarray': (c) => new Uint8Array(embed(c)).subarray(BEFORE, BEFORE + c.length),
+      'DataView': (c) => new DataView(embed(c), BEFORE, c.length),
+      'Uint16Array': (c) => new Uint16Array(embed(c), BEFORE, c.length / 2)
+    };
+    const init = Uint8Array.from(aacInit());
+    const frames = [frameBytes(1, 40), frameBytes(2, 40)];
+    let media = Uint8Array.from(mp4Fragment(frames, 0, 1024));
+    if (media.length % 2) media = Uint8Array.from(mp4Fragment([frameBytes(1, 40), frameBytes(2, 41)], 0, 1024));
+    t('audio forms: the init and media to append are an even number of bytes', init.length % 2 === 0 && media.length % 2 === 0,
+      `${init.length} ${media.length}`);
+    for (const form of Object.keys(forms)) {
+      const env = await setup(() => 1.5);
+      const { ms } = env.open();
+      const a = ms.addSourceBuffer(AUDIO_MP4);
+      const given = [forms[form](init), forms[form](media)];
+      const RealUint8Array = Uint8Array;
+      let copied = 0;
+      global.Uint8Array = new Proxy(RealUint8Array, {
+        construct(target, args) {
+          if (ArrayBuffer.isView(args[0])) copied += args[0].byteLength;
+          return Reflect.construct(target, args);
+        }
+      });
+      try {
+        a.appendBuffer(given[0]);
+        await flush();
+        a.appendBuffer(given[1]);
+        await flush();
+      } finally {
+        global.Uint8Array = RealUint8Array;
+      }
+      const sink = env.sinks[0];
+      // The player may use its memory again: what the engine was given must not change with it.
+      const bytes = (s) => Array.from(s.data).join();
+      const was = sink.pushed.map(bytes);
+      const view = given[1];
+      new Uint8Array(ArrayBuffer.isView(view) ? view.buffer : view).fill(0);
+      t(`audio as ${form}: the init configures the engine and both frames reach it`,
+        env.errors.length === 0 && sink.configs.length === 1 && sink.pushed.length === 2 && was[0] === frames[0].join(),
+        `${sink.configs.length} configured, ${sink.pushed.length} frames`);
+      t(`audio as ${form}: in memory of the app's own, copied there once`, was.length === 2 && sink.pushed.map(bytes).join('|') === was.join('|') && copied === 0,
+        `${copied} bytes copied before that`);
+      env.hook.uninstall();
+    }
+  }
+
+  // ---- 1.5x: the player changes the video's container in the same SourceBuffer ----
+  // YouTube does so where the TV has changeType() (webOS 6 and newer), going from
+  // a quality in WebM to one in MP4 and back. The hook read the new init as the
+  // old container: not recognised, reported, and the speed fell back to 1x.
+  {
+    const { findMdhdTimescale, findTimecodeScale } =
+      await import(pathToFileURL(path.resolve(__dirname, '../src/speed/containers.js')).href);
+    const VIDEO_WEBM = 'video/webm; codecs="vp9"';
+    const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+    const kinds = {
+      MP4: { mime: VIDEO_MP4, init: videoInit(), media: Uint8Array.from(mp4Fragment([frameBytes(0)], 0, 1)),
+        scale: (u8) => findMdhdTimescale(u8).timescale, to: 135000 },
+      WebM: { mime: VIDEO_WEBM, init: webmInit(), media: Uint8Array.from(cluster(0, [{ rel: 0, data: frameBytes(0) }])),
+        scale: (u8) => findTimecodeScale(u8).value, to: 666667 }
+    };
+    /** A SourceBuffer whose changeType() is a browser's: it refuses what it cannot play. */
+    const withChangeType = async () => {
+      const env = await setup(() => 1.5);
+      env.types = [];
+      env.win.SourceBuffer.prototype.changeType = function (type) {
+        env.types.push([this, type]);
+        if (!type) throw new TypeError('changeType() needs a type');
+        if (/hevc/.test(type)) throw Object.assign(new Error('no'), { name: 'NotSupportedError' });
+        this.mime = type;
+      };
+      return env;
+    };
+    const errors = (env) => env.errors.map((e) => e.message).join(' | ');
+
+    for (const [from, to] of [['MP4', 'WebM'], ['WebM', 'MP4']]) {
+      const env = await withChangeType();
+      const a = kinds[from];
+      const b = kinds[to];
+      const sb = env.open().ms.addSourceBuffer(a.mime);
+      sb.appendBuffer(a.init);
+      sb.changeType(b.mime);
+      t(`${from} to ${to}: the browser's changeType() gets the type, once, on this SourceBuffer`,
+        env.types.length === 1 && env.types[0][0] === sb && env.types[0][1] === b.mime && sb.mime === b.mime);
+      sb.appendBuffer(b.init);
+      t(`${from} to ${to}: the new container's init gets the speed too, nothing is reported`,
+        a.scale(sb.appends[0]) === a.to && b.scale(sb.appends[1]) === b.to && env.errors.length === 0, errors(env));
+      sb.appendBuffer(b.media);
+      t(`${from} to ${to}: its media goes on unchanged`, sb.given[2] === b.media && same(sb.appends[2], b.media) && env.errors.length === 0, errors(env));
+      sb.changeType(a.mime);
+      sb.appendBuffer(a.init);
+      t(`${from} to ${to} and back`, a.scale(sb.appends[3]) === a.to && env.errors.length === 0, errors(env));
+      // Not what was announced: said, and left to the browser as it is.
+      sb.appendBuffer(b.init);
+      t(`${from} to ${to}: an init of the other container without a changeType() is reported and appended unchanged`,
+        env.errors.length === 1 && same(sb.appends[4], b.init), errors(env));
+      env.hook.uninstall();
+    }
+
+    {
+      const env = await withChangeType();
+      const sb = env.open().ms.addSourceBuffer(VIDEO_MP4);
+      const refused = [];
+      for (const type of ['', 'video/webm; codecs="hevc"']) {
+        try { sb.changeType(type); } catch (e) { refused.push(e.name); }
+      }
+      t('a changeType() the browser refuses: the player gets its error', refused.join() === 'TypeError,NotSupportedError' && env.errors.length === 0,
+        refused.join());
+      sb.appendBuffer(kinds.MP4.init);
+      t('...and the container is still the one before', kinds.MP4.scale(sb.appends[0]) === 135000 && env.errors.length === 0, errors(env));
+      env.hook.uninstall();
+    }
+
+    // The player asks whether there is a changeType(): a TV without has none.
+    {
+      const env = await setup(() => 1.5);
+      const sb = env.open().ms.addSourceBuffer(VIDEO_MP4);
+      t('no changeType() on a TV that has none', !('changeType' in sb) && sb instanceof env.win.SourceBuffer);
+      env.hook.uninstall();
+    }
+  }
+
   // ---- 1.5x: the audio stand-in ----
   {
     const env = await setup(() => 1.5);
@@ -381,8 +514,11 @@ run(async () => {
     t('audio: what is over 60 s behind the playhead is dropped', sink.discards.some(([x, y]) => x === 0 && Math.abs(y - 140) < 1e-9) &&
       a.buffered.length === 1 && a.buffered.start(0) > 140, JSON.stringify(sink.discards));
 
+    // Another container: what there is stays, for the player and in the engine, as in a real SourceBuffer.
+    const there = () => `${a.buffered.length} from ${a.buffered.start(0)} to ${a.buffered.end(0)}, ${sink.pushed.length} sent, ${sink.discards.length} removed, ${sink.configs.length} set up`;
+    const wasThere = there();
     a.changeType(AUDIO_WEBM);
-    t('audio: changeType() resets the engine and waits for a new init', sink.resets === 1 && a.initInfo === null);
+    t('audio: changeType() keeps what there is, and waits for a new init', there() === wasThere && a.initInfo === null, `${wasThere}; then ${there()}`);
     a.appendBuffer(webmInit());
     await flush();
     a.timestampOffset = 0;
@@ -423,6 +559,123 @@ run(async () => {
     t('audio: unparsable data is dropped past 4 MB, and said', a.rest.length <= 4 * 1024 * 1024 &&
       env.errors.some((e) => /unparsable/.test(e.message)), `${a.rest.length} kept`);
     env.hook.uninstall();
+  }
+
+  // ---- 1.5x: the audio stand-in's append window ----
+  // As a real audio SourceBuffer has it (asked in Chromium 68, 79 and 132). YouTube's player sets
+  // it to the video's own length, the encoder's lead-in moved before 0 by timestampOffset, and to
+  // the times of each of two videos that share a MediaSource.
+  {
+    const open = async (mime) => {
+      const env = await setup(() => 1.5);
+      const a = env.open().ms.addSourceBuffer(mime);
+      const append = async (...parts) => {
+        for (const part of parts) {
+          a.appendBuffer(Uint8Array.from(part));
+          await flush();
+        }
+      };
+      return { env, a, append, sink: env.sinks[0] };
+    };
+    const span = (a) => `${a.appendWindowStart}..${a.appendWindowEnd}`;
+    const told = (a) => Array.from({ length: a.buffered.length }, (_, i) => `${+a.buffered.start(i).toFixed(6)}-${+a.buffered.end(i).toFixed(6)}`).join(' ') || 'none';
+    /** `value` written to a window of 5 to 10: what came of it. */
+    const write = (a, prop, value) => {
+      a.appendWindowStart = 0;
+      a.appendWindowEnd = 10;
+      a.appendWindowStart = 5;
+      let threw = 'ok';
+      try { a[prop] = value; } catch (e) { threw = e.name; }
+      return `${threw} ${span(a)}`;
+    };
+    {
+      const { env, a, append } = await open(AUDIO_MP4);
+      t('window: everything at first', span(a) === '0..Infinity', span(a));
+      const start = [-1, NaN, undefined, Infinity, 10, 9.99, '6', null].map((v) => write(a, 'appendWindowStart', v));
+      const no = 'TypeError 5..10';
+      t('window: a start below 0, at the end or past it, or no number is refused, and changes nothing',
+        start.join() === [no, no, no, no, no, 'ok 9.99..10', 'ok 6..10', 'ok 0..10'].join(), start.join());
+      const end = [NaN, undefined, 0, -3, 5, null, Infinity, '7'].map((v) => write(a, 'appendWindowEnd', v));
+      t('window: an end at the start or before it, or no number is refused, and changes nothing',
+        end.join() === [no, no, no, no, no, no, 'ok 5..Infinity', 'ok 5..7'].join(), end.join());
+      a.abort();
+      const aborted = span(a);
+      a.appendWindowEnd = 9;
+      a.changeType(AUDIO_MP4);
+      t('window: everything again after an abort(), kept by a changeType()', aborted === '0..Infinity' && span(a) === '0..9', `${aborted}, ${span(a)}`);
+      a.appendBuffer(aacInit());
+      const busy = ['appendWindowStart', 'appendWindowEnd'].map((prop) => {
+        try { a[prop] = 3; } catch (e) { return e.name; }
+        return 'ok';
+      });
+      t('window: not changed during an update', busy.join() === 'InvalidStateError,InvalidStateError' && span(a) === '0..9', `${busy.join()} ${span(a)}`);
+      await flush();
+      await append(mp4Fragment([frameBytes(1)], 0, 1));
+      // As the player empties a buffer: aborted, then all of its window taken out.
+      const held = told(a);
+      a.abort();
+      a.remove(a.appendWindowStart || 0, a.appendWindowEnd || 0);
+      t('window: the player takes out all there is by it', held === '0-0.02322' && told(a) === 'none' &&
+        env.sinks[0].discards.map((d) => d.join('..')).join() === '0..Infinity', `${held}, then ${told(a)}, ${env.sinks[0].discards.join(' ')}`);
+      env.hook.uninstall();
+    }
+
+    // What reaches into the window is kept, and told as buffered up to its edges. Frames of 23.2 ms
+    // (AAC) and 20 ms (Opus) from 0; the init and the media in one append and in two.
+    const MP4 = 1024 / MP4_TIMESCALE;
+    const kinds = [
+      { name: 'MP4', mime: AUDIO_MP4, init: Array.from(aacInit()), step: MP4, media: (n) => mp4Fragment(Array.from({ length: n }, (_, i) => frameBytes(i)), 0, 1) },
+      { name: 'WebM', mime: AUDIO_WEBM, init: Array.from(webmInit({ segmentSize: 'unknown' })), step: 0.02, media: (n) => cluster(0, Array.from({ length: n }, (_, i) => ({ rel: i * 20, data: [i] }))) }
+    ];
+    for (const { name, mime, init, step, media } of kinds) {
+      for (const parts of [1, 2]) {
+        /** The frames kept of `n` with this window and timestampOffset, by number, and what is told as buffered. */
+        const kept = async (n, from, to, offset = 0) => {
+          const { env, a, append, sink } = await open(mime);
+          a.timestampOffset = offset;
+          a.appendWindowEnd = to;
+          a.appendWindowStart = from;
+          await append(...(parts === 1 ? [bytes(init, media(n))] : [init, media(n)]));
+          const frames = sink.pushed.map((f) => Math.round((f.pts - offset) / step));
+          const out = `${frames[0]}-${frames[frames.length - 1]} of ${frames.length}, ${told(a)}${env.errors.map((e) => ` ${e.message}`).join('')}`;
+          env.hook.uninstall();
+          return out;
+        };
+        const label = `window, ${name} in ${parts === 1 ? 'one append' : 'two'}`;
+        const whole = await kept(10, 0, Infinity);
+        t(`${label}: control, all without one`, whole === `0-9 of 10, 0-${+(10 * step).toFixed(6)}`, whole);
+        const inside = await kept(10, 0.03, 0.15);
+        t(`${label}: the frames that reach into it, told from edge to edge`, inside === (name === 'MP4' ? '1-6 of 6, 0.03-0.15' : '1-7 of 7, 0.03-0.15'), inside);
+        const none = await kept(10, 5, 6);
+        t(`${label}: none in it, none kept or told`, none === 'undefined-undefined of 0, none', none);
+        // Over an edge by half a microsecond is rounding.
+        const touching = await kept(8, 0.1 + 2 * step - 5e-7, 0.1 + 5 * step + 5e-7, 0.1);
+        t(`${label}: a frame that only touches it is not kept`, touching === `2-4 of 3, ${+(0.1 + 2 * step).toFixed(6)}-${+(0.1 + 5 * step).toFixed(6)}`, touching);
+      }
+    }
+    {
+      // A file with 2112 samples of lead-in, 0.4 s long. The player takes audio that ends over
+      // 10 ms before the video's end, or does not hold the time it plays, for not all there.
+      const { env, a, append, sink } = await open(AUDIO_MP4);
+      a.appendWindowStart = 0;
+      a.appendWindowEnd = 0.4;
+      a.timestampOffset = -2112 / MP4_TIMESCALE;
+      await append(kinds[0].init, kinds[0].media(22));
+      const frames = sink.pushed.map((f) => Math.round((f.pts - a.timestampOffset) / MP4));
+      t('window: a video without its lead-in and tail is told as buffered from 0 to its very end', told(a) === '0-0.4' &&
+        frames[0] === 2 && frames[frames.length - 1] === 19, `${told(a)}, frames ${frames[0]} to ${frames[frames.length - 1]}`);
+      // The next video in the same MediaSource, from 0.4 s on.
+      const first = sink.pushed.length;
+      a.appendWindowEnd = 0.8;
+      a.appendWindowStart = 0.4;
+      a.timestampOffset = 0.4 - 2112 / MP4_TIMESCALE;
+      await append(kinds[0].media(22));
+      const second = sink.pushed.slice(first);
+      t('window: two videos in one MediaSource, each in its own time', told(a) === '0-0.8' && second.length === frames.length &&
+        sink.pushed.slice(0, first).every((f) => f.pts < 0.4) && second.every((f) => f.pts + f.duration > 0.4) && env.errors.length === 0,
+      `${told(a)}, ${first} and ${second.length} frames`);
+      env.hook.uninstall();
+    }
   }
 
   // ---- The <video> in content time, and let go for the next video ----

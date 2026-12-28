@@ -241,7 +241,7 @@ Every colour button and number key, and P+, P-, Stop, Info, List and Guide, can 
 - **YouTube's menus:** Subtitles, Comments, Description, Save or Watch later, **Like** (the
   thumbs-up under the player; pressed again, the like is taken back)
 - **Screen:** Black screen, **Stats for nerds** (on and off), **Zoom** (Fit or Fill), **Sound only** (hides the picture and keeps the sound; ends
-  when you leave the video), **Sleep timer** (each press steps 15/30/60/90/120 min, the end of this
+  when you leave the video, not with a page opened over it), **Sleep timer** (each press steps 15/30/60/90/120 min, the end of this
   video unless it repeats, then off; pauses the video when it runs out)
 - **Pages, from anywhere:** Open Subscriptions, Open History, Open Watch later (over a video too: Back then leads to the video, where it was; without
   an account it is YouTube's page to sign in), **Continue the last video** (the one you left last before its end, from where you left it and with its playlist,

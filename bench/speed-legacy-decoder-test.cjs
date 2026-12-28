@@ -154,18 +154,30 @@ async function engineOn(mod, env) {
   const { AudioEngine } = await import(ENGINE);
   const sources = [];
   let tickFn = null;
+  // The audio clock standing: it goes on once a source starts at or before the
+  // time it stands at (speed-engine-test.cjs), if `wakes`.
+  const clock = { stands: false, wakes: true };
   const ctx = {
     currentTime: 10,
     sampleRate: RATE,
     state: 'running',
     destination: {},
-    createGain: () => ({ gain: { value: 1 }, connect() { } }),
+    // Its fades are looked at in speed-engine-test.cjs.
+    createGain: () => ({ gain: { value: 1, setValueAtTime() { }, linearRampToValueAtTime() { } }, connect() { }, disconnect() { } }),
     createBuffer(channels, length) {
       const data = Array.from({ length: channels }, () => new Float32Array(length));
       return { length, data, copyToChannel(src, c) { data[c].set(src); } };
     },
     createBufferSource() {
-      const node = { connect() { }, start(when) { node.when = when; }, stop(at) { node.stoppedAt = at; } };
+      const node = {
+        connect(to) { node.to = node.wentTo = to; },
+        disconnect() { node.to = null; },
+        start(when) {
+          node.when = when;
+          if (clock.stands && clock.wakes && when <= ctx.currentTime) clock.stands = false;
+        },
+        stop(at) { node.stoppedAt = at === undefined ? ctx.currentTime : at; }
+      };
       sources.push(node);
       return node;
     },
@@ -201,7 +213,7 @@ async function engineOn(mod, env) {
   /** Ticks of 50 ms, every decode started finishing in its tick. */
   const play = async (ticks) => {
     for (let i = 0; i < ticks; i++) {
-      ctx.currentTime += 0.05;
+      if (!clock.stands) ctx.currentTime += 0.05;
       video.currentTime += 0.05 * 1.5;
       tickFn();
       await settle();
@@ -235,13 +247,14 @@ async function engineOn(mod, env) {
   /**
    * What is heard while the picture shows the frames, but 0.15 s at each end:
    * '-' silence, '2' version 2 within 60 ms of the picture, 'off' another
-   * time, 'mix' two versions blended. The clocks have moved evenly from 10 and 0.
+   * time, 'mix' two versions blended. The clocks have moved evenly from 10 and 0,
+   * or since `at`.
    */
-  const heard = (from, to) => {
+  const heard = (from, to, at = { ctx: 10, video: 0 }) => {
     const keys = [];
     for (let c = (from * DUR) / 1e6 + 0.15; c < (to * DUR) / 1e6 - 0.15; c += 0.01) {
-      const T = 10 + c / 1.5;
-      const s = sources.find((x) => x.when <= T && T < x.when + x.buffer.length / RATE &&
+      const T = at.ctx + (c - at.video) / 1.5;
+      const s = sources.find((x) => x.wentTo !== ctx.destination && x.when <= T && T < x.when + x.buffer.length / RATE &&
         (x.stoppedAt === undefined || x.stoppedAt > T));
       if (!s) {
         keys.push('-');
@@ -255,7 +268,7 @@ async function engineOn(mod, env) {
     }
     return seen(keys);
   };
-  return { engine, errors, inputs, push, play, discard, sent, held, heard };
+  return { engine, ctx, clock, video, sources, errors, inputs, push, play, discard, sent, held, heard };
 }
 
 const frames = (from, to) => Array.from({ length: to - from }, (_, i) => from + i).join();
@@ -372,6 +385,36 @@ run(async () => {
     t('close(): nothing more', out.length === 1 && dec.state === 'closed');
   }
 
+  // ---- flush() ----
+  // Nothing follows: the last frames, which wait for those after them, come out too.
+  {
+    const env = setup(50, { hold: true });
+    const { dec, out, send } = decoder(mod, env);
+    dec.configure(CFG);
+    send(0, 50);
+    let done = 0;
+    dec.flush().then(() => done++);
+    await settle();
+    const early = done;
+    env.release();
+    await settle();
+    t('flush(): not done while a piece is being decoded', early === 0 && done === 0 && env.held.length === 1, `${early}, ${done}, ${env.held.length}`);
+    env.release();
+    await settle();
+    t('flush(): all there is comes out at once, the last frames too', ramp(out, 0, 50) === true && done === 1 && env.timers.size === 0,
+      `${ramp(out, 0, 50)}, ${done} done, ${env.timers.size} timers`);
+    dec.flush().then(() => done++);
+    await settle();
+    t('flush() with nothing left: done', done === 2, done);
+    send(50, 60);
+    dec.flush().then(() => done++);
+    dec.close();
+    await settle();
+    env.release();
+    await settle();
+    t('close() ends a flush(), and nothing more comes out', done === 3 && ramp(out, 0, 50) === true, `${done} done`);
+  }
+
   // ---- discard() while a piece is being decoded ----
   {
     const env = setup(130, { hold: true });
@@ -484,10 +527,10 @@ run(async () => {
     t('engine, decode once: every frame is sent once, in order', e.sent(0, 1) === frames(0, 168), e.sent(0, 1));
     t('engine, decode once: each sample is held once', e.held(0, 129) === '1', e.held(0, 129));
     const mark = e.inputs.length;
-    // Past what is queued to be heard (to 1.65 s, frame 71), which a removal stops.
-    e.discard(80, 110);
+    // Past what is queued to be heard (to 2.55 s, frame 110), which a removal stops.
+    e.discard(112, 126);
     await e.play(40);
-    const heard = `${e.heard(10, 80)} | ${e.heard(80, 110)} | ${e.heard(120, 160)}`;
+    const heard = `${e.heard(10, 112)} | ${e.heard(112, 126)} | ${e.heard(136, 160)}`;
     t('engine, removed, not sent again: silent there, heard before and after it', heard === '1 | - | 1', heard);
     t('engine, removed, not sent again: only the frames that come next are sent', e.sent(mark, 1) === frames(168, 298), e.sent(mark, 1));
     t('engine, removed, not sent again: no error', e.errors.length === 0, e.errors.map(String).join());
@@ -587,9 +630,9 @@ run(async () => {
     e.engine.destroy();
   }
 
-  // ---- A reset or a seek while a piece is being decoded ----
+  // ---- A seek while a piece is being decoded ----
   // The stand-in drops its old piece itself: the engine keeps the decoder.
-  for (const route of ['reset', 'seek']) {
+  {
     const env = setup(400, { hold: true });
     const e = await engineOn(mod, env);
     e.push(0, 130, 1);
@@ -597,21 +640,128 @@ run(async () => {
     const { decoder: dec } = e.engine;
     const { gen } = dec;
     const old = env.held.splice(0);
-    t(`engine, ${route}: a piece is being decoded`, old.length === 1 && e.held(0, 43) === '-', `${old.length} held, ${e.held(0, 43)}`);
-    if (route === 'reset') e.engine.reset();
-    else e.engine.onSeeking();
-    t(`engine, ${route}: the same decoder goes on, in a new generation`, e.engine.decoder === dec && dec.state === 'configured' &&
+    t('engine, seek: a piece is being decoded', old.length === 1 && e.held(0, 43) === '-', `${old.length} held, ${e.held(0, 43)}`);
+    e.engine.onSeeking();
+    t('engine, seek: the same decoder goes on, in a new generation', e.engine.decoder === dec && dec.state === 'configured' &&
       dec.gen > gen, `${dec.state}, ${gen} to ${dec.gen}`);
     e.push(0, 130, 2);
     await settle();
     old.forEach((f) => { f(); });
-    t(`engine, ${route}: the old piece gives nothing`, e.engine.pcm.length === 0, e.engine.pcm.length);
+    t('engine, seek: the old piece gives nothing', e.engine.pcm.length === 0, e.engine.pcm.length);
     for (let i = 0; i < 3; i++) {
       env.release();
       await settle();
     }
-    t(`engine, ${route}: the new audio is held, once`, e.held(0, 86) === '2', e.held(0, 86));
-    t(`engine, ${route}: no error`, e.errors.length === 0, e.errors.map(String).join());
+    t('engine, seek: the new audio is held, once', e.held(0, 86) === '2', e.held(0, 86));
+    t('engine, seek: no error', e.errors.length === 0, e.errors.map(String).join());
+    e.engine.destroy();
+  }
+
+  // ---- Another configuration on the way ----
+  // Its decoder takes over; the one before gives all it was sent, the last frames too, and is closed.
+  {
+    const env = setup(400);
+    const e = await engineOn(mod, env);
+    e.push(0, 100, 1);
+    await e.play(12);
+    const { decoder: first } = e.engine;
+    e.engine.configure({ ...CFG, description: new Uint8Array([0x12, 0x10, 0x56, 0xe5, 0]) });
+    await settle();
+    e.push(100, 390, 2);
+    await e.play(12);
+    const second = e.engine.decoder;
+    t('engine, another configuration: a decoder of its own, the first one closed', second !== first && first.state === 'closed' && second.state === 'configured',
+      `${first.state}, ${second.state}`);
+    // The very last frame has none after it to be decoded with.
+    const held = `${e.held(20, 99)} | ${e.held(101, 140)}`;
+    t('engine, another configuration: all of the first is held, and the second after it', held === '1 | 2', held);
+    await e.play(60);
+    const heard = `${e.heard(20, 96)} | ${e.heard(106, 200)}`;
+    t('engine, another configuration: heard one after the other, in step', heard === '1 | 2' && e.errors.length === 0, heard);
+    e.engine.destroy();
+  }
+  {
+    // A range removed as the first one still works leaves its frames out as well.
+    const env = setup(400, { hold: true });
+    const e = await engineOn(mod, env);
+    e.push(0, 100, 1);
+    await settle();
+    e.engine.configure({ ...CFG, description: new Uint8Array([0x12, 0x10, 0x56, 0xe5, 0]) });
+    await settle();
+    e.push(100, 390, 2);
+    await settle();
+    e.discard(20, 30);
+    for (let i = 0; i < 8; i++) {
+      env.release();
+      await settle();
+      env.fire(400); // the second one's frames are no whole piece yet
+      await settle();
+    }
+    const held = `${e.held(1, 20)} | ${e.held(20, 30)} | ${e.held(30, 99)} | ${e.held(101, 120)}`;
+    t('engine, removed as both decode: neither brings it back', held === '1 | - | 1 | 2', held);
+    e.engine.destroy();
+  }
+
+  // ---- The audio clock stands ----
+  // As in speed-engine-test.cjs, on the stand-in.
+  {
+    const env = setup(900);
+    const e = await engineOn(mod, env);
+    e.push(0, 890, 1);
+    await e.play(12);
+    const dec = e.engine.decoder;
+    const { gen } = dec;
+    const { decodeGen } = e.engine;
+    const queued = e.sources.length;
+    e.clock.stands = true;
+    e.clock.wakes = false;
+    await e.play(19);
+    t('engine, clock stands: 19 ticks are no stall yet', e.sources.length === queued, `${e.sources.length - queued} new`);
+    await e.play(41);
+    const wakes = () => e.sources.filter((s) => s.wentTo === e.ctx.destination);
+    t('engine, clock stands: a silence a second (3 in 3 s), as long as the queue, one at a time, and nothing else',
+      wakes().length === 3 && e.sources.length === queued + 3 && wakes().filter((s) => s.to).length === 1 &&
+      wakes().every((s) => s.when === 0 && s.buffer.length === RATE && s.buffer.data.length === 1 && s.buffer.data[0].every((v) => v === 0)),
+      `${wakes().length} silences, ${e.sources.length - queued} new`);
+    t('engine, clock stands: the decoder stays, in its generation, and is fed on with no frame twice',
+      e.engine.decoder === dec && dec.gen === gen && e.engine.decodeGen === decodeGen && dec.state === 'configured' &&
+      e.sent(0, 1) === frames(0, e.inputs.length) && e.inputs.length > 300, `${e.inputs.length} sent`);
+    e.clock.wakes = true;
+    await e.play(20);
+    const at = { ctx: e.ctx.currentTime, video: e.video.currentTime };
+    await e.play(40);
+    const from = Math.ceil((at.video * 1e6) / DUR);
+    t('engine, clock stands: once it goes, the sound is heard in step', e.heard(from, from + 120, at) === '1', e.heard(from, from + 120, at));
+    t('engine, clock stands: no error', e.errors.length === 0, e.errors.map(String).join());
+    e.engine.destroy();
+    t('engine, clock stands: destroy lets the silences go', wakes().every((s) => s.to === null));
+  }
+  {
+    // A seek while it stands, a piece from before it still being decoded.
+    const env = setup(900, { hold: true });
+    const e = await engineOn(mod, env);
+    e.push(0, 300, 1);
+    await e.play(12);
+    const dec = e.engine.decoder;
+    const old = env.held.splice(0);
+    e.clock.stands = true;
+    e.clock.wakes = false;
+    await e.play(25);
+    e.engine.onSeeking();
+    e.push(0, 890, 2);
+    await settle();
+    old.forEach((f) => { f(); });
+    await e.play(5);
+    const now = Math.ceil((e.video.currentTime * 1e6) / DUR);
+    t('engine, a seek while the clock stands: the same decoder goes on, its old piece gives nothing',
+      e.engine.decoder === dec && dec.state === 'configured' && e.held(now, now + 60) === '2', e.held(now, now + 60));
+    e.clock.wakes = true;
+    await e.play(20);
+    const at = { ctx: e.ctx.currentTime, video: e.video.currentTime };
+    await e.play(40);
+    const from = Math.ceil((at.video * 1e6) / DUR);
+    t('engine, a seek while the clock stands: only the new audio is heard, in step', e.heard(from, from + 120, at) === '2', e.heard(from, from + 120, at));
+    t('engine, a seek while the clock stands: no error', e.errors.length === 0, e.errors.map(String).join());
     e.engine.destroy();
   }
 

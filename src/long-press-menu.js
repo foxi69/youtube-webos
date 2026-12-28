@@ -16,6 +16,7 @@ import { ResolveCommandRegistry } from './app_api/index';
 import { addToQueue, clearQueue, queuedVideos } from './video-queue.js';
 import { isOnPageOf, itemHandle } from './feed-filters.js';
 import { dropKeptPages } from './page-store.js';
+import { noteCaptionsPicked } from './speed/player-state.js';
 
 // Marks our own menu entries, so a tile seen twice does not get them twice,
 // and our commands, so the resolveCommand hook knows them from YouTube's.
@@ -469,7 +470,10 @@ ResolveCommandRegistry.setHooks({
   // endpoint and shows "Something went wrong".
   commandExecutorCommand: (resolveCommand, payload, extra) => {
     const commands = payload.commandExecutorCommand?.commands;
-    if (!Array.isArray(commands) || !commands.some(customAction)) return resolveCommand(payload, extra);
+    if (!Array.isArray(commands)) return resolveCommand(payload, extra);
+    // A line of YouTube's list of subtitles comes in one too (its CC button's command alone: ui.js).
+    if (commands.some((command) => command?.selectSubtitlesTrackCommand)) noteCaptionsPicked();
+    if (!commands.some(customAction)) return resolveCommand(payload, extra);
     for (let i = 0; i < commands.length; i++) {
       const custom = customAction(commands[i]);
       if (custom) safeRunAction(custom);

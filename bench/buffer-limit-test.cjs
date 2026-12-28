@@ -1260,7 +1260,7 @@ run(async () => {
     // The speed hook first, then the buffer limit around it, as the app does.
     const hook = installMseHook(win, {
       getSpeed: () => 1.5,
-      createAudioSink: () => ({ configure() { }, push() { }, discard() { }, reset() { }, video: null }),
+      createAudioSink: () => ({ configure() { }, push() { }, discard() { }, video: null }),
       onRateRequest: () => { },
       onError: (e) => { throw e; },
       onNativeAudio: () => { }
@@ -1329,7 +1329,7 @@ run(async () => {
     delete g.SourceBuffer.prototype.appendWindowStart;
     const hook2 = installMseHook(win, {
       getSpeed: () => 1.5,
-      createAudioSink: () => ({ configure() { }, push() { }, discard() { }, reset() { }, video: null }),
+      createAudioSink: () => ({ configure() { }, push() { }, discard() { }, video: null }),
       onRateRequest: () => { },
       onError: () => { },
       onNativeAudio: () => { }

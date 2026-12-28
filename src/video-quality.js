@@ -4,7 +4,7 @@ import { isWebOS25 } from './webos-utils.js';
 import { sendKey, REMOTE_KEYS, SELECTORS, SYNTHETIC_KEY_FLAG, isWatchPage, isLiveStream, getVideo, openVideoId, playerVideoId } from './utils.js';
 import { isSearchedVideoBack, isSearchOverVideo } from './search-over-video.js';
 import { speedCapsQuality, speedKeepsQuality, speedPickedSince, clearSpeedQualityPick, noteForcedQuality, reloadForQuality } from './playback-speed.js';
-import { QUALITY_KEY, QUALITY_HEIGHTS, levelUpTo, formatsCutAt } from './speed/player-state.js';
+import { QUALITY_KEY, QUALITY_HEIGHTS, QUALITY_RECORD_MS, levelUpTo, formatsCutAt } from './speed/player-state.js';
 
 const DEBUG = false;
 
@@ -13,7 +13,10 @@ const ONE_YEAR_MS = 31536000000; // 365 * 24 * 60 * 60 * 1000
 // The record is rewritten this long before it expires, so Force Max Quality
 // does not quietly stop working a year after it was first switched on.
 const RENEW_BEFORE_MS = 30 * 24 * 60 * 60 * 1000;
+// And once it is this old: five days before YouTube stops counting it.
+const RENEW_AGE_MS = QUALITY_RECORD_MS - 5 * 24 * 60 * 60 * 1000;
 let cachedQualityExpiration = 0;
+let cachedQualityCreation = 0;
 
 // Caching: In-memory cache for localStorage & Config
 let cachedQualitySettings = null;
@@ -192,16 +195,18 @@ function isQualityAlreadyMax() {
   }
 }
 
+/** Whether the record known is the 4320p one, with days left. One from the future (the clock was wrong) YouTube deletes. */
+function recordHolds(now) {
+  const age = now - cachedQualityCreation;
+  return !!cachedQualitySettings && cachedQualitySettings.quality === 4320 && cachedQualitySettings.previousQuality === 4320 &&
+    cachedQualityExpiration - now > RENEW_BEFORE_MS && age >= 0 && age < RENEW_AGE_MS;
+}
+
 function setLocalStorageQuality() {
   if (!isForceEnabled()) return false;
 
   const now = Date.now();
   if (now - lastWriteTime < 2000) return false;
-
-  const isOurs = (q) => q && q.quality === 4320 && q.previousQuality === 4320;
-  if (isOurs(cachedQualitySettings) && cachedQualityExpiration - now > RENEW_BEFORE_MS) {
-    return false;
-  }
 
   try {
     if (!cachedQualitySettings) {
@@ -212,14 +217,13 @@ function setLocalStorageQuality() {
           if (parsed && parsed.data) {
             cachedQualitySettings = JSON.parse(parsed.data);
             cachedQualityExpiration = Number(parsed.expiration) || 0;
+            cachedQualityCreation = Number(parsed.creation) || 0;
           }
         } catch { /* ignore */ }
       }
     }
 
-    if (isOurs(cachedQualitySettings) && cachedQualityExpiration - now > RENEW_BEFORE_MS) {
-      return false;
-    }
+    if (recordHolds(now)) return false;
 
     const innerData = { quality: 4320, previousQuality: 4320 };
 
@@ -232,6 +236,7 @@ function setLocalStorageQuality() {
     window.localStorage.setItem(QUALITY_KEY, JSON.stringify(qualityObj));
     cachedQualitySettings = innerData;
     cachedQualityExpiration = qualityObj.expiration;
+    cachedQualityCreation = now;
     lastWriteTime = now;
 
     DEBUG && console.info('[VideoQuality] Set localStorage quality to 4320p');

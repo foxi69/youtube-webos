@@ -25,7 +25,7 @@ const POST = 4;
 // reading further ahead yet), what there is gets decoded, all but the last
 // frames, which wait for the frames after them. Never without: on a pause
 // those would click when it plays on. At the very end of a video that leaves
-// its last 4 frames (about 90 ms) unplayed.
+// its last 4 frames (about 90 ms) unplayed. flush() decodes them too.
 const FLUSH_MS = 400;
 // Frames this far behind the newest one are forgotten.
 const KEEP_S = 20;
@@ -153,6 +153,22 @@ export function legacyAudioCodecs(win) {
       // How far a pause or the end lets pieces go (nextPiece).
       this.level = 0;
       this.stopTimers();
+      this.endFlush();
+    }
+
+    /** Nothing follows (the engine goes on in another configuration): done once all there is has come out. */
+    flush() {
+      this.stopTimers();
+      this.level = 2;
+      return new Promise((resolve) => {
+        this.flushed = resolve;
+        this.pump();
+      });
+    }
+
+    endFlush() {
+      if (this.flushed) this.flushed();
+      this.flushed = null;
     }
 
     stopTimers() {
@@ -208,7 +224,7 @@ export function legacyAudioCodecs(win) {
      * it is decoded with, [from, to); or null to wait for more frames.
      * `level` 0: only a piece whose frames after it are all there (or end at
      * a gap); 1, on a pause: also a shorter one, ending its frames-after short
-     * of the last frame.
+     * of the last frame; 2: all, the end is as a gap.
      */
     nextPiece(level) {
       const list = this.frames;
@@ -221,7 +237,7 @@ export function legacyAudioCodecs(win) {
       let b = a + 1;
       while (b < r && b - a < PIECE && !list[b].done) b++;
       // A gap ends the run for good: what follows will not fill it.
-      const gap = r < list.length;
+      const gap = r < list.length || level === 2;
       const postReady = r - b >= POST || gap;
       const cut = b < r && list[b].done;
       if (!((b - a === PIECE || cut || (b === r && gap)) && postReady)) {
@@ -236,7 +252,10 @@ export function legacyAudioCodecs(win) {
     pump() {
       if (this.busy || this.state !== 'configured') return;
       const piece = this.nextPiece(this.level);
-      if (!piece) return;
+      if (!piece) {
+        this.endFlush();
+        return;
+      }
       const { from, a, b, to } = piece;
       const list = this.frames;
       const frames = list.slice(from, to);

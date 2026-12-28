@@ -162,14 +162,14 @@ run(async () => {
     }
   }
 
-  // ---- With WebCodecs (webOS 23 and newer) the queue stays as it was ----
+  // ---- With WebCodecs (webOS 23 and newer) ----
   {
     const { win: w } = boot({ webCodecs: true });
     await wait(100);
     w.foxtendedSpeed.setSpeed(1.5);
     new w.MediaSource().addSourceBuffer('audio/mp4; codecs="mp4a.40.2"');
     const e = w.foxtendedSpeed.activeEngine();
-    t('with WebCodecs the engine queues 0.4 s ahead, as before', !!e && e.leadS === 0.4, String(e && e.leadS));
+    t('with WebCodecs the engine queues 1 s ahead too', !!e && e.leadS === 1, String(e && e.leadS));
     w.close();
   }
 });

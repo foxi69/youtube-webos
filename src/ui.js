@@ -5,7 +5,7 @@ import './return-dislike.js';
 import { initVideoQuality } from './video-quality.js';
 import { initLogoStyle } from './logo-style.js';
 import { initMathLetters } from './math-letters.js';
-import { initPlaybackSpeed, stepSpeed, resetSpeed, toggleSpeed, toggleFixedSpeed } from './playback-speed.js';
+import { initPlaybackSpeed, stepSpeed, resetSpeed, toggleSpeed, toggleFixedSpeed, moveReload } from './playback-speed.js';
 import { toggleChannelWhitelist, titleTrayChannel } from './sponsorblock-extras.js';
 import { formatTime } from './sponsorblock-labels.js';
 import { toggleAudioOnly } from './audio-only.js';
@@ -18,6 +18,7 @@ import logoRedUrl from './icons/logo-red.png';
 import logoDarkUrl from './icons/logo-dark.png';
 import { pickTrack, currentTarget, listedCode } from './subtitle-translate.js';
 import { originalInstead } from './translated-tracks.js';
+import { noteCaptionsPicked } from './speed/player-state.js';
 import { showNotification, setNotificationOled, setNotificationTheme } from './notifications.js';
 import { addFocusedToQueue, openFocusedLongPressMenu } from './long-press-menu.js';
 import { createSettingsPanel } from './settings-panel.js';
@@ -105,8 +106,9 @@ let seekedTo = NaN;
 // skipped on from one of them; 0 before that.
 let seekedAt = 0;
 let skippedOnAt = 0;
-// How long a jump waits for another seek to land.
+// How long a jump waits for another seek to land, and for a video that opens.
 const SEEK_WAIT_MS = 5000;
+const OPENING_WAIT_MS = 25000;
 // How long the viewer takes to see where SponsorBlock took the video: presses
 // closer behind it belong to those before it.
 const SEEN_MS = 500;
@@ -488,7 +490,9 @@ function playbackVideoId() {
 function capturePlaybackContext(video) {
   const generation = playbackActionGeneration;
   const route = window.location.hash;
-  const src = video.currentSrc || video.src;
+  const sourceOf = () => (video.readyState ? video.currentSrc || video.src : '');
+  // A video that opens, or loads again, is empty first: its source, still to come, says nothing.
+  const src = sourceOf();
   let id = playbackVideoId();
   // An id the player cannot give (now or then) is no change: the route, the
   // element and its source still decide. The first id read is kept, so a
@@ -500,7 +504,7 @@ function capturePlaybackContext(video) {
   };
   return () => generation === playbackActionGeneration && video.isConnected &&
     (isWatchPage() || isShortsPage()) && getVideo() === video &&
-    window.location.hash === route && (video.currentSrc || video.src) === src && sameId(playbackVideoId());
+    window.location.hash === route && (!src || !sourceOf() || sourceOf() === src) && sameId(playbackVideoId());
 }
 
 function resetPendingSeek() {
@@ -932,33 +936,71 @@ function seekBase(video) {
 }
 
 /**
- * Where a jump leads, as the seek bar writes it: ' · 12:40'. Nothing for a
- * live stream, or a video whose length is not known yet.
+ * Where a video that opens, or loads again, starts: its <video> is empty and
+ * says 0 meanwhile. YouTube's player names the place once it has the answer
+ * for the video, and says 0 before that. Null when the <video> has a time.
  */
-function seekPlace(video) {
-  if (!isFinite(video.duration) || isLiveStream(document.getElementById(SELECTORS.PLAYER_ID), video)) return '';
-  return ` · ${formatTime(Math.floor(Math.min(video.duration, seekBase(video) + pendingSeekOffset)))}`;
+function startingPlace(video) {
+  if (video.readyState) return null;
+  try { return Number(document.getElementById(SELECTORS.PLAYER_ID).getCurrentTime()) || 0; }
+  catch { return null; }
+}
+
+/** Has it start at `place` instead. A cued one (Sound only, while paused) waits for Play, which a seek would be. */
+function startFrom(place) {
+  const player = document.getElementById(SELECTORS.PLAYER_ID);
+  if (player.getPlayerState() === 5) player.cueVideoById({ videoId: playbackVideoId(), startSeconds: place });
+  else player.seekTo(place, true);
+}
+
+/**
+ * Where a jump leads, as the seek bar writes it: ' · 12:40'. Nothing for a
+ * live stream, or a video whose length, or start, is not known yet. One that
+ * loads again goes on from `reloadTo`: until it plays, its own time says
+ * something else.
+ */
+function seekPlace(video, reloadTo) {
+  if (reloadTo !== null) return ` · ${formatTime(Math.floor(reloadTo))}`;
+  const start = startingPlace(video);
+  if (start === null ? !isFinite(video.duration) : !start) return '';
+  if (isLiveStream(document.getElementById(SELECTORS.PLAYER_ID), video)) return '';
+  const place = start === null ? Math.min(video.duration, seekBase(video) + pendingSeekOffset) : start + pendingSeekOffset;
+  return ` · ${formatTime(Math.floor(place))}`;
 }
 
 /** Moves the video by what the presses have added up to, unless it is another one by now. */
-function applyPendingSeek(video, waitUntil) {
+function applyPendingSeek(video, seekUntil, openUntil) {
   seekApplyTimer = null;
+  // Loading again for another speed since the press: it goes on from there once it plays.
+  if (pendingSeekOffset !== 0 && moveReload(pendingSeekOffset) !== null) pendingSeekOffset = 0;
+  if (pendingSeekOffset === 0) {
+    if (!seekResetTimer) endSeekRun();
+    return;
+  }
   if (!seekContext || !seekContext()) { resetPendingSeek(); return; }
+  const start = startingPlace(video);
+  // Asked before it has the answer, YouTube's player starts the video at 0:00;
+  // from a time set on the empty <video> it starts there, wherever it was left.
+  if (start === 0) {
+    if (Date.now() >= openUntil) resetPendingSeek();
+    else seekApplyTimer = setTimeout(() => applyPendingSeek(video, Date.now() + SEEK_WAIT_MS, openUntil), 100);
+    return;
+  }
   // YouTube's player does not notice a jump made while a seek of its own is open
   // (to where the video was left, as it starts): 3 s later it goes back there. So
   // the jump waits for that one to land. One of these jumps, or SponsorBlock's on
   // from it, it follows.
-  if (video.seeking && video.currentTime !== seekedTo && !skipSinceJump() && Date.now() < waitUntil) {
-    seekApplyTimer = setTimeout(() => applyPendingSeek(video, waitUntil), 100);
+  if (video.seeking && video.currentTime !== seekedTo && !skipSinceJump() && Date.now() < seekUntil) {
+    seekApplyTimer = setTimeout(() => applyPendingSeek(video, seekUntil, openUntil), 100);
     return;
   }
-  if (pendingSeekOffset !== 0) {
-    // Apply the total calculated seek in one single operation
+  // Apply the total calculated seek in one single operation
+  if (start === null) {
     video.currentTime = seekBase(video) + pendingSeekOffset;
-    pendingSeekOffset = 0;
     seekedTo = video.currentTime;
-    seekedAt = Date.now();
-  }
+  } else startFrom(Math.max(0, start + pendingSeekOffset));
+  pendingSeekOffset = 0;
+  seekedAt = Date.now();
   if (!seekResetTimer) endSeekRun();
 }
 
@@ -983,7 +1025,10 @@ function performBurstSeek(seconds, video) {
   }
 
   seekAccumulator += seconds;
-  pendingSeekOffset += seconds; // Add to the queue, don't apply to video yet
+  // Add to the queue, don't apply to video yet. One that loads again for
+  // another speed has no time to add to: it goes on from there once it plays.
+  const reloadTo = moveReload(seconds);
+  if (reloadTo === null) pendingSeekOffset += seconds;
 
   // Reset the "UI Fade Out" timer
   if (seekResetTimer) clearTimeout(seekResetTimer);
@@ -991,7 +1036,7 @@ function performBurstSeek(seconds, video) {
 
   // Update UI immediately (lightweight operation)
   const directionSymbol = seekAccumulator > 0 ? '+' : '';
-  const msg = `Skipped ${directionSymbol}${seekAccumulator}s${seekPlace(video)}`;
+  const msg = `Skipped ${directionSymbol}${seekAccumulator}s${seekPlace(video, reloadTo)}`;
 
   // One at a time: also the next run's takes the place of one still on the screen.
   if (activeSeekNotification && activeSeekNotification.isShown()) {
@@ -1003,9 +1048,10 @@ function performBurstSeek(seconds, video) {
   // The first press jumps at once. Those that follow are gathered, for 200 ms
   // after the last: rapid presses, or a held key, are then one heavy seek.
   if (seekApplyTimer) clearTimeout(seekApplyTimer);
-  const waitUntil = Date.now() + SEEK_WAIT_MS;
-  if (isFirst) applyPendingSeek(video, waitUntil);
-  else seekApplyTimer = setTimeout(() => applyPendingSeek(video, waitUntil), 200);
+  const now = Date.now();
+  const apply = () => applyPendingSeek(video, now + SEEK_WAIT_MS, now + OPENING_WAIT_MS);
+  if (isFirst) apply();
+  else seekApplyTimer = setTimeout(apply, 200);
 }
 
 // --- Magic Remote scroll-wheel seeking ---
@@ -1278,8 +1324,9 @@ function toggleSubtitlesLogic(player) {
       } catch (e) { console.warn('[Shortcut] Subtitle API Error:', e); }
     }
   }
+  if (toggledViaApi) noteCaptionsPicked();
   // Fallback to UI clicking
-  if (!toggledViaApi) {
+  else {
     const capsBtn = document.querySelector('ytlr-captions-button yt-button-container') || document.querySelector('ytlr-captions-button ytlr-button');
     if (capsBtn) {
       if (triggerInternal(capsBtn, 'Captions')) {
@@ -1293,6 +1340,16 @@ function toggleSubtitlesLogic(player) {
     showNotification('Subtitles unavailable');
   }
 }
+
+// YouTube's own CC button. A line of its list of subtitles comes with other commands: long-press-menu.js.
+ResolveCommandRegistry.setHooks({
+  selectSubtitlesTrackCommand: (resolveCommand, payload, extra) => {
+    noteCaptionsPicked();
+    return resolveCommand(payload, extra);
+  }
+}).catch((err) => {
+  console.warn('[Shortcut] resolveCommand hook not installed:', err);
+});
 
 function toggleCommentsLogic() {
   const chatTarget = document.querySelector('ytlr-live-chat-toggle-button yt-button-container, yt-button-container[aria-label="Live chat"]');

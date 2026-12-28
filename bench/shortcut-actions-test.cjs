@@ -2137,6 +2137,120 @@ run(async () => {
     env.win.close();
   }
 
+  // While a video opens, or is loaded again, its <video> is empty: YouTube's player says 0 until it has the answer for it, then where
+  // it starts (where the viewer left it), and takes another place. Asked before the answer it starts at 0:00, and from a place written to
+  // the empty <video> it starts there.
+  {
+    const env = await boot({ shortcut_key_1: 'seek_15_fwd', shortcut_key_2: 'seek_15_back' }, { gap: 60 });
+    const player = env.doc.getElementById('ytlr-player__player-container-player');
+    let [state, at, ready, source, id, live] = [1, 0, 4, 'blob:one', VIDEO_ID, false];
+    const asked = [];
+    Object.assign(player, {
+      getVideoData: () => ({ video_id: id, isLive: live }), getPlayerState: () => state, getCurrentTime: () => (state === 1 ? env.vs.time : at),
+      seekTo: (to) => { asked.push(to); at = to; }, cueVideoById: (video) => { asked.push(`cue ${video.videoId} ${video.startSeconds}`); at = video.startSeconds; }
+    });
+    Object.defineProperties(env.video, { readyState: { configurable: true, get: () => ready }, currentSrc: { configurable: true, get: () => source } });
+    const messages = () => [...env.doc.querySelectorAll('.foxtended-notification-container .message:not(.message-hidden)')].map((m) => m.textContent).join(' | ');
+    const opens = () => {
+      [state, at, ready, source] = [3, 0, 0, ''];
+      Object.assign(env.vs, { time: 0, duration: NaN });
+      asked.length = env.vs.jumps.length = 0;
+    };
+    const answered = (place, as = -1) => { [state, at, source] = [as, place, 'blob:two']; };
+    const plays = (place) => { [state, ready] = [1, 4]; Object.assign(env.vs, { time: place, duration: 600 }); };
+    const did = () => `asked ${asked.join()} | video ${env.vs.jumps.join()}`;
+
+    await env.press(D(1));
+    t(n('a jump on a playing video: precondition: made on the video'), did() === 'asked  | video 105', did());
+    await wait(1300);
+
+    opens();
+    await env.press(D(1));
+    await wait(100);
+    await env.press(D(1));
+    t(n('Fast forward twice while a video opens: its message says so, with no place yet'), messages() === 'Skipped +10s', messages());
+    await wait(1500);
+    t(n('...nothing is asked before the answer is there'), did() === 'asked  | video ', did());
+    answered(60);
+    await wait(100);
+    t(n('...then it starts 10 s after the place the viewer left it at'), did() === 'asked 70 | video ', did());
+    await wait(1000);
+    plays(70);
+    await wait(1000);
+    t(n('...once'), did() === 'asked 70 | video ', did());
+    await env.press(D(1));
+    t(n('...and once it plays a jump is made on the video again'), did() === 'asked 70 | video 75', did());
+    await wait(1300);
+
+    opens();
+    answered(60);
+    await env.press(D(2));
+    t(n('Rewind with the answer there: it starts from there at once, and the message says where'), did() === 'asked 55 | video ' && messages() === 'Skipped -5s · 0:55', `${did()} ${messages()}`);
+    await env.press(D(2));
+    await wait(210);
+    t(n('...a second press goes on from there'), did() === 'asked 55,50 | video ' && messages() === 'Skipped -10s · 0:50', `${did()} ${messages()}`);
+    await wait(1300);
+
+    opens();
+    await env.press(D(1));
+    answered(0);
+    await wait(8000);
+    t(n('a video that starts at 0:00, slow to come: the jump waits for its picture'), did() === 'asked  | video ', did());
+    plays(0.2);
+    await wait(100);
+    t(n('...and is made on it then'), did() === 'asked  | video 5.2', did());
+    await wait(1300);
+
+    // The place and the picture come between two looks: YouTube still puts it where the viewer left it, and would go back there.
+    opens();
+    await env.press(D(1));
+    await wait(8000);
+    plays(0);
+    env.vs.seeking = true;
+    await wait(1000);
+    const held = did();
+    Object.assign(env.vs, { seeking: false, time: 60 });
+    await wait(200);
+    t(n('...its picture there after 8 s, on its way to where it was left: the jump waits for that too'), held === 'asked  | video ' && did() === 'asked  | video 65', `${held} / ${did()}`);
+    await wait(1300);
+
+    opens();
+    await env.press(D(1));
+    await wait(24800);
+    const waiting = did();
+    await wait(300);
+    plays(0);
+    await wait(500);
+    t(n('one that does not come for 25 s: no jump any more'), waiting === 'asked  | video ' && did() === waiting, did());
+    env.clearToasts();
+    await env.press(D(1));
+    t(n('...and the next press counts from zero'), did() === 'asked  | video 5' && messages() === 'Skipped +5s · 0:05', `${did()} ${messages()}`);
+    await wait(1300);
+
+    opens();
+    await env.press(D(1));
+    id = 'bbbbbbbbbbb';
+    answered(60);
+    await wait(500);
+    t(n('another video opened meanwhile: that one starts where it was left'), did() === 'asked  | video ', did());
+    await wait(1300);
+
+    // Loaded again while paused (Sound only) it is cued: it waits for Play, which a seek of the player's would be.
+    opens();
+    answered(60, 5);
+    await env.press(D(1));
+    t(n('a video cued at its place: cued 5 s further, not started'), did() === 'asked cue bbbbbbbbbbb 65 | video ', did());
+    await wait(1300);
+
+    live = true;
+    opens();
+    answered(5000);
+    await env.press(D(2));
+    t(n('Rewind while a live stream opens: 5 s before its place, which the message does not say'), did() === 'asked 4995 | video ' && messages() === 'Skipped -5s', `${did()} ${messages()}`);
+    t(n('jumps while a video opens: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+    env.win.close();
+  }
+
   // What a jump's message says: the sum of the presses, and where they lead.
   {
     const env = await boot({ shortcut_key_1: 'seek_15_fwd', shortcut_key_2: 'seek_15_back', seekStep: '60' },
