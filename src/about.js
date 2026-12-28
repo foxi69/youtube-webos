@@ -2,8 +2,9 @@
  * Updates, release notes and the project's pages: the rows about the app itself in
  * the settings (App), and what is shown without opening them:
  *
- * - Update check: once a day, a while after the app starts, the Homebrew
- *   Channel listing of this app's package (repo.json) is read from GitHub. A newer full release opens an
+ * - Update check: once a day, a while after the app starts or comes back on
+ *   the screen, the Homebrew Channel listing of this app's package (repo.json)
+ *   is read from GitHub. A newer full release opens an
  *   "Update available" window on a browse page (never over a video), with the
  *   release notes of every version since the installed one, at most once a day
  *   per version: Update and Skip where the app can install it, else OK; the
@@ -18,13 +19,16 @@
  * - Install: when a newer release is listed, its package (the listing's
  *   ipkUrl and sha256) can be handed to the Homebrew Channel's installer
  *   service, which installs a package from any address (this app is not in
- *   the Homebrew Channel's own list), with its progress shown; the app closes
+ *   the Homebrew Channel's own list), one at a time, with its progress shown in
+ *   the window and in the settings, whichever started it; the app closes
  *   when it is installed. A TV without the Homebrew Channel (an install from
  *   a computer, in Developer Mode) cannot install from the app at all: the
  *   webOS installer takes no requests from an app. There the row says to
  *   install the update from a computer, with the release page's address.
  * - The windows take every key while they are open: Up and Down scroll the
- *   notes, Left and Right pick a button, OK presses it, Back closes.
+ *   notes, Left and Right pick a button, OK presses it, Back closes. They come
+ *   by themselves, so an OK meant for YouTube presses nothing in them: a window
+ *   waits until the remote is still, and takes no OK in its first moment.
  * - Support: the Ko-fi page and the project page, opened in the TV's browser
  *   (settings-pictures.js shows their QR codes).
  *
@@ -50,10 +54,22 @@ const HOMEBREW_ID = 'org.webosbrew.hbchannel';
 
 const CHECK_EVERY_MS = 20 * 60 * 60 * 1000;
 const LAUNCH_DELAY_MS = 15000;
+// Back on the screen: the TV can be waking up with it, and its network takes longer.
+const BACK_DELAY_MS = 30000;
 const REQUEST_TIMEOUT_MS = 10000;
 const WHATS_NEW_WAIT_MS = 60000;
 // How long an update window waits for a browse page (a long video, say).
 const OFFER_WAIT_MS = 3 * 60 * 60 * 1000;
+// A window opens once no key was pressed for this long...
+const STILL_MS = 2000;
+// ...and its buttons take no press before it can have been seen.
+const UNSEEN_MS = 700;
+// A listing read longer ago than this is read again before an install.
+const LISTING_MS = 10 * 60 * 1000;
+// The Homebrew Channel tells how far it is: after two minutes without a word it is taken as stopped. Counted in steps,
+// as the TV can halt the app behind another one: all it slept through is one step.
+const SILENCE_STEP_MS = 10000;
+const SILENCE_STEPS = 12;
 const CHECK_KEY = 'foxtended-update-check';
 const SEEN_KEY = 'foxtended-seen-version';
 
@@ -89,18 +105,28 @@ function get(url) {
   });
 }
 
-function readJSON(key) {
-  try {
-    return JSON.parse(window.localStorage.getItem(key)) || null;
-  } catch {
-    return null;
+/** Whether `at` is less than `ms` ago. A time ahead of the clock is not: the TV's date was wrong then. */
+const within = (at, ms) => {
+  const age = Date.now() - at;
+  return age >= 0 && age < ms;
+};
+
+// The last look and the last offer: { at, latest, ipk, notified, notifiedAt }. Kept here too, as the storage can be full.
+let record = null;
+
+function recorded() {
+  if (!record) {
+    try { record = JSON.parse(window.localStorage.getItem(CHECK_KEY)); } catch { /* blocked, or not JSON */ }
+    if (!record || typeof record !== 'object') record = {};
   }
+  return record;
 }
 
-function writeJSON(key, value) {
+function keep(changes) {
+  Object.assign(recorded(), changes);
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch { /* storage full or blocked: the check runs again next time */ }
+    window.localStorage.setItem(CHECK_KEY, JSON.stringify(record));
+  } catch { /* storage full or blocked: the check runs again at the next start */ }
 }
 
 // ---- webOS service calls ----------------------------------------------------
@@ -144,16 +170,29 @@ function openInBrowser(url) {
 // ---- update check ---------------------------------------------------------
 
 let updateState = { status: 'idle', latest: null };
+// The installation, the same one for the window and the settings, and what they say of it.
+let install = { text: '', running: false };
 const stateListeners = [];
+
+function redraw() {
+  for (let i = 0; i < stateListeners.length; i++) stateListeners[i]();
+  if (dialog && dialog.draw) dialog.draw();
+}
 
 function setUpdateState(state) {
   updateState = state;
-  for (let i = 0; i < stateListeners.length; i++) stateListeners[i](state);
+  redraw();
 }
 
-/** Reads the newest released version; resolves to it, or null on failure. */
-export function checkForUpdates() {
-  setUpdateState({ status: 'checking', latest: updateState.latest });
+/** `failed`: the version whose installation ended so. */
+function setInstall(text, running, failed) {
+  install = { text, running: !!running, failed, at: Date.now() };
+  redraw();
+}
+
+/** Reads the newest released version; resolves to it, or null on failure. `quietly`: only what it found is shown. */
+export function checkForUpdates(quietly) {
+  if (!quietly) setUpdateState(Object.assign({}, updateState, { status: 'checking' }));
   return get(REPO_JSON_URL)
     .then((text) => {
       const data = JSON.parse(text);
@@ -164,54 +203,57 @@ export function checkForUpdates() {
       const ipk = typeof manifest.ipkUrl === 'string' && /^https:\/\//.test(manifest.ipkUrl)
         ? { url: manifest.ipkUrl, sha256: manifest.ipkHash && manifest.ipkHash.sha256 }
         : null;
-      const stored = readJSON(CHECK_KEY) || {};
-      stored.at = Date.now();
-      stored.latest = latest;
-      stored.ipk = ipk;
-      writeJSON(CHECK_KEY, stored);
+      keep({ at: Date.now(), latest, ipk });
       setUpdateState({ status: 'done', latest, ipk });
       return latest;
     })
     .catch(() => {
-      setUpdateState({ status: 'error', latest: updateState.latest });
+      if (!quietly) setUpdateState(Object.assign({}, updateState, { status: 'error' }));
       return null;
     });
 }
+
+const offeredToday = (version) => {
+  const { notified, notifiedAt } = recorded();
+  return notified === version && within(notifiedAt, CHECK_EVERY_MS);
+};
+
+// Calls off the offer that waits for its moment: a later look puts its own in its place.
+let dropOffer = () => { };
 
 /**
  * The "Update available" window for a newer release: at most once a day for
  * the same version, and only on a browse page.
  */
 function offerUpdate(latest) {
-  if (!isNewer(latest)) return;
-  const stored = readJSON(CHECK_KEY) || {};
-  if (stored.notified === latest && Date.now() - (stored.notifiedAt || 0) < CHECK_EVERY_MS) return;
+  if (!isNewer(latest) || offeredToday(latest)) return;
   // The Homebrew Channel is asked first: asked once the app was idle, its
   // answer came after a gap in which What's New could open, and the Update
   // window then opened over it and left it on the page.
   detectHomebrew((homebrew) => {
-    whenIdle(OFFER_WAIT_MS, () => {
-      const now = readJSON(CHECK_KEY) || {};
-      now.notified = latest;
-      now.notifiedAt = Date.now();
-      writeJSON(CHECK_KEY, now);
-      openUpdateDialog(latest, now.ipk || updateState.ipk || null, homebrew);
+    dropOffer();
+    dropOffer = whenIdle(OFFER_WAIT_MS, () => {
+      // Meanwhile the settings can have started the install or switched the check off, or yesterday's window was still open.
+      if (install.running || !isNewer(updateState.latest) || offeredToday(updateState.latest)) return;
+      openUpdateDialog(homebrew);
     });
   });
 }
 
-function launchCheck() {
+function dailyCheck() {
   if (!configRead('checkForUpdates')) {
-    setUpdateState({ status: 'off', latest: null });
+    // Only at the start: later, what Check now found stays.
+    if (updateState.status === 'idle') setUpdateState({ status: 'off', latest: null });
     return;
   }
-  const stored = readJSON(CHECK_KEY);
-  if (stored && stored.latest && Date.now() - (stored.at || 0) < CHECK_EVERY_MS) {
-    setUpdateState({ status: 'done', latest: stored.latest, ipk: stored.ipk || null });
-    offerUpdate(stored.latest);
+  const { at, latest, ipk } = recorded();
+  if (latest && within(at, CHECK_EVERY_MS)) {
+    setUpdateState({ status: 'done', latest, ipk: ipk || null });
+    offerUpdate(latest);
     return;
   }
-  checkForUpdates().then(offerUpdate);
+  // One that finds no network takes nothing known away.
+  checkForUpdates(updateState.status === 'done').then(offerUpdate);
 }
 
 function describeUpdateState(state) {
@@ -228,30 +270,65 @@ function describeUpdateState(state) {
 
 // ---- install --------------------------------------------------------------
 
+/** Installs the newest version; one at a time, whichever screen asks. */
+function installUpdate() {
+  if (install.running) return;
+  setInstall('Starting the download...', true);
+  if (within(recorded().at, LISTING_MS)) handOver();
+  else checkForUpdates(true).then(handOver); // without an answer, the package known already
+}
+
 /**
  * Hands the new package to the Homebrew Channel's installer service, which
  * downloads it, checks its hash and installs it over this app (which then
- * closes). `report(text, failed)` gets its progress.
+ * closes).
  */
-function installUpdate(ipk, report) {
-  if (!ipk || !ipk.url) {
-    report('No package to install in the listing.', true);
+function handOver() {
+  const { latest, ipk } = updateState;
+  if (!isNewer(latest)) {
+    setInstall(''); // taken back meanwhile: the state says so
     return;
   }
-  report('Starting the download...', false);
+  const fail = (text) => {
+    keep({ at: 0 }); // the listing may be at fault: the next try reads it again
+    setInstall(text, false, latest);
+  };
+  if (!ipk || !ipk.url) {
+    fail('No package to install in the listing.');
+    return;
+  }
   const params = { ipkUrl: ipk.url, subscribe: true };
   if (ipk.sha256) params.ipkHash = ipk.sha256;
   const done = (res) => res.returnValue === false || res.finished === true;
-  const ok = lunaCall('luna://org.webosbrew.hbchannel.service/install', params, (res) => {
+  let over = false;
+  let silent = 0;
+  const bridge = lunaCall('luna://org.webosbrew.hbchannel.service/install', params, (res) => {
+    if (over) return; // given up: another try may be on its way
+    over = done(res);
+    silent = 0;
     if (res.returnValue === false) {
-      report(`Could not install: ${res.errorText || 'the Homebrew Channel refused the request'}. Install it from a computer instead.`, true);
+      fail(`Could not install: ${res.errorText || 'the Homebrew Channel refused the request'}. Install it from a computer instead.`);
     } else if (res.finished) {
-      report('Installed. The app closes now; start it again.', false);
+      setInstall('Installed. The app closes now; start it again.', true);
     } else if (res.statusText || typeof res.progress === 'number') {
-      report((res.statusText || 'Installing') + (typeof res.progress === 'number' ? ` ${Math.round(res.progress)}%` : ''), false);
+      setInstall((res.statusText || 'Installing') + (typeof res.progress === 'number' ? ` ${Math.round(res.progress)}%` : ''), true);
     }
   }, (res) => !done(res));
-  if (!ok) report('This TV does not let the app reach the Homebrew Channel installer. Install it from a computer instead.', true);
+  if (!bridge) {
+    fail('This TV does not let the app reach the Homebrew Channel installer. Install it from a computer instead.');
+    return;
+  }
+  const listen = () => setTimeout(() => {
+    if (over) return;
+    if (silent++ < SILENCE_STEPS) {
+      listen();
+      return;
+    }
+    over = true;
+    fail('Could not install: the Homebrew Channel stopped answering. Try again, or install it from a computer instead.');
+    bridge.cancel();
+  }, SILENCE_STEP_MS);
+  listen();
 }
 
 // ---- changelog ------------------------------------------------------------
@@ -364,10 +441,13 @@ function loadChangelog() {
 // ---- windows (Update available, What's New) -------------------------------
 
 let dialog = null;
-const pendingDialogs = [];
-// The key that closed a window: its keyup must not reach YouTube either.
-let swallowKeyUp = null;
+// The last press, on the page's clock: the TV's date can be set while the app runs.
+let pressedAt = -Infinity;
+// By key code: whether its last press went to a window.
+const taken = {};
 const CLOSE_CODES = [REMOTE_KEYS.BACK.code, 27, 8];
+
+const notePress = () => { pressedAt = performance.now(); };
 
 function stopKey(evt) {
   evt.preventDefault();
@@ -384,38 +464,28 @@ function focusButton(index) {
 }
 
 function onDialogKey(evt) {
-  if (!dialog) {
-    if (swallowKeyUp !== null && evt.keyCode === swallowKeyUp) {
-      // The key that closed the window, still held: its repeats and its
-      // release are not YouTube's (a held Back would leave the page too).
-      if (evt.type === 'keyup') swallowKeyUp = null;
-      else if (evt.type === 'keydown' && !evt.repeat) {
-        // Pressed anew: the release was missed, this press is YouTube's.
-        swallowKeyUp = null;
-        return;
-      }
-      stopKey(evt);
-    }
-    return;
-  }
-  stopKey(evt);
-  // Released with the window still open (a button that keeps it): nothing
-  // left to swallow once it closes another way.
-  if (evt.type === 'keyup' && evt.keyCode === swallowKeyUp) swallowKeyUp = null;
-  if (evt.type !== 'keydown' || isPointerOk(evt)) return;
   const code = evt.keyCode;
+  if (evt.type === 'keydown') {
+    notePress();
+    // Pressed anew, whether its last release was seen or missed.
+    if (!evt.repeat) taken[code] = !!dialog;
+  }
+  // The key that closed the window is not YouTube's while it is held (a held Back would leave the page too).
+  // One that went down before the window came is YouTube's to see come up.
+  if (taken[code] || (dialog && evt.type !== 'keyup')) stopKey(evt);
+  if (!dialog || evt.type !== 'keydown' || isPointerOk(evt)) return;
   const reader = dialog.reader;
   if (code === REMOTE_KEYS.UP.code || code === REMOTE_KEYS.DOWN.code) {
     const step = Math.max(40, Math.round(reader.clientHeight * 0.7));
     reader.scrollTop += code === REMOTE_KEYS.DOWN.code ? step : -step;
   } else if (code === REMOTE_KEYS.LEFT.code || code === REMOTE_KEYS.RIGHT.code) {
     focusButton(dialog.focus + (code === REMOTE_KEYS.RIGHT.code ? 1 : -1));
+  } else if (evt.repeat) {
+    // A held OK or Back is the press it began with, perhaps on a tile before the window came.
   } else if (code === REMOTE_KEYS.ENTER.code) {
     const buttons = dialog.buttons.filter((b) => b.style.display !== 'none');
-    swallowKeyUp = code;
     if (buttons[dialog.focus]) buttons[dialog.focus].click();
   } else if (CLOSE_CODES.indexOf(code) !== -1) {
-    swallowKeyUp = code;
     closeDialog();
   }
 }
@@ -427,15 +497,17 @@ if (typeof window !== 'undefined') {
   window.addEventListener('keydown', onDialogKey, true);
   window.addEventListener('keyup', onDialogKey, true);
   window.addEventListener('keypress', onDialogKey, true);
+  // The pointer's OK, and the one that brought the app back, pressed in another app.
+  window.addEventListener('mousedown', notePress, true);
+  document.addEventListener('visibilitychange', notePress);
 }
 
 function closeDialog() {
   if (!dialog) return;
-  const root = dialog.root;
+  const { root, closed } = dialog;
   dialog = null;
   if (root.parentNode) root.parentNode.removeChild(root);
-  const next = pendingDialogs.shift();
-  if (next) setTimeout(next, 500);
+  if (closed) closed();
 }
 
 function el(tag, className, text) {
@@ -449,14 +521,15 @@ function el(tag, className, text) {
  * Opens a window: a title, a subtitle, release notes (a promise of changelog
  * entries) in a box Up and Down scroll, an optional `extra` node, and buttons
  * ([{ text, action, keep }]; a button closes the window unless `keep`).
- * Returns { setStatus(text) }.
+ * Returns { setSubtitle(text), setStatus(text) }.
  */
 function openDialog({ title, subtitle, notes, extra, buttons, emptyText }) {
   const root = el('div', 'foxtended-dialog-backdrop');
   const box = el('div', 'foxtended-dialog theme-' + (configRead('uiTheme') || 'default'));
   root.appendChild(box);
   box.appendChild(el('div', 'foxtended-dialog-title', title));
-  if (subtitle) box.appendChild(el('div', 'foxtended-dialog-subtitle', subtitle));
+  const second = el('div', 'foxtended-dialog-subtitle', subtitle);
+  if (subtitle) box.appendChild(second);
   const reader = el('div', 'foxtended-reader foxtended-dialog-reader', 'Loading the release notes...');
   box.appendChild(reader);
   const status = el('div', 'foxtended-dialog-status');
@@ -464,10 +537,15 @@ function openDialog({ title, subtitle, notes, extra, buttons, emptyText }) {
   box.appendChild(status);
   if (extra) box.appendChild(extra);
   const row = el('div', 'foxtended-dialog-buttons');
+  // From its first frame on, and by a timer, not by the clock: a press that waited while a slow TV drew the window is
+  // still an early one.
+  let seen = false;
+  requestAnimationFrame(() => setTimeout(() => { seen = true; }, UNSEEN_MS));
   const made = buttons.map((spec) => {
     const b = el('button', 'foxtended-dialog-btn', spec.text);
     b.tabIndex = -1;
     b.addEventListener('click', () => {
+      if (!seen) return;
       if (spec.action) spec.action();
       if (!spec.keep) closeDialog();
     });
@@ -489,6 +567,7 @@ function openDialog({ title, subtitle, notes, extra, buttons, emptyText }) {
   });
 
   return {
+    setSubtitle(text) { second.textContent = text; },
     setStatus(text) {
       status.textContent = text;
       status.style.display = text ? 'block' : 'none';
@@ -496,68 +575,60 @@ function openDialog({ title, subtitle, notes, extra, buttons, emptyText }) {
   };
 }
 
-/** Runs `fn` once the app is on a browse page with no window or panel open. */
+/** Runs `fn` once the app is on a browse page with no window or panel open, and the remote still. Returns what calls it off. */
 function whenIdle(maxWaitMs, fn) {
   const start = Date.now();
+  let timer;
   const tick = () => {
     if (Date.now() - start > maxWaitMs) return;
     const panel = document.querySelector('.foxtended-ui-container');
     const panelOpen = panel && panel.style.display !== 'none';
     const browsing = document.body && document.body.classList.contains('WEB_PAGE_TYPE_BROWSE');
-    if (!browsing || panelOpen) {
-      setTimeout(tick, 2000);
-      return;
-    }
-    if (dialog) {
-      pendingDialogs.push(tick);
+    const rest = pressedAt + STILL_MS - performance.now();
+    if (dialog || !browsing || panelOpen || document.hidden || rest > 0) {
+      timer = setTimeout(tick, rest > 0 ? rest : 2000);
       return;
     }
     fn();
   };
   tick();
+  return () => clearTimeout(timer);
 }
 
-/** The computer-install note with the release page's address, for a TV without the Homebrew Channel. */
-function computerNote(latest, homebrew) {
-  return el('div', 'foxtended-dialog-note', computerInstallText(latest, homebrew));
-}
-
-function openUpdateDialog(latest, ipk, homebrew) {
+function openUpdateDialog(homebrew) {
+  // How a try ended on another day, or with another version, is not this window's.
+  if (install.failed !== updateState.latest || !within(install.at, CHECK_EVERY_MS)) setInstall('');
+  const { ipk } = updateState;
+  let { latest } = updateState;
   const canInstall = !!ipk && canReachInstaller(homebrew);
+  const versions = () => `Version ${latest}  \u00b7  Current ${INSTALLED}`;
   // Shown where the app cannot install, and where an install fails.
-  const note = computerNote(latest, homebrew);
-  if (homebrew === 'yes' && ipk) note.style.display = 'none';
-  let installing = false;
-  let win = null;
-  // Update and Skip (until tomorrow's check) where the app can install it;
-  // OK alone where it cannot.
-  const buttons = [];
-  if (canInstall) {
-    buttons.push({
-      text: 'Update',
-      keep: true,
-      action: () => {
-        if (installing) return;
-        installing = true;
-        installUpdate(ipk, (text, failed) => {
-          win.setStatus(text);
-          if (failed) {
-            installing = false;
-            note.style.display = 'block';
-          }
-        });
-      }
-    });
-  }
-  buttons.push({ text: canInstall ? 'Skip' : 'OK' });
-  win = openDialog({
+  const note = el('div', 'foxtended-dialog-note', computerInstallText(latest, homebrew));
+  const win = openDialog({
     title: 'Update available',
-    subtitle: `Version ${latest}  \u00b7  Current ${INSTALLED}`,
+    subtitle: versions(),
     notes: loadChangelog().then((entries) => entries.filter((e) => isNewer(e.version) && compareVersions(e.version, latest) <= 0)),
     emptyText: `No release notes for ${latest} yet.`,
     extra: note,
-    buttons
+    // Update and Skip (until tomorrow's check) where the app can install it;
+    // OK alone where it cannot.
+    buttons: canInstall ? [{ text: 'Update', keep: true, action: installUpdate }, { text: 'Skip' }] : [{ text: 'OK' }]
   });
+  dialog.draw = () => {
+    const newer = isNewer(updateState.latest);
+    // Read again before the install, the listing can name another one.
+    if (newer && updateState.latest !== latest) {
+      latest = updateState.latest;
+      win.setSubtitle(versions());
+      note.textContent = computerInstallText(latest, homebrew);
+    }
+    win.setStatus(install.text || (newer ? '' : describeUpdateState(updateState)));
+    note.style.display = homebrew === 'yes' && ipk && !install.failed ? 'none' : 'block';
+  };
+  dialog.draw();
+  // The day begins as it closes: one left open over the night would come back at once.
+  dialog.closed = () => keep({ notified: latest, notifiedAt: Date.now() });
+  dialog.closed();
 }
 
 // ---- the rows in the settings ---------------------------------------------
@@ -570,9 +641,6 @@ function openUpdateDialog(latest, ipk, homebrew) {
 export function aboutRows(changed) {
   // null until the TV answers whether the Homebrew Channel is there.
   let homebrew = null;
-  let installing = false;
-  let installFailed = false;
-  let progress = '';
   const newer = () => updateState.status === 'done' && isNewer(updateState.latest);
   const canInstall = () => newer() && !!updateState.ipk && canReachInstaller(homebrew || 'unknown');
   stateListeners.push(changed);
@@ -595,26 +663,17 @@ export function aboutRows(changed) {
         // The computer note waits for the answer: which one is right depends
         // on it, and a TV with the Homebrew Channel needs none. After a
         // failed install: the general one until the answer.
-        const known = homebrew || (installFailed ? 'unknown' : null);
-        const note = newer() && known && (known !== 'yes' || installFailed || !updateState.ipk) ? computerInstallText(updateState.latest, known) : '';
-        return [`You have ${VERSION_LABEL}.`, progress || describeUpdateState(updateState), note].filter(Boolean).join(' ');
+        const known = homebrew || (install.failed ? 'unknown' : null);
+        const note = newer() && known && (known !== 'yes' || install.failed || !updateState.ipk) ? computerInstallText(updateState.latest, known) : '';
+        return [`You have ${VERSION_LABEL}.`, install.text || describeUpdateState(updateState), note].filter(Boolean).join(' ');
       },
       run() {
-        if (!canInstall()) {
-          progress = '';
-          checkForUpdates();
+        if (canInstall()) {
+          installUpdate();
           return;
         }
-        if (installing) return;
-        installing = true;
-        installUpdate(updateState.ipk, (text, failed) => {
-          progress = text;
-          if (failed) {
-            installing = false;
-            installFailed = true;
-          }
-          changed();
-        });
+        if (!install.running) setInstall(''); // how the last one ended makes room for the answer
+        checkForUpdates();
       }
     },
     '@kofi': page('Support on Ko-fi', SUPPORT_URL),
@@ -664,7 +723,12 @@ function whatsNewAfterUpdate() {
 }
 
 export function initAbout() {
-  setTimeout(launchCheck, LAUNCH_DELAY_MS);
+  let timer = setTimeout(dailyCheck, LAUNCH_DELAY_MS);
+  // The TV can keep the app in the background for days, also while it is off itself.
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(timer);
+    if (!document.hidden) timer = setTimeout(dailyCheck, BACK_DELAY_MS);
+  });
   configAddChangeListener('checkForUpdates', (evt) => {
     if (evt.detail.newValue) checkForUpdates();
     else setUpdateState({ status: 'off', latest: null });

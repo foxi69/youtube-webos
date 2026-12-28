@@ -51,9 +51,11 @@ run(async () => {
       thumbnailQuality: 'off', enableAutoLogin: false, enableDeArrow: false,
       checkForUpdates: false, showWhatsNew: false, sbTimeSaved: 3725, sbSkipCount: 7
     },
-    // Set before the environment, which takes it away again in a legacy run.
+    // Set before the environment, which takes fetch away again in a legacy run.
     setup(w) {
       w.fetch = () => new Promise(() => { });
+      // The speed menu runs on webOS 23; on webOS 3 its rows are greyed out.
+      if (modern) Object.assign(w, { AudioContext: class { }, AudioDecoder: class { }, MediaSource: class { addSourceBuffer() { } } });
       w.localStorage.setItem('foxtended-sidebar-entries', JSON.stringify(SIDEBAR.map((title) => ({ id: `FE${title}`, title }))));
     },
     beforeEval: installLayout
@@ -105,6 +107,7 @@ run(async () => {
     press(KEY.UP, 12);
     for (let i = 0; i < 12 && topicOn() !== topic; i++) press(KEY.DOWN);
     press(KEY.RIGHT);
+    for (let was = null; was !== rowKey();) { was = rowKey(); press(KEY.UP); } // it opens on the row it was left on
     for (let i = 0; i < 40 && rowKey() !== key; i++) press(KEY.DOWN);
     return rowKey() === key;
   };
@@ -135,6 +138,31 @@ run(async () => {
   t(n('Left goes back to the topics'), inTopics() && topicOn() === 'Overview', where());
   press(KEY.OK);
   t(n('OK goes into the topic too'), rowKey() === 'enableAdBlock', where());
+  press(KEY.DOWN, 2);
+  const leftOn = [rowKey()];
+  press(KEY.LEFT);
+  press(KEY.RIGHT);
+  leftOn.push(rowKey());
+  press(KEY.LEFT);
+  press(KEY.DOWN);
+  press(KEY.RIGHT);
+  leftOn.push(rowKey());
+  press(KEY.DOWN, 2);
+  leftOn.push(rowKey());
+  press(KEY.LEFT);
+  press(KEY.UP);
+  press(KEY.OK);
+  leftOn.push(rowKey());
+  press(KEY.LEFT);
+  press(KEY.DOWN);
+  await wait(150); // a second Green right after the first would be the same press
+  press(KEY.GREEN); // closed there, and opened again
+  await wait(250);
+  press(KEY.GREEN);
+  press(KEY.OK);
+  leftOn.push(rowKey());
+  t(n('each topic opens on the row it was left on, the first time on its first'),
+    leftOn.join() === 'removeGlobalShorts,removeGlobalShorts,enableAdBlock,removeLiveVideos,removeGlobalShorts,removeLiveVideos', leftOn.join());
 
   t(n('a long topic is reached'), goTo('Home and search', 'startPage') || goTo('Remote', 'shortcut_key_red'), where());
   const rows = all('.row').map((r) => r.getAttribute('data-key'));
@@ -272,8 +300,7 @@ run(async () => {
 
   const adsWere = config().enableAdBlock;
   // The arrows chose a row, and the pointer comes back where it was, without a move.
-  press(KEY.RIGHT);
-  const adsChosen = rowKey() === 'enableAdBlock';
+  const adsChosen = goTo('Overview', 'enableAdBlock');
   point(all('.cat')[3], true);
   t(n('OK with the pointer on a topic opens that one, and leaves the chosen row alone'),
     adsChosen && title() === all('.cat')[3].textContent && await stored('enableAdBlock') === adsWere, where());
@@ -425,7 +452,8 @@ run(async () => {
   }
   for (const row of mains) row.set(false);
   for (const back of putBack) back();
-  t(n('every row and choice has a drawing'), walked > 60 && !bare.length && !dead.length, `${walked} ${bare.join()} left out: ${dead.join()}`);
+  t(n('every row and choice has a drawing'), walked > 60 && !bare.length && dead.join() === (modern ? '' : 'enablePlaybackSpeed,rememberPlaybackSpeed'),
+    `${walked} ${bare.join()} left out: ${dead.join()}`);
   t(n('...and it changes with the choice, but for what works unseen'), !still.length, still.join());
 
   for (const [topic, main, key, seen] of [['Appearance', 'clockMode', 'clockBackground', /20:15/], ['DeArrow', 'enableDeArrow', 'dearrowCrowdTitles', /With DeArrow/], ['SponsorBlock', 'enableSponsorBlock', 'sbMode_sponsor', /skipped/]]) {
@@ -449,6 +477,46 @@ run(async () => {
     t(n('no picture from DeArrow, Blank: its drawing has none'), /Blank/.test(drawing()) && !/<svg/.test(drawing()), drawing().slice(0, 300));
     spare.pick(was);
     de.set(false);
+  }
+
+  // ---- One change, one drawing ----
+  {
+    // Each drawing puts the list's own scroll back to its top, once.
+    const list = panel().querySelector('[data-ref="list"]');
+    let drawings = 0;
+    Object.defineProperty(list, 'scrollTop', { configurable: true, get: () => 0, set: () => { drawings++; } });
+    const outside = () => win.dispatchEvent(new win.CustomEvent('foxtended-sidebar-entries'));
+    // The drawings in the key press itself, and those that come after it.
+    const count = async (act) => {
+      await wait(250);
+      drawings = 0;
+      act();
+      const at = drawings;
+      const shown = value();
+      await wait(250);
+      return `${at}+${drawings - at}${value() === shown ? '' : ' then ' + value()}`;
+    };
+    const is = async (what, act, want) => {
+      const got = await count(act);
+      t(n(`drawings, at once + later: ${what}: ${want}`), got === want, got);
+    };
+    goTo('Overview', 'enableAdBlock');
+    const ads = value();
+    await is('OK on a switch', () => press(KEY.OK), '1+0');
+    t(n('...which is turned over'), value() !== ads, value());
+    await is('...and Red, back to its default', () => press(KEY.RED), '1+0');
+    t(n('...which it is'), value() === ads, value());
+    goTo('Appearance', 'clockMode');
+    press(KEY.OK);
+    press(KEY.DOWN);
+    await is('a choice picked from a list', () => press(KEY.OK), '1+0');
+    await is('...and Red, back to its default', () => press(KEY.RED), '1+0');
+    // Told of from outside: one drawing, also for several, and none is lost beside a key's.
+    await is('a change from outside', outside, '0+1');
+    await is('three at once', () => { outside(); outside(); outside(); }, '0+1');
+    await is('one just before a key', () => { outside(); press(KEY.UP); }, '1+0');
+    await is('one just after a key', () => { press(KEY.DOWN); outside(); }, '1+1');
+    delete list.scrollTop;
   }
 
   // ---- The keys named on the screen ----
@@ -545,6 +613,48 @@ run(async () => {
       if (!first || first !== await drawn(key)) odd.push(key);
     }
     t(n('a stored search choice that is none is drawn as Any'), !odd.length && junk.errors.length === 0, odd.concat(junk.errors).join(' | '));
+  }
+
+  // ---- A codec this TV cannot play ----
+  {
+    const asked = [];
+    const tv = bootPage({
+      code,
+      config: { checkForUpdates: false, showWhatsNew: false },
+      beforeEval(w) {
+        w.MediaSource = class { addSourceBuffer() { } };
+        w.MediaSource.isTypeSupported = (type) => { asked.push(type); return !/av01|hev1|hvc1/.test(type); };
+      }
+    });
+    await wait(50);
+    const codec = setting(tv.win, 'forceVideoCodec');
+    const screen = () => tv.doc.querySelector('.foxtended-ui-container');
+    const listed = () => codec.list().map(({ name, note }) => name + (note ? ' - ' + note : '')).join(', ');
+    const says = 'Auto, AV1 - Not on this TV, VP9, AVC, HEVC - Not on this TV, Avoid AV1';
+    t(n('a codec the TV cannot play says so in the list'), listed() === says, listed());
+    const questions = asked.length;
+    const line = () => screen().querySelector('.opt.focus');
+    const hint = () => (screen().querySelector('.keys .h') || {}).textContent || '';
+    const key = (keyCode) => { for (const type of ['keydown', 'keyup']) trustedKey(tv.win, keyCode, tv.doc.activeElement, type); };
+    const toasts = () => (tv.doc.querySelector('.foxtended-notification-container') || {}).textContent || '';
+    const kept = async () => { await wait(250); return JSON.parse(tv.win.localStorage.getItem('foxtended-configuration')).forceVideoCodec; };
+
+    const greyed = codec.open().filter((l) => l.classList.contains('dead')).map((l) => l.querySelector('span').textContent).join();
+    t(n('...and is greyed out'), greyed === 'AV1,HEVC', greyed);
+    key(KEY.DOWN);
+    t(n('the arrows go to it, with no OK named'), line().textContent === 'AV1Not on this TV' && hint() === '', line().textContent + ' / ' + hint());
+    key(KEY.OK);
+    t(n('OK there does nothing: the list stays, the setting too, no message'), !!line() && await kept() === 'auto' && toasts() === '', await kept() + ' ' + toasts());
+    screen().querySelectorAll('.opt')[4].click();
+    t(n('nor does a click on one'), line().textContent === 'HEVCNot on this TV' && await kept() === 'auto' && toasts() === '', await kept() + ' ' + toasts());
+    key(KEY.UP);
+    key(KEY.UP);
+    t(n('...one it plays can be chosen'), line().textContent === 'VP9' && hint() === 'OKChoose', line().textContent + ' / ' + hint());
+    key(KEY.OK);
+    t(n('...and is'), !line() && codec.value === 'VP9' && await kept() === 'vp9' && toasts() === 'Video codec: VP9, from the next video', codec.value + ' ' + toasts());
+    t(n('with VP9 set the list says the same of the others'), listed() === says && asked.length > 0, listed());
+    t(n('the TV was asked once'), asked.length === questions, `${questions} then ${asked.length}`);
+    t(n('no page errors there'), tv.errors.length === 0, tv.errors.join(' | '));
   }
 
   t(n('no page errors'), errors.length === 0, errors.join(' | '));

@@ -11,10 +11,11 @@
  * a listing, opened the Update window with notes in it or installed from it.
  * GitHub (XMLHttpRequest) and the webOS services (PalmServiceBridge) are
  * fakes: the installer answers only when the test makes it. The page's timers
- * run 50 times faster, so the 15 s wait after the start is 0.3 s.
+ * run 50 times faster, and performance.now() with them, so the 15 s wait after
+ * the start is 0.3 s.
  */
 const fs = require('fs');
-const { ROOT, createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait: sleep, stepTime, until: waitFor, setting, settingRows } = require('./harness.cjs');
+const { ROOT, createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait: sleep, stepTime, until: waitFor, setting, settingRows, settingsOpen } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -26,6 +27,7 @@ const RAW = 'https://raw.githubusercontent.com/foxi69/youtube-webos/main/';
 const LISTING_URL = RAW + 'repo.json';
 const CHANGELOG_URL = RAW + 'CHANGELOG.md';
 const IPK = 'https://example.com/youtube-webos_99.0.0.ipk';
+const NEXT_IPK = 'https://example.com/youtube-webos_99.0.1.ipk';
 const SHA = 'ab'.repeat(32);
 const RELEASE_PAGE = 'github.com/foxi69/youtube-webos/releases/latest';
 const HB_INFO = 'luna://com.webos.applicationManager/getAppInfo';
@@ -33,7 +35,8 @@ const INSTALL = 'luna://org.webosbrew.hbchannel.service/install';
 const LAUNCH = 'luna://com.webos.applicationManager/launch';
 const KEY = { LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, ENTER: 13, BACK: 461, GREEN: 404 };
 const SCALE = 50;
-const HOUR = 3600 * 1000;
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 
 const { t, run } = createReporter();
 stepTime();
@@ -60,9 +63,13 @@ const CHANGELOG = [
  * { status }), changelog (likewise), homebrew ('yes', 'no', 'denied', or
  * 'none' for no service bridge at all), throwOn (services whose call throws),
  * holdHomebrew (the Homebrew Channel's app info is answered only when the
- * test calls answerHomebrew()).
+ * test calls answerHomebrew()), scale (how many times faster the page's timers
+ * run: 1 where a check is about the time itself), full (no room in the storage
+ * for what the last check found), holdFrames (nothing is drawn until the test
+ * calls draw()).
  */
 function boot(opts = {}) {
+  const scale = opts.scale || SCALE;
   const routes = { [LISTING_URL]: 'listing' in opts ? opts.listing : listing('99.0.0'), [CHANGELOG_URL]: opts.changelog || CHANGELOG };
   const requests = [];
   const GitHub = class {
@@ -83,6 +90,9 @@ function boot(opts = {}) {
     addEventListener() { } abort() { }
   };
   let realTimeout;
+  let held = opts.holdFrames ? [] : null;
+  const frame = (cb) => realTimeout(() => cb(Date.now()), 0);
+  const draw = () => { const due = held; held = null; due.forEach(frame); };
 
   // The webOS services: every call is kept; the Homebrew Channel's app info
   // is answered at once, the others when the test calls answer().
@@ -100,6 +110,7 @@ function boot(opts = {}) {
       if ((opts.throwOn || []).indexOf(uri) !== -1) throw new Error('refused: ' + uri);
       const call = { uri, params: JSON.parse(payload), answer: (res) => this.onservicecallback(JSON.stringify(res)) };
       calls.push(call);
+      this.cancel = () => { call.cancelled = true; };
       if (uri !== HB_INFO || opts.holdHomebrew) return;
       call.answered = true;
       realTimeout(() => call.answer(homebrewAnswer(homebrew)), 5);
@@ -120,21 +131,50 @@ function boot(opts = {}) {
       // Set before the environment, which takes it away again in a legacy run.
       win.fetch = () => new Promise(() => { });
       realTimeout = win.setTimeout.bind(win);
-      win.setTimeout = (fn, ms, ...args) => realTimeout(fn, (ms || 0) / SCALE, ...args);
-      win.requestAnimationFrame = (cb) => realTimeout(() => cb(Date.now()), 0);
+      win.setTimeout = (fn, ms, ...args) => realTimeout(fn, (ms || 0) / scale, ...args);
+      const clock = win.performance.now;
+      win.performance.now = () => clock() * scale;
+      win.requestAnimationFrame = (cb) => (held ? held.push(cb) : frame(cb));
       win.cancelAnimationFrame = () => { };
       if (homebrew !== 'none') win.PalmServiceBridge = PalmServiceBridge;
     },
     beforeEval(win) {
+      if (opts.full) {
+        // Refused by setItem and by plain assignment alike.
+        const store = (kept, key, value) => {
+          if (key === 'foxtended-update-check') throw new Error('QuotaExceededError');
+          kept.setItem(key, value);
+          return true;
+        };
+        const storage = new Proxy(win.localStorage, {
+          get(kept, key) {
+            if (key === 'setItem') return (name, value) => { store(kept, name, value); };
+            const value = Reflect.get(kept, key);
+            return typeof value === 'function' ? value.bind(kept) : value;
+          },
+          set: store
+        });
+        Object.defineProperty(win, 'localStorage', { configurable: true, get: () => storage });
+      }
       win.document.addEventListener('keydown', (e) => pageKeys.push('down ' + e.keyCode));
       win.document.addEventListener('keyup', (e) => pageKeys.push('up ' + e.keyCode));
     }
   });
 
-  const press = (code, type = 'keydown') => {
-    trustedKey(win, code, doc.body, type);
+  const press = (code, type = 'keydown', init) => {
+    trustedKey(win, code, doc.body, type, init);
   };
   const tap = (code) => { press(code, 'keydown'); press(code, 'keyup'); };
+  // The remote's repeat of a key that is held.
+  const hold = (code) => press(code, 'keydown', { repeat: true });
+  // Another app on the screen, or this one again.
+  const show = (on) => {
+    Object.defineProperty(doc, 'hidden', { value: !on, configurable: true });
+    doc.dispatchEvent(new win.Event('visibilitychange'));
+  };
+  // Away and back at once; the clock moved on, as over a night away.
+  const comeBack = () => { show(false); show(true); };
+  const later = (ms) => { const now = win.Date.now; win.Date.now = () => now() + ms; };
   const dialogs = () => [...doc.querySelectorAll('.foxtended-dialog')];
   const text = (sel, root = doc) => { const n = root.querySelector(sel); return n ? n.textContent : null; };
   const buttons = () => [...doc.querySelectorAll('.foxtended-dialog-btn')].map((b) => b.textContent);
@@ -160,13 +200,13 @@ function boot(opts = {}) {
     return row;
   };
   return {
-    win, doc, errors, requests, calls, routes, pageKeys, press, tap, dialogs, text, buttons, focused, versions,
-    reader, note, status, listings, changelogs, toasts, stored, about, answerHomebrew
+    win, doc, errors, requests, calls, routes, pageKeys, press, tap, hold, show, comeBack, later, dialogs, text, buttons, focused, versions,
+    reader, note, status, listings, changelogs, toasts, stored, about, answerHomebrew, draw
   };
 }
 
-// Waits for the launch check (0.3 s) and the window it may open.
-const settle = async (env, cond) => { if (cond) await waitFor(cond); else await sleep(500); };
+// Waits for the launch check (0.3 s) and the window it may open, with the first 0.7 s of that, in which it takes no OK.
+const settle = async (env, cond) => { if (cond) { await waitFor(cond); await sleep(20); } else await sleep(500); };
 const callsTo = (env, uri) => env.calls.filter((c) => c.uri === uri);
 const visible = (n) => !!n && n.style.display !== 'none';
 
@@ -250,9 +290,8 @@ run(async () => {
     t(n('the offer is remembered for this version'), env.stored().notified === '99.0.0', JSON.stringify(env.stored()));
 
     const a = await env.about();
-    t(n('App version: the newer version is named, with no install-from-a-computer note'), / Version 99\.0\.0 is available\.$/.test(a.text), a.text);
-    t(n('App version: OK installs it'), a.value === 'Install 99.0.0', a.value);
     t(n('App version: the version of this build'), a.text.indexOf('You have ' + INSTALLED) === 0, a.text);
+    t(n('App version: that the window installed the update'), / Installed\. The app closes now; start it again\.$/.test(a.text), a.text);
     t(n('newer release: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
 
@@ -264,7 +303,8 @@ run(async () => {
     t(n('a check an hour old: the listing is not read again'), env.listings().length === 0, env.listings().join());
     t(n('...and the version already offered today is not offered again'), env.dialogs().length === 0);
     const a = await env.about();
-    t(n('...while the settings still name it'), / Version 99\.0\.0 is available\.$/.test(a.text), a.text);
+    t(n('...while the settings still name it, with no install-from-a-computer note'), / Version 99\.0\.0 is available\.$/.test(a.text), a.text);
+    t(n('App version: OK installs it'), a.value === 'Install 99.0.0', a.value);
   }
   {
     const old = { at: Date.now() - 21 * HOUR, latest: '99.0.0', notified: '99.0.0', notifiedAt: Date.now() - 21 * HOUR };
@@ -272,6 +312,19 @@ run(async () => {
     await settle(env, () => env.dialogs().length === 1);
     t(n('a check 21 hours old: the listing is read again'), env.listings().length === 1);
     t(n('...and the version is offered again'), env.dialogs().length === 1);
+  }
+  for (const broken of ['5', '{"at":']) {
+    const env = boot({ storage: { 'foxtended-update-check': broken } });
+    await settle(env, () => env.dialogs().length === 1);
+    t(n(`a stored check that is ${broken}: read as none`), env.listings().length === 1 && env.dialogs().length === 1 && env.stored().notified === '99.0.0', JSON.stringify(env.stored()));
+  }
+  {
+    // Else it would count as just made for as long.
+    const ahead = Date.now() + 1000 * HOUR;
+    const env = boot({ storage: { 'foxtended-update-check': JSON.stringify({ at: ahead, latest: '99.0.0', ipk: { url: IPK }, notified: '99.0.0', notifiedAt: ahead }) } });
+    await settle(env, () => env.dialogs().length === 1);
+    t(n('a check and an offer ahead of the clock, the TV\'s date wrong then: both made again'), env.listings().length === 1 && env.dialogs().length === 1 &&
+      Date.now() - env.stored().at < MINUTE && Date.now() - env.stored().notifiedAt < MINUTE, `${env.listings().length} listings, ${env.dialogs().length} windows`);
   }
 
   // ---- The same release, or none to be had ----
@@ -324,6 +377,131 @@ run(async () => {
     t(n('switched off again: off'), / Update check is off\.$/.test(a.text), a.text);
   }
 
+  // ---- The app back on the screen ----
+  const HALF_MINUTE = 30 * 1000 / SCALE;
+  const readBefore = (ago, latest) => ({ 'foxtended-update-check': JSON.stringify({ at: Date.now() - ago, latest, ipk: { url: IPK, sha256: SHA } }) });
+  {
+    const env = boot({ storage: readBefore(HOUR, INSTALLED) });
+    await settle(env);
+    env.comeBack();
+    await sleep(HALF_MINUTE * 1.5);
+    t(n('back on the screen the same day: the listing is not read again'), env.listings().length === 0);
+    env.later(20 * HOUR);
+    env.comeBack();
+    env.show(false);
+    await sleep(HALF_MINUTE * 1.5);
+    const away = env.listings().length;
+    env.comeBack();
+    env.comeBack();
+    await sleep(HALF_MINUTE * 0.9);
+    const early = env.listings().length;
+    await settle(env, () => env.dialogs().length === 1);
+    t(n('...a day later: read once, half a minute after it is back'), away === 0 && early === 0 && env.listings().length === 1, `${away}, ${early}, ${env.listings().length} listings`);
+    t(n('...and what is new offered'), env.text('.foxtended-dialog-subtitle') === `Version 99.0.0  ·  Current ${INSTALLED}`, env.text('.foxtended-dialog-subtitle'));
+
+    // The window left open over the night.
+    const closed = async () => { env.press(KEY.BACK); const gone = env.dialogs().length === 0; await sleep(6000 / SCALE); return gone && env.dialogs().length === 0; };
+    env.later(21 * HOUR);
+    env.comeBack();
+    await waitFor(() => env.listings().length === 2);
+    await sleep(50);
+    t(n('left open over the night, the window does not come back as it is closed'), env.dialogs().length === 1 && await closed(), env.dialogs().length + ' windows');
+    env.later(2 * HOUR);
+    env.comeBack();
+    await sleep(HALF_MINUTE * 1.5);
+    t(n('...nor two hours later'), env.dialogs().length === 0 && env.listings().length === 2, `${env.dialogs().length} windows, ${env.listings().length} listings`);
+    env.later(19 * HOUR);
+    env.comeBack();
+    await waitFor(() => env.dialogs().length === 1);
+    t(n('...but the next day'), env.dialogs().length === 1 && env.listings().length === 3, `${env.dialogs().length} windows, ${env.listings().length} listings`);
+    env.routes[LISTING_URL] = { network: true };
+    env.later(21 * HOUR);
+    env.comeBack();
+    await waitFor(() => env.listings().length === 4);
+    await sleep(20);
+    const a = await env.about();
+    t(n('...a look that finds no network takes nothing known away'), env.listings().length === 4 && a.value === 'Install 99.0.0', `${env.listings().length} listings, ${a.value} ${a.text}`);
+    t(n('back on the screen: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+  }
+  {
+    // One offer waits through a video, however often the app came back: each looks at the page every 2 s.
+    const env = boot({ bodyClass: 'WEB_PAGE_TYPE_WATCH', storage: readBefore(HOUR, '99.0.0') });
+    let looks = 0;
+    const find = env.doc.querySelector;
+    env.doc.querySelector = function (selector) {
+      if (selector === '.foxtended-ui-container') looks++;
+      return find.apply(this, arguments);
+    };
+    const inAMinute = async () => { looks = 0; await sleep(60 * 1000 / SCALE); return looks; };
+    await settle(env);
+    const first = await inAMinute();
+    for (let i = 0; i < 3; i++) {
+      env.comeBack();
+      await sleep(HALF_MINUTE * 1.2);
+    }
+    const last = await inAMinute();
+    t(n('the app away and back during a video: still one offer waits'), first === 30 && last === 30 && callsTo(env, HB_INFO).length === 4, `${first}, ${last} looks`);
+    env.doc.body.className = 'WEB_PAGE_TYPE_BROWSE';
+    await settle(env, () => env.dialogs().length === 1);
+    const opened = env.dialogs().length;
+    env.press(KEY.BACK);
+    await sleep(6000 / SCALE);
+    t(n('...and one window opens'), opened === 1 && env.dialogs().length === 0, `${opened}, ${env.dialogs().length} windows`);
+  }
+  {
+    const env = boot({ full: true });
+    await settle(env, () => env.dialogs().length === 1);
+    env.press(KEY.BACK);
+    env.comeBack();
+    await sleep(HALF_MINUTE * 1.5);
+    t(n('no room in the storage: back on the screen the same day, neither read nor offered again'), env.stored() === null &&
+      env.listings().length === 1 && env.dialogs().length === 0, `${env.listings().length} listings, ${env.dialogs().length} windows`);
+  }
+  {
+    const env = boot();
+    await settle(env, () => env.dialogs().length === 1);
+    env.press(KEY.ENTER);
+    callsTo(env, INSTALL)[0].answer({ returnValue: false, errorText: 'Bad hash' });
+    env.press(KEY.BACK);
+    env.comeBack();
+    await waitFor(() => env.listings().length === 2);
+    const a = await env.about();
+    t(n('back on the screen after a failed install: the listing read again, how it ended still told'), env.listings().length === 2 && env.dialogs().length === 0 &&
+      a.value === 'Install 99.0.0' && / Could not install: Bad hash\. /.test(a.text), `${env.listings().length} listings, ${a.value} ${a.text}`);
+  }
+  for (const [when, hours, version, found] of [['the next day', 21, '99.0.0'], ['a newer version an hour later', 1, '99.0.1'], ['a newer version found before it failed', 21, '99.0.1', true]]) {
+    const env = boot();
+    await settle(env, () => env.dialogs().length === 1);
+    env.press(KEY.ENTER);
+    const fail = () => callsTo(env, INSTALL)[0].answer({ returnValue: false, errorText: 'Bad hash' });
+    if (!found) fail();
+    env.press(KEY.BACK);
+    env.routes[LISTING_URL] = listing(version);
+    env.later(hours * HOUR);
+    env.doc.body.className = 'WEB_PAGE_TYPE_WATCH';
+    env.comeBack();
+    await waitFor(() => env.listings().length === 2);
+    await sleep(20);
+    if (found) fail();
+    env.doc.body.className = 'WEB_PAGE_TYPE_BROWSE';
+    await settle(env, () => env.dialogs().length === 1);
+    t(n(`a failed install, then the window of ${when}: not about that try`), env.text('.foxtended-dialog-subtitle') === `Version ${version}  ·  Current ${INSTALLED}` &&
+      !visible(env.status()) && !visible(env.note()), `${env.text('.foxtended-dialog-subtitle')}, ${env.status() && env.status().textContent}`);
+    const a = await env.about();
+    t(n('...nor are the settings then'), a.value === 'Install ' + version && a.text.endsWith(`. Version ${version} is available.`), `${a.value} ${a.text}`);
+  }
+  {
+    const env = boot({ cfg: { checkForUpdates: false } });
+    await settle(env);
+    const a = await env.about();
+    a.click();
+    await waitFor(() => a.value === 'Install 99.0.0');
+    env.comeBack();
+    await sleep(HALF_MINUTE * 1.5);
+    t(n('back on the screen with the check off: not read, and what Check now found stays'), env.listings().length === 1 && env.dialogs().length === 0 &&
+      a.value === 'Install 99.0.0', `${env.listings().length} listings, ${a.value}`);
+  }
+
   // ---- Not over a video ----
   {
     const env = boot({ bodyClass: 'WEB_PAGE_TYPE_WATCH' });
@@ -332,6 +510,116 @@ run(async () => {
     t(n('on a video the window waits'), env.dialogs().length === 0);
     env.doc.body.className = 'WEB_PAGE_TYPE_BROWSE';
     t(n('...and opens on the browse page'), await waitFor(() => env.dialogs().length === 1));
+  }
+
+  // ---- What the settings do while the window waits ----
+  for (const [act, windows, installs] of [['installed from there', 0, 1], ['that failed to install from there', 1, 1], ['the check switched off there', 0, 0], ['only looked at there (control)', 1, 0]]) {
+    const env = boot({ bodyClass: 'WEB_PAGE_TYPE_WATCH' });
+    await settle(env, () => env.listings().length === 1);
+    const a = await env.about();
+    if (installs) a.click();
+    else if (!windows) setting(env.win, 'checkForUpdates').set(false);
+    if (installs && windows) callsTo(env, INSTALL)[0].answer({ returnValue: false, errorText: 'Bad hash' });
+    env.win.foxtended_showOptionsPanel(false);
+    const ready = !settingsOpen(env.win) && env.dialogs().length === 0;
+    env.doc.body.className = 'WEB_PAGE_TYPE_BROWSE';
+    await sleep(300);
+    t(n(`the update ${act} while its window waits: ${windows ? 'it' : 'none'} opens`), ready && env.dialogs().length === windows && callsTo(env, INSTALL).length === installs,
+      `${ready ? '' : 'not ready, '}${env.dialogs().length} windows, ${callsTo(env, INSTALL).length} installs`);
+    if (installs && windows) t(n('...and tells how that ended'), /^Could not install: Bad hash\. /.test(env.status().textContent), env.status().textContent);
+  }
+
+  // ---- A window that comes while the remote is in use ----
+  {
+    // OK held on a tile (its long press opens the tile's menu) as the offer comes.
+    const env = boot({ scale: 1 });
+    const installs = () => callsTo(env, INSTALL).length;
+    await sleep(14500);
+    env.press(KEY.ENTER);
+    await sleep(500);
+    env.hold(KEY.ENTER);
+    await sleep(500);
+    env.hold(KEY.ENTER);
+    const last = Date.now();
+    await sleep(1900);
+    t(n('a key held as the offer comes: the window waits'), env.listings().length === 1 && callsTo(env, HB_INFO).length > 0 && env.dialogs().length === 0,
+      `${env.listings().length} listings, ${env.dialogs().length} windows`);
+    await waitFor(() => env.dialogs().length === 1, 3000, 1);
+    const after = Date.now() - last;
+    t(n('...and opens 2 s after its last repeat'), env.dialogs().length === 1 && after >= 2000 && after <= 2010, after + ' ms');
+    await sleep(1000);
+    env.pageKeys.length = 0;
+    env.hold(KEY.ENTER);
+    env.hold(KEY.ENTER);
+    t(n('...a repeat of the held OK starts no install'), installs() === 0 && env.dialogs().length === 1, installs() + ' installs');
+    t(n('...nor is it YouTube\'s'), env.pageKeys.length === 0, env.pageKeys.join());
+    env.press(KEY.ENTER, 'keyup');
+    t(n('...its release is: YouTube saw it go down'), env.pageKeys.join() === 'up ' + KEY.ENTER, env.pageKeys.join());
+    env.pageKeys.length = 0;
+    env.hold(KEY.BACK);
+    t(n('...a repeat of Back closes nothing'), env.dialogs().length === 1);
+    env.press(KEY.DOWN);
+    env.hold(KEY.DOWN);
+    env.hold(KEY.DOWN);
+    const scrolled = env.reader() && env.reader().scrollTop;
+    t(n('...the repeats of Down scroll'), scrolled === 120, scrolled);
+    env.tap(KEY.ENTER);
+    t(n('...a new OK installs'), installs() === 1, installs() + ' installs');
+    env.press(KEY.BACK);
+    env.press(KEY.DOWN, 'keyup');
+    t(n('...what went down on the window comes up unseen by YouTube, the window closed too'), env.dialogs().length === 0 && env.pageKeys.length === 0,
+      env.pageKeys.join());
+    // Its release was missed.
+    env.press(KEY.BACK);
+    t(n('...a Back pressed anew is YouTube\'s'), env.pageKeys.join() === 'down ' + KEY.BACK, env.pageKeys.join());
+  }
+  {
+    // OK pressed the moment it opens.
+    const env = boot({ scale: 1 });
+    const installs = () => callsTo(env, INSTALL).length;
+    await waitFor(() => env.dialogs().length === 1, 20000, 1);
+    const update = env.doc.querySelector('.foxtended-dialog-btn');
+    env.tap(KEY.ENTER);
+    update.click();
+    await sleep(690);
+    env.tap(KEY.ENTER);
+    update.click();
+    t(n('OK and the pointer in the first 0.7 s of the window: no install'), env.dialogs().length === 1 && installs() === 0, installs() + ' installs');
+    t(n('...nor is the OK YouTube\'s'), env.pageKeys.length === 0, env.pageKeys.join());
+    await sleep(15);
+    update.click();
+    t(n('...after that the pointer installs'), installs() === 1, installs() + ' installs');
+  }
+  {
+    // A TV busy for a second as the window comes: until its first frame there is nothing to see.
+    const env = boot({ scale: 1, holdFrames: true });
+    const installs = () => callsTo(env, INSTALL).length;
+    await waitFor(() => env.dialogs().length === 1, 20000, 1);
+    await sleep(1000);
+    env.tap(KEY.ENTER);
+    env.draw();
+    await sleep(690);
+    env.tap(KEY.ENTER);
+    t(n('OK in the 0.7 s after the window is first drawn: no install'), env.dialogs().length === 1 && installs() === 0, installs() + ' installs');
+    await sleep(15);
+    env.tap(KEY.ENTER);
+    t(n('...after that OK installs'), installs() === 1, installs() + ' installs');
+  }
+  {
+    // The Magic Remote's OK, and the one that brought the app back, which another app got.
+    const env = boot({ scale: 1 });
+    await sleep(14500);
+    env.doc.body.dispatchEvent(new env.win.MouseEvent('mousedown', { bubbles: true }));
+    await sleep(1900);
+    t(n('a press of the pointer: the window waits'), env.listings().length === 1 && env.dialogs().length === 0, env.dialogs().length + ' windows');
+    env.show(false);
+    await sleep(10000);
+    t(n('another app on the screen: it waits'), env.dialogs().length === 0, env.dialogs().length + ' windows');
+    env.show(true);
+    const back = Date.now();
+    await waitFor(() => env.dialogs().length === 1, 5000, 1);
+    const after = Date.now() - back;
+    t(n('...and opens 2 s after the app is back'), env.dialogs().length === 1 && after >= 2000 && after <= 2010, after + ' ms');
   }
 
   // ---- Without the Homebrew Channel ----
@@ -429,32 +717,113 @@ run(async () => {
     t(n('...with the note shown'), visible(env.note()));
   }
 
-  // ---- The installer refusing, and installing from the settings ----
+  // ---- The installer refusing, and one installation for the window and the settings ----
   {
     const env = boot();
+    const installs = () => callsTo(env, INSTALL);
     await settle(env, () => env.dialogs().length === 1);
     env.press(KEY.ENTER);
-    callsTo(env, INSTALL)[0].answer({ returnValue: false, errorText: 'Bad hash' });
+    installs()[0].answer({ returnValue: false, errorText: 'Bad hash' });
     t(n('a refused install says why'), env.status().textContent ===
       'Could not install: Bad hash. Install it from a computer instead.', env.status().textContent);
     t(n('...and shows the note'), visible(env.note()));
-    env.press(KEY.ENTER);
-    t(n('...Update can be pressed again'), callsTo(env, INSTALL).length === 2);
-    env.press(KEY.BACK);
 
+    // The fault may be in the listing: another package under the same version, or a newer version by now.
+    env.routes[LISTING_URL] = listing('99.0.1', { ipkUrl: NEXT_IPK });
+    env.press(KEY.ENTER);
+    env.press(KEY.ENTER);
+    t(n('...Update pressed again: the listing is read again first'), installs().length === 1 && env.listings().length === 2 &&
+      env.status().textContent === 'Starting the download...', `${installs().length} installs, ${env.listings().length} listings, ${env.status().textContent}`);
+    await waitFor(() => installs().length > 1);
+    await sleep(20);
+    t(n('...then what it names now is installed, once'), installs().length === 2 && installs()[1].params.ipkUrl === NEXT_IPK,
+      JSON.stringify(installs().map((c) => c.params.ipkUrl)));
+    t(n('...and the window names it'), env.text('.foxtended-dialog-subtitle') === `Version 99.0.1  ·  Current ${INSTALLED}`, env.text('.foxtended-dialog-subtitle'));
+
+    // The window closed, the download goes on.
+    installs()[1].answer({ returnValue: true, statusText: 'Downloading', progress: 10 });
+    env.press(KEY.BACK);
     const a = await env.about();
-    a.click().click();
-    const call = callsTo(env, INSTALL)[2];
-    t(n('App version: pressed twice, installed once'), callsTo(env, INSTALL).length === 3);
-    t(n('App version: the package is handed over'), !!call && call.params.ipkUrl === IPK);
-    call.answer({ returnValue: true, progress: 10 });
-    await waitFor(() => /Installing 10%/.test(a.text));
-    t(n('App version: its progress'), / Installing 10%$/.test(a.text), a.text);
-    call.answer({ returnValue: false });
-    await waitFor(() => /Could not install/.test(a.text));
-    t(n('App version: a refusal, and the note'), /Could not install: the Homebrew Channel refused the request.*install 99\.0\.0 from a computer/.test(a.text), a.text);
+    t(n('App version: the progress of what the window started'), / Downloading 10%$/.test(a.text), a.text);
     a.click();
-    t(n('App version: it can be tried again'), callsTo(env, INSTALL).length === 4);
+    await sleep(50);
+    t(n('App version: OK meanwhile starts no second one'), installs().length === 2, installs().length + ' installs');
+    installs()[1].answer({ returnValue: true, progress: 60 });
+    await waitFor(() => /Installing 60%/.test(a.text));
+    t(n('App version: ...and the progress goes on'), / Installing 60%$/.test(a.text), a.text);
+    for (const on of [false, true]) setting(env.win, 'checkForUpdates').set(on);
+    const offers = a.value;
+    a.click();
+    await sleep(20);
+    t(n('App version: ...also over checks meanwhile'), offers === 'Check now' && env.listings().length === 4 && / Installing 60%$/.test(a.text), `${offers}, ${env.listings().length} listings, ${a.text}`);
+    installs()[1].answer({ returnValue: false });
+    await waitFor(() => /Could not install/.test(a.text));
+    t(n('App version: a refusal, and the note'), /Could not install: the Homebrew Channel refused the request.*install 99\.0\.1 from a computer/.test(a.text), a.text);
+    a.click().click();
+    await waitFor(() => installs().length > 2);
+    await sleep(20);
+    t(n('App version: it can be tried again, pressed twice and installed once'), installs().length === 3 && installs()[2].params.ipkUrl === NEXT_IPK &&
+      env.listings().length === 5, `${installs().length} installs, ${env.listings().length} listings`);
+    t(n('one installation: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+  }
+
+  // ---- The Homebrew Channel falling silent ----
+  {
+    const env = boot();
+    const installs = () => callsTo(env, INSTALL);
+    const SILENT = 'Could not install: the Homebrew Channel stopped answering. Try again, or install it from a computer instead.';
+    await settle(env, () => env.dialogs().length === 1);
+    env.press(KEY.ENTER);
+    const first = installs()[0];
+    await sleep(115 * 1000 / SCALE);
+    first.answer({ returnValue: true, statusText: 'Downloading', progress: 40 });
+    await sleep(115 * 1000 / SCALE);
+    t(n('a word from the installer every 115 s: the install goes on'), env.status().textContent === 'Downloading 40%' && !first.cancelled, env.status().textContent);
+    await waitFor(() => env.status().textContent !== 'Downloading 40%', 20 * 1000 / SCALE);
+    t(n('...two minutes without one: it has stopped, and the note'), env.status().textContent === SILENT && visible(env.note()), env.status().textContent);
+    t(n('...and the call is given up'), first.cancelled === true);
+    first.answer({ returnValue: true, statusText: 'Downloading', progress: 50 });
+    t(n('...what it still says is not heard'), env.status().textContent === SILENT, env.status().textContent);
+    env.press(KEY.ENTER);
+    await waitFor(() => installs().length > 1);
+    t(n('...Update starts anew'), installs().length === 2 && installs()[1].params.ipkUrl === IPK, installs().length + ' installs');
+    first.answer({ returnValue: false, errorText: 'late' });
+    t(n('...the first one\'s end not taken for its own'), env.status().textContent === 'Starting the download...', env.status().textContent);
+    if (installs()[1]) installs()[1].answer({ returnValue: true, finished: true });
+    await sleep(140 * 1000 / SCALE);
+    t(n('...and once it is installed, silence is no fault'), /^Installed\./.test(env.status().textContent), env.status().textContent);
+  }
+
+  // ---- An install from a listing read earlier ----
+  {
+    const read = (ago) => ({ 'foxtended-update-check': JSON.stringify({ at: Date.now() - ago, latest: '99.0.0', ipk: { url: IPK, sha256: SHA } }) });
+    const now = listing('99.0.1', { ipkUrl: NEXT_IPK });
+    const STARTS = 'Starting the download...';
+    // [what, how long ago, the listing now, listings read, the package installed, what the window says, the version it names, what OK does in the settings then]
+    for (const [what, ago, answer, asked, package_, says, named, value] of [
+      ['9 minutes ago: not read again', 9 * MINUTE, now, 0, IPK, STARTS, '99.0.0', 'Install 99.0.0'],
+      ['11 minutes ago: read again, the newer one installed', 11 * MINUTE, now, 1, NEXT_IPK, STARTS, '99.0.1', 'Install 99.0.1'],
+      ['11 minutes ago, no answer now: the one known', 11 * MINUTE, { network: true }, 1, IPK, STARTS, '99.0.0', 'Install 99.0.0'],
+      ['11 minutes ago, no package in it now: none', 11 * MINUTE, listing('99.0.1', { ipkUrl: undefined }), 1, undefined, 'No package to install in the listing.', '99.0.1', 'Check now'],
+      ['11 minutes ago, nothing newer by now: none', 11 * MINUTE, listing(INSTALLED), 1, undefined, `Up to date (latest release: ${INSTALLED}).`, '99.0.0', 'Check now']
+    ]) {
+      const env = boot({ storage: read(ago), listing: answer });
+      await settle(env, () => env.dialogs().length === 1);
+      const before = env.listings().length;
+      env.press(KEY.ENTER);
+      await sleep(30);
+      const packages = callsTo(env, INSTALL).map((c) => c.params.ipkUrl);
+      t(n('a listing read ' + what), before === 0 && env.listings().length === asked && packages.length === (package_ ? 1 : 0) && packages[0] === package_ &&
+        env.status().textContent === says, `${before} then ${env.listings().length} listings, ${packages.join()}, ${env.status().textContent}`);
+      const title = env.text('.foxtended-dialog-subtitle');
+      const a = await env.about();
+      t(n(`...the window names ${named}, OK in the settings: ${value}`), title === `Version ${named}  ·  Current ${INSTALLED}` && a.value === value, `${title}, ${a.value}`);
+      if (package_) continue;
+      env.routes[LISTING_URL] = listing('99.0.2');
+      a.click();
+      await waitFor(() => a.value === 'Install 99.0.2');
+      t(n('...which finds the next one'), / Version 99\.0\.2 is available\.$/.test(a.text), a.text);
+    }
   }
 
   // ---- The pages opened in the browser ----

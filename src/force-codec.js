@@ -183,6 +183,19 @@ function platformSupports(codec) {
   return false;
 }
 
+const answers = {};
+
+/**
+ * Whether a value of the setting can take effect on this TV: a pinned codec
+ * only where the platform has it. Each codec is asked about once: the settings
+ * want to know at every drawing of the list.
+ */
+export function canForceCodec(wanted) {
+  if (PINNED_MODES.indexOf(wanted) === -1) return true;
+  if (!(wanted in answers)) answers[wanted] = platformSupports(wanted);
+  return answers[wanted];
+}
+
 /* ----------------------------------------------------------- format list --- */
 
 /** The video codec of an adaptiveFormats/formats entry; null for audio. */
@@ -343,7 +356,7 @@ function applyMode(interactive) {
   // than whatever else may have wrapped isTypeSupported since startup.
   installHooks();
 
-  if (PINNED_MODES.indexOf(wanted) !== -1 && !platformSupports(wanted)) {
+  if (!canForceCodec(wanted)) {
     mode = 'auto';
     const label = wanted.toUpperCase();
     console.warn(`[ForceCodec] ${label} is not available through MSE on this device; leaving codec selection alone.`);

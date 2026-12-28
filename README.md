@@ -257,7 +257,7 @@ does, and a drawing shows what you are about to choose.
 - **Magic Remote:** what you point at is the chosen one, as with the arrows (a topic's page opens with a click). Click anything, the wheel rolls the list, and the X in the corner closes the settings.
 - 🟥 **Red** sets the chosen row back to its default; a list of channels or words asks for a second press first. The value of a row you have
   changed is in bold. If Red is set to *Open settings*, it closes them instead: click **Default** at the bottom with the Magic Remote.
-- A greyed-out row says what to turn on first.
+- A greyed-out row says what to turn on first, or that this TV cannot do it. So does a video codec this TV cannot play, in its list.
 
 Feature availability and behavior may differ between legacy webOS (3–6) and modern webOS (22+). Some settings or features may be unavailable or have limited functionality depending on the platform. Actual compatibility may vary by device and should be confirmed by user feedback.
 
@@ -539,7 +539,7 @@ The actions are listed under [Remote control](#-remote-control).
 | **Stay open when paused** | YouTube closes itself 20 minutes after you pause. This stops that. | Off |
 | **Block LG's own casting** | LG's casting service gets in the way of casting to the app. webOS 25 and newer | On |
 | **App version** | The version you have. OK looks for a newer one, and installs it where the TV lets the app do that. | n/a (not a setting) |
-| **Look by itself** | Once at every start. | On |
+| **Look by itself** | Once a day, when you open the app. | On |
 | **Show what is new** | A list of the changes, once after an update. | On |
 | **All settings** | Sets every setting back to its default. Settings per account and the time saved stay as they are. | n/a (not a setting) |
 | **YouTube's player data** | For a TV that gets only low quality or keeps loading. Your settings and accounts stay, and the app restarts. | n/a (not a setting) |

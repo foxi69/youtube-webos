@@ -288,6 +288,25 @@ run(async () => {
     player.remove();
     await page('WEB_PAGE_TYPE_BROWSE');
     t(n('...gone on a browse page, with no key pressed'), env.hidden(), env.el().style.display);
+    // webOS 3 makes a frame for any write to a style, the same value too.
+    const writes = [];
+    let display = env.el().style.display;
+    Object.defineProperty(env.el().style, 'display', { configurable: true, get: () => display, set: (v) => { writes.push(v); display = v; } });
+    // The settings keep the focus, and the first switch above left them open: they do not close in their first half second.
+    await sleep(500);
+    env.win.foxtended_showOptionsPanel(false);
+    const tiles = [0, 1].map(() => doc.querySelector('ytlr-app').appendChild(doc.createElement('button')));
+    const move = async (to) => {
+      tiles[to].focus();
+      await sleep(150);
+      return doc.activeElement === tiles[to];
+    };
+    const moved = [await move(0), await move(1), await move(0), await move(1)].join();
+    t(n('...four focus moves there write nothing to it'), moved === 'true,true,true,true' && writes.length === 0, `${moved} / ${writes}`);
+    display = 'block';
+    t(n('...one that finds it shown hides it'), await move(0) && writes.join() === 'none' && env.hidden(), writes.join());
+    delete env.el().style.display;
+    for (const tile of tiles) tile.remove();
     env.toggle('clockDuringPlayback');
     t(n('...also with Also during a video on'), env.hidden(), env.el().style.display);
     await page('WEB_PAGE_TYPE_SHORTS');

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## Changed
+
++ The settings: each topic opens on the row you left it on, as long as the app runs. It went back to its first row each time. Each change you make takes the TV less work, as the screen is drawn once for it, not twice.
++ *Look by itself* (*Settings, App*): the app also looks for an update when it comes back from the background, still once a day at most. It only did so when it started, so a TV that keeps the app open for days never told you of a new version.
+
 ## Fixed
 
 + Playback speed at 0.25× and 0.5×: a video in VP9 no longer stops there.
@@ -42,6 +47,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + The memory limit of the player on webOS 3 and 4: it no longer starts to remove played video while the video seeks. It goes on after the seek, or after about 30 seconds when the seek does not end.
 + The memory limit of the player on webOS 3 and 4: it no longer starts to remove played video while video the player has already sent still waits to go in. That removal came late, and the player's next step could fail with an error. Checked in the app's own tests, not on a TV.
 + Playback speed: at any speed but 1×, the app no longer makes a needless copy of the video data on its way to the TV, and it changes the speed of the picture in whatever form the player hands that data over.
++ Links to a video from a phone, another app or home automation (youtu.be, m.youtube.com, vnd.youtube, a Short, a live stream) open the video, with its playlist or its start time. Most of them opened Home. A video or a voice search asked for while the app still waits for the internet opens once the TV is online. It could end on YouTube's error page, or on Home when the app's icon was pressed meanwhile (TV test soon).
++ An update installs the newest version: when the last look is more than ten minutes old, or the last installation failed, the app looks it up again first. It could install an older one, or the same broken package again and again. *App version* (*Settings, App*) and the "Update available" window show the same installation and how far it is; when the Homebrew Channel is silent for two minutes, a message says so and you can try again.
++ "Update available" and What's new: an OK meant for YouTube, pressed or held just as the window comes, no longer starts the update or closes the notes. The window opens once no button was pressed for two seconds.
++ *Sign in by itself* (*Settings, App*): "Who's watching?" no longer shows for a moment at the start: the app answers it at once. It noticed the question up to a second late (TV test soon).
++ What your TV cannot do is greyed out in the settings: a codec it cannot play in *Video codec* (*Settings, Picture and sound*; TV test soon), and *Speed menu* and *Remember the speed* (*Settings, Player*) on webOS 3 (tried in desktop Chromium 38, not on a TV). They could be picked there and did nothing.
++ *Type with a keyboard* (*Settings, Browsing*): with YouTube's on-screen keyboard in Arabic, Greek, Hebrew, Thai, Vietnamese or the Chinese of Taiwan and Hong Kong, Enter now searches. Space types a space in these and in Korean, on TVs where YouTube does not take the keyboard's keys itself.
 
 ## [1.0.1] - 2026/12/21
 

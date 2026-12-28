@@ -126,8 +126,45 @@ export class ResolveCommandRegistry {
     return null;
   }
 
+  // How many of the names peekHookTarget() has been through, and the first
+  // class with a resolveCommand() method among them: the resolver's, from the
+  // base script. YouTube's buttons have one too, from the scripts after it.
+  private static namesPeeked = 0;
+  private static resolverClass: string | null = null;
+
+  /**
+   * The quick look between two scans. The resolver's class is there well
+   * before its instance, which comes without a new name: the class is
+   * remembered, and from then on only that one is asked. Until there is one,
+   * only the names added since the last look are gone through. A resolver of
+   * any other shape is the next scan's to find.
+   */
+  private static peekHookTarget() {
+    try {
+      const names = window._yttv;
+      if (!names) return null;
+      if (!this.resolverClass) {
+        const keys = Object.keys(names);
+        while (!this.resolverClass && this.namesPeeked < keys.length) {
+          const key = keys[this.namesPeeked++]!;
+          const target = names[key];
+          if (typeof target === 'function' && typeof target.prototype?.resolveCommand === 'function') this.resolverClass = key;
+        }
+      }
+      return this.resolverClass && this.checkHookTarget(this.resolverClass) ? this.resolverClass : null;
+    } catch {
+      // A YouTube getter: the next scan's to tell.
+      return null;
+    }
+  }
+
   private static readonly POLL_TIMEOUT_MS = 30_000;
   private static readonly POLL_MAX_DELAY_MS = 1_000;
+  // Between the scans, for the first 10 s: the quick look. A scan goes through
+  // all of YouTube's 1,855 names, half a millisecond in Chromium 38 on a PC:
+  // too much for a slow TV 20 times a second.
+  private static readonly PEEK_DELAY_MS = 50;
+  private static readonly PEEK_FOR_MS = 10_000;
 
   private static async getHookTarget(): Promise<string> {
     const immediate = this.findHookTarget();
@@ -136,13 +173,23 @@ export class ResolveCommandRegistry {
     return new Promise((resolve, reject) => {
       const deadline = Date.now() + this.POLL_TIMEOUT_MS;
       let delay = 16;
+      let waited = 0;
+      let scanAt = delay;
+
+      const wait = () => {
+        const left = scanAt - waited;
+        const ms = waited < this.PEEK_FOR_MS ? Math.min(left, this.PEEK_DELAY_MS) : left;
+        waited += ms;
+        setTimeout(poll, ms);
+      };
 
       const poll = () => {
+        const scan = waited === scanAt;
         let hook: string | null;
         // A scan that throws (a YouTube getter) ends this lookup, so the
         // callers waiting on it are let go and a later one can start anew.
         try {
-          hook = this.findHookTarget();
+          hook = scan ? this.findHookTarget() : this.peekHookTarget();
         } catch (error) {
           return reject(error);
         }
@@ -156,11 +203,14 @@ export class ResolveCommandRegistry {
           );
         }
 
-        delay = Math.min(delay * 2, this.POLL_MAX_DELAY_MS);
-        setTimeout(poll, delay);
+        if (scan) {
+          delay = Math.min(delay * 2, this.POLL_MAX_DELAY_MS);
+          scanAt += delay;
+        }
+        wait();
       };
 
-      setTimeout(poll, delay);
+      wait();
     });
   }
 

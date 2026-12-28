@@ -31,7 +31,8 @@ function eq(name, actual, expected) {
  * Instantiate the module in a fresh sandbox.
  *
  * @param {string} setting     value of the forceVideoCodec config key
- * @param {(t:string)=>boolean} platform  what the device claims to support
+ * @param {(t:string)=>boolean} [platform]  what the device claims to support;
+ *   left out: a device with no MediaSource at all
  */
 function load(setting, platform) {
   const source = fs
@@ -47,7 +48,7 @@ function load(setting, platform) {
   const listeners = [];
   let current = setting;
 
-  const MediaSource = { isTypeSupported: (t) => platform(t) };
+  const MediaSource = platform && { isTypeSupported: (t) => platform(t) };
   class HTMLMediaElement { }
   HTMLMediaElement.prototype.canPlayType = function (t) {
     return platform(t) ? 'probably' : '';
@@ -76,6 +77,7 @@ function load(setting, platform) {
     canPlayType: (t) => sandbox.HTMLMediaElement.prototype.canPlayType.call({}, t),
     parse: (obj) => sandbox.JSON.parse(pad(JSON.stringify(obj))),
     active: () => sandbox.forceCodecActive(),
+    choosable: () => ['auto', 'av1', 'vp9', 'avc', 'hevc', 'no_av1'].filter((v) => sandbox.canForceCodec(v)).join(),
     set: (v) => {
       current = v;
       listeners.forEach((cb) => {
@@ -245,6 +247,27 @@ console.log('\nnested playerResponse and malformed input');
   check('malformed lists survive', junk.streamingData.adaptiveFormats === 'not an array');
   eq('small strings still parse', m.sandbox.JSON.parse('{"a":1}').a, 1);
   eq('non-object json still parses', m.sandbox.JSON.parse('42'), 42);
+}
+
+console.log('\nwhat the settings let the viewer choose');
+{
+  const asked = [];
+  const tv = (type) => { asked.push(type); return noAv1(type) && noHevc(type); };
+  // VP9 set: the page's own question is narrowed to it, the settings' is not.
+  const m = load('vp9', tv);
+  eq('the codecs the TV plays, Auto and Avoid AV1', m.choosable(), 'auto,vp9,avc,no_av1');
+  eq('...also one the setting keeps from the player meanwhile', m.isTypeSupported('video/mp4; codecs="avc1.640028"'), false);
+  const first = asked.length;
+  eq('each codec is asked until a yes, at the start or now', first, 6);
+  eq('the list drawn again says the same', m.choosable(), 'auto,vp9,avc,no_av1');
+  m.set('avc');
+  m.set('hevc');
+  eq('...and nothing is asked twice, by a change of the setting neither', asked.length, first);
+  eq('HEVC from a settings copy is still refused', m.active(), null);
+  eq('a TV that plays everything', load('auto', supportsEverything).choosable(), 'auto,av1,vp9,avc,hevc,no_av1');
+  eq('a question that throws is a no', load('auto', (type) => { if (/av01/.test(type)) throw new Error('odd type'); return true; }).choosable(),
+    'auto,vp9,avc,hevc,no_av1');
+  eq('nothing to ask: nothing is refused', load('auto').choosable(), 'auto,av1,vp9,avc,hevc,no_av1');
 }
 
 done();

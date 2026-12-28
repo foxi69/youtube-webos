@@ -52,7 +52,7 @@ run(async () => {
 
   // The resolveCommand lookup, with a clock and timers in the test's hands.
   const resolver = () => {
-    const env = { now: 0, next: 0, timers: new Map() };
+    const env = { now: 0, next: 0, timers: new Map(), looks: [] };
     const ctx = {
       exports: {}, window: {}, console: { debug() { }, warn() { } }, Date: { now: () => env.now },
       setTimeout(fn, ms = 0) { env.timers.set(++env.next, { fn, at: env.now + ms }); return env.next; }
@@ -70,6 +70,7 @@ run(async () => {
         const { fn } = env.timers.get(id);
         env.timers.delete(id);
         env.now = Math.max(env.now, at);
+        env.looks.push(env.now);
         fn();
       }
       env.now = Math.max(env.now, to);
@@ -221,6 +222,130 @@ run(async () => {
     env.drain();
     const found = await late;
     t('...and the late joiner gets the registry once it appears', found.dispatchCommand({ test: 'late' }) === 'late');
+  }
+
+  // The resolver as YouTube makes it: its class comes with the base script, a
+  // name among many, the instance a good while later, with no new name.
+  const youtube = (env) => {
+    const own = (command) => command.test;
+    const Resolver = function () { };
+    Resolver.prototype.resolveCommand = own;
+    const names = {};
+    const seen = { listed: 0, read: [] };
+    env.ctx.window._yttv = new Proxy(names, {
+      ownKeys(target) { seen.listed++; return Reflect.ownKeys(target); },
+      get(target, name) { seen.read.push(name); return target[name]; }
+    });
+    return {
+      names, seen, Resolver,
+      make(Class = Resolver) { Class.instance = new Class(); },
+      // The ms on the clock when the resolver is taken over, looked at each ms up to `to`; null if it is not.
+      async takenOver(to, Class = Resolver) {
+        for (let at = env.now; at <= to; at++) {
+          env.advance(at);
+          await flush();
+          if (Class.instance && Class.instance.resolveCommand !== own) return at;
+        }
+        return null;
+      }
+    };
+  };
+  {
+    // Looked at whole after 16, 48, 112, 240, 496, 1008, 2008 and 3008 ms; the instance made at 2400.
+    const env = resolver();
+    const finding = env.Registry.getInstance();
+    env.advance(2100);
+    const y = youtube(env);
+    Object.assign(y.names, { text: 'x', Plain() { }, Resolver: y.Resolver, Other: { a: 1 } });
+    env.advance(2400);
+    y.make();
+    const at = await y.takenOver(3100);
+    t('resolver: an instance made between two looks at all names is taken over within 50 ms', at === 2408, String(at));
+    t('...and works', (await finding).dispatchCommand({ test: 'soon' }) === 'soon' && env.timers.size === 0);
+  }
+  {
+    // What the looks in between cost. YouTube has 1,855 names there: on a slow TV not to be gone through 20 times a second.
+    const env = resolver();
+    env.Registry.getInstance();
+    env.advance(2100);
+    const y = youtube(env);
+    Object.assign(y.names, { text: 'x', Plain() { }, Other: { a: 1 } });
+    env.advance(2108);
+    t('resolver: the look after the first names came reads each once', y.seen.listed === 1 && y.seen.read.join() === 'text,Plain,Other',
+      JSON.stringify(y.seen));
+    Object.assign(y.seen, { listed: 0, read: [] });
+    env.advance(2358);
+    t('...the five after it only count them', y.seen.listed === 5 && y.seen.read.length === 0, JSON.stringify(y.seen));
+    Object.assign(y.seen, { listed: 0, read: [] });
+    Object.assign(y.names, { More() { }, Resolver: y.Resolver });
+    env.advance(2408);
+    t('...new names are read, the old ones not again', y.seen.listed === 1 && y.seen.read.join() === 'More,Resolver,Resolver', JSON.stringify(y.seen));
+    Object.assign(y.seen, { listed: 0, read: [] });
+    env.advance(2658);
+    t('...and with the class known the five after it ask only that one', y.seen.listed === 0 && y.seen.read.join() === 'Resolver,Resolver,Resolver,Resolver,Resolver',
+      JSON.stringify(y.seen));
+    y.make();
+    const at = await y.takenOver(3100);
+    t('...whose instance is then taken over', at === 2708, String(at));
+  }
+  {
+    // A class with a resolveCommand() that never gets an instance, before the one that does: the look at all names finds it.
+    const env = resolver();
+    env.Registry.getInstance();
+    env.advance(2100);
+    const y = youtube(env);
+    const Never = function () { };
+    Never.prototype.resolveCommand = () => 'wrong';
+    Object.assign(y.names, { Never, Resolver: y.Resolver });
+    env.advance(2400);
+    y.make();
+    const at = await y.takenOver(3100);
+    t('resolver: a class that never gets an instance does not hide the one that has it', at === 3008 && !Never.instance, String(at));
+  }
+  {
+    // A resolver no class told of: at the next look at all names, as ever.
+    const env = resolver();
+    env.Registry.getInstance();
+    env.advance(2100);
+    env.ready();
+    const { instance } = env.ctx.window._yttv.Ready;
+    const own = instance.resolveCommand;
+    env.advance(3007);
+    await flush();
+    const before = instance.resolveCommand === own;
+    env.advance(3008);
+    await flush();
+    t('resolver: without such a class it is found at the next look at all names', before && instance.resolveCommand !== own, String(before));
+  }
+  {
+    // A getter that throws is for the look at all names to tell.
+    const env = resolver();
+    let outcome = 'waiting';
+    env.Registry.getInstance().catch((e) => { outcome = 'rejected: ' + e.message; });
+    env.advance(2100);
+    let read = 0;
+    env.ctx.window._yttv = { get Broken() { read++; throw new Error('getter failed'); } };
+    env.advance(3007);
+    await flush(); await flush();
+    const before = outcome;
+    env.advance(3008);
+    await flush(); await flush();
+    t('resolver: a getter that throws in between does not end the lookup, the look at all names does', read > 1 && before === 'waiting' &&
+      outcome === 'rejected: getter failed', `read ${read} times, ${before}, ${outcome}`);
+  }
+  {
+    // Nothing ever comes: the looks of the whole 30 s.
+    const env = resolver();
+    env.Registry.getInstance().catch(() => { });
+    env.advance(40000);
+    const gaps = env.looks.map((at, i) => at - (i ? env.looks[i - 1] : 0));
+    const first = gaps.filter((gap, i) => env.looks[i] <= 10000);
+    const rest = gaps.filter((gap, i) => env.looks[i] > 11008);
+    t('resolver: looked for every 50 ms at most in the first 10 s, then once a second',
+      Math.max(...first) === 50 && first.length < 230 && rest.length === 19 && rest.every((gap) => gap === 1000),
+      `${first.length} looks, ${Math.max(...first)} ms apart at most, then ${rest.join()}`);
+    const whole = [16, 48, 112, 240, 496, 1008, 2008, 3008, 9008, 10008, 11008];
+    t('...with the looks at all names where they were', whole.every((at) => env.looks.includes(at)), whole.filter((at) => !env.looks.includes(at)).join());
   }
 
   {

@@ -30,8 +30,12 @@ async function boot(cfg, opts = {}) {
   const infos = [];
   // jsdom's "Not implemented: navigation": a reload (or a load of another address).
   const navs = [];
+  const resolveCommand = (command, extra) => { seen.push({ command, extra }); return 'app'; };
   const Resolver = function Resolver() { };
-  Resolver.instance = { resolveCommand: (command, extra) => { seen.push({ command, extra }); return 'app'; } };
+  // opts.made: as YouTube has it, a class whose instance is made that many ms
+  // after the app's start. Else it is there from the start.
+  if (opts.made) Resolver.prototype.resolveCommand = resolveCommand;
+  else Resolver.instance = { resolveCommand };
   const { win } = bootPage({
     url: opts.url || 'https://www.youtube.com/tv#/',
     onError: (text) => (/Not implemented: navigation/.test(text) ? navs : errors).push(text.replace(/^(?:jsdomError|console\.error): /, '')),
@@ -53,6 +57,10 @@ async function boot(cfg, opts = {}) {
       w._yttv = { resolver: Resolver };
     }
   });
+  if (opts.made) {
+    await wait(opts.made);
+    Resolver.instance = new Resolver();
+  }
   await wait(60);
   return { win, errors, seen, keys, infos, navs, resolve: (c, x) => Resolver.instance.resolveCommand(c, x) };
 }
@@ -88,6 +96,15 @@ run(async () => {
     const last = env.seen[env.seen.length - 1];
     t(n('another command is passed on as it is'), last.command === other && last.extra === 'extra');
     t(n('answered: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+    env.win.close();
+  }
+  for (const made of [1200, 4300]) {
+    // Asked as soon as YouTube can, 60 ms after its resolver is there.
+    const env = await boot({ enableAutoLogin: true, autoSelectAccount: true }, { made });
+    env.resolve(selector());
+    const got = env.seen.map((s) => s.command);
+    t(n(`YouTube's resolver made ${made} ms after the start: the first selector command is answered`), got.length === 1 &&
+      !('startAccountSelectorCommand' in got[0]) && !!got[0].onIdentityChanged && got[0].onIdentityChanged.isSameIdentity === true, JSON.stringify(got));
     env.win.close();
   }
   {

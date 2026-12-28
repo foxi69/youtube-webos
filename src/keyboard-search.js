@@ -45,12 +45,14 @@ const KEY_SELECTOR = 'yt-keyboard-key, ytlr-keyboard-key';
 const KEY_CLASS_SELECTOR = '[class*="ytKeyboardKey"], [class*="ytLrKeyboardKey"]';
 const QUERY_SELECTORS = ['ytlr-search-text-box', 'ytlr-search-bar'];
 
-// The on-screen keyboard's labels are in the UI language; the icon class names
-// are not, so they are the fallback.
-const SPACE_LABEL = /^(?:space|space ?bar|espace|espacio|espaço|leerzeichen|spazio|spatie|spacja|mezera|medzera|szóköz|spațiu|razmak|presledek|пробел|пробіл|интервал|boşluk|mellanslag|mellemrum|välilyönti|mellomrom|διάστημα|スペース|공백|空格)$/i;
+// The on-screen keyboard's labels are in its own language and in capitals,
+// which from Chromium 68 on have no accents in Greek. The icon class names are
+// the same in every language, so they are the fallback.
+const SPACE_LABEL = /^(?:space|space ?bar|espace|espacio|espaço|leerzeichen|spazio|spatie|spacja|mezera|medzera|szóköz|spațiu|razmak|presledek|пробел|пробіл|интервал|boşluk|mellanslag|mellemrum|välilyönti|mellomrom|dấu cách|(?:κεν[όο] )?δι[άα]στημα|רווח|ช่องว่าง|مسافة|スペース|공백|스페이스|空格|空白鍵)$/i;
 const BACKSPACE_LABEL = /^(?:backspace|delete|del|⌫)$/i;
-const SEARCH_LABEL = /^(?:search|suchen|rechercher|buscar|pesquisar|cerca|zoeken|szukaj|hledat|hľadať|keresés|căutare|traži|pretraži|ara|sök|søg|haku|søk|поиск|пошук|търсене|αναζήτηση|検索|검색|搜索)$/i;
-const SPACE_ICON = /space/i;
+const SEARCH_LABEL = /^(?:search|suchen|rechercher|buscar|pesquisar|cerca|zoeken|szukaj|hledat|hľadať|keresés|căutare|traži|pretraži|ara|sök|søg|haku|søk|tìm kiếm|поиск|пошук|търсене|αναζ[ήη]τηση|חיפוש|ค้นหา|بحث|検索|검색|搜索|搜尋)$/i;
+// Not the one in "backspace".
+const SPACE_ICON = /(?:^|[^k])space/i;
 const BACKSPACE_ICON = /backspace|delete|erase/i;
 const SEARCH_ICON = /search|magnif/i;
 
