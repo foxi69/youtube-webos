@@ -21,6 +21,7 @@ const { modern } = flavorFromArgs();
 const code = readBundle();
 
 const TVPOWER = 'luna://com.webos.service.tvpower/power/';
+const RED = 403;
 const YELLOW = 405;
 const YELLOW_ALT = 170;
 
@@ -29,7 +30,9 @@ stepTime();
 
 /**
  * The bundle on the browse page, the player mounted. `bridge: false` leaves
- * PalmServiceBridge out, as on a firmware without it. `clock`: the page's
+ * PalmServiceBridge out, as on a firmware without it. `tv`: a Set of names,
+ * the clients the TV knows from the app's starts so far; it answers a
+ * registration itself, and refuses a name it knows. `clock`: the page's
  * Date.now is clock.now, set by the test (held, it does not move on its own).
  */
 function boot(opts = {}) {
@@ -50,7 +53,15 @@ function boot(opts = {}) {
   if (opts.bridge !== false) {
     win.PalmServiceBridge = function PalmServiceBridge() {
       const call = { bridge: this, uri: null, params: null, cancelled: false };
-      this.call = (uri, payload) => { call.uri = uri; call.params = JSON.parse(payload); calls.push(call); };
+      this.call = (uri, payload) => {
+        call.uri = uri;
+        call.params = JSON.parse(payload);
+        calls.push(call);
+        if (!opts.tv || uri !== TVPOWER + 'registerScreenSaverRequest') return;
+        call.taken = !opts.tv.has(call.params.clientName);
+        opts.tv.add(call.params.clientName);
+        setTimeout(() => call.answer(call.taken ? { returnValue: true, subscribed: true } : { returnValue: false }), 5);
+      };
       this.cancel = () => { call.cancelled = true; };
       call.answer = (res) => this.onservicecallback(JSON.stringify(res));
     };
@@ -95,7 +106,7 @@ function boot(opts = {}) {
       const res = env.responses().slice(before);
       if (res.length !== 1) return res.length ? 'answered ' + res.length + ' times' : undefined;
       const p = res[0].params;
-      return p.timestamp === stamp && p.clientName === 'youtube-webos' ? p.ack : 'wrong answer ' + JSON.stringify(p);
+      return p.timestamp === stamp && p.clientName === env.register().params.clientName ? p.ack : 'wrong answer ' + JSON.stringify(p);
     },
     // YouTube writing the player's size and place, as it does when it shrinks it.
     async writeStyle(v, css) { Object.assign(v.style, css); await wait(60); },
@@ -117,7 +128,7 @@ run(async () => {
     await wait(50);
     const reg = env.register();
     t(n('at start the page registers with the TV\'s power service for its screensavers'), !!reg &&
-      reg.params.subscribe === true && reg.params.clientName === 'youtube-webos', JSON.stringify(reg && reg.params));
+      reg.params.subscribe === true && /^foxtended\.[\da-z]+$/.test(reg.params.clientName), JSON.stringify(reg && reg.params));
     reg.answer({ returnValue: true, subscribed: true });
     t(n('the first answer only confirms the subscription: nothing sent back'), env.responses().length === 0);
 
@@ -151,6 +162,121 @@ run(async () => {
     t(n('screensaver request: no page errors'), env.errors.length === 0, env.errors.join(' | '));
     env.win.close();
   }
+  {
+    // The Black screen (Red) is wanted black: LG's moving pictures stay away
+    // from it also with the video paused (the sleep timer), over or on Home.
+    const env = boot();
+    let hidden = false;
+    Object.defineProperty(env.doc, 'hidden', { configurable: true, get: () => hidden });
+    const red = async () => {
+      for (const type of ['keydown', 'keyup']) trustedKey(env.win, RED, env.doc.body, type);
+      await wait(150); // past the shortcut's debounce
+    };
+    await wait(50);
+    const video = env.addVideo();
+    await env.page('WATCH');
+    video.vs.paused = true;
+    t(n('black screen: precondition: a paused video lets the screensaver in'), env.screensaver('b1') === true);
+    await red();
+    t(n('black screen on, the video paused: held off'), env.screensaver('b2') === false);
+    video.remove();
+    await env.page('BROWSE');
+    t(n('black screen on, no video: held off'), env.screensaver('b3') === false);
+    await red();
+    t(n('black screen off again: allowed'), env.screensaver('b4') === true);
+    await red();
+    t(n('black screen on again: precondition: held off'), env.screensaver('b5') === false);
+    hidden = true;
+    env.doc.dispatchEvent(new env.win.Event('visibilitychange'));
+    t(n('the app left with the black screen on: allowed'), env.screensaver('b6') === true);
+    t(n('black screen: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+    env.win.close();
+  }
+  {
+    // YouTube starts a live stream or a premiere by itself, and a screensaver
+    // stays until a key: from 2 minutes before the planned start to 10 minutes
+    // after it none comes over the page that waits for it.
+    const clock = {};
+    const env = boot({ clock });
+    const ID = 'livestream1';
+    const OTHER = 'othervideo1';
+    const MIN = 60000;
+    // An answer as YouTube reads it: to the player's question for the video
+    // (`details`: with the video's own data), or to its heartbeat, which has none.
+    const answer = ({ status = 'LIVE_STREAM_OFFLINE', at, details, live = {} }) => env.win.JSON.parse(JSON.stringify({
+      responseContext: { visitorData: 'v'.repeat(500) },
+      playabilityStatus: {
+        status,
+        liveStreamability: live && {
+          liveStreamabilityRenderer: Object.assign({
+            broadcastId: '1',
+            pollDelayMs: '15000',
+            offlineSlate: status === 'OK' ? undefined : {
+              liveStreamOfflineSlateRenderer: {
+                scheduledStartTime: at && String(at / 1000),
+                mainText: { simpleText: 'Live soon' },
+                canShowCountdown: true
+              }
+            }
+          }, live)
+        }
+      },
+      videoDetails: details && { videoId: details, title: 'A live stream', isUpcoming: status !== 'OK' }
+    }));
+    const open = async (id, type = 'WATCH') => {
+      env.win.location.hash = id ? '#/watch?v=' + id : '#/browse?c=FEtopics';
+      await env.page(type);
+    };
+    // Whether the TV starts its screensaver, asked `ms` after `at`.
+    let stamp = 0;
+    const comes = (at, ms) => { clock.now = at + ms; return env.screensaver('l' + ++stamp); };
+    const seen = (at, list) => list.map((ms) => comes(at, ms)).join();
+
+    await wait(50);
+    // On the TV the player has its <video> while it waits, with nothing in it.
+    env.addVideo().vs.paused = true;
+    await open(ID);
+    // In whole seconds, as YouTube gives it.
+    const start = Math.ceil(clock.now / 1000) * 1000 + 30 * MIN;
+    t(n('live soon: precondition: with no start known the screensaver comes'), comes(start, 0) === true);
+    answer({ at: start, details: ID });
+    let got = seen(start, [-2 * MIN - 1, -2 * MIN, 0, 10 * MIN, 10 * MIN + 1]);
+    t(n('live soon: held off from 2 minutes before the start to 10 minutes after it'), got === 'true,false,false,false,true', got);
+    await open(OTHER);
+    t(n('live soon: ...not on the page of another video'), comes(start, 0) === true);
+    await open(null, 'BROWSE');
+    t(n('live soon: ...nor on Home'), comes(start, 0) === true);
+    await open(ID);
+    t(n('live soon: back on its page: held off again'), comes(start, 0) === false);
+
+    // The heartbeat brings a start that was put off, or moved forward.
+    const later = start + 30 * MIN;
+    answer({ at: later, live: { videoId: ID } });
+    got = seen(later, [-30 * MIN, -MIN, MIN]);
+    t(n('live soon: put off by half an hour: held off around the new time only'), got === 'true,false,false', got);
+    answer({ at: start, live: { videoId: ID } });
+    got = seen(start, [0, 30 * MIN]);
+    t(n('live soon: moved forward again: around that one only'), got === 'false,true', got);
+    answer({ live: { videoId: ID } });
+    t(n('live soon: an answer with no time leaves the one known'), comes(start, 0) === false);
+    answer({ live: null });
+    t(n('live soon: ...and one with the status alone'), comes(start, 0) === false);
+    answer({ status: 'OK', live: null, details: OTHER });
+    t(n('live soon: ...and that of another video, a preview\'s'), comes(start, 0) === false);
+    answer({ at: later, live: {} });
+    got = seen(later, [-30 * MIN, 0]);
+    t(n('live soon: a heartbeat that names no video is that of the one open'), got === 'true,false', got);
+
+    // Started: it plays, and paused by the viewer it is a paused video.
+    answer({ status: 'OK', live: { videoId: ID } });
+    t(n('live soon: started, and paused: the screensaver comes'), comes(later, MIN) === true);
+    answer({ at: later, details: ID });
+    t(n('live soon: control: opened again before it starts: held off'), comes(later, MIN) === false);
+    answer({ status: 'UNPLAYABLE', live: null });
+    t(n('live soon: called off: the screensaver comes'), comes(later, MIN) === true);
+    t(n('live soon: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+    env.win.close();
+  }
   // The search opened over a playing video (Search over the video): the video
   // plays on behind it, so both guards go on. With the option off the search
   // is a page like any other.
@@ -180,6 +306,23 @@ run(async () => {
     t(m('left for Home: the size is left alone'), env.size(video) === '640px 360px 100px 50px', env.size(video));
     t(m('no page errors'), env.errors.length === 0, env.errors.join(' | '));
     env.win.close();
+  }
+  {
+    // The TV ends the app (for its memory, say): no beforeunload, so the
+    // client stays registered. The next start is another client for the TV,
+    // and its answers carry its own name.
+    const tv = new Set();
+    for (const start of ['first', 'next']) {
+      const env = boot({ tv });
+      await wait(50);
+      env.addVideo();
+      await env.page('WATCH');
+      const { params, taken } = env.register();
+      t(n(`${start} start: the TV takes the registration`), taken === true, JSON.stringify(params));
+      // It asks only the clients it took.
+      t(n(`${start} start: ...and the screensaver is held off a playing video`), taken && env.screensaver('n1') === false);
+    }
+    t(n('two starts, two clients'), tv.size === 2, Array.from(tv).join());
   }
   {
     // The TV refuses the subscription: the call is over, nothing is left to cancel.

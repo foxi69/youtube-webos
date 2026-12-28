@@ -11,6 +11,7 @@ import { raiseRowsAhead } from './rows-ahead.js';
 import { itemTitle, itemChannel, itemDurationSeconds, itemWatchedPercent, itemAgeDays, namedPage, keepsWatchedVideos, playingPlaylistId, isMixItem } from './feed-filters.js';
 import { extendLongPressMenu, queueShelf } from './long-press-menu.js';
 import { noteQueuePlayability } from './video-queue.js';
+import { noteLiveStart } from './live-start.js';
 import { applyDeArrow } from './dearrow/index.js';
 import { extractAiVideoId } from './ai-video-id.js';
 import { isAiVideoStored } from './ai-video-store.js';
@@ -895,7 +896,10 @@ export function filterParsedResponse(data) {
 }
 
 function filterResponse(data, text) {
-  if (data.playabilityStatus) noteQueuePlayability(data.playabilityStatus.status);
+  if (data.playabilityStatus) {
+    noteQueuePlayability(data.playabilityStatus.status);
+    noteLiveStart(data);
+  }
   const responseType = detectResponseType(data);
   // Before the Shorts guard below: a browse response parsed while a Short
   // plays still wants its rows ahead. Always on: the same rows, asked for sooner.
