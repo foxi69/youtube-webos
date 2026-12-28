@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to install YouTube Foxtended on an LG TV (no root)</title>
+<meta name="description" content="Install YouTube Foxtended, the ad-free YouTube app, on an LG webOS TV from 2016 on. Step by step, no root: LG's Developer Mode and a computer are enough.">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://foxi69.github.io/youtube-webos/install.html">
+<link rel="icon" type="image/png" href="assets/logo.png">
+<meta name="theme-color" content="#120c08">
+<script>
+  // The theme picked on the front page.
+  try {
+    var th = localStorage.getItem('foxtended-site-theme'); if (th === 'blue' || th === 'red') document.documentElement.dataset.theme = th;
+    if (localStorage.getItem('foxtended-site-oled') === '1') document.documentElement.dataset.oled = '';
+  } catch (e) {}
+</script>
+<link rel="stylesheet" href="assets/page.css">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="YouTube Foxtended">
+<meta property="og:title" content="How to install YouTube Foxtended on an LG TV (no root)">
+<meta property="og:description" content="Install YouTube Foxtended, the ad-free YouTube app, on an LG webOS TV from 2016 on. Step by step, no root: LG's Developer Mode and a computer are enough.">
+<meta property="og:url" content="https://foxi69.github.io/youtube-webos/install.html">
+<meta property="og:image" content="https://foxi69.github.io/youtube-webos/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="YouTube Foxtended on an LG TV">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="./"><img class="app-icon" src="assets/app-icon.png" alt="" width="34" height="34"><span>YouTube Foxtended</span></a>
+    <nav aria-label="Site">
+      <a href="./#features">Features</a>
+      <a href="install.html" aria-current="page">Install</a>
+      <a href="troubleshooting.html">Troubleshooting</a>
+      <a href="./#changelog">Changelog</a>
+      <a href="https://github.com/foxi69/youtube-webos">GitHub</a>
+    </nav>
+    <a class="btn" href="https://github.com/foxi69/youtube-webos/releases/latest">Download</a>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <p class="eyebrow">Install guide</p>
+    <h1>How to install YouTube Foxtended on an LG TV</h1>
+    <p class="lead">The app is not in LG's store. You put it on the TV from a computer once, and after that each new release is one press on the TV. The TV does not have to be rooted.</p>
+
+    <section>
+      <h2>What you need</h2>
+      <ul>
+        <li><b>An LG TV with webOS 3 or newer</b>, that is from 2016 on. You find the version in the TV's settings, under General → About This TV.</li>
+        <li><b>A computer</b> with Windows 10 or newer, macOS or Linux, on the same network as the TV.</li>
+        <li><b>An LG developer account</b>. It is free, and you make one in step 1.</li>
+      </ul>
+      <p><b>A rooted TV</b> needs no computer and no LG account: rooting installs the Homebrew Channel, so start at step 4 and type the link on the TV. <a href="https://cani.rootmy.tv/">CanI.RootMy.TV</a> tells you whether your TV can be rooted.</p>
+    </section>
+
+    <section>
+      <h2>Before you start</h2>
+      <ul>
+        <li><b>Coming from version 0.12 or older, or from another ad-free YouTube app?</b> Uninstall that one first. It is an app of its own, and uninstalling it later clears the sign-in and the settings of this one too.</li>
+        <li><b>YouTube's own app</b> can stay, but a video cast from your phone then opens there. To cast to YouTube Foxtended, uninstall YouTube's app before you sign in here.</li>
+      </ul>
+    </section>
+
+    <div class="steps">
+      <section id="developer-mode">
+        <h2>Switch on LG's Developer Mode</h2>
+        <ol>
+          <li>Make an account on <a href="https://webostv.developer.lge.com/">LG's developer site</a> and confirm your e-mail address.</li>
+          <li>On the TV open LG's own store (LG Apps or LG Content Store), search for <b>Developer Mode</b> and install it. If the store asks you to sign in, use the same account.</li>
+          <li>Open it, sign in with that account and switch on <b>Dev Mode Status</b>. The TV restarts.</li>
+          <li>Open it again and switch on <b>Key Server</b>. Leave this screen open: the six characters at the bottom left are the passphrase for the next step.</li>
+        </ol>
+      </section>
+
+      <section id="computer">
+        <h2>Connect the computer to the TV</h2>
+        <ol>
+          <li>Install the <a href="https://github.com/webosbrew/dev-manager-desktop/releases/latest">Device Manager for webOS</a> on the computer.</li>
+          <li>Add your TV in it. Leave <b>Use Developer Mode</b> chosen, then type in the TV's IP address, which its network settings show, and the passphrase, with capital and small letters exactly as on the TV.</li>
+        </ol>
+      </section>
+
+      <section id="homebrew-channel">
+        <h2>Install the Homebrew Channel</h2>
+        <p>The Homebrew Channel is a small app store on the TV for apps like this one. In the Device Manager open <b>Info</b>, the ⓘ icon at the left, and press <b>Install</b> in the box named Homebrew Channel.</p>
+      </section>
+
+      <section id="repo-link">
+        <h2>Add the link of YouTube Foxtended</h2>
+        <p>In the same box paste this link into <b>Custom Repository URL</b> and press <b>Add Repo</b>. The Homebrew Channel opens on the TV with the link filled in, and you only confirm it.</p>
+        <div class="code"><code>https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo.json</code><button type="button" data-copy>Copy</button></div>
+        <p>You can type it on the TV too: Homebrew Channel → Settings → <b>Add repository</b>.</p>
+      </section>
+
+      <section id="install">
+        <h2>Install YouTube Foxtended</h2>
+        <p><img class="app-icon look-for" src="assets/app-icon.png" alt="The icon of YouTube Foxtended: an orange fox shaped like a TV" width="84" height="84">In the Homebrew Channel look for this icon, open it and press <b>Install</b>. YouTube Foxtended is then among the TV's apps.</p>
+      </section>
+
+      <section id="first-start">
+        <h2>Sign in and look around</h2>
+        <p>Open the app and sign in as in YouTube's own app, or watch as a guest. Ads are hidden and SponsorBlock is on from the start. Everything else is in the settings: press the <b>green button</b> of the remote. No green button on yours? Move the pointer of the remote: a fox button appears in the top right corner and opens them too.</p>
+        <img class="shot" src="assets/settings-overview.jpg" alt="The settings of YouTube Foxtended on the TV, opened with the green button" width="1280" height="720" loading="lazy">
+      </section>
+    </div>
+
+    <section id="extend">
+      <h2>Keep Developer Mode on</h2>
+      <p>LG's developer session lasts 1000 hours, about 41 days. When it has run out, the TV removes the apps you installed this way at its next restart. Extend it before that, as often as you like:</p>
+      <ul>
+        <li><b>On the TV:</b> open the Developer Mode app and press <b>EXTEND</b>.</li>
+        <li><b>On the computer:</b> the Device Manager shows the time left under <b>Info</b>, with a <b>Renew session</b> button. <b>Renew automatically</b> makes a script for a computer that is always on.</li>
+      </ul>
+      <p>A session that has run out cannot be extended. Start again at step 1 then, with the same account: the Homebrew Channel is gone too. A developer account works on one TV at a time, so signing in on a second TV ends Developer Mode on the first.</p>
+    </section>
+
+    <section id="update">
+      <h2>Update the app</h2>
+      <p>The app tells you when there is a new release. Open the Homebrew Channel and press <b>Update</b> on the entry of YouTube Foxtended.</p>
+    </section>
+
+    <section id="without-the-homebrew-channel">
+      <h2>Without the Homebrew Channel</h2>
+      <p>Download the <code>.ipk</code> file from the <a href="https://github.com/foxi69/youtube-webos/releases/latest">latest release</a>, one file for every TV, and install it with the <b>Install</b> button on the Device Manager's <b>Apps</b> page. Install each new release the same way, over the old one.</p>
+    </section>
+
+    <p class="note">Something did not work? The <a href="troubleshooting.html">troubleshooting page</a> has the problems people meet most.</p>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <nav aria-label="Links">
+      <a href="./">YouTube Foxtended</a>
+      <a href="install.html">Install guide</a>
+      <a href="troubleshooting.html">Troubleshooting</a>
+      <a href="./#contribute">Contribute</a>
+      <a href="https://github.com/foxi69/youtube-webos">GitHub</a>
+      <a href="https://github.com/foxi69/youtube-webos/releases">Releases</a>
+      <a href="https://ko-fi.com/foxi69">Ko-fi</a>
+    </nav>
+    <p>Unofficial. Not affiliated with or endorsed by Google, YouTube or LG. YouTube is a trademark of Google LLC; LG and webOS are trademarks of LG Electronics.</p>
+  </div>
+</footer>
+
+<script>
+  document.querySelector('[data-copy]').addEventListener('click', function () {
+    var b = this;
+    navigator.clipboard.writeText(b.previousElementSibling.textContent).then(function () {
+      b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1500);
+    });
+  });
+</script>
+</body>
+</html>

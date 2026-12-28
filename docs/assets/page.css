@@ -1,0 +1,76 @@
+/* The guide pages: install.html and troubleshooting.html. The colours are those of index.html,
+   whose own styles stand in the page: a change to a theme there goes here too. */
+:root {
+  --bg: #0d0907; --bg2: #15100c; --card: #1b1410; --text: #f3ece6; --muted: #b9aca2;
+  --a1: #ff7a1a; --a2: #ffb347; --a3: #ff9a3a; --rgb: 255, 122, 26; --on: #1a0d05; --soft: #ffd2ad;
+}
+html[data-theme="blue"] {
+  --bg: #000d18; --bg2: #001a2e; --card: #03233a; --text: #eaf8ff; --muted: #9fb8c8;
+  --a1: #00b8f0; --a2: #5fe3ff; --a3: #00d4ff; --rgb: 0, 212, 255; --on: #001a2e; --soft: #bdf3ff;
+}
+html[data-theme="red"] {
+  --bg: #101010; --bg2: #1a1a1a; --card: #222222; --text: #f2f2f2; --muted: #b3b3b3;
+  --a1: #ff3b3b; --a2: #ff7a70; --a3: #ff5a4a; --rgb: 255, 68, 68; --on: #1a0505; --soft: #ffc9c4;
+}
+html[data-oled] { --bg: #000; --bg2: #000; --card: #070707; }
+
+* { box-sizing: border-box; }
+/* The header stays on top: a part that is jumped to starts below it. */
+html { scroll-padding-top: 84px; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 17px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--a2); text-decoration: none; }
+a:hover { text-decoration: underline; }
+img { max-width: 100%; height: auto; display: block; }
+h1, h2, h3 { line-height: 1.15; margin: 0; letter-spacing: -.02em; }
+h1 { font-size: clamp(34px, 5vw, 52px); font-weight: 900; }
+h2 { font-size: clamp(23px, 3vw, 30px); font-weight: 800; }
+p, ul, ol { margin: 14px 0 0; }
+li { margin: 8px 0; }
+.wrap { max-width: 860px; margin: 0 auto; padding: 0 24px; }
+.lead { color: var(--muted); font-size: 19px; }
+.eyebrow { color: var(--a2); font-weight: 700; letter-spacing: .18em; text-transform: uppercase; font-size: 13px; margin: 0 0 10px; }
+
+header { position: sticky; top: 0; z-index: 1; background: var(--bg); border-bottom: 1px solid rgba(255, 255, 255, .08); }
+header .wrap { max-width: 1180px; height: 66px; display: flex; align-items: center; gap: 24px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 800; font-size: 18px; margin-right: auto; }
+.brand:hover, .btn:hover { text-decoration: none; }
+.brand img { width: 34px; height: 34px; }
+header nav { display: flex; gap: 22px; }
+header nav a { color: var(--muted); font-weight: 600; font-size: 15px; }
+header nav a:hover, header nav a[aria-current] { color: var(--text); text-decoration: none; }
+.btn { display: inline-block; padding: 9px 18px; border-radius: 999px; font-size: 14px; font-weight: 700; white-space: nowrap;
+  color: var(--on); background: linear-gradient(90deg, var(--a1), var(--a3)); }
+
+main { padding: 64px 0 90px; }
+main section { margin-top: 22px; padding: 26px 28px; overflow: hidden; border-radius: 18px; background: var(--card); border: 1px solid rgba(255, 255, 255, .06); }
+main section:target { border-color: rgba(var(--rgb), .6); }
+.app-icon { border-radius: 22%; }
+.look-for { float: right; margin: 0 0 8px 18px; }
+.shot { margin-top: 20px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .08); }
+.note { margin-top: 22px; padding: 16px 20px; border-radius: 14px; background: rgba(var(--rgb), .08); border: 1px solid rgba(var(--rgb), .2); }
+
+/* The steps of the install guide, numbered. */
+.steps { counter-reset: step; }
+.steps h2 { display: flex; align-items: center; gap: 14px; }
+.steps h2::before { counter-increment: step; content: counter(step); flex: none; display: grid; place-items: center; width: 40px; height: 40px;
+  border-radius: 50%; font-size: 19px; letter-spacing: 0; color: var(--on); background: linear-gradient(90deg, var(--a1), var(--a3)); }
+
+.code { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 10px 12px; border-radius: 12px;
+  background: rgba(0, 0, 0, .35); border: 1px solid rgba(255, 255, 255, .1); }
+.code code { flex: 1; }
+code { font: 14px/1.5 ui-monospace, Consolas, monospace; color: var(--soft); overflow-wrap: anywhere; }
+.code button { font: inherit; font-size: 13px; font-weight: 700; padding: 6px 10px; border: 0; border-radius: 8px; cursor: pointer;
+  color: var(--text); background: rgba(255, 255, 255, .1); }
+
+footer { padding: 36px 0 56px; border-top: 1px solid rgba(255, 255, 255, .06); color: var(--muted); font-size: 14px; }
+footer nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+
+@media (max-width: 760px) {
+  header nav { display: none; }
+  main { padding: 40px 0 60px; }
+  main section { padding: 22px 18px; }
+}
