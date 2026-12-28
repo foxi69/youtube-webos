@@ -316,6 +316,15 @@ run(async () => {
     t(n('...puts nothing into the queue'), await env.rest() === 'bbbbbbbbbbb,recommend01');
   }
   {
+    // From the queue to one opened by hand, and on to another.
+    const env = await boot();
+    env.add('aaaaaaaaaaa', 'bbbbbbbbbbb');
+    await env.button('PLAYER_PLAY_NEXT');
+    for (const id of ['byhand00001', 'byhand00002']) { env.open(id); await env.load(); }
+    t(n('Previous between two videos opened by hand, after a queued one'), await env.button('PLAYER_PLAY_PREVIOUS') === 'byhand00001', env.tv.id);
+    t(n('...does not queue the one that has had its turn'), await env.rest() === 'bbbbbbbbbbb,recommend01');
+  }
+  {
     // Next, and Previous before the queued video has started.
     const env = await boot();
     env.add('aaaaaaaaaaa', 'bbbbbbbbbbb');
@@ -396,7 +405,10 @@ run(async () => {
     await env.button('PLAYER_PLAY_NEXT');
     env.add('aaaaaaaaaaa', 'bbbbbbbbbbb');
     await env.button('PLAYER_PLAY_PREVIOUS');
-    t(n('Previous from a video queued again: it comes once'), await env.rest() === 'aaaaaaaaaaa,bbbbbbbbbbb,recommend01');
+    await env.press(KEY.LIST);
+    t(n('Previous from a video queued again: it is in the queue once'), env.rows().join() === '1|Title aaaaaaaaaaa*,2|Title bbbbbbbbbbb', env.rows().join());
+    await env.press(KEY.LIST);
+    t(n('...and comes once'), await env.rest() === 'aaaaaaaaaaa,bbbbbbbbbbb,recommend01');
   }
 
   // ---- Add to the queue ----
@@ -477,15 +489,41 @@ run(async () => {
     t(n('...and goes with the page'), !env.list());
   }
   {
-    // A video that has its turn while the list is open.
+    // The video on screen, queued while it was paused, plays on with the list
+    // open: that is its turn.
     const env = await boot();
-    env.add('aaaaaaaaaaa', 'bbbbbbbbbbb');
+    env.add(START, 'aaaaaaaaaaa');
     await env.press(KEY.LIST);
-    env.open('aaaaaaaaaaa');
-    await env.load();
+    env.state(1);
+    t(n('the list stays open as a video of it has its turn (precondition)'), env.rows().join() === `1|Title ${START}*,2|Title aaaaaaaaaaa`, env.rows().join());
     await env.press(KEY.OK);
-    await env.load();
-    t(n('OK on a video that has left the queue meanwhile plays nothing'), env.tv.id === 'aaaaaaaaaaa' && !env.seen.some((c) => c.watchEndpoint),
+    t(n('OK on a video that has left the queue meanwhile plays nothing'), !env.list() && env.tv.id === START && !env.seen.some((c) => c.watchEndpoint),
       JSON.stringify(env.seen));
+    await env.press(KEY.LIST);
+    t(n('...and the other one is still queued'), env.rows().join() === '1|Title aaaaaaaaaaa*', env.rows().join());
+  }
+
+  // ---- Stop after this video: the queue does not go on from its end either ----
+  {
+    const env = await boot({ shortcut_key_5: 'stop_after_video' });
+    const video = env.doc.querySelector('video');
+    const at = { time: 300, paused: false };
+    Object.defineProperties(video, {
+      currentTime: { configurable: true, get: () => at.time },
+      paused: { configurable: true, get: () => at.paused },
+      pause: { configurable: true, value: () => { at.paused = true; } }
+    });
+    env.doc.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ video_id: env.tv.id, isLive: false });
+    env.add('aaaaaaaaaaa');
+    await env.press(53);
+    t(n('stop after this video on (precondition)'), /Stop After Video On/.test(env.toasts()), env.toasts());
+    const early = await env.end();
+    t(n('its end told before it was stopped there: the queue waits'), early === START && env.seen.length === 0, `${early} ${JSON.stringify(env.seen)}`);
+    at.time = 599.5;
+    await wait(250);
+    t(n('...it is stopped (precondition)'), at.paused);
+    at.paused = false;
+    const next = await env.end();
+    t(n('...played on from there: the queue goes on at its end'), next === 'aaaaaaaaaaa', next);
   }
 });

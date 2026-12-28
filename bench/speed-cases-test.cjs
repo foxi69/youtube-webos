@@ -247,6 +247,18 @@ run(async () => {
     win.close();
   }
   {
+    // Two taps that a busy page reads together: two steps, both ways.
+    const { win, speed } = boot({ shortcut_key_1: 'speed_up', shortcut_key_2: 'speed_down' });
+    await wait(600);
+    press(win, 49);
+    await press(win, 49);
+    t('Playback Speed +, two taps read together: 1.5x', speed.getSpeed() === 1.5, String(speed.getSpeed()));
+    press(win, 50);
+    await press(win, 50);
+    t('Playback Speed -, two taps read together: back to 1x', speed.getSpeed() === 1, String(speed.getSpeed()));
+    win.close();
+  }
+  {
     // Fixed speed keys: to that speed, pressed again at it back to 1x.
     const { win, speed } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_2: 'speed_2' });
     await wait(600);

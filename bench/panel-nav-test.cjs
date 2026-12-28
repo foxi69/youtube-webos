@@ -553,10 +553,45 @@ run(async () => {
   const closeCues = () => panel().querySelectorAll('[data-do="close"] .k').length;
   const redCue = () => !!panel().querySelector('[data-do="default"] .kr');
   t(n('Red is named for Default'), redCue());
+  setting(win, 'shortcut_hold_red').pick('Open settings');
+  goTo('SponsorBlock', 'sbMode_intro');
+  t(n('...but not when it opens the settings held: one press of it closes them'), !redCue() && !!panel().querySelector('[data-do="default"]'));
+  setting(win, 'shortcut_hold_red').pick('None');
+  setting(win, 'shortcut_outside_red').pick('Open settings');
+  goTo('SponsorBlock', 'sbMode_intro');
+  t(n('...nor when it opens them outside a video'), !redCue() && !!panel().querySelector('[data-do="default"]'));
+  setting(win, 'shortcut_outside_red').pick('Same as in a video');
+  // Green alone opens them, and only outside a video: it is still the one named for Close.
+  setting(win, 'shortcut_outside_green').pick('Open settings');
+  menuOn('green', 'None');
+  const closeKey = panel().querySelector('[data-do="close"] .k');
+  t(n('the key that opens the settings outside a video is named for Close'), !!closeKey && closeKey.style.background === 'rgb(47, 174, 78)', closeKey ? closeKey.style.background : 'none');
+  menuOn('green', 'Open settings');
+  setting(win, 'shortcut_outside_green').pick('Same as in a video');
   menuOn('red', 'Open settings');
   t(n('...but not when it closes the settings'), !redCue() && !!panel().querySelector('[data-do="default"]') && closeCues() === 1);
   menuOn('1', 'Open settings');
   t(n('...nor when a number key opens them too'), !redCue() && closeCues() === 1, closeCues() + ' close');
+
+  // The drawing of the remote rings the button of each row.
+  {
+    const ringOf = async (key) => {
+      goTo('Remote', key);
+      await wait(250);
+      const ring = panel().querySelector('.rem svg rect[stroke]');
+      return ring ? `${ring.getAttribute('x')} ${ring.getAttribute('y')}` : 'none';
+    };
+    const rings = [];
+    for (const color of ['red', 'green', 'yellow', 'blue']) {
+      const own = [];
+      for (const row of ['key', 'outside', 'hold']) own.push(await ringOf(`shortcut_${row}_${color}`));
+      rings.push(own.every((ring) => ring === own[0]) ? own[0] : own.join('/'));
+    }
+    t(n('the drawing of the remote rings the button of the row'), rings.join() === '41 243,99 243,157 243,215 243', rings.join());
+    const others = [];
+    for (const key of ['0', '33', '34', '413', '457', '1056', '458']) others.push(await ringOf('shortcut_key_' + key));
+    t(n('...each has one of its own'), new Set(others.concat(rings, 'none')).size === 12, others.join());
+  }
 
   // ---- The focus stays in the settings ----
   d.getElementById('outside').focus();

@@ -7,8 +7,11 @@ import { isLegacyWebOS } from './webos-utils.js';
 import { getVideo, isWatchAddress, openVideoId, rendererChapterStarts, videoIdOf } from './utils.js';
 import { currentChannelName, isChannelWhitelisted } from './sponsorblock-extras.js';
 import { fetchJsonWithTimeout } from './fetch-timeout.js';
-import { showSkipButton } from './sponsorblock-skip-button.js';
+import { showSkipButton, skipKeyName } from './sponsorblock-skip-button.js';
 import { isSearchOverVideo } from './search-over-video.js';
+import { lastJumpPlace } from './repeat-video.js';
+import { viewerPresses } from './viewer-presses.js';
+import { onVideoLeft } from './video-left.js';
 import './sponsorblock.css';
 
 // The official server first. The community mirror is only asked when the
@@ -231,9 +234,11 @@ class SponsorBlockHandler {
     // Where the last skip of a segment went (for autoJumpToHighlight).
     this.ownSkipTarget = null;
     // The automatic skips playback has not got past yet, { from, to, tries } each
-    // and null for none, and whether one's own 'seeked' is still to come (tryJump).
+    // and null for none, whether one's own 'seeked' is still to come, and how many
+    // presses of the viewer's there had been at the last one (tryJump).
     this.jumps = null;
     this.jumpLanding = false;
+    this.jumpPresses = 0;
     // The video has played to its end, and not from its start again yet (_playedAgain).
     this.hasEnded = false;
     this._highlightGuard = null;
@@ -949,6 +954,7 @@ class SponsorBlockHandler {
     if (!jump) this.jumps.push(jump = { from, to, tries: 0 });
     else if (jump.tries > 1 || to - from < 1) return 0;
     this.jumpLanding = true;
+    this.jumpPresses = viewerPresses();
     return ++jump.tries;
   }
 
@@ -1155,21 +1161,28 @@ class SponsorBlockHandler {
   }
 
   /**
+   * The last auto skip, { from, to, at }, or null: also once the video has moved
+   * on by more than playing (at up to 2x) would have. The viewer went elsewhere then.
+   */
+  standingSkip() {
+    const last = this.lastAutoSkip;
+    if (!last || !this.video) return null;
+    const elapsed = (Date.now() - last.at) / 1000;
+    return Math.abs(this.video.currentTime - last.to) > elapsed * 2 + 2 ? null : last;
+  }
+
+  /**
    * The last auto skip, taken back: back to where it started, and every
    * segment it jumped over plays (isUndone). Kept by the segments' identity,
    * so a refresh of the list meanwhile does not point it at another one.
    */
   undoLastSkip() {
-    const last = this.lastAutoSkip;
-    if (!last || !this.video || Date.now() - last.at > UNDO_WINDOW_MS) return false;
+    const last = this.standingSkip();
+    if (!last || Date.now() - last.at > UNDO_WINDOW_MS) return false;
     // Taken in one account, another loaded since (a switch that waited for
     // the copy's read, say): not that one's totals to cut. A skip with no
     // profile loaded went to the account the restore then loaded.
     if (last.profile !== null && last.profile !== configActiveProfile()) return false;
-    // Moved on since by more than playing (at up to 2x) would have: the
-    // viewer seeked elsewhere, and is not sent back.
-    const elapsed = (Date.now() - last.at) / 1000;
-    if (Math.abs(this.video.currentTime - last.to) > elapsed * 2 + 2) return false;
     this.lastAutoSkip = null;
     // Each segment's key, with where its skip had gone: it plays until then.
     const keys = new Map(last.keys.filter(Boolean).map((key) => [key, last.to]));
@@ -1180,15 +1193,7 @@ class SponsorBlockHandler {
     // (one undone, another skip then undone before passing the first).
     const prior = this.undone && this.undone.video === video ? this.undone : null;
     if (prior) prior.keys.forEach((until, key) => { keys.set(key, Math.max(until, keys.get(key) || 0)); });
-    this.clearUndone();
-    // Its own timeupdate listener: the skip listener is off once no
-    // segment is ahead, and playback passing a skip's end must end its part.
-    const onTime = () => {
-      keys.forEach((until, key) => { if (video.currentTime >= until) keys.delete(key); });
-      if (!keys.size) this.clearUndone();
-    };
-    this.undone = { keys, video, onTime };
-    video.addEventListener('timeupdate', onTime);
+    this.letPlay(keys);
     // Our own seek: the highlight's guard (autoJumpToHighlight) leaves it.
     this.ownSkipTarget = last.from;
     video.currentTime = last.from;
@@ -1201,7 +1206,43 @@ class SponsorBlockHandler {
     return true;
   }
 
-  async init() {
+  /** Undone skips' segments, each with where its skip had gone: they play until then (isUndone). */
+  letPlay(keys) {
+    const video = this.video;
+    this.clearUndone();
+    // Its own timeupdate listener: the skip listener is off once no
+    // segment is ahead, and playback passing a skip's end must end its part.
+    const onTime = () => {
+      keys.forEach((until, key) => { if (video.currentTime >= until) keys.delete(key); });
+      if (!keys.size) this.clearUndone();
+    };
+    this.undone = { keys, video, onTime };
+    video.addEventListener('timeupdate', onTime);
+  }
+
+  /**
+   * What was done with this video's segments, by their identity, for the handler
+   * made anew once a page opened over the video is closed again (initSB).
+   */
+  notes() {
+    const { videoID, viewing, undone, highlightSegment, highlightPending } = this;
+    return {
+      videoID, viewing, undone: undone && undone.keys, highlight: !!highlightSegment && !highlightPending,
+      skipped: Array.from(this.skippedSegmentIndices, (i) => this.segmentKey(i)), chosen: this.segmentKey(this.tempWhitelistIndex)
+    };
+  }
+
+  takeUp({ undone, skipped, chosen }) {
+    this.segments.forEach((seg, i) => {
+      const key = this.segmentKey(i);
+      if (skipped.includes(key)) this.skippedSegmentIndices.add(i);
+      if (key === chosen) this.tempWhitelistIndex = i;
+    });
+    if (undone && this.video) this.letPlay(undone);
+  }
+
+  /** `notes`: of the handler before this one, in the same viewing of the video (notes()). */
+  async init(notes) {
     if (!this.videoID || this.isDestroyed) return;
 
     this.start();
@@ -1266,6 +1307,7 @@ class SponsorBlockHandler {
       if (video && video.duration && !isNaN(video.duration)) {
         this.processSegments(video.duration);
       }
+      if (notes) this.takeUp(notes);
 
       this.rebuildSkipSegments();
 
@@ -1285,7 +1327,8 @@ class SponsorBlockHandler {
       this.drawOverlay();
       this.updateLabels();
 
-      if (this.highlightSegment) {
+      // Not again for the page over the video closed.
+      if (this.highlightSegment && !(notes && notes.highlight)) {
         const config = configGetAll();
         const hlMode = config.sbMode_highlight;
         if (hlMode === 'auto_skip' && retries <= HIGHLIGHT_MAX_RETRIES) {
@@ -1295,7 +1338,8 @@ class SponsorBlockHandler {
           this.highlightPending = true;
           this._jumpIfPending();
         } else if (hlMode === 'ask' || hlMode === 'auto_skip') {
-          showNotification('Highlight available: Press Blue to jump');
+          const key = skipKeyName();
+          showNotification(`Highlight available${key ? `: Press ${key} to jump` : ''}`);
         }
       }
     } catch (e) {
@@ -1479,13 +1523,21 @@ class SponsorBlockHandler {
     // <style> injection needed.
     this.resetSegmentTracking();
 
+    // The viewer goes elsewhere: what was skipped is skipped afresh there. A seek with
+    // no press before it is the TV's or YouTube's player's own, and counts (tryJump).
+    this.addEvent(this.video, 'seeking', () => {
+      if (this.jumps && viewerPresses() !== this.jumpPresses) this.jumps = null;
+    });
+
     this.addEvent(this.video, 'seeked', () => {
       if (this.isDestroyed) return;
       this._playedAgain();
       // The undo is for the skip's own seek landing and playback from
       // there: any other seek moved away, and Blue no longer goes back.
+      // Seeking still, the skip was made as a jump into the segment came out,
+      // and this 'seeked' is that jump's.
       const skip = this.lastAutoSkip;
-      if (skip) {
+      if (skip && !this.video.seeking) {
         if (skip.landed || Math.abs(this.video.currentTime - skip.to) > 2) this.lastAutoSkip = null;
         else skip.landed = true;
       }
@@ -2222,6 +2274,8 @@ class SponsorBlockHandler {
         jumpTarget = Math.max(0, duration - 0.25);
       }
     }
+    // Stop after this video: what is left of an outro plays on to the stop.
+    jumpTarget = Math.min(jumpTarget, lastJumpPlace(this.video));
 
     if (jumpTarget - currentTime < MIN_JUMP_S) {
       // Next to nothing ahead to skip: the segment ends here, or a manual one
@@ -2293,6 +2347,7 @@ class SponsorBlockHandler {
     const video = this.video;
     const target = this.highlightSegment.segment[0];
     const until = Date.now() + 4000;
+    let presses = viewerPresses();
     this.ownSkipTarget = null;
     this._endHighlightGuard();
     const onSeeked = () => {
@@ -2303,6 +2358,11 @@ class SponsorBlockHandler {
         // A skip of SponsorBlock's own. Kept, not used up: the skip
         // can start inside the highlight's own 'seeked' (a segment
         // that begins at the highlight), and its own 'seeked' follows.
+        // The press that took a skip back, or led into the segment, is done with.
+        presses = viewerPresses();
+      } else if (presses !== viewerPresses()) {
+        // The viewer's own jump.
+        this._endHighlightGuard();
       } else if (Math.abs(video.currentTime - target) > 2) {
         this._endHighlightGuard();
         video.currentTime = target;
@@ -2688,6 +2748,11 @@ if (typeof window !== 'undefined') {
 
   window.sponsorblock = null;
   let initTimeout = null;
+  // What the last handler knew (notes), and how many times a video was left for
+  // good: opened again after that, it starts afresh.
+  let lastNotes = null;
+  let viewing = 0;
+  onVideoLeft(() => { viewing++; });
 
   const initSB = () => {
     // A hash change within the same video keeps the handler: its segments
@@ -2702,8 +2767,9 @@ if (typeof window !== 'undefined') {
       return;
     }
 
-    if (window.sponsorblock) {
-      window.sponsorblock.destroy();
+    if (current) {
+      lastNotes = current.isDestroyed ? null : current.notes();
+      current.destroy();
       window.sponsorblock = null;
     }
     if (initTimeout) clearTimeout(initTimeout);
@@ -2714,8 +2780,10 @@ if (typeof window !== 'undefined') {
       const videoID = openVideoId();
       const config = configGetAll();
       if (videoID && config.enableSponsorBlock) {
+        const notes = lastNotes && lastNotes.videoID === videoID && lastNotes.viewing === viewing ? lastNotes : null;
         window.sponsorblock = new SponsorBlockHandler(videoID);
-        window.sponsorblock.init();
+        window.sponsorblock.viewing = viewing;
+        window.sponsorblock.init(notes);
       }
       initTimeout = null;
     };

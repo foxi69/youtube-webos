@@ -36,10 +36,13 @@ const seg = (category, start, end, actionType = 'skip') =>
  * state.dropSeeked: that many next seeks send no 'seeked' (lost, as on the TV).
  * state.land: (target) => where a seek comes out, for a TV that comes out
  * before the target; the time reads the target until then.
- * state.seeking: a seek of YouTube's own is under way.
+ * state.seeking: a seek is under way; set by the test, one of YouTube's own.
+ * state.seekMs: how long a seek takes (5 ms).
+ * A seek that comes out tells the time first, then 'seeked', as browsers do:
+ * with another one made in between, the first one's 'seeked' still comes.
  */
 function fakeVideo(win, video, duration) {
-  const state = { time: 0, paused: false, muted: false, seeks: [], ready: 4, duration, dropSeeked: 0, land: null, seeking: false };
+  const state = { time: 0, paused: false, muted: false, seeks: [], ready: 4, duration, dropSeeked: 0, land: null, seeking: false, seekMs: 5 };
   const fire = (type) => video.dispatchEvent(new win.Event(type));
   let landing = null;
   Object.defineProperties(video, {
@@ -49,15 +52,18 @@ function fakeVideo(win, video, duration) {
       set: (v) => {
         state.time = v;
         state.seeks.push(v);
+        state.seeking = true;
         // One 'seeked' for a seek that another one replaces.
         clearTimeout(landing);
-        if (state.dropSeeked > 0) state.dropSeeked--;
-        else {
-          landing = setTimeout(() => {
-            if (state.land) state.time = state.land(v);
-            fire('seeked');
-          }, 5);
-        }
+        const lost = state.dropSeeked > 0;
+        if (lost) state.dropSeeked--;
+        landing = setTimeout(() => {
+          state.seeking = false;
+          if (lost) return;
+          if (state.land) state.time = state.land(v);
+          fire('timeupdate');
+          fire('seeked');
+        }, state.seekMs);
         fire('seeking');
       }
     },
@@ -67,7 +73,8 @@ function fakeVideo(win, video, duration) {
     readyState: { configurable: true, get: () => state.ready },
     muted: { configurable: true, get: () => state.muted, set: (v) => { state.muted = !!v; } },
     play: { configurable: true, value: () => { state.paused = false; fire('playing'); return Promise.resolve(); } },
-    pause: { configurable: true, value: () => { state.paused = true; fire('pause'); } }
+    // The browser tells the time once more as it pauses.
+    pause: { configurable: true, value: () => { state.paused = true; fire('timeupdate'); fire('pause'); } }
   });
   const playTo = async (time) => {
     state.time = time;

@@ -453,7 +453,7 @@ run(async () => {
     const win = new EventTarget();
     win.location = { hash: '#/watch?v=current0001' };
     const ctx = {
-      window: win, console, setTimeout, clearTimeout, showNotification() { },
+      window: win, console, setTimeout, clearTimeout, showNotification() { }, stopsAtEnd: () => false,
       ResolveCommandRegistry: { setHooks: async () => { }, getInstance: () => new Promise((resolve) => { release = resolve; }) }
     };
     vm.runInNewContext(source('video-queue.js') + '\nthis.addToQueue = addToQueue;', ctx);
@@ -486,7 +486,7 @@ run(async () => {
       const win = new EventTarget();
       win.location = { hash: '#/watch?v=current0001' };
       env.ctx = {
-        window: win, console: { warn() { } }, setTimeout, clearTimeout,
+        window: win, console: { warn() { } }, setTimeout, clearTimeout, stopsAtEnd: () => false,
         showNotification: (note) => { env.notes.push(note); },
         ResolveCommandRegistry: { setHooks: async () => { }, getInstance: () => new Promise((resolve, reject) => { env.lookups.push({ resolve, reject }); }) }
       };

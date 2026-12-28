@@ -44,7 +44,7 @@ run(async () => {
     const keysOf = (topic, kind) => rows.filter((r) => r.topic === topic && kind.test(r.key)).map((r) => r.key.replace(kind, '')).sort().join();
     t('a key is asked about in one place: SponsorBlock has a row for each kind of part, Remote one for each key',
       keysOf('SponsorBlock', /^sbMode_/) === 'filler,highlight,hook,interaction,intro,musicofftopic,outro,preview,selfpromo,sponsor' &&
-      keysOf('Remote', /^shortcut_key_/) === '0,1,2,3,4,5,6,7,8,9,blue,green,red,yellow', keysOf('SponsorBlock', /^sbMode_/) + ' ' + keysOf('Remote', /^shortcut_key_/));
+      keysOf('Remote', /^shortcut_key_/) === '0,1,1056,2,3,33,34,4,413,457,458,5,6,7,8,9,blue,green,red,yellow', keysOf('SponsorBlock', /^sbMode_/) + ' ' + keysOf('Remote', /^shortcut_key_/));
     // Pressed and let go, past the time in which the screen ignores it.
     const green = () => { key(win, GREEN, win.document.body, 'keyup'); key(win, GREEN); };
     await wait(600);
@@ -93,6 +93,16 @@ run(async () => {
     await wait(150);
     red();
     t('...and its second press empties the list', listed() !== '1 channel' && !empty(), listed());
+    // Two taps the page reads together: the question of the first was not seen yet.
+    channels.pick('Block this video\'s channel: Linus Tech Tips');
+    channels.open();
+    win.document.querySelector('[data-do="back"]').click();
+    await wait(150);
+    for (const type of ['keydown', 'keyup', 'keydown', 'keyup']) key(win, 403, win.document.body, type);
+    t('two taps of Red read together ask first too', listed() === '1 channel' && /Again to empty/.test(empty().textContent), listed());
+    await wait(60);
+    for (const type of ['keydown', 'keyup']) key(win, 403, win.document.body, type);
+    t('...and a tap after it empties the list', listed() !== '1 channel' && !empty(), listed());
     t('no jsdomError on the watch page', errors.length === 0, errors[0]);
   }
 

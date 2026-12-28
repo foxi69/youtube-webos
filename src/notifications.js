@@ -21,7 +21,7 @@ function ensureContainer() {
   return notificationContainer;
 }
 
-const NOOP_HANDLE = { remove: () => { }, update: () => { } };
+const NOOP_HANDLE = { remove: () => { }, update: () => { }, isShown: () => false };
 
 // Live messages, keyed by text. Replaces an
 // Array.from(querySelectorAll('.message')).find(...) scan that allocated an
@@ -107,7 +107,7 @@ export function showNotification(text, time = 3000) {
     liveMessages.set(newText, { elmInner, handle });
   };
 
-  const handle = { remove, update };
+  const handle = { remove, update, isShown: () => elm.isConnected };
   liveMessages.set(text, { elmInner, handle });
   return handle;
 }

@@ -7,6 +7,7 @@
  */
 import { showNotification } from './notifications.js';
 import { ResolveCommandRegistry } from './app_api/index';
+import { stopsAtEnd } from './repeat-video.js';
 
 // YouTube answers for a video it refuses in bursts about half a second apart,
 // and each answer must be over before the next video opens: one that came late
@@ -249,8 +250,9 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
     endHandled = false;
     return;
   }
-  // Previews behind the home screen end too.
-  if (endHandled || !queue.length || !window.location.hash.startsWith('#/watch')) return;
+  // Previews behind the home screen end too. An end that comes before Stop after
+  // this video could stop the video is taken back (repeat-video.js).
+  if (endHandled || !queue.length || stopsAtEnd() || !window.location.hash.startsWith('#/watch')) return;
   endHandled = true;
   // The queued one is on its way: Next was pressed just before the end, or the
   // ended video was loaded again for a speed and has ended once more.

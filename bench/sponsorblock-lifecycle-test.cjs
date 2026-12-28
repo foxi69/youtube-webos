@@ -14,7 +14,7 @@
  * their delays and fires them itself. The <video> and the API are faked as in
  * sponsorblock-skip-test.
  */
-const { createReporter, flavorFromArgs, wait, stepTime } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, wait, stepTime, trustedKey } = require('./harness.cjs');
 const { VIDEO_ID, OTHER_ID, BAR_MULTI, seg, bootSponsorBlock } = require('./sponsorblock-fixtures.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
@@ -456,6 +456,105 @@ run(async () => {
     await plays(OTHER_ID);
     t(n('...on Home the player\'s video is a preview: no handler'), !env.sb());
     t(n('a playlist with no video in its address: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+  }
+
+  // ---- A page opened over the video (Subscriptions by its key, a channel), and Back ----
+  // The video waits below it in YouTube's player (state 2). Left for good (5) and opened again, it starts afresh.
+  for (const [how, state, stays] of [['a page over the video, and Back', 2, true], ['left for good and opened again', 5, false]]) {
+    const n1 = (name) => n(`${how}: ${name}`);
+    const PARTS = [seg('poi_highlight', 90, 90, 'poi'), seg('sponsor', 300, 330), seg('selfpromo', 400, 430)];
+    const [BLUE, KEY_4] = [406, 52];
+    const press = async (env, code) => {
+      for (const type of ['keydown', 'keyup']) trustedKey(env.win, code, env.doc.body, type);
+      await wait(60);
+    };
+    const open = async (cfg) => {
+      const env = await boot(Object.assign({ sbMode_highlight: 'auto_skip', shortcut_key_4: 'sb_skip_prev' }, cfg), PARTS);
+      let [now, id] = [1, VIDEO_ID];
+      Object.assign(env.player, { getPlayerState: () => now, getVideoData: () => ({ video_id: id, author: '' }) });
+      const turn = async (page, hash, next) => {
+        now = next;
+        env.doc.body.className = `WEB_PAGE_TYPE_${page}`;
+        await wait(30);
+        env.win.location.hash = hash;
+        await wait(120);
+      };
+      const watch = (video) => { id = video; return turn('WATCH', `#/watch?v=${video}`, 1); };
+      const before = env.sb();
+      // Past the 4 s in which a seek no press led to is taken for YouTube's own, and undone (autoJumpToHighlight).
+      await wait(4500);
+      return Object.assign(env, {
+        watch,
+        away: () => turn('BROWSE', '#/browse?c=FEsubscriptions', state),
+        pageAndBack: async () => {
+          await turn('BROWSE', '#/browse?c=FEsubscriptions', state);
+          const gone = before.isDestroyed && !env.sb();
+          await watch(VIDEO_ID);
+          return gone && !!env.sb() && env.sb().segments.length === 3;
+        }
+      });
+    };
+    const made = (env) => env.state.seeks.join();
+    {
+      const env = await open();
+      await env.playTo(200);
+      const first = made(env);
+      const anew = await env.pageAndBack();
+      t(n1(`the video ${stays ? 'goes on where it was' : 'jumps to its highlight'}`), first === '90' && anew && made(env) === (stays ? '90' : '90,90'), `${anew} ${made(env)}`);
+      await env.playTo(300.2);
+      t(n1('...and its parts are skipped'), made(env) === (stays ? '90,330' : '90,90,330'), made(env));
+    }
+    {
+      const env = await open();
+      await env.playTo(300.2);
+      await press(env, BLUE);
+      await env.playTo(310);
+      const first = made(env);
+      const anew = await env.pageAndBack();
+      await env.playTo(311);
+      t(n1(`a skip taken back ${stays ? 'stays taken back' : 'is made'}`), first === '90,330,300.2' && anew && made(env) === first + (stays ? '' : ',90,330'), `${anew} ${made(env)}`);
+      await env.playTo(331);
+      await env.playTo(400.2);
+      await env.seekTo(305);
+      t(n1('...until the part is over'), made(env) === first + (stays ? '' : ',90,330') + ',430,305,330', made(env));
+    }
+    {
+      const env = await open({ skipSegmentsOnce: true });
+      await env.playTo(300.2);
+      await env.seekTo(305);
+      const first = made(env);
+      const anew = await env.pageAndBack();
+      await env.playTo(306);
+      t(n1(`Skip only once: a part skipped before ${stays ? 'plays' : 'is skipped'}`), first === '90,330,305' && anew && made(env) === first + (stays ? '' : ',90,330'), `${anew} ${made(env)}`);
+      await env.playTo(400.2);
+      t(n1('...another one is skipped'), made(env) === first + (stays ? '' : ',90,330') + ',430', made(env));
+    }
+    {
+      const env = await open();
+      await env.playTo(300.2);
+      await env.playTo(340);
+      await press(env, KEY_4);
+      const first = made(env);
+      const anew = await env.pageAndBack();
+      await env.playTo(306);
+      t(n1(`a part gone back to with Skip to previous ${stays ? 'plays' : 'is skipped'}`), first === '90,330,300' && anew && made(env) === first + (stays ? '' : ',90,330'), `${anew} ${made(env)}`);
+    }
+    if (stays) {
+      // Another video opened on that page, then this one again.
+      const env = await open();
+      env.net.other = [seg('poi_highlight', 20, 20, 'poi'), seg('sponsor', 30, 60)];
+      await env.playTo(300.2);
+      await press(env, BLUE);
+      await env.away();
+      env.state.time = 0;
+      await env.watch(OTHER_ID);
+      await env.playTo(30.2);
+      env.state.time = 300;
+      await env.watch(VIDEO_ID);
+      await env.playTo(310);
+      t(n('another video opened on a page over the first one, and the first one again: it starts afresh'), made(env) === '90,330,300.2,20,60,90,330', made(env));
+      t(n1('no page errors'), env.errors.length === 0, env.errors.join(' | '));
+    }
   }
 
   // ---- The search over the video: it plays on behind, and SponsorBlock with it ----

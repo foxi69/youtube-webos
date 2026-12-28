@@ -14,7 +14,6 @@ const { createReporter, bootPage, trustedKey, UA, wait, stepTime, setting } = re
 // in a Chrome 87 environment, instead of a Chrome 38
 // environment. Both with a webOS 23 user agent here.
 const RED = 403;
-const GREEN = 404;
 const FIVE = 53; // Skip to Next Chapter, by default.
 const pad = 'z'.repeat(600);
 
@@ -105,7 +104,8 @@ run(async () => {
     await wait(20);
     key(RED);
     t('Red turns the blackout on', !!win.document.getElementById('oled-black-overlay'));
-    key(GREEN);
+    // Not with a key: any one only brings the picture back.
+    win.foxtended_showOptionsPanel(true);
     await wait(20);
     const panel = win.document.querySelector('.foxtended-ui-container');
     t('the panel opens', panel && panel.style.display === 'block');

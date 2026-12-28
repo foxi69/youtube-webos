@@ -6,7 +6,7 @@
  */
 import {
   aiVideoModes, clockBackgroundModes, clockHourModes, clockModes, configGetDefault, configRead, dearrowThumbnailFallbacks,
-  dearrowTitleFormats, forceQualityModes, logoStyles, maxVideoAgeModes, minVideoLengthModes, sbMinSegmentLengthModes,
+  dearrowTitleFormats, forceQualityModes, logoStyles, maxVideoAgeModes, minVideoLengthModes, outsideActions, sbMinSegmentLengthModes,
   sbModes, sbModesHighlight, searchDurationModes, searchFeatureModes, searchTypeModes, searchUploadDateModes,
   seekStepModes, shortcutActions, startPageModes, subtitleBackgroundModes, subtitleDelayModes, subtitleOpacityModes,
   subtitleOutlineModes, subtitlePositionModes, subtitlesAtStartModes, subtitleTextColorModes, thumbnailQualityModes,
@@ -173,9 +173,19 @@ export const TOPICS = [
     name: 'Remote', scene: 'remote', picture: true, rows: [
       'Colour keys',
       ['shortcut_key_red', 'One press in the app does this.'],
-      ['shortcut_key_green', 'One press in the app does this. Some key has to open the settings.'],
+      ['shortcut_key_green', 'One press in the app does this. One press of a colour or number key has to open the settings.'],
       ['shortcut_key_yellow', "One press in the app does this. With None, YouTube's own search key works."],
       ['shortcut_key_blue', 'One press in the app does this.'],
+      'Colour keys, outside a video',
+      ['shortcut_outside_red', 'What one press does on every page but a video or a Short.'],
+      ['shortcut_outside_green', 'What one press does on every page but a video or a Short.'],
+      ['shortcut_outside_yellow', 'What one press does on every page but a video or a Short.'],
+      ['shortcut_outside_blue', 'What one press does on every page but a video or a Short.'],
+      'Colour keys, held for 2 seconds',
+      ['shortcut_hold_red', 'With one set, what one press does waits until you let go.'],
+      ['shortcut_hold_green', 'With one set, what one press does waits until you let go.'],
+      ['shortcut_hold_yellow', 'With one set, what one press does waits until you let go.'],
+      ['shortcut_hold_blue', 'With one set, what one press does waits until you let go.'],
       'Number keys, on remotes that have them',
       ['shortcut_key_1', 'One press in the app does this.'],
       ['shortcut_key_2', 'One press in the app does this.'],
@@ -186,7 +196,14 @@ export const TOPICS = [
       ['shortcut_key_7', 'One press in the app does this.'],
       ['shortcut_key_8', 'One press in the app does this.'],
       ['shortcut_key_9', 'One press in the app does this.'],
-      ['shortcut_key_0', 'One press in the app does this.']
+      ['shortcut_key_0', 'One press in the app does this.'],
+      'More buttons, on remotes that have them',
+      ['shortcut_key_33', 'One press in the app does this. Not every TV passes this button on to apps.'],
+      ['shortcut_key_34', 'One press in the app does this. Not every TV passes this button on to apps.'],
+      ['shortcut_key_413', "One press in the app does this. With None, YouTube's own Stop works: it leaves the video. Not every TV passes this button on to apps."],
+      ['shortcut_key_457', 'One press in the app does this. Not every TV passes this button on to apps.'],
+      ['shortcut_key_1056', 'One press in the app does this. Not every TV passes this button on to apps.'],
+      ['shortcut_key_458', 'One press in the app does this. Not every TV passes this button on to apps.']
     ]
   },
   {
@@ -300,7 +317,7 @@ function makeChoices(key) {
   if (key === 'videoShelfOpacity') return percents(100, 0, 5);
   if (key === 'uiBrightness') return percents(100, 40, 10);
   const table = key === 'thumbnailSize' ? tileSizeModes : TABLES[key] ||
-    (key.indexOf('sbMode_') === 0 ? sbModes : key.indexOf('shortcut_key_') === 0 ? shortcutActions : null);
+    (key.indexOf('sbMode_') === 0 ? sbModes : key.indexOf('shortcut_outside_') === 0 ? outsideActions : key.indexOf('shortcut_') === 0 ? shortcutActions : null);
   if (table) {
     const list = Object.keys(table).map((value) => ({ value, text: table[value] }));
     // An object lists number keys upwards: here 100%, YouTube's own size, comes first.

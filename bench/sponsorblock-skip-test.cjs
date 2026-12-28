@@ -9,8 +9,8 @@
  * The <video> is a stand-in whose time the test moves: a 'timeupdate' after
  * each move, 'seeking'/'seeked' after each seek the bundle makes.
  */
-const { createReporter, flavorFromArgs, wait, stepTime, setting, trustedKey } = require('./harness.cjs');
-const { VIDEO_ID, PRIMARY, FALLBACK, seg, bootSponsorBlock } = require('./sponsorblock-fixtures.cjs');
+const { createReporter, flavorFromArgs, wait, stepTime, setting, trustedKey, dispatchTrusted } = require('./harness.cjs');
+const { VIDEO_ID, OTHER_ID, PRIMARY, FALLBACK, BAR_OLD, seg, bootSponsorBlock } = require('./sponsorblock-fixtures.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -351,6 +351,16 @@ run(async () => {
     await wait(40);
     t(n('...the blue key jumps to it'), ok === true && env.state.time === 120, String(env.state.time));
   }
+  for (const [where, keys, message] of [
+    ['Blue', {}, 'Highlight available: Press Blue to jump'],
+    ['Red', { shortcut_key_blue: 'none', shortcut_key_red: 'sb_manual_skip' }, 'Highlight available: Press Red to jump'],
+    ['no button', { shortcut_key_blue: 'none' }, 'Highlight available']
+  ]) {
+    const env = await boot(Object.assign({ sbMode_highlight: 'ask' }, keys), [seg('poi_highlight', 120, 120, 'poi')]);
+    const said = Array.from(env.win.document.querySelectorAll('.foxtended-notification-container .message'), (m) => m.textContent)
+      .filter((text) => /Highlight/.test(text)).join(' | ');
+    t(n(`highlight on Ask, its action on ${where}: the message names the button`), said === message, said);
+  }
   {
     // A video YouTube cannot play ("This video isn't available"): the <video>
     // is left with no source, readyState 0 and no duration (webOS 25).
@@ -486,6 +496,214 @@ run(async () => {
       env.state.time === 63, `${jumps(env)} at ${env.state.time}`);
   }
 
+  // ---- The viewer goes back into a part just skipped: skipped each time ----
+  const key = (env) => {
+    trustedKey(env.win, 37);
+    trustedKey(env.win, 37, env.doc.body, 'keyup');
+  };
+  for (const [by, press, earlier = () => { }] of [
+    ['a key', key],
+    ['the pointer', (env) => dispatchTrusted(env.doc.body, new env.win.MouseEvent('mousedown', { bubbles: true }))],
+    // The control: YouTube's player, or a TV that comes out early.
+    ['nobody', () => { }],
+    ['nobody (a key pressed long before)', () => { }, key]
+  ]) {
+    const env = await boot({}, [seg('sponsor', 30, 60)]);
+    earlier(env);
+    await env.playTo(10);
+    await env.playTo(30.2);
+    const first = jumps(env);
+    for (const to of [55, 50, 45]) {
+      press(env);
+      await env.seekTo(to);
+    }
+    const nobody = by.startsWith('nobody');
+    t(n(`gone back into a part just skipped three times, by ${by}: ${nobody ? 'it plays from the second on' : 'skipped each time'}`),
+      first === '60' && jumps(env) === (nobody ? '60,55,60.02,50,45' : '60,55,60,50,60,45,60'), jumps(env));
+    const total = await counted(env);
+    t(n('...and counted each time it was by hand'), total === (nobody ? '1 skips, 30 s' : '4 skips, 60 s'), total);
+  }
+  {
+    // Within the 4 s in which YouTube's own seek after it is undone.
+    const env = await boot({ sbMode_highlight: 'auto_skip' }, [seg('poi_highlight', 120, 120, 'poi')]);
+    const first = jumps(env);
+    trustedKey(env.win, 39);
+    await env.seekTo(125);
+    t(n("highlight: the viewer's own jump right after it stays"), first === '120' && jumps(env) === '120,125' && env.state.time === 125, jumps(env));
+  }
+
+  // ---- Fast forward and Rewind around a part ----
+  const KEYS = { shortcut_key_4: 'seek_15_back', shortcut_key_6: 'seek_15_fwd' };
+  const BACK = 52;
+  const FORWARD = 54;
+  const tap = async (env, code, times, gap) => {
+    for (let i = 0; i < times; i++) {
+      trustedKey(env.win, code);
+      trustedKey(env.win, code, env.doc.body, 'keyup');
+      await wait(gap);
+    }
+  };
+  const message = (env) => Array.from(env.doc.querySelectorAll('.foxtended-notification-container .message'), (m) => m.textContent)
+    .filter((text) => /^Skipped [+-]/.test(text)).pop();
+  // At `at`, past a part from 0:30 to 1:00, or before it.
+  const around = async (at) => {
+    const env = await boot(KEYS, [seg('sponsor', 30, 60)]);
+    if (at > 30) {
+      await env.playTo(10);
+      await env.playTo(30.2);
+      env.state.seeks.length = 0;
+    }
+    await env.playTo(at);
+    return env;
+  };
+  for (const [gap, made] of [[120, '57,60,27'], [300, '57,60,52,60,47,60,42,60,37,60,32,60,27']]) {
+    const env = await around(62);
+    await tap(env, BACK, 7, gap);
+    await wait(300);
+    t(n(`Rewind seven times, ${gap} ms apart, right after a part: to before it`), jumps(env) === made && env.state.time === 27, jumps(env));
+    t(n('...as the message says'), message(env) === 'Skipped -35s · 0:27', message(env));
+    await env.playTo(30.2);
+    t(n('...and the part is skipped as playback comes to it'), env.state.time === 60, jumps(env));
+  }
+  for (const [gap, made] of [[120, '32,60,42,60'], [230, '32,60,37,60,42,60']]) {
+    const env = await around(27);
+    await tap(env, FORWARD, 3, gap);
+    await wait(300);
+    t(n(`Fast forward three times, ${gap} ms apart, right before a part: 15 s further is in it, so to its end`), jumps(env) === made && env.state.time === 60, jumps(env));
+    t(n('...as the message says'), message(env) === 'Skipped +15s · 0:42', message(env));
+  }
+  {
+    const env = await around(27);
+    await tap(env, FORWARD, 1, 700);
+    const first = jumps(env);
+    trustedKey(env.win, FORWARD);
+    t(n('Fast forward, the part is skipped, and once more after a look: on from its end, at once'), first === '32,60' && jumps(env) === '32,60,65', jumps(env));
+    t(n('...as the message says'), message(env) === 'Skipped +5s · 1:05', message(env));
+    trustedKey(env.win, FORWARD, env.doc.body, 'keyup');
+    await wait(700);
+    await tap(env, FORWARD, 1, 300);
+    t(n('...and a third time: the two are counted together'), jumps(env) === '32,60,65,70' && message(env) === 'Skipped +10s · 1:10', `${jumps(env)} ${message(env)}`);
+  }
+  {
+    // A long part, and presses that go on after the picture has jumped to its end: the video goes on with them.
+    const env = await boot(KEYS, [seg('sponsor', 30, 210)]);
+    await env.playTo(27);
+    await tap(env, FORWARD, 8, 300);
+    await wait(300);
+    t(n('Fast forward eight times, 300 ms apart, right before a long part: on from its end half a second after it was skipped'),
+      jumps(env) === '32,210,37,210,215,220,225,230,235,240', jumps(env));
+  }
+  {
+    // One part passed that way, then quick presses into the next one: they belong together again.
+    const env = await boot(KEYS, [seg('sponsor', 30, 60), seg('sponsor', 100, 130)]);
+    await env.playTo(27);
+    await tap(env, FORWARD, 2, 120);
+    await wait(1500);
+    const first = jumps(env);
+    await env.playTo(97);
+    await tap(env, FORWARD, 3, 120);
+    await wait(300);
+    t(n('Fast forward three times, 120 ms apart, right before the next part: to its end'), first === '32,60,37,60' && jumps(env) === `${first},102,130,112,130`, jumps(env));
+  }
+  {
+    const env = await around(27);
+    await tap(env, FORWARD, 1, 700);
+    await tap(env, BACK, 1, 300);
+    t(n('Fast forward into a part, then Rewind: back where it was'), jumps(env) === '32,60,27' && env.state.time === 27, jumps(env));
+  }
+  {
+    // A run of presses ends after 1.2 s.
+    const env = await around(27);
+    await tap(env, FORWARD, 1, 1500);
+    await tap(env, BACK, 1, 300);
+    t(n('...with 1.5 s between them: from where the video is'), jumps(env) === '32,60,55,60' && message(env) === 'Skipped -5s · 0:55', `${jumps(env)} ${message(env)}`);
+  }
+  {
+    // Moved on by something else since the skip: the presses count from there.
+    const env = await around(62);
+    await tap(env, BACK, 1, 300);
+    const first = jumps(env);
+    await env.seekTo(200);
+    await tap(env, BACK, 1, 300);
+    t(n('Rewind into a part, a jump elsewhere, Rewind: from there'), first === '57,60' && jumps(env) === '57,60,200,195', jumps(env));
+  }
+  {
+    // The part was skipped before the presses, not since: they count from where the video is.
+    const env = await around(62);
+    await wait(4000);
+    await env.playTo(64);
+    await tap(env, FORWARD, 2, 120);
+    await wait(300);
+    t(n('Fast forward twice, 4 s after a part: from where the video is'), jumps(env) === '69,74', jumps(env));
+    // On a TV that takes 0.4 s for a seek the first jump is not out yet as the second comes.
+    for (const [code, from, made, text] of [[FORWARD, 64, '69,74', 'Skipped +10s · 1:14'], [BACK, 72, '67,62', 'Skipped -10s · 1:02']]) {
+      const slow = await around(62);
+      await wait(4000);
+      await slow.playTo(from);
+      slow.state.seekMs = 400;
+      await tap(slow, code, 2, 60);
+      await wait(180);
+      t(n(`...the first jump not out yet: from there too (${text})`), jumps(slow) === made && slow.state.seeking && message(slow) === text,
+        `${jumps(slow)} ${slow.state.seeking} ${message(slow)}`);
+    }
+    const back = await around(62);
+    await wait(4000);
+    await back.playTo(72);
+    await tap(back, BACK, 2, 120);
+    await wait(300);
+    t(n('...and so does Rewind'), jumps(back) === '67,62', jumps(back));
+  }
+  {
+    // Another video opened before the run of presses is over.
+    const env = await around(62);
+    env.net.other = [seg('sponsor', 10, 40)];
+    await tap(env, BACK, 1, 100);
+    const first = jumps(env);
+    env.state.time = 0;
+    env.win.location.hash = `#/watch?v=${OTHER_ID}`;
+    await wait(1000);
+    await env.playTo(9);
+    await env.playTo(10.2);
+    await wait(600);
+    await tap(env, BACK, 1, 100);
+    t(n('Rewind into a part, then in the next video: from where that one is'), first === '57,60' && jumps(env) === '57,60,40,35,40', jumps(env));
+  }
+  {
+    // A TV that takes 0.4 s for the skip: the next jump does not wait for it.
+    const env = await around(62);
+    await tap(env, BACK, 1, 0);
+    env.state.seekMs = 400;
+    await wait(100);
+    const first = `${jumps(env)} ${env.state.seeking}`;
+    await tap(env, BACK, 6, 20);
+    await wait(190);
+    t(n('...with the skip still loading: at once'), first === '57,60 true' && jumps(env) === '57,60,27', `${first} | ${jumps(env)}`);
+  }
+  {
+    // The Magic Remote's wheel on the seek bar, 10 s a notch: no key, but the viewer's own all the same.
+    const env = await boot({ enableScrollSeek: true }, [seg('sponsor', 30, 60)], { bar: BAR_OLD });
+    await env.playTo(10);
+    await env.playTo(30.2);
+    env.state.seeks.length = 0;
+    const bar = env.doc.querySelector('ytlr-progress-bar');
+    bar.classList.add('zylon-focus');
+    for (let i = 0; i < 4; i++) {
+      bar.dispatchEvent(new env.win.WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }));
+      await wait(300);
+    }
+    t(n('Scroll wheel seeks, four notches back over a part just skipped: skipped each time, then before it'), jumps(env) === '50,60,40,60,30,60,20', jumps(env));
+  }
+  {
+    const env = await around(27);
+    await tap(env, FORWARD, 1, 300);
+    const first = jumps(env);
+    const handled = env.sb().handleBlueButton();
+    await wait(40);
+    t(n('Fast forward into a part, skipped, and the skip taken back: from where that jump led'), first === '32,60' && handled === true && jumps(env) === '32,60,32', `${handled} ${jumps(env)}`);
+    await env.playTo(40);
+    t(n('...where the part plays'), env.state.time === 40, jumps(env));
+  }
+
   // ---- Repeat Video, or played again after its end: each round is skipped like the first ----
   for (const once of [false, true]) {
     const env = await boot({ shortcut_key_5: 'repeat_video', skipSegmentsOnce: once },
@@ -528,6 +746,25 @@ run(async () => {
     for (let i = 0; i < 2; i++) for (const at of [10, 30.2, 62, 300, 580.2]) await env.playTo(at);
     const round = `60,${modern ? 600 : 599.75},0`;
     t(n('repeat, no part at the start: skipped in both rounds'), jumps(env) === `${round},${round}`, jumps(env));
+  }
+  // ---- Stop after this video: an outro up to the end is skipped to where the video plays on to the stop, in one jump ----
+  for (const on of [true, false]) {
+    const env = await boot(on ? { shortcut_key_5: 'stop_after_video' } : {}, [seg('sponsor', 30, 60), seg('outro', 580, 600)], { author: 'Some Channel' });
+    env.player.getVideoData = () => ({ video_id: VIDEO_ID, author: 'Some Channel', isLive: false });
+    trustedKey(env.win, 53, env.doc.body, 'keydown');
+    for (const at of [10, 30.2, 62, 300, 580.2]) await env.playTo(at);
+    const place = on ? 598.5 : modern ? 600 : 599.75;
+    t(n(`stop after this video ${on ? 'on' : 'off'}, an outro: skipped to ${place} s of 600`), jumps(env) === `60,${place}` && env.state.time === place, jumps(env));
+    if (!on) continue;
+    env.playerState(1);
+    for (const at of [598.6, 598.9, 599.2]) await env.playTo(at);
+    t(n('...from there it plays on, not skipped again'), jumps(env) === '60,598.5' && !env.state.paused, jumps(env));
+    // More than half a second of the outro left, enough for a skip of its own.
+    await env.playTo(599.45);
+    await wait(250);
+    t(n('...and stops at the end, where it stays'), env.state.paused && env.state.time === 599.45 && jumps(env) === '60,598.5', `${jumps(env)} at ${env.state.time}`);
+    const total = await counted(env);
+    t(n('...the outro counted by what was skipped of it'), total === '2 skips, 48 s', total);
   }
   {
     const env = await boot({ skipSegmentsOnce: true }, [seg('sponsor', 30, 60)]);

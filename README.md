@@ -165,7 +165,7 @@ in the [settings](#%EF%B8%8F-settings).
 - The best quality, or the best up to a limit, without YouTube's AI-upscaled ones; the video codec of your choice.
 - Speed from 0.25× to 2× with the pitch kept, on webOS 4 and newer, older TVs included; the last speed remembered, and one-press speed keys.
 - Zoom: Fit, or Fill to crop the black bars around a 4:3 video.
-- A video queue from the long-press menu or a button of the remote, repeat, a chapter list, jump to live, a sleep timer and a sound-only mode.
+- A video queue from the long-press menu or a button of the remote, repeat, stop after this video, a chapter list, jump to live, a sleep timer and a sound-only mode.
 - Time left and end time, the video's quality under its title, and YouTube's "most replayed" graph above the seek bar.
 - The video beside the comments and menus, not behind them.
 
@@ -175,7 +175,7 @@ in the [settings](#%EF%B8%8F-settings).
 - The original sound in place of dubbed tracks.
 
 **Remote control**
-- Any of about 30 actions on the four colour buttons and 0-9.
+- Any of about 40 actions on the four colour buttons, 0-9 and, where the TV passes them on, P+, P-, Stop, Info, List and Guide. A colour button can have another one outside a video, and a second one for when it is held down.
 - Magic Remote wheel seeking, a Left/Right seek step, and a 🦊 button for remotes without colour buttons.
 - More entries in a video's long-press menu: Add to queue, Block channel, Not interested, Don't recommend channel.
 - Typing in search with a USB or Bluetooth keyboard, on TVs older than webOS 25 (newer ones do not pass its letters to the app).
@@ -211,38 +211,50 @@ and the [Releases](https://github.com/foxi69/youtube-webos/releases) page.
 
 | Button | Default | Notes |
 |---|---|---|
-| 🟩 Green | Open/close the settings | If no button is set to *Open settings*, Green is forced back to it. The button set to *Open settings* also closes them. |
-| 🟥 Red | Black screen | Blacks out the screen while the sound plays. Notifications stay visible and the clock is hidden. In the settings it sets the chosen row back to its default, unless Red is set to *Open settings*. |
-| 🟨 Yellow | *None* (YouTube's own search) | Can be set to any action, see below. While it is *None*, YouTube's search binding keeps working. |
+| 🟩 Green | Open/close the settings | If no colour button or number key opens the settings with one press, in a video or outside one, Green is forced back to it. The button set to *Open settings* also closes them. |
+| 🟥 Red | Black screen | Blacks out the screen while the sound plays. Any button, or a click of the Magic Remote, brings the picture back and does nothing else. Notifications stay visible and the clock is hidden. In the settings it sets the chosen row back to its default, unless *Red*, *Red, outside a video* or *Red, held* is set to *Open settings*. |
+| 🟨 Yellow | *None* (YouTube's own search) | Can be set to any action, see below. While it is *None*, YouTube's search binding keeps working. On the search results it goes back to the search bar; pressed there, it is YouTube's voice search. |
 | 🟦 Blue | Skip or go to highlight | Just after SponsorBlock has skipped something, it takes the skip back. |
 | 5 | Next chapter | |
 | 0-4, 6-9 | *None* | Can be set to any action. |
-| Back | In the settings: a step back, then closes them | Otherwise YouTube's normal Back. Holding it to close the settings does not also go back a page. |
+| P+, P-, Stop, Info, List, Guide | *None* | Can be set to any action. Not every remote has them, and not every TV passes them on to apps. With *None* they do what they do in YouTube: Stop leaves the video. |
+| Back | In the settings: a step back, then closes them | Otherwise YouTube's normal Back. Holding it to close the settings does not also go back a page. From a page a button opened over a video, one press leads back to the video. |
 | Left / Right | YouTube's own | With *Left and Right jump* set, they seek by that step while the player controls are hidden. |
 | Hold OK on a video | YouTube's menu | With *More in the long-press menu* on, it also offers "Add to queue", "Block channel", "Not interested" and "Don't recommend channel". |
 | Magic Remote wheel | Scrolls | With *Wheel seeks* on, each notch on the focused progress bar seeks 10 s. |
 | Magic Remote pointer | Shows a 🦊 button | Moving the pointer shows a fox button in the top-right corner that opens and closes the settings, for remotes without colour buttons. |
 
-Every colour button and number key can do any of these; pick it under **Remote** in the settings:
+Every colour button and number key, and P+, P-, Stop, Info, List and Guide, can do any of these; pick it under **Remote** in the settings:
 
-- **Playback:** Play or pause, **Next video** (as the player's own Next button; with videos in the queue both play the next one of those), Fast forward, Rewind, Next chapter, Previous chapter (the notice names the chapter),
+- **Playback:** Play or pause, **Next video** (as the player's own Next button; with videos in the queue both play the next one of those), Fast forward, Rewind (the notice adds up the presses and says where you arrive), Next chapter, Previous chapter (the notice names the chapter),
   **Show chapters** (a list of the video's chapters with their start times, the one playing marked: Up/Down
   or the wheel to move, OK or a click to jump to one, Back to close; on a video with none, the ones SponsorBlock's viewers made, with
   *Viewers' chapters* on), **Jump to live** (back to the live edge of a live stream), Speed up, Speed down, Speed back to 1x,
   **Speed 1x or last** (from 1× to the last other speed, 1.5× before any, and back),
   **Speed 1.25x / 1.5x / 1.75x / 2x** (straight to that speed; pressed again at it, back to 1×),
   **Repeat the video** (the video starts again at its end instead of going on to the next one; ends with
-  that video; not on live streams or videos of 1.2 s or less)
+  that video; not on live streams or videos of 1.2 s or less), **Stop after this video** (at its
+  end the video is paused on its last picture instead of going on to the next one, also with a queue; Play goes on from
+  there; ends with that video; on the same videos as *Repeat the video*, and only one of the two is on)
 - **SponsorBlock:** Skip or go to highlight (just after a skip, it takes the skip back), Back to the last skipped part,
   **Never skip on this channel** (the channel playing goes on the list, or off it)
 - **YouTube's menus:** Subtitles, Comments, Description, Save or Watch later, **Like** (the
   thumbs-up under the player; pressed again, the like is taken back)
 - **Screen:** Black screen, **Stats for nerds** (on and off), **Zoom** (Fit or Fill), **Sound only** (hides the picture and keeps the sound; ends
-  when you leave the video), **Sleep timer** (each press steps 15/30/60/90/120 min, then off; pauses the video
-  when it runs out)
+  when you leave the video), **Sleep timer** (each press steps 15/30/60/90/120 min, the end of this
+  video unless it repeats, then off; pauses the video when it runs out)
+- **Pages, from anywhere:** Open Subscriptions, Open History, Open Watch later (over a video too: Back then leads to the video, where it was; without
+  an account it is YouTube's page to sign in), **Continue the last video** (the one you left last before its end, from where you left it and with its playlist,
+  also after the app was closed; while a video is open it is the one before. A live stream opens live, and Shorts do not count)
 - **App:** Open settings, Reload the page, **Add to the queue** (the focused video), **Show the queue** (a list of its
   videos, next first: Up/Down or the wheel to move, OK or a click to play one, Back to close), Next in queue, Clear the queue, **Long-press menu** (the
   menu a held OK opens on the focused video, for phone remotes that cannot hold a key)
+
+A colour button can do one thing in a video and another on every other page: set *Red, outside a video* (and the others) for Home,
+Search and the rest. A Short counts as a video. The list has the actions that work there, and *None*.
+
+A colour button can have a second action for when it is held for 2 seconds (*Red, held* and the others). What one press does
+then waits until you let the button go. Colour buttons without one act as they are pressed.
 
 Holding a key that runs a seek keeps seeking; holding any other bound key runs it once and is not passed on
 to YouTube. A USB or Bluetooth keyboard can type in the search page if the TV passes its
@@ -257,7 +269,7 @@ does, and a drawing shows what you are about to choose.
   nothing until you press OK.
 - **Magic Remote:** what you point at is the chosen one, as with the arrows (a topic's page opens with a click). Click anything, the wheel rolls the list, and the X in the corner closes the settings.
 - 🟥 **Red** sets the chosen row back to its default; a list of channels or words asks for a second press first. The value of a row you have
-  changed is in bold. If Red is set to *Open settings*, it closes them instead: click **Default** at the bottom with the Magic Remote.
+  changed is in bold. If *Red*, *Red, outside a video* or *Red, held* is set to *Open settings*, one press of it closes them instead: click **Default** at the bottom with the Magic Remote.
 - A greyed-out row says what to turn on first, or that this TV cannot do it. So does a video codec this TV cannot play, in its list.
 
 Feature availability and behavior may differ between legacy webOS (3–6) and modern webOS (22+). Some settings or features may be unavailable or have limited functionality depending on the platform. Actual compatibility may vary by device and should be confirmed by user feedback.
@@ -505,11 +517,14 @@ The title over the player changes too, without the logo. The video's Description
 | Setting | What it does | Default |
 | ------- | ------------ | ------- |
 | **Red** | Any action | Black screen |
-| **Green** | Any action. Some key has to open the settings | Open settings |
+| **Green** | Any action. One press of a colour or number key has to open the settings | Open settings |
 | **Yellow** | Any action. With *None*, YouTube's own search key works | None |
 | **Blue** | Any action | Skip or go to highlight |
+| **Red, outside a video**, **Green, outside a video**, **Yellow, outside a video**, **Blue, outside a video** | What one press of the button does on every page but a video or a Short | Same as in a video |
+| **Red, held**, **Green, held**, **Yellow, held**, **Blue, held** | A second action for the button, when it is held for 2 seconds | None |
 | **5** | Any action | Next chapter |
 | **0-4, 6-9** | Any action | None |
+| **P+**, **P-**, **Stop**, **Info**, **List**, **Guide** | Any action. Not every remote has these buttons, and not every TV passes them on to apps. With *None*, YouTube's own Stop works: it leaves the video | None |
 
 The actions are listed under [Remote control](#-remote-control).
 </details>
@@ -566,7 +581,7 @@ Guest mode starts from the defaults every time, and a guest's changes to them ar
 choose an account first.
 
 **All settings** needs a second OK within a few seconds. It puts every setting back to its default, apart from *Settings per account* itself and
-SponsorBlock's time saved. With *Settings per account* on, it resets this account's settings and the ones the whole TV shares; the other
+SponsorBlock's time saved, and forgets the videos *Continue the last video* knows. With *Settings per account* on, it resets this account's settings and the ones the whole TV shares; the other
 accounts keep theirs.
 
 **YouTube's player data** (a second OK too) is for a TV that gets only low resolutions or buffers until the app is reinstalled. It clears what
