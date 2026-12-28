@@ -24,13 +24,18 @@ var MIN_TRIM_SECS = 10;
 var TRIM_INTERVAL_MS = 5000;
 
 // While its video seeks, a MediaSource is not trimmed, but for no longer than
-// this: a seek that never ends must not let the buffer grow without a limit.
+// this: a seek that never ends must not let the buffer grow without a limit. The
+// same for a SourceBuffer with only a part of a segment in it.
 var MAX_SEEK_WAIT_MS = 30000;
 
 var mediaSources = [];
 var trimming = '__foxtendedTrimming';
 var seekSince = '__foxtendedSeekSince'; // on a MediaSource: when its seek was first seen
 var skippedTrims = '__foxtendedSkippedTrims'; // on a SourceBuffer: trims left out for a seek
+// On a SourceBuffer: when a trim began to wait for the end of a segment, and how
+// many did.
+var segmentSince = '__foxtendedSegmentSince';
+var segmentWaits = '__foxtendedSegmentWaits';
 
 function log() {
   if (!DEBUG) return;
@@ -68,9 +73,10 @@ function isSeeking(ms) {
 }
 
 /**
- * Whether the trims of `ms` are left out this round, for a seek of its video.
- * The wait counts from the first round that saw the seek, and seeks that
- * follow each other with no round in between count as one, so it always ends.
+ * Whether the trims of `ms` are left out now, for a seek of its video. Asked in
+ * each round, and where a segment ends that a trim waited for. The wait counts
+ * from the first time that saw the seek, and seeks that follow each other with
+ * no look in between count as one, so it always ends.
  * performance.now(), as the TV's date can be set back meanwhile.
  */
 function waitsForSeek(ms) {
@@ -88,6 +94,26 @@ function waitsForSeek(ms) {
   return t - ms[seekSince] < MAX_SEEK_WAIT_MS - TRIM_INTERVAL_MS / 2;
 }
 
+/**
+ * Whether only a part of a segment is in: the player sends some in pieces.
+ * Chromium 38 (webOS 3) loses the rest of it when a remove() comes in between, up
+ * to the next keyframe, and the picture stands at that hole. A browser has no
+ * property for it, but refuses a new timestampOffset just then: the same value is
+ * written back, which changes nothing when it is taken. Not so in 'sequence' mode,
+ * where it says at what time the next segment goes in: it is not asked there
+ * (YouTube's player leaves the mode at 'segments').
+ */
+function isMidSegment(sb) {
+  if (sb.mode === 'sequence') return false;
+  try {
+    var offset = sb.timestampOffset;
+    sb.timestampOffset = offset;
+    return false;
+  } catch (e) {
+    return !!e && e.name === 'InvalidStateError';
+  }
+}
+
 function trimSourceBuffer(sb, now, seekWait) {
   // JS is single-threaded, so checking `updating` and calling `remove()` in the
   // same synchronous block means the player cannot slip an append in between.
@@ -96,6 +122,10 @@ function trimSourceBuffer(sb, now, seekWait) {
   // later as if it were the player's. A player that keeps the queue filled
   // without a pause puts the trim off for that long; the first round after it trims.
   if (sb.updating || sb[queued]) return;
+
+  // Set again below while the wait goes on.
+  var since = sb[segmentSince];
+  sb[segmentSince] = null;
 
   var buffered;
   try {
@@ -115,6 +145,20 @@ function trimSourceBuffer(sb, now, seekWait) {
     return;
   }
 
+  // The end of the segment runs the trim (initBufferLimit()), not the next round:
+  // on a slow network nearly every round finds one half in.
+  if (isMidSegment(sb)) {
+    var t = performance.now();
+    if (typeof since !== 'number') {
+      since = t;
+      sb[segmentWaits] = (sb[segmentWaits] || 0) + 1;
+    }
+    if (t - since < MAX_SEEK_WAIT_MS - TRIM_INTERVAL_MS / 2) {
+      sb[segmentSince] = since;
+      return;
+    }
+  }
+
   try {
     sb[trimming] = true;
     sb.remove(start, safeEnd);
@@ -128,6 +172,69 @@ function trimSourceBuffer(sb, now, seekWait) {
 var patchedProtos = [];
 var queued = '__foxtendedQueued';
 var afterDrain = '__foxtendedAfterDrain';
+// On a SourceBuffer: the held-back append the browser had no room for, as
+// { error, retry } (waitForRoom()), and how many there were.
+var refused = '__foxtendedRefused';
+var refusals = '__foxtendedRefusals';
+
+/** The bytes of what appendBuffer was given, in memory of their own. */
+function copyOf(data) {
+  return ArrayBuffer.isView(data)
+    ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
+    : data.slice(0);
+}
+
+/**
+ * A held-back append that the browser refused as its buffer is full. The player
+ * took it for done when it asked, and only an error thrown at appendBuffer()
+ * tells it otherwise (then it asks again later, and loads less ahead). Dropped,
+ * the piece was missing for good and the picture stood at the hole. So it stays
+ * first in the queue, and goes in once there is room: the browser makes some
+ * itself, from what has been played. Tried again at the player's next append,
+ * which is refused with the same error while this one waits, after its remove(),
+ * and in each round.
+ */
+function waitForRoom(sb, queue, append, error, retry) {
+  if (!append.refused) {
+    append.refused = true;
+    sb[refusals] = (sb[refusals] || 0) + 1;
+  }
+  queue.unshift(append);
+  // With bytes of their own, it and those behind it, which wait as long: the player
+  // may use its memory again by then.
+  queue.forEach(function (call) { if (call.keep) call.keep(); });
+  sb[refused] = { error: error, retry: retry };
+  // The player gives up what it was sending (a seek, a new start), and its next
+  // piece starts anew: this one, maybe the middle of a segment, goes, and so do
+  // the appends behind it. The writes behind it are done first, as asked.
+  sb.abort = function () {
+    if (!sb.updating) {
+      for (var i = queue.length - 1; i >= 0; i--) if (queue[i].keep) queue.splice(i, 1);
+      endWait(sb);
+      retry();
+    }
+    return Object.getPrototypeOf(sb).abort.call(sb);
+  };
+  // A remove() asked behind it goes now, as one asked from here on does: it may be
+  // what makes the room. At its end the piece is tried again, then the next one goes.
+  var i = 1;
+  while (i < queue.length && !sb.updating) {
+    if (!queue[i].frees) {
+      i++;
+      continue;
+    }
+    try {
+      queue.splice(i, 1)[0]();
+    } catch (e) {
+      log('held-back call failed', e && e.message);
+    }
+  }
+}
+
+function endWait(sb) {
+  sb[refused] = null;
+  delete sb.abort;
+}
 
 /**
  * What the player asks of a SourceBuffer while a trim of ours runs (an append,
@@ -146,9 +253,20 @@ function holdOnBuffer(sb, op) {
     var drain = function () {
       sb[trimming] = false;
       while (queue.length && !sb.updating) {
+        var waited = sb[refused];
+        if (waited) endWait(sb);
+        var call = queue.shift();
         try {
-          queue.shift()();
+          call();
+          // In at last, at a time the player does not know of: what it asks
+          // meanwhile is held back as during a trim.
+          if (waited) sb[trimming] = sb.updating;
         } catch (e) {
+          if (call.keep && e && e.name === 'QuotaExceededError') {
+            waitForRoom(sb, queue, call, e, drain);
+            break;
+          }
+          // Any other error the player hears by itself, at its next call.
           log('held-back call failed', e && e.message);
         }
       }
@@ -293,7 +411,15 @@ function patchAppend(sb) {
   var origAppend = proto.appendBuffer;
   proto.appendBuffer = function (data) {
     var self = this;
-    if (holdOnBuffer(self, function () { origAppend.call(self, data); })) return;
+    if (self[refused] && !self.updating) self[refused].retry();
+    if (self[refused]) throw self[refused].error;
+    var append = function () { origAppend.call(self, data); };
+    var own = false;
+    append.keep = function () {
+      if (!own) data = copyOf(data);
+      own = true;
+    };
+    if (holdOnBuffer(self, append)) return;
     self[trimming] = false;
     return origAppend.call(self, data);
   };
@@ -303,8 +429,11 @@ function patchAppend(sb) {
   if (typeof origRemove === 'function') {
     proto.remove = function (start, end) {
       var self = this;
-      if (holdOnBuffer(self, function () { origRemove.call(self, start, end); })) return;
-      return origRemove.call(self, start, end);
+      var remove = function () { return origRemove.call(self, start, end); };
+      remove.frees = true;
+      // Not behind an append that waits for room: this may be what makes it.
+      if (!self[refused] && holdOnBuffer(self, remove)) return;
+      return remove();
     };
   }
 
@@ -341,11 +470,11 @@ function tick() {
     if (ms.readyState !== 'open') continue;
 
     var now = currentTimeFor(ms);
-    if (now <= RETAIN_BEHIND_SECS) continue;
-
     var buffers = ms.sourceBuffers;
     for (var j = 0; j < buffers.length; j++) {
-      trimSourceBuffer(buffers[j], now, seekWait);
+      var waiting = buffers[j][refused];
+      if (waiting && !buffers[j].updating) waiting.retry();
+      if (now > RETAIN_BEHIND_SECS) trimSourceBuffer(buffers[j], now, seekWait);
     }
   }
 }
@@ -366,15 +495,28 @@ export function initBufferLimit(options) {
   var origAdd = MediaSource.prototype.addSourceBuffer;
   MediaSource.prototype.addSourceBuffer = function (mime) {
     var sb = origAdd.call(this, mime);
-    if (mediaSources.indexOf(this) === -1) mediaSources.push(this);
+    var ms = this;
+    if (mediaSources.indexOf(ms) === -1) mediaSources.push(ms);
     patchAppend(sb);
+    // A trim that waits for the end of a segment. Added before the player has the
+    // buffer, so that it runs before the player sends the next segment from its own
+    // updateend listener; that one is held back then, as during any trim. Not on a
+    // source that has ended meanwhile: a trim would open it again. Without a listener
+    // it is left to the next round: an error here would leave the player no buffer.
+    if (typeof sb.addEventListener === 'function') {
+      sb.addEventListener('updateend', function () {
+        if (typeof sb[segmentSince] !== 'number' || ms.readyState !== 'open') return;
+        trimSourceBuffer(sb, currentTimeFor(ms), waitsForSeek(ms));
+      });
+    }
     return sb;
   };
 
   // On-device verification: run __foxtendedBufferStats() in the console while a
   // video plays. `behind` should hold near RETAIN_BEHIND_SECS instead of
   // climbing with playback position. `skippedTrims` counts the trims left out
-  // because the video was seeking.
+  // because the video was seeking, `segmentWaits` those that waited for the end of
+  // a segment, `refusals` the held-back appends the TV had no room for at first.
   window.__foxtendedBufferStats = function () {
     var out = [];
     for (var i = 0; i < mediaSources.length; i++) {
@@ -392,7 +534,9 @@ export function initBufferLimit(options) {
           behind: +(now - b.start(0)).toFixed(1),
           ahead: +(b.end(b.length - 1) - now).toFixed(1),
           seeking: isSeeking(ms),
-          skippedTrims: sb[skippedTrims] || 0
+          skippedTrims: sb[skippedTrims] || 0,
+          segmentWaits: sb[segmentWaits] || 0,
+          refusals: sb[refusals] || 0
         });
       }
     }
