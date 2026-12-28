@@ -104,7 +104,8 @@ const channelPage = (id) => ({
   }
 });
 
-function boot(cfg, early) {
+// `parsed(data)`: gets what the page's own JSON.parse gives, before the hook does.
+function boot(cfg, early, parsed) {
   let nativeParse;
   const { win, errors } = bootPage({
     // The webOS 23 user agent in both runs.
@@ -120,7 +121,10 @@ function boot(cfg, early) {
       if (early) w.pendingEarlyBrowse = w.Promise.resolve({ response: w.JSON.parse(w.JSON.stringify(early)) });
     },
     fetch: () => Promise.reject(new Error('offline')),
-    beforeEval: (w) => { nativeParse = w.JSON.parse; }
+    beforeEval: (w) => {
+      nativeParse = w.JSON.parse;
+      if (parsed) w.JSON.parse = (text, reviver) => parsed(nativeParse(text, reviver));
+    }
   });
   return { win, errors, nativeParse };
 }
@@ -347,6 +351,54 @@ const playlistPage = (ids) => ({
   }
 });
 
+// What the walk goes into. A tile's long-press menu (onLongPressCommand, a
+// lockup's onLongPress) holds no preview, and the menus of a search's answer
+// (2026-12-27) hold 5,431 of its 12,094 objects.
+async function walk() {
+  const menu = (id) => ({
+    showMenuCommand: {
+      contentId: id, menu: { menuRenderer: { items: [{ menuNavigationItemRenderer: { navigationEndpoint: { watchEndpoint: { videoId: id } } } }] } }
+    }
+  });
+  const items = () => [
+    { tileRenderer: { contentId: 'aaaaaaaaaa1', onSelectCommand: { watchEndpoint: { videoId: 'aaaaaaaaaa1' } }, onLongPressCommand: menu('aaaaaaaaaa1'), onFocusCommand: { startInlinePlaybackCommand: command('aaaaaaaaaa1', 39000, true) } } },
+    null, 'text', 7, [[{ onFocusCommand: { startInlinePlaybackCommand: command('aaaaaaaaaa2', 39000, true) } }]], [], {},
+    { tileRenderer: { onLongPressCommand: null, onFocusCommand: { startInlinePlaybackCommand: command('aaaaaaaaaa3', 39000, true) } } },
+    {
+      lockupViewModel: {
+        contentId: 'aaaaaaaaaa4', rendererContext: {
+          commandContext: { onLongPress: { innertubeCommand: menu('aaaaaaaaaa4') }, onTap: { innertubeCommand: { watchEndpoint: { videoId: 'aaaaaaaaaa4' } } } },
+          focusContext: { onFocus: { innertubeCommand: { startInlinePlaybackCommand: command('aaaaaaaaaa4', 39000, true) } } }
+        }
+      }
+    }
+  ];
+  // Each object says so when something goes through its keys.
+  const seen = [];
+  const watched = (node, name) => {
+    if (!node || typeof node !== 'object') return node;
+    for (const k of Object.keys(node)) watched(node[k], k);
+    if (!Array.isArray(node)) Object.defineProperty(node, 'seen', { enumerable: true, configurable: true, get() { seen.push(name); return true; } });
+    return node;
+  };
+  const { win, errors } = boot(ALL_OFF, null, (data) => (data && data.continuationContents ? watched(data, 'the answer') : data));
+  const got = win.JSON.parse(win.JSON.stringify({
+    responseContext: { _pad: pad }, frameworkUpdates: { entityBatchUpdate: { mutations: [] } }, continuationContents: { horizontalListContinuation: { items: items() } }
+  }));
+  const gone = seen.slice();
+  const times = (...names) => names.map((name) => gone.filter((x) => x === name).length).join();
+  t('the walk goes once through each preview command', times('startInlinePlaybackCommand') === '4', gone.join(' '));
+  t('...and through all else that can hold one',
+    times('the answer', 'frameworkUpdates', 'entityBatchUpdate', 'onSelectCommand', 'onTap', 'commandContext') === '1,1,1,1,1,1', gone.join(' '));
+  t('...not through the long-press menus',
+    times('onLongPressCommand', 'onLongPress', 'showMenuCommand', 'menuRenderer', 'navigationEndpoint') === '0,0,0,0,0', gone.join(' '));
+  // Null, text, numbers and lists in lists on the way change nothing in what comes out.
+  const want = JSON.stringify(items(), (k, v) => (k === 'autotransitionDelayMs' ? -1 : k === 'forceSeamlessAutotransition' ? false : v));
+  const out = JSON.stringify(got.continuationContents.horizontalListContinuation.items, (k, v) => (k === 'seen' ? undefined : v));
+  t('...and each preview is stopped, past null, text and lists in lists', out === want, out.slice(0, 600));
+  t('the walk: no page errors', errors.length === 0, errors.join(' | '));
+}
+
 // Previews Open the Video and Previews on Playlist Rows switched on.
 async function switches() {
   for (const on of [false, true]) {
@@ -440,6 +492,7 @@ async function switches() {
 
 run(async () => {
   await responses();
+  await walk();
   await switches();
   await mute();
 });

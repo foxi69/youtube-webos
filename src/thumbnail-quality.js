@@ -514,7 +514,13 @@ function upgradeItem(item) {
 
   changed += upgradeContainer(item.previewButtonRenderer?.thumbnail);
   changed += upgradeContainer(item.pivotVideoRenderer?.thumbnail);
-  changed += upgradeContainer(item.lockupViewModel?.contentImage?.thumbnailViewModel?.image);
+  const lockup = item.lockupViewModel;
+  const picture = lockup?.contentImage;
+  changed += upgradeContainer(picture?.thumbnailViewModel?.image);
+  // A playlist's, drawn as the top one of a stack.
+  changed += upgradeContainer(picture?.collectionThumbnailViewModel?.primaryThumbnail?.thumbnailViewModel?.image);
+  // Its long-press menu has a copy of its own, as a tile's.
+  changed += upgradeContainer(lockup?.rendererContext?.commandContext?.onLongPress?.innertubeCommand?.showMenuCommand?.thumbnail);
   // Legacy renderers — not produced by current tvhtml5 builds, but free.
   changed += upgradeContainer(item.gridVideoRenderer?.thumbnail);
   changed += upgradeContainer(item.compactVideoRenderer?.thumbnail);

@@ -8,7 +8,7 @@ import { emptyUrl } from './hooks/empty-url.js';
 import { isSearchFiltered } from './hooks/json-stringify';
 import { upgradeResponseThumbnails } from './thumbnail-quality.js';
 import { raiseRowsAhead } from './rows-ahead.js';
-import { itemTitle, itemChannel, itemDurationSeconds, itemWatchedPercent, itemAgeDays, namedPage, keepsWatchedVideos, playingPlaylistId, isMixItem } from './feed-filters.js';
+import { textOf, shownTitle, itemChannel, itemDurationSeconds, itemWatchedPercent, itemAgeDays, itemHandle, namedPage, pageChannel, isSameChannel, isLiveGame, keepsWatchedVideos, playingPlaylistId, isMixId, isMixItem } from './feed-filters.js';
 import { extendLongPressMenu, queueShelf } from './long-press-menu.js';
 import { noteQueuePlayability } from './video-queue.js';
 import { noteLiveStart } from './live-start.js';
@@ -48,15 +48,18 @@ const UI_STRINGS = {
   SHORTS_TITLE: 'Shorts'
 };
 
-// The shelves removed by their title. The TV sends the title in the account's
-// language and these shelves carry no language-independent marker that has
-// been seen in a response, so each language needs its exact title here
-// (NicholasBly/youtube-webos#101); English and Hungarian are confirmed.
-// Compared trimmed and lower-cased.
+// The shelves removed by their title, on any page. The TV sends the title in
+// the account's language (NicholasBly/youtube-webos#101); English and Hungarian
+// are confirmed. Compared trimmed and lower-cased. In any language, the Most
+// relevant one is told by its place on Subscriptions (leadShelfOf), the live
+// games by their tiles on Home and Gaming (isLiveGamesShelf).
 const SHELF_TITLES = {
   TOP_LIVE_GAMES: new Set(['top live games', 'népszerű élő játékok']),
   MOST_RELEVANT: new Set(['most relevant', 'legrelevánsabb'])
 };
+
+// Home, Gaming, and the channel YouTube has for Gaming.
+const LIVE_GAMES_PAGES = /^(?:FEtopics(?:_gaming)?|FEwhat_to_watch|UCOpNcN46UbXVtpKMrmU4Abg)$/;
 
 const YT_CONSTANTS = {
   SHELF_TYPE_SHORTS: 'TVHTML5_SHELF_RENDERER_TYPE_SHORTS',
@@ -153,13 +156,19 @@ const ATTRIBUTED_WORK_RE = new RegExp(`[\\u200B\\u200C\\u2060\\uFEFF]|(${EMOJI_R
 // ASCII character (& in a URL) does not match.
 const ESCAPED_EMOJI_RE = /\\u(?:00[aA][9eE]|2[0-9a-fA-F]{3}|3[0-2][0-9a-fA-F]{2}|[dD][89abAB][0-9a-fA-F]{2}|[fF][eE][fF][fF])/;
 
+// Asked of a whole response before NEEDS_TEXT_WORK_RE, a quarter of its time:
+// (c), (R) and all from U+2000 on, but for the dashes, quotes, bullet and
+// ellipsis that most responses hold.
+const MAYBE_EMOJI_RE = /[\u00A9\u00AE\u2000-\u2012\u2015-\u2017\u201A\u201B\u201E-\u2021\u2023-\u2025\u2027-\uFFFF]/;
+
 /**
  * Whether the JSON text can hold anything the emoji walk would change: one
  * native scan of the text, so the walk over every item of a response (the
  * most expensive pass on webOS 3 and 4) is skipped for the ones without.
  */
 function mayNeedEmojiWork(text) {
-  return NEEDS_TEXT_WORK_RE.test(text) || ESCAPED_EMOJI_RE.test(text);
+  return (MAYBE_EMOJI_RE.test(text) && NEEDS_TEXT_WORK_RE.test(text)) ||
+    (text.indexOf('\\u') !== -1 && ESCAPED_EMOJI_RE.test(text));
 }
 
 // A trackingParams value is an opaque token without quotes or escapes; one
@@ -319,11 +328,20 @@ const cfgFlags = {
 // they were watched keep them (keepsWatchedVideos).
 let hideWatchedHere = false;
 // Set per response too: the playlist the video under the player plays from,
-// whose row the age, repeat and watched filters leave whole (processSectionListOptimized).
+// whose row the filters leave whole (processSectionListOptimized).
 let playlistHere = null;
 // Also per response: the age and repeat filters leave those pages and search
 // alone.
 let listsFilterHere = false;
+// And per response: the first list of the Subscriptions page is still to come (leadShelfOf).
+let leadShelfHere = false;
+// And per response: the channel whose own page it is of, if any. Blocked Channels leaves that one's videos there.
+let ownChannelHere;
+// And per response: whether its videos are a playlist's own, on its page (in both its layouts) or in
+// its row under the player. Blocked Channels leaves those.
+let inPlaylistHere = false;
+// And per response: its row of live games is to go (isLiveGamesShelf).
+let liveGamesHere = false;
 // The repeats are counted within one answer, on Home and its topics over every
 // part the page comes in: its further rows are answers of their own, also when
 // YouTube shows it again from its own store (webOS 26, 2026-12-22). Another page
@@ -688,7 +706,8 @@ function walkAndProcess(obj, maxDepth, currentDepth = 0) {
     // without allocating an array at every node of the response tree.
     for (const k in obj) {
       const v = obj[k];
-      if (v && typeof v === 'object') walkAndProcess(v, maxDepth, nextDepth);
+      // A list of pictures holds addresses and sizes only.
+      if (v && typeof v === 'object' && k !== 'thumbnails') walkAndProcess(v, maxDepth, nextDepth);
     }
   }
 }
@@ -819,8 +838,10 @@ function hookedParse(text, reviver) {
   // Guards ordered cheapest-first. YouTube parses thousands of small blobs
   // (localStorage reads, config, per-tile metadata) and none of them can be a
   // filterable response, so those calls must cost as close to nothing as
-  // possible on top of the native parse.
-  if (typeof text !== 'string' || text.length < 500) {
+  // possible on top of the native parse. The limit is this low because answers
+  // come without indents (player-animation.js): the one that says a video
+  // cannot play is only a few hundred characters long.
+  if (typeof text !== 'string' || text.length < 200) {
     return origParse.call(this, text, reviver);
   }
   return parseAndFilter(this, text, reviver);
@@ -883,16 +904,15 @@ export function filterParsedResponse(data) {
   if (!isHooked || !data || typeof data !== 'object') return false;
   if (data.responseContext === undefined && data.continuationContents === undefined) return false;
   if (data.botguardData) return false;
-  let text;
-  try {
-    // For the checks that look at the text: its size, and whether it has an emoji in it.
-    text = JSON.stringify(data);
-  } catch {
-    return false;
-  }
-  if (typeof text !== 'string') return false;
-  filterSafely(data, text);
+  // Its text is gone. Making it again takes several times what the checks on it
+  // save, and that while the page starts: they take null for "can be".
+  filterSafely(data, null);
   return true;
+}
+
+/** Whether a response can hold a key: its text does, or it has none (filterParsedResponse). */
+function canHold(text, key) {
+  return text === null || text.indexOf(key) !== -1;
 }
 
 function filterResponse(data, text) {
@@ -909,11 +929,11 @@ function filterResponse(data, text) {
   // One native search of the text per switch that wants the walk: only a
   // response with previews, or with rows that grow, has these. A playlist page is walked whatever its
   // preview commands hold.
-  if ((cfgFlags.stopSeamless && text.indexOf(AUTOTRANSITION_KEY) !== -1) ||
-    (cfgFlags.stopAutoOpen && text.indexOf(INLINE_PLAYBACK_KEY) !== -1) ||
-    (cfgFlags.dropPlaylistPreviews && text.indexOf(PLAYLIST_LIST_KEY) !== -1) ||
-    (cfgFlags.keepRowSize && text.indexOf(ENLARGE_KEY) !== -1) ||
-    (cfgFlags.continuePreviews && BLOCK_ADOPTION_RE.test(text)))
+  if ((cfgFlags.stopSeamless && canHold(text, AUTOTRANSITION_KEY)) ||
+    (cfgFlags.stopAutoOpen && canHold(text, INLINE_PLAYBACK_KEY)) ||
+    (cfgFlags.dropPlaylistPreviews && canHold(text, PLAYLIST_LIST_KEY)) ||
+    (cfgFlags.keepRowSize && canHold(text, ENLARGE_KEY)) ||
+    (cfgFlags.continuePreviews && (text === null || BLOCK_ADOPTION_RE.test(text))))
     fixPreviewCommands(data, cfgFlags);
   // Audio-Only Mode streaming the sound alone, whatever else is on.
   if (streamsAudioOnly()) makeAudioOnly(data);
@@ -922,11 +942,19 @@ function filterResponse(data, text) {
   // The legacy emoji fix walks every item it filters; a text without an
   // emoji in it is filtered with the fix left out (one native scan of the
   // text instead). (From mirijanristic's fork.)
-  const flags = cfgFlags.enableLegacyEmojiFix && !mayNeedEmojiWork(text) ? cfgFlagsNoEmoji : cfgFlags;
+  const flags = cfgFlags.enableLegacyEmojiFix && text !== null && !mayNeedEmojiWork(text) ? cfgFlagsNoEmoji : cfgFlags;
   hideWatchedHere = flags.hideWatched && !keepsWatchedVideos(data);
   listsFilterHere = (flags.maxAgeDays || flags.hideDuplicates) && responseType !== 'SEARCH' &&
     !isSearchPage() && !keepsWatchedVideos(data);
-  playlistHere = listsFilterHere || hideWatchedHere ? playingPlaylistId(data) : null;
+  playlistHere = playingPlaylistId(data);
+  leadShelfHere = flags.removeMostRelevant && !!data.contents && namedPage(data) === 'FEsubscriptions';
+  // Whatever is blocked: a channel can be blocked later, on its page.
+  ownChannelHere = pageChannel(data);
+  inPlaylistHere = namedPage(data).indexOf('VL') === 0;
+  // A long playlist's row comes in parts (seen as a guest, 2026-12-28): 20 videos
+  // around the one playing, the others as the viewer goes along it.
+  if (playlistHere !== null && playsFrom(data.continuationContents?.horizontalListContinuation?.items, playlistHere)) leavePlaylistWhole();
+  liveGamesHere = flags.removeTopLiveGames && LIVE_GAMES_PAGES.test(namedPage(data));
   // A part that names a page is a late one of the page before the search.
   searchDateHere = flags.searchTooOldDays && isSearchFiltered() &&
     (responseType === 'SEARCH' || (responseType === 'CONTINUATION' && isSearchPage() && !namedPage(data)));
@@ -949,13 +977,13 @@ function filterResponse(data, text) {
   } else if (responseType === 'ACTION' || responseType === 'PLAYER') {
     if (DEBUG) debugLog(`Schema Match: [${responseType}]`);
     applySchemaFilters(data, responseType, flags);
-  } else if (fallbackFiltersEnabled && text.length > 10000 && !Array.isArray(data)) {
-    if (DEBUG) logSchemaMiss(data, text.length);
+  } else if (fallbackFiltersEnabled && (text === null || text.length > 4000) && !Array.isArray(data)) {
+    if (DEBUG) logSchemaMiss(data, text === null ? 'unknown' : text.length);
     applyFallbackFilters(data, flags);
   } else if ((flags.removeGlobalShorts || flags.removeLiveVideos) && !Array.isArray(data)) {
     // The guide arrives in its own small response, which matches no content
-    // schema and is under the fallback's size threshold - so without this it
-    // was never looked at. removeBlockedNavEntries() early-returns when the
+    // schema and can be under the fallback's size threshold - so without this
+    // it was never looked at. removeBlockedNavEntries() early-returns when the
     // settings are off, and its search is depth-bounded.
     removeBlockedNavEntries(data, flags.removeGlobalShorts, flags.removeLiveVideos);
   }
@@ -988,7 +1016,12 @@ function detectResponseType(data) {
 }
 
 function applySchemaFilters(data, responseType, config) {
-  removeBlockedNavEntries(data, config.removeGlobalShorts, config.removeLiveVideos);
+  // Only a page has tabs, and the left menu comes in an answer of its own: of no
+  // type (filterResponse), or an ACTION should it bring actions, as any can. The
+  // search would go through all others for nothing.
+  if (responseType === 'BROWSE_TABS' || responseType === 'HOME_BROWSE' || responseType === 'ACTION') {
+    removeBlockedNavEntries(data, config.removeGlobalShorts, config.removeLiveVideos);
+  }
   const schema = SCHEMA_REGISTRY.paths[responseType];
   switch (responseType) {
     case 'SHORTS_SEQUENCE':
@@ -998,7 +1031,14 @@ function applySchemaFilters(data, responseType, config) {
         const entries = getByPath(data, schema.listPath);
         if (Array.isArray(entries)) {
           const oldLen = entries.length;
+          // The player goes on to a Short it has, and asks for more after
+          // that: where all of them would go, the first stays.
+          const first = entries.find((entry) => entry?.command && !isReelAd(entry));
           filterItemsOptimized(entries, config);
+          if (first && entries.length === 0) {
+            entries.push(first);
+            if (config.enableLegacyEmojiFix) findAndProcessText(first, 20);
+          }
           if (DEBUG && entries.length !== oldLen) debugLog(`SHORTS_SEQUENCE: Removed ${oldLen - entries.length} items`);
         }
       }
@@ -1058,12 +1098,14 @@ function applySchemaFilters(data, responseType, config) {
     case 'NEXT':
       if (config.enableAdBlock) {
         if (responseType === 'PLAYER') removePlayerAdsOptimized(data);
-        removePaidPromotion(data);
         let overlay = getByPath(data, schema?.overlayPath);
-        if (!overlay) {
+        // Only the watch page's answer has one, and videos beside the player: a
+        // player answer is searched for neither.
+        if (!overlay && responseType === 'NEXT') {
           overlay = findObjects(data, ['playerOverlayRenderer'], 8).playerOverlayRenderer;
           if (DEBUG && overlay) debugLog(`${responseType}: Path failed, found overlay via fallback`);
         }
+        removePaidPromotion(data, overlay);
         if (overlay?.timelyActionRenderers) {
           delete overlay.timelyActionRenderers;
           if (DEBUG) debugLog(`${responseType}: Removed timelyActionRenderers (QR Code)`);
@@ -1089,8 +1131,8 @@ function applySchemaFilters(data, responseType, config) {
       // own (AI Videos: Remove, Remove Shorts and the Live / Upcoming /
       // Members-only badges were missing, so they did nothing there unless a
       // feed filter was on as well).
-      if (config.enableAdBlock || config.feedFilters || config.decorateItems ||
-        config.removeAiVideos || config.removeGlobalShorts || config.removeMixes || config.badgeMask) {
+      if (responseType === 'NEXT' && (config.enableAdBlock || config.feedFilters || config.decorateItems ||
+        config.removeAiVideos || config.removeGlobalShorts || config.removeMixes || config.badgeMask)) {
         let pivotContents = getByPath(data, schema?.pivotPath);
         if (!pivotContents) {
           pivotContents = findObjects(data, ['pivot'], 8).pivot?.sectionListRenderer?.contents;
@@ -1134,11 +1176,24 @@ function filterContinuation(data, config) {
   // The whole continuation is walked for emoji at the end, once, so the
   // filters below skip their own per-item walk.
   const walksAfter = !!config.enableLegacyEmojiFix;
-  processSectionListOptimized(getByPath(data, schema.sectionPath), config, 'CONTINUATION (Section)', walksAfter);
+  const rows = getByPath(data, schema.sectionPath);
+  // More of a search's row comes as a section list with that one shelf in it.
+  const searchRow = rows?.length === 1 && isSearchPage() && !namedPage(data) ? rows[0] : null;
+  const row = searchRow ? searchRow.shelfRenderer?.content?.horizontalListRenderer : data.continuationContents?.horizontalListContinuation;
+  const had = row?.items?.length;
+  processSectionListOptimized(rows, config, 'CONTINUATION (Section)', walksAfter);
   processSectionListOptimized(getByPath(data, schema.tvSurfacePath), config, 'CONTINUATION (TV Surface)', walksAfter);
   filterListLogged(getByPath(data, schema.tvSurfaceGridPath), config, 'CONTINUATION (TV Surface Grid)', walksAfter);
   filterListLogged(getByPath(data, schema.gridPath), config, 'CONTINUATION (Grid)', walksAfter);
   filterListLogged(getByPath(data, schema.horizontalPath), config, 'CONTINUATION (Horizontal)', walksAfter);
+  // YouTube takes a part with no item for the end of its row and asks for no
+  // more (build of 2026-12). One the filters emptied gets an item of YouTube's
+  // own that draws nothing and takes no focus: the row then asks for the next
+  // part, three times running at most.
+  if (had && !row.items.length && row.continuations?.some((c) => c?.nextContinuationData)) {
+    row.items.push({ counterfactualRenderer: {} });
+    if (searchRow) rows[0] = searchRow;
+  }
   decoratePlaylistRows(data.continuationContents?.playlistVideoListContinuation, config);
   if (walksAfter && data.continuationContents) findAndProcessText(data.continuationContents, 20);
 }
@@ -1291,9 +1346,29 @@ function processActions(actions, config, skipEmoji) {
   }
 }
 
+/** A shelf's title, or '': its own, its header's or its chips', as YouTube's app reads it, or the one in the header's avatar lockup. */
 function getShelfTitleOptimized(shelf) {
-  if (!shelf) return '';
-  return shelf.title?.runs?.[0]?.text || shelf.title?.simpleText || shelf.headerRenderer?.shelfHeaderRenderer?.avatarLockup?.avatarLockupRenderer?.title?.runs?.[0]?.text || '';
+  const header = shelf.headerRenderer?.shelfHeaderRenderer;
+  return textOf(shelf.title) || textOf(header?.title) || textOf(shelf.headerRenderer?.chipCloudRenderer?.title) ||
+    textOf(header?.avatarLockup?.avatarLockupRenderer?.title) || '';
+}
+
+/** Whether a shelf is a row of Shorts: by its type (a grid of them has one of its own), or its title. */
+function isShortsShelf(shelf) {
+  return String(shelf.tvhtml5ShelfRendererType).indexOf(YT_CONSTANTS.SHELF_TYPE_SHORTS) === 0 || getShelfTitleOptimized(shelf) === UI_STRINGS.SHORTS_TITLE;
+}
+
+/**
+ * The "Most relevant" row in the first list of Subscriptions, whatever its
+ * language, or null: the first row that is not Shorts, where it has a title and
+ * the next has none (the newest videos come in rows without one).
+ */
+function leadShelfOf(contents) {
+  const shelves = contents.map((entry) => entry && entry.shelfRenderer).filter((shelf) => shelf && !isShortsShelf(shelf));
+  if (shelves.length < 2 || !shelves[0].content?.horizontalListRenderer) return null;
+  // A lockup can have its title in parts, which are not read here.
+  const titled = getShelfTitleOptimized(shelves[1]) || shelves[1].headerRenderer?.shelfHeaderRenderer?.avatarLockup;
+  return getShelfTitleOptimized(shelves[0]) && !titled ? shelves[0] : null;
 }
 
 /**
@@ -1429,6 +1504,12 @@ function isShortsItem(item) {
   return !!(item.reelItemRenderer || item.contentType === YT_CONSTANTS.CONTENT_TYPE_SHORTS || item.onSelectCommand?.reelWatchEndpoint);
 }
 
+/** The tile at the foot of a channel that opens its Shorts, by its icon: its name is in the viewer's language. */
+function isShortsPageTile(item) {
+  const name = item.tileRenderer?.header?.tileHeaderRenderer?.thumbnailOverlays?.[0]?.tileMetadataRenderer;
+  return !!name && String(name.lines?.[0]?.lineRenderer?.items?.[0]?.lineItemRenderer?.icon?.iconType).indexOf('SHORTS') !== -1;
+}
+
 /**
  * Whether an item (a tile, a lockup, a nudge) goes under the flags: the one
  * rule for items in a shelf, in a grid or continuation, and bare in a section
@@ -1438,7 +1519,7 @@ function isShortsItem(item) {
 function shouldDropItem(item, config) {
   if (!item || typeof item !== 'object') return false;
   if (config.enableAdBlock && (hasAdRenderer(item) || isReelAd(item))) return true;
-  if (config.removeGlobalShorts && isShortsItem(item)) return true;
+  if (config.removeGlobalShorts && (isShortsItem(item) || isShortsPageTile(item))) return true;
   if (config.removeMixes && isMixItem(item)) return true;
   // AI Videos: Remove: only videos ai-content-filter.js already found labelled "AI".
   if (config.removeAiVideos && isAiVideoStored(extractAiVideoId(item))) return true;
@@ -1459,7 +1540,7 @@ function countRepeatsIn(data, text) {
   const more = data.continuationContents || {};
   // Another tab of the page, or chips over a row, each with a list of its own:
   // a part after it can be of another list than the one shown.
-  if (more.tvSurfaceContentContinuation || text.indexOf('"chipCloudRenderer"') !== -1) {
+  if (more.tvSurfaceContentContinuation || (text === null ? JSON.stringify(data) : text).indexOf('"chipCloudRenderer"') !== -1) {
     seenOn.delete(page);
     return;
   }
@@ -1510,10 +1591,10 @@ function containsAny(text, needles) {
  * item does not have never drops it.
  */
 function dropsByFeedFilters(item, config) {
-  if (config.blockedKeywords && containsAny(itemTitle(item), config.blockedKeywords)) return true;
-  if (config.blockedChannels) {
-    const channel = itemChannel(item);
-    if (channel && config.blockedChannels.indexOf(channel.toLowerCase()) !== -1) return true;
+  if (config.blockedKeywords && containsAny(shownTitle(item), config.blockedKeywords)) return true;
+  if (config.blockedChannels && !inPlaylistHere) {
+    const channel = (itemChannel(item, isShortsItem(item)) || '').toLowerCase();
+    if (channel && config.blockedChannels.indexOf(channel) !== -1 && !isSameChannel(ownChannelHere, channel, itemHandle(item))) return true;
   }
   if (config.minLengthSeconds) {
     const seconds = itemDurationSeconds(item);
@@ -1531,7 +1612,7 @@ function dropsByFeedFilters(item, config) {
 function decorateItem(item, config) {
   if (!item || typeof item !== 'object') return;
   if (item.clusterShelfRenderer) decorateClusterShelf(item.clusterShelfRenderer, config);
-  else if (config.extendLongPress) extendLongPressMenu(item);
+  else if (config.extendLongPress) extendLongPressMenu(item, inPlaylistHere);
 }
 
 /**
@@ -1566,8 +1647,20 @@ function itemWatchEndpoint(item) {
 
 /** Whether a row under the player lists the playlist the video plays from. */
 function isPlaylistRow(entry, playlistId) {
-  const shelf = entry && entry.shelfRenderer;
-  const items = shelf?.content?.horizontalListRenderer?.items;
+  return playsFrom(entry?.shelfRenderer?.content?.horizontalListRenderer?.items, playlistId);
+}
+
+/**
+ * The row of the playlist being played is the playlist: the age, repeat, watched
+ * and channel filters leave it whole, as the playlist's own page does (the others
+ * still apply). A Mix is YouTube's own pick: a blocked channel goes from its row.
+ */
+function leavePlaylistWhole() {
+  listsFilterHere = hideWatchedHere = false;
+  inPlaylistHere = !isMixId(playlistHere);
+}
+
+function playsFrom(items, playlistId) {
   if (!Array.isArray(items)) return false;
   for (let i = 0; i < items.length; i++) {
     if (itemWatchEndpoint(items[i])?.playlistId === playlistId) return true;
@@ -1600,16 +1693,27 @@ function hideRecommendedVideos(data, schema) {
   delete list.continuations;
 }
 
-/** Whether a whole shelf goes: the Shorts shelf by type or title, the titled shelves. */
+/**
+ * The row of live games on Home and Gaming, whatever its language: every tile
+ * is one. A game's own page has a row of its maker's other games. That page is
+ * left alone, and most of those games nobody streams.
+ */
+function isLiveGamesShelf(shelf) {
+  const items = shelf.content?.horizontalListRenderer?.items;
+  return Array.isArray(items) && items.length > 0 && items.every(isLiveGame);
+}
+
+/** Whether a whole shelf goes: the Shorts shelf by type or title, the live games by their tiles, the titled shelves. */
 function shouldDropShelf(shelf, config) {
   const { removeGlobalShorts, removeTopLiveGames, removeMostRelevant } = config;
   if (removeGlobalShorts && shelf.tvhtml5ShelfRendererType === YT_CONSTANTS.SHELF_TYPE_SHORTS) return true;
   if (!removeGlobalShorts && !removeTopLiveGames && !removeMostRelevant) return false;
+  if (liveGamesHere && isLiveGamesShelf(shelf)) return true;
   const title = getShelfTitleOptimized(shelf);
   if (removeGlobalShorts && title === UI_STRINGS.SHORTS_TITLE) return true;
-  if (!title || typeof title !== 'string' || (!removeTopLiveGames && !removeMostRelevant)) return false;
+  if (!title || (!removeTopLiveGames && !removeMostRelevant)) return false;
   // Once per shelf, and only with one of the two filters on.
-  const key = title.trim().toLowerCase();
+  const key = title.toLowerCase();
   return (removeTopLiveGames && SHELF_TITLES.TOP_LIVE_GAMES.has(key)) ||
     (removeMostRelevant && SHELF_TITLES.MOST_RELEVANT.has(key));
 }
@@ -1660,6 +1764,8 @@ function processSectionListOptimized(contents, config, contextName = '', skipEmo
   if (!enableLegacyEmojiFix && !anyItemCheck(config)) return;
   const initialCount = contents.length;
   let writeIdx = 0;
+  const leadShelf = leadShelfHere ? leadShelfOf(contents) : null;
+  leadShelfHere = false;
 
   // Hide Repeated Videos: the playlist's row stays whole, but its videos are
   // on the page first, wherever the row sits, so a recommendation of one of
@@ -1680,14 +1786,12 @@ function processSectionListOptimized(contents, config, contextName = '', skipEmo
       // Kept as sent.
     } else if (item.shelfRenderer) {
       const shelf = item.shelfRenderer;
-      // The row of the playlist being played is the playlist: the age, repeat
-      // and watched filters leave it whole, as the playlist's own page does
-      // (the others still apply).
       const wholeRow = playlistHere !== null && isPlaylistRow(item, playlistHere);
       const listsFilter = listsFilterHere;
       const hideWatched = hideWatchedHere;
-      if (wholeRow) listsFilterHere = hideWatchedHere = false;
-      if (shouldDropShelf(shelf, config)) keepItem = false;
+      const inPlaylist = inPlaylistHere;
+      if (wholeRow) leavePlaylistWhole();
+      if (shelf === leadShelf || shouldDropShelf(shelf, config)) keepItem = false;
       // A shelf we emptied has to go with its items. Left in place it still
       // has a title and a content box, so the app renders the header plus a
       // <ytlr-ghost-surface> of skeleton tiles and waits forever for content
@@ -1701,6 +1805,7 @@ function processSectionListOptimized(contents, config, contextName = '', skipEmo
       }
       listsFilterHere = listsFilter;
       hideWatchedHere = hideWatched;
+      inPlaylistHere = inPlaylist;
     } else if (filterSectionItemLists(item, config) === 0) {
       // A bare grid or horizontal list keeps its (filtered) place, and with
       // it its continuation; anything else is an item of its own.
@@ -1836,13 +1941,20 @@ function removeYouThere(data) {
 }
 
 /**
- * The "Includes paid promotion" banner over the start of a video. The shopping
- * and merch QR codes are timelyActionRenderers, removed with the overlay above.
- * (From MickLesk's fork; webosbrew/youtube-webos#340.)
+ * The "Includes paid promotion" banner over the start of a video, which YouTube
+ * takes from the player's answer or from the overlay in the watch page's. The
+ * shopping and merch QR codes are timelyActionRenderers, removed with the overlay
+ * above. (From MickLesk's fork; webosbrew/youtube-webos#340.)
  */
-function removePaidPromotion(data) {
+function removePaidPromotion(data, overlay) {
   if (data.paidContentOverlay) delete data.paidContentOverlay;
   if (data.playerResponse && data.playerResponse.paidContentOverlay) delete data.playerResponse.paidContentOverlay;
+  // YouTube's own notice for a video made with AI comes in the overlay as the
+  // same kind, and stays: it opens the description at "How this was made".
+  const notice = overlay?.playerDisclosure?.paidContentOverlayRenderer;
+  const opens = notice?.navigationEndpoint?.showEngagementPanelEndpoint?.engagementPanelExtras
+    ?.sectionListEngagementPanelExtras?.scrollToItemSectionIdentifier;
+  if (notice && !/^how-this-was-made/.test(opens)) delete overlay.playerDisclosure;
 }
 
 /**
@@ -2081,7 +2193,8 @@ function dropFormats(formats, shouldDrop, fits) {
 // screen ("adoption"). It does so only where the preview's data does not say
 // blockAdoption, and the server says it to TVs, so OK on a playing preview
 // stops it and loads the video again. The flag is cleared wherever the
-// response has it, however deep: where it sits is not in any schema here.
+// response has it, however deep, but in a long-press menu: where it sits is
+// not in any schema here.
 // (From Zucchiniii's fork, fork watch #139.)
 //
 // Previews on Playlist Rows, off by default. A playlist page (Watch Later and
@@ -2120,12 +2233,12 @@ function dropFocusPreview(renderer) {
 }
 
 function fixPreviewCommands(data, flags) {
-  // Flat queue, as in findObjects: [obj, depth, obj, depth, ...]
-  const queue = [data, 0];
-  let idx = 0;
-  while (idx < queue.length) {
-    const obj = queue[idx++];
-    const depth = queue[idx++];
+  // A flat stack, [obj, depth, obj, depth, ...]. An object still comes before
+  // what is in it, so a command dropped from a renderer is not gone through.
+  const stack = [data, 0];
+  while (stack.length) {
+    const depth = stack.pop();
+    const obj = stack.pop();
     const playlist = flags.dropPlaylistPreviews && (obj.playlistVideoListRenderer || obj.playlistVideoListContinuation);
     if (playlist && Array.isArray(playlist.contents)) {
       for (const row of playlist.contents) dropFocusPreview(row && row.tileRenderer);
@@ -2141,9 +2254,18 @@ function fixPreviewCommands(data, flags) {
       }
     }
     if (depth >= PREVIEW_MAX_DEPTH) continue;
+    // for...in on a list is several times slower in new engines.
+    if (Array.isArray(obj)) {
+      for (let i = 0; i < obj.length; i++) {
+        if (obj[i] && typeof obj[i] === 'object') stack.push(obj[i], depth + 1);
+      }
+      continue;
+    }
     for (const k in obj) {
       const val = obj[k];
-      if (val && typeof val === 'object') queue.push(val, depth + 1);
+      // A long-press menu (a tile's, a lockup's) holds no preview, and the menus
+      // of a search's answer hold nearly half of its objects.
+      if (val && typeof val === 'object' && k !== 'onLongPressCommand' && k !== 'onLongPress') stack.push(val, depth + 1);
     }
   }
 }

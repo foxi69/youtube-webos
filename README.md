@@ -286,7 +286,7 @@ Feature availability and behavior may differ between legacy webOS (3–6) and mo
 | **AI videos** | Videos YouTube itself labels as AI. Marked puts a badge on them. Hidden needs Ads set to Hidden. *Shown, Marked, Hidden* | Shown |
 | **Shorter than** | Takes out videos shorter than this. *1, 2, 3, 5, 10 or 20 minutes* | Off |
 | **Older than** | Takes out videos uploaded longer ago than this. *1 week, 1, 3 or 6 months, 1 or 2 years* | Off |
-| **Blocked channels** | Videos of these channels are taken out everywhere. | None |
+| **Blocked channels** | Videos of these channels are taken out everywhere but on the channel's own page and in playlists. | None |
 | **Words in the title** | Takes out videos with one of these words in the title. | None |
 
 Everything but *Marked* for AI videos needs **Ads** set to *Hidden*. **AI videos** set to *Hidden* takes a video out from the second time it is

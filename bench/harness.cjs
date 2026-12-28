@@ -442,11 +442,12 @@ let stepped = false;
 /**
  * From here on time moves only in wait() and until(), for the test and every
  * page booted after: no wait takes real time, and a slow machine changes
- * nothing. Call it once, before the first bootPage().
+ * nothing. Call it once, before the first bootPage(). `now`: the time it starts
+ * at, for a test that counts days.
  */
-function stepTime() {
+function stepTime(now = Date.now()) {
   stepped = true;
-  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now });
 }
 
 async function step(ms) {

@@ -41,5 +41,6 @@ export function extractAiVideoId(data) {
   if (data.tileRenderer) return idFromTile(data.tileRenderer);
   if (data.contentType && LOCKUP_VIDEO_TYPES.has(data.contentType)) return idFromLockup(data);
   if (data.contentType || data.onSelectCommand) return idFromTile(data);
-  return null;
+  // An entry of the Shorts player's list.
+  return commandVideoId(data.command);
 }

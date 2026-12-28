@@ -40,7 +40,7 @@ const { win } = bootPage({
                             horizontalListRenderer: {
                               items: [
                                 { adSlotRenderer: {} },
-                                { tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT' } },
+                                { tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT', metadata: { title: { simpleText: 'Fun \u{1F600}' } } } },
                                 { tileRenderer: { style: 'TILE_STYLE_YTLR_SHORTS' } }
                               ]
                             }
@@ -70,7 +70,7 @@ const { t, run } = createReporter();
 run(async () => {
   await wait(400);
   const P = win.JSON.parse;
-  const pad = 'z'.repeat(600); // keep every payload over the 500-byte gate
+  const pad = 'z'.repeat(600); // keep every payload over the 200-byte gate
 
   // --- The early home screen, parsed before the hook ---
   {
@@ -79,6 +79,9 @@ run(async () => {
     const tiles = secs[0]?.shelfRenderer?.content?.horizontalListRenderer?.items || [];
     t('early browse: ad and Shorts tile removed from the first shelf', tiles.length === 1 && !!tiles[0].tileRenderer,
       nativeStringify(tiles));
+    t(legacy ? 'early browse: the emoji of a title wrapped for webOS 3 and 4' : 'early browse, webOS 23: the emoji of a title left as it is',
+      nativeStringify(tiles[0].tileRenderer.metadata.title) ===
+        nativeStringify(legacy ? { runs: [{ text: 'Fun ' }, { text: '\u200B\u{1F600}\u200C' }] } : { simpleText: 'Fun \u{1F600}' }), nativeStringify(tiles));
   }
 
   // --- HOME_BROWSE: ads, Shorts shelves, titled shelves ---

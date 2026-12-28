@@ -2,7 +2,7 @@ import './ai-content-filter.css';
 import { configRead, configAddChangeListener } from './config.js';
 import { getAiLabel, cancelAiLabelRequests, holdLookups, resumeLookups } from './youtube-ai-label.js';
 import { extractAiVideoId } from './ai-video-id.js';
-import { recordAiVideo, removeAiVideo, recordNotAiVideo, notAiUntil } from './ai-video-store.js';
+import { keepAnswer, keptAnswer } from './ai-video-store.js';
 import { BADGE as TIME_BADGE } from './preview-countdown.js';
 
 /**
@@ -109,8 +109,7 @@ function applyResult(owner, rec) {
 function onResult(owner, id, gen, result) {
   const rec = records.get(owner);
   if (rec && rec.pendingId === id && rec.pendingGen === gen) rec.pendingId = null;
-  if (result.status === 'ai') recordAiVideo(id);
-  else if (result.status === 'not_ai') { removeAiVideo(id); recordNotAiVideo(id); }
+  if (result.status !== 'unknown') keepAnswer(id, result.status === 'ai');
   if (!rec || gen !== generation || !enabled || !owner.isConnected) return;
   if (extractVideoId(owner) !== id) { scheduleSweep(owner); return; }
   rec.id = id;
@@ -147,13 +146,9 @@ function processCard(owner) {
     unmarkCard(owner, rec);
   }
   if (rec.pendingId === id && rec.pendingGen === generation) return;
-  // Answered "no AI label" within the last week (ai-video-store.js): not asked again.
-  const until = notAiUntil(id);
-  if (until) {
-    rec.result = { status: 'not_ai', expiresAt: until };
-    applyResult(owner, rec);
-    return;
-  }
+  // Answered within the last week: not asked again.
+  rec.result = keptAnswer(id);
+  if (rec.result) { applyResult(owner, rec); return; }
   request(owner, rec, id);
 }
 
@@ -208,7 +203,22 @@ function onRootMutations(mutations) {
   }
 }
 
+/**
+ * A card shown for another video by now has the badge of that one at once, as
+ * far as it is known: the sweep, which asks for it, waits for the arrow keys to
+ * rest, and until then the badge of the video before would stand on it.
+ */
+function followCard(owner) {
+  const rec = records.get(owner);
+  const id = rec && extractVideoId(owner);
+  if (!rec || id === rec.id) return;
+  rec.id = id;
+  rec.result = id && keptAnswer(id);
+  applyResult(owner, rec);
+}
+
 function onCardMutations(mutations) {
+  let last = null;
   for (let i = 0; i < mutations.length; i++) {
     const mutation = mutations[i];
     const target = mutation.type === 'characterData' ? mutation.target.parentNode : mutation.target;
@@ -216,7 +226,11 @@ function onCardMutations(mutations) {
     // a card shown for another video (its title changes then).
     if (mutation.type === 'characterData' && target && target.matches && target.matches(TIME_BADGE)) continue;
     const owner = target && ownerOf(target);
-    if (owner) scheduleSweep(owner);
+    // A card's changes come in a row.
+    if (!owner || owner === last) continue;
+    last = owner;
+    followCard(owner);
+    scheduleSweep(owner);
   }
 }
 

@@ -203,6 +203,226 @@ run(async () => {
     t('the videos beside the player are filtered too', pivotIds === 'pivotok____', pivotIds);
     t('no jsdomError (feed filters)', errors.length === 0, errors[0]);
   }
+  // ---- Titles and channels elsewhere than under the picture ----
+  {
+    const line = (text) => ({ lineRenderer: { items: [{ lineItemRenderer: { text: { simpleText: text } } }] } });
+    const own = (tile) => tile.tileRenderer.metadata.tileMetadataRenderer;
+    // A film has them over its picture, a tile of the carousel in what it has
+    // the carousel show while it is in focus.
+    const film = (id, title, ...lines) => {
+      const item = tile(id);
+      Object.assign(item.tileRenderer, { contentType: 'TILE_CONTENT_TYPE_VIDEO', metadata: {} });
+      item.tileRenderer.header.tileHeaderRenderer.thumbnailOverlays.unshift(null, { tileMetadataRenderer: { title: { simpleText: title }, lines: lines.map(line) } });
+      return item;
+    };
+    const carousel = (id, title, ...bylines) => {
+      const item = tile(id, { style: 'TILE_STYLE_YTLR_CAROUSEL' });
+      delete item.tileRenderer.metadata;
+      const shown = { updateCarouselHeaderCommand: { spotlight: { entityMetadataRenderer: { title: { runs: [{ text: title }] }, bylines: bylines.map(line) } } } };
+      item.tileRenderer.onFocusCommand = { commandExecutorCommand: { commands: [{ setAppBackgroundCommand: {} }, shown] } };
+      return item;
+    };
+    const left = (cfg, list) => { const env = boot(cfg); return ids(env.parse(browse(list))) + env.errors.join(); };
+
+    let got = left({ blockedKeywords: ['clickbait'] }, [film('filmbait___', 'This CLICKBAIT will shock you', 'Good'), film('filmgood___', 'A film', 'clickbait'),
+      carousel('spotbait___', 'More clickbait', 'Good'), carousel('spotgood___', 'A video', 'clickbait')]);
+    t('Words in the title: a film with its title over the picture and a tile of the carousel go too', got === 'filmgood___,spotgood___', got);
+
+    // The Library's row of its own pages has the names over the pictures too.
+    const page = (id, title, browseId, contentType) => {
+      const item = film(id, title);
+      Object.assign(item.tileRenderer, { contentType, style: 'TILE_STYLE_YTLR_WORMHOLE_RECTANGULAR', onSelectCommand: { browseEndpoint: { browseId } } });
+      return item;
+    };
+    got = left({ blockedKeywords: ['history', 'later'] }, [page('pagehistory', 'History', 'FEhistory'), page('pagelater__', 'Watch Later', 'VLWL', 'TILE_CONTENT_TYPE_PLAYLIST'),
+      film('filmhistory', 'A history of film'), film('filmgood___', 'A film')]);
+    t('...a tile that opens a page of YouTube\'s own (History in the Library) stays', got === 'pagehistory,pagelater__,filmgood___', got);
+
+    got = left({ blockedChannels: ['Spam Channel'] }, [film('filmspam___', 'A film', 'SPAM channel', '1.2M views'), film('filmgood___', 'Spam Channel', 'Good'),
+      carousel('spotspam___', 'A video', 'Spam Channel', '1.2M views'), carousel('spotgood___', 'Spam Channel', 'Good', 'Spam Channel')]);
+    t('Blocked channels: ...go too, one that only has the name for its title stays', got === 'filmgood___,spotgood___', got);
+
+    got = left({ maxVideoAge: '365' }, [carousel('spotold____', 'A video', 'Good', '2 years ago'), carousel('spotnew____', 'A video', '3 years ago', '2 days ago'),
+      film('filmold____', 'A film', 'Good', '2 years ago')]);
+    t('Older than: ...go too', got === 'spotnew____', got);
+
+    // Nothing to read: no text anywhere, or a command of another shape.
+    const bare = (id, extra) => { const item = tile(id); delete item.tileRenderer.metadata; Object.assign(item.tileRenderer, extra); return item; };
+    got = left({ blockedChannels: ['Spam Channel'], blockedKeywords: ['clickbait'], maxVideoAge: '365' }, [
+      bare('nothing____', { header: undefined }), bare('nocommands_', { onFocusCommand: { commandExecutorCommand: {} } }),
+      bare('oddcommands', { onFocusCommand: { commandExecutorCommand: { commands: { 0: null } } } }), bare('nospotlight', { onFocusCommand: { updateCarouselHeaderCommand: {} } }),
+      carousel('spotnolines', 'A video'), bare('alonebait__', { onFocusCommand: { updateCarouselHeaderCommand: { spotlight: { entityMetadataRenderer: { title: { simpleText: 'clickbait' } } } } } })]);
+    t('tiles with no text, no lines or another command stay (one with the carousel\'s command alone goes)',
+      got === 'nothing____,nocommands_,oddcommands,nospotlight,spotnolines', got);
+
+    // A channel's own tile has the name for its title, over its handle.
+    const titled = (item, title, contentType, style) => {
+      const box = item.tileRenderer || item.lockupViewModel;
+      Object.assign(box, { contentType }, style && { style });
+      if (item.tileRenderer) own(item).title = { simpleText: title }; else box.metadata.lockupMetadataViewModel.title = { content: title };
+      return item;
+    };
+    const handle = { channel: '@spam', duration: null };
+    got = left({ blockedChannels: ['Spam Channel'] }, [
+      titled(tile('chanround__', handle), 'Spam Channel', 'TILE_CONTENT_TYPE_CHANNEL', 'TILE_STYLE_YTLR_ROUND'),
+      titled(tile('chanother__', handle), 'Spam Channel Fans', 'TILE_CONTENT_TYPE_CHANNEL', 'TILE_STYLE_YTLR_ROUND'),
+      titled(tile('gametile___', handle), 'Spam Channel', 'TILE_CONTENT_TYPE_CHANNEL', 'TILE_STYLE_YTLR_GAME'),
+      titled(tile('videotile__', handle), 'Spam Channel', 'TILE_CONTENT_TYPE_VIDEO'),
+      titled(tile('listtile___', handle), 'Spam Channel', 'TILE_CONTENT_TYPE_PLAYLIST'),
+      titled(lockup('chanlock___', handle), 'Spam Channel', 'LOCKUP_CONTENT_TYPE_CHANNEL'),
+      titled(lockup('chanlock2__', handle), 'Spam', 'LOCKUP_CONTENT_TYPE_CHANNEL'),
+      titled(lockup('videolock__', handle), 'Spam Channel', 'LOCKUP_CONTENT_TYPE_VIDEO')]);
+    t('Blocked channels: the channel itself goes; a game, a video or a playlist of that title stays',
+      got === 'chanother__,gametile___,videotile__,listtile___,chanlock2__,videolock__', got);
+
+    // A Short names its channel in its long-press menu alone, over its views.
+    const subtitled = (text) => ({ showMenuCommand: { subtitle: { runs: [{ text }] } } });
+    const short = (id, text, channel = '1.2M views') => titled(tile(id, { channel, longPress: subtitled(text), duration: null }), 'A Short', 'TILE_CONTENT_TYPE_SHORTS', 'TILE_STYLE_YTLR_SHORTS');
+    const shortLockup = (id, text) => titled(lockup(id, { channel: '1.2M views', longPress: { innertubeCommand: subtitled(text) }, duration: null }), 'A Short', 'LOCKUP_CONTENT_TYPE_SHORT');
+    const shorts = () => [short('shortspam__', 'Spam Channel • @spam'), short('shortgood__', 'Good • @spam'), short('shortbullet', 'Spam Channel • Music • @spammusic'),
+      short('shortviews_', 'Spam Channel • 1.2M views'), short('shortline__', 'Good', 'Spam Channel'), short('shortnomenu', ''),
+      shortLockup('lockspam___', 'Spam Channel • @spam'), shortLockup('lockgood___', 'Good • @good'),
+      tile('ordinary___', { longPress: subtitled('Spam Channel • @spam') })];
+    got = left({ blockedChannels: ['Spam Channel'] }, shorts());
+    t('Blocked channels: a Short whose menu names the channel goes; one of another channel with a bullet in its name stays, and an ordinary video goes by its line',
+      got === 'shortgood__,shortbullet,shortviews_,shortnomenu,lockgood___,ordinary___', got);
+    got = left({ blockedChannels: ['Spam Channel • Music'] }, shorts());
+    t('...and goes when it is the one blocked', got === 'shortspam__,shortgood__,shortviews_,shortline__,shortnomenu,lockspam___,lockgood___,ordinary___', got);
+    got = left({ blockedChannels: [] }, shorts());
+    t('...none blocked: all stay', got === 'shortspam__,shortgood__,shortbullet,shortviews_,shortline__,shortnomenu,lockspam___,lockgood___,ordinary___', got);
+  }
+  // ---- Blocked channels: a blocked channel's own page ----
+  {
+    const SPAM = 'UCspam-page-of-its-own-00';
+    const NAME = 'Spam Channel';
+    const resolved = [];
+    const yttv = () => ({ resolver: Object.assign(function Resolver() { }, { instance: { resolveCommand: (cmd) => { resolved.push(cmd); return 'original'; } } }) });
+    // One of its own, of another blocked channel and of a third; then two of its own that other filters take out, and a Short of its own.
+    const list = (tag) => [tile('own' + tag, { channel: NAME }), tile('other' + tag, { channel: 'Other Spam' }), tile('good' + tag),
+      tile('bait' + tag, { channel: NAME, title: 'This clickbait' }), tile('brief' + tag, { channel: NAME, duration: '0:40' }),
+      tile('short' + tag, { channel: '1.2M views', duration: null, style: 'TILE_STYLE_YTLR_SHORTS', longPress: { showMenuCommand: { subtitle: { simpleText: NAME + ' • @spam' } } } })];
+    const all = (tag) => ['own', 'good', 'short'].map((x) => x + tag).join();
+    const idsIn = (items) => items.map((item) => item.tileRenderer.contentId).join();
+    const context = (id) => browse([], id).responseContext;
+    const page = (id, title, items, header = 'channelHeaderRenderer', name = { title: { simpleText: title } }) => {
+      const answer = browse(items, id);
+      answer.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.header = { [header]: name };
+      return answer;
+    };
+    // As YouTube sends them (2026-12-28): more of a row, and the page of its videos (or its Shorts) with the part that loads further
+    // down. They name the channel's page, and none has its header.
+    const row = (id, tag) => ({ responseContext: context(id), continuationContents: { horizontalListContinuation: { items: list(tag) } } });
+    const grid = (id, tag) => ({ responseContext: context(id), continuationContents: { gridContinuation: { items: list(tag) } } });
+    const videos = (id, tag) => ({
+      responseContext: context(id), contents: {
+        tvBrowseRenderer: {
+          content: {
+            tvSecondaryNavRenderer: {
+              title: { simpleText: 'Videos' }, sections: [{
+                tvSecondaryNavSectionRenderer: { tabs: [{ tabRenderer: { title: 'Latest', selected: true, content: { tvSurfaceContentRenderer: { content: { gridRenderer: { items: list(tag) } } } } } }] }
+              }]
+            }
+          }
+        }
+      }
+    });
+    const inTab = (r) => idsIn(r.contents.tvBrowseRenderer.content.tvSecondaryNavRenderer.sections[0].tvSecondaryNavSectionRenderer.tabs[0].tabRenderer.content.tvSurfaceContentRenderer.content.gridRenderer.items);
+    const cfg = { blockedChannels: ['SPAM channel', 'Other Spam'], blockedKeywords: ['clickbait'], minVideoLength: '1' };
+    const { parse, errors } = boot(cfg);
+    const inRow = (r) => idsIn(r.continuationContents.horizontalListContinuation.items);
+
+    let got = ids(parse(browse(list('__home1'), 'FEwhat_to_watch')));
+    t('Blocked channels: precondition: on Home both blocked channels go', got === 'good__home1', got);
+    got = ids(parse(page(SPAM, NAME, list('__page_'))));
+    t('...on its own page its videos stay, another blocked channel\'s go, and so do its own by the other filters', got === all('__page_'), got);
+    got = ids(parse(page('UCspam-with-another-header', NAME, list('__field'), undefined, { attributedTitle: { content: NAME } })));
+    t('...also with its name in the other field YouTube\'s app takes it from', got === all('__field'), got);
+    got = inRow(parse(row(SPAM, '__row__')));
+    t('...in more of a row there too', got === all('__row__'), got);
+    got = inTab(parse(videos(SPAM, '__videos')));
+    t('...on the page of its videos too', got === all('__videos'), got);
+    got = idsIn(parse(grid(SPAM, '__more_')).continuationContents.gridContinuation.items);
+    t('...and in what loads further down on that one', got === all('__more_'), got);
+
+    got = ids(parse(page('UCgood-page-of-its-own-00', 'Some Channel', list('__other'))));
+    t('...on another channel\'s page it goes', got === 'good__other', got);
+    got = ids(parse(browse(list('__home2'), 'FEwhat_to_watch'))) + ' ' + ids(parse(browse(list('__none_'))));
+    t('...on Home it goes as before, and in an answer that names no page', got === 'good__home2 good__none_', got);
+    // A series has a channel's header with its own title in it, a game's page a channel's id.
+    got = ids(parse(page('VLPLseries', NAME, list('__serie')))) + ' ' + ids(parse(page('UCgame-with-the-same-name', NAME, list('__game_'), 'tvSurfaceHeaderRenderer')));
+    t('...a playlist\'s page stays whole, whoever is in it, as in YouTube\'s other layout of one; a game\'s page with the channel\'s name does not',
+      got === 'own__serie,other__serie,good__serie,short__serie good__game_', got);
+    got = ids(parse(page('MPSPPLof-that-name', NAME, list('__noch_'))));
+    t('...nor does one that is no channel\'s, with a channel\'s header, as a series has', got === 'good__noch_', got);
+    got = inRow(parse(row(SPAM, '__again')));
+    t('...back on its own page it stays', got === all('__again'), got);
+
+    // In some languages the header has a name of the channel its videos do not have (MrBeast in Japanese, 2026-12-28); both have its @handle.
+    const ABROAD = 'UCspam-page-in-Japanese-0';
+    const abroad = { title: { simpleText: NAME + ' スパム' }, subtitle: { lineRenderer: { items: [{ lineItemRenderer: { text: { runs: [{ text: '@spam' }] } } }, { lineItemRenderer: { text: { simpleText: '•' } } }] } } };
+    const by = (name, handle) => ({ showMenuCommand: { subtitle: { simpleText: name + ' • ' + handle }, menu: { menuRenderer: { items: [] } } } });
+    const mixed = (tag) => [tile('own' + tag, { channel: NAME, longPress: by(NAME, '@spam') }), list(tag)[5], tile('twin' + tag, { channel: NAME, longPress: by(NAME, '@spam2') }),
+      tile('other' + tag, { channel: 'Other Spam', longPress: by('Other Spam', '@other') }), { videoRenderer: { videoId: 'old' + tag, ownerText: { simpleText: 'Other Spam' }, title: { simpleText: 'Old' } } },
+      tile('good' + tag, { longPress: by('Good', '@good') })];
+    const mixedIn = (items) => items.map((item) => (item.tileRenderer ? item.tileRenderer.contentId : item.videoRenderer.videoId)).join();
+    got = mixedIn(itemsOf(parse(page(ABROAD, '', mixed('__trans'), undefined, abroad))));
+    t('...with another name in its header, as in Japanese, too: known by its @handle, which another channel of its name does not have', got === 'own__trans,short__trans,good__trans', got);
+    const further = grid(ABROAD, '');
+    further.continuationContents.gridContinuation.items = mixed('__deep_');
+    got = mixedIn(parse(further).continuationContents.gridContinuation.items);
+    t('...and further down there', got === 'own__deep_,short__deep_,good__deep_', got);
+    got = mixedIn(itemsOf(parse(browse(mixed('__home3'), 'FEwhat_to_watch'))));
+    t('...while on Home both of the name go', got === 'good__home3', got);
+    t('a blocked channel\'s own page: no page errors', errors.length === 0, errors.join(' | '));
+
+    // Blocked on its own page, with OK held on one of its videos.
+    const env = boot({ blockedChannels: [], extendLongPressMenu: true }, { yttv });
+    await wait(300);
+    env.parse(page(SPAM, NAME, list('__first')));
+    env.win.location.hash = '#/browse?c=' + SPAM + '&params=abc';
+    const block = (name, videoId) => {
+      resolved.length = 0;
+      env.win._yttv.resolver.instance.resolveCommand({ playlistEditEndpoint: { foxtendedAction: { action: 'blockChannel', params: { name, videoId } } } });
+    };
+    const taken = () => resolved.filter((command) => command.removeItemAction).map((command) => command.removeItemAction.childId).join();
+    block(NAME, 'ownvideo___');
+    await wait(300);
+    t('Block channel on the channel\'s own page: the channel is blocked', JSON.stringify(env.config().blockedChannels) === '["Spam Channel"]', JSON.stringify(env.config().blockedChannels));
+    t('...and its video stays there', taken() === '', taken());
+    got = inTab(env.parse(videos(SPAM, '__later')));
+    t('...as on the page of its videos opened after that', got === 'own__later,other__later,good__later,bait__later,brief__later,short__later', got);
+    block('Other Spam', 'othervideo_');
+    await wait(300);
+    t('...the video of another channel goes from it', taken() === 'othervideo_', taken());
+    env.win.location.hash = '#/browse?c=FEwhat_to_watch';
+    block(NAME, 'homevideo__');
+    await wait(300);
+    t('...and on Home one of the channel goes', taken() === 'homevideo__', taken());
+    env.win.location.hash = '#/browse?c=VLPLmixed';
+    block(NAME, 'listvideo__');
+    await wait(300);
+    t('...and in a playlist, which keeps all its videos, it stays', taken() === '', taken());
+    t('blocked on its own page: no page errors', env.errors.length === 0, env.errors.join(' | '));
+
+    // The same with the menus' own entries, on the page with another name in its header.
+    const there = boot({ blockedChannels: [], extendLongPressMenu: true }, { yttv });
+    await wait(300);
+    const shown = itemsOf(there.parse(page(ABROAD, '', mixed('__menus'), undefined, abroad)));
+    there.win.location.hash = '#/browse?c=' + ABROAD;
+    const press = (id) => {
+      resolved.length = 0;
+      const { items } = shown.find((item) => item.tileRenderer?.contentId === id).tileRenderer.onLongPressCommand.showMenuCommand.menu.menuRenderer;
+      there.win._yttv.resolver.instance.resolveCommand(items.find((item) => item.menuServiceItemRenderer.text.runs[0].text === 'Block channel: ' + NAME).menuServiceItemRenderer.serviceEndpoint);
+    };
+    press('own__menus');
+    await wait(300);
+    t('Block channel on a page with another name in its header: the channel is blocked by the name its videos have, and the video stays',
+      JSON.stringify(there.config().blockedChannels) === '["Spam Channel"]' && taken() === '', JSON.stringify(there.config().blockedChannels) + ' ' + taken());
+    press('twin__menus');
+    await wait(300);
+    t('...the video of another channel of that name goes', taken() === 'twin__menus', taken());
+    t('...no page errors', there.errors.length === 0, there.errors.join(' | '));
+  }
   // ---- Hide Videos Older Than ----
   {
     // A tile's second line, or a lockup's second metadata row, says how old it is.
@@ -348,7 +568,143 @@ run(async () => {
       t('Hide Watched Videos keeps the row of the playlist being played whole',
         left.length === 2 && row(seen, 0) === 'listseen___,listseen2__' && row(seen, 1) === 'recopen____', left.length + ' rows: ' + row(seen, 0));
     }
+    {
+      // Blocked channels: the playlist's page keeps a blocked channel's videos, and so does its row.
+      const sent = [];
+      const yttv = () => ({ resolver: Object.assign(function Resolver() { }, { instance: { resolveCommand: (cmd) => { sent.push(cmd); return 'original'; } } }) });
+      const channels = (tag, of = (item) => item) => [of(tile('spam' + tag, { channel: 'Spam Channel', longPress: menu() })), of(tile('good' + tag, { longPress: menu() }))];
+      const menu = () => ({ showMenuCommand: { menu: { menuRenderer: { items: [] } } } });
+      const answer = (how) => {
+        const r = next(how);
+        const rows = r.contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents;
+        rows[0].shelfRenderer.content.horizontalListRenderer.items = channels('list___', inList);
+        rows[1].shelfRenderer.content.horizontalListRenderer.items = channels('rec____');
+        return r;
+      };
+      const blocked = boot({ blockedChannels: ['Spam Channel'] });
+      for (const how of ['panel', 'endpoint']) {
+        const r = blocked.parse(answer(how));
+        t(`Blocked channels keeps the row of the playlist being played (${how}) whole, in the other rows the channel's videos go`,
+          row(r, 0) === 'spamlist___,goodlist___' && row(r, 1) === 'goodrec____', row(r, 0) + ' | ' + row(r, 1));
+      }
+      const alone = blocked.parse(answer(null));
+      t('...with no playlist playing they go from both', row(alone, 0) === 'goodlist___' && row(alone, 1) === 'goodrec____', row(alone, 0) + ' | ' + row(alone, 1));
+
+      // A long playlist's row comes in parts: the others are answers of their own.
+      const part = (id) => {
+        const r = next('panel');
+        r.contents.singleColumnWatchNextResults = { playlist: { playlist: { playlistId: 'PLmine' } } };
+        r.continuationContents = { horizontalListContinuation: { items: channels('part___', (item) => { item.tileRenderer.onSelectCommand.watchEndpoint.playlistId = id; return item; }) } };
+        return blocked.parse(r).continuationContents.horizontalListContinuation.items.map((x) => x.tileRenderer.contentId).join(',');
+      };
+      t('Blocked channels keeps the further parts of that row whole too', part('PLmine') === 'spampart___,goodpart___', part('PLmine'));
+      t('...not those of another row', part(undefined) === 'goodpart___', part(undefined));
+      // A Mix is YouTube's own pick.
+      const mix = JSON.parse(JSON.stringify(answer('panel')).split('PLmine').join('RDmine_____'));
+      const mixed = blocked.parse(mix);
+      t('Blocked channels takes the channel out of the row of a Mix being played', row(mixed, 0) === 'goodlist___' && row(mixed, 1) === 'goodrec____', row(mixed, 0) + ' | ' + row(mixed, 1));
+
+      // Block channel pressed there: the video stays in the playlist's row, and goes from another one.
+      const env = boot({ blockedChannels: [], extendLongPressMenu: true }, { yttv, url: 'https://www.youtube.com/tv#/watch?v=goodlist___&list=PLmine' });
+      await wait(300);
+      const shown = env.parse(answer('panel'));
+      const press = async (i) => {
+        const { items } = shown.contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents[i]
+          .shelfRenderer.content.horizontalListRenderer.items[0].tileRenderer.onLongPressCommand.showMenuCommand.menu.menuRenderer;
+        env.win._yttv.resolver.instance.resolveCommand(items.find((item) => item.menuServiceItemRenderer.text.runs[0].text === 'Block channel: Spam Channel').menuServiceItemRenderer.serviceEndpoint);
+        await wait(300);
+        return sent.filter((command) => command.removeItemAction).map((command) => command.removeItemAction.childId).join();
+      };
+      const first = await press(0);
+      t('Block channel on a video in the row of the playlist being played: the channel is blocked, the video stays',
+        JSON.stringify(env.config().blockedChannels) === '["Spam Channel"]' && first === '', JSON.stringify(env.config().blockedChannels) + ' ' + first);
+      const second = await press(1);
+      t('...in another row it goes', second === 'spamrec____', second);
+      t('Blocked channels and a playlist: no page errors', blocked.errors.length === 0 && env.errors.length === 0, blocked.errors.concat(env.errors).join(' | '));
+    }
     t('no jsdomError (Hide Videos Older Than)', errors.length === 0, errors[0]);
+  }
+
+  // ---- A later part of a row, emptied by the filters ----
+  {
+    // YouTube's row takes a part with no item for its end and asks for no more
+    // (this.B of ytlr-horizontal-list-renderer, build of 2026-12).
+    const STAND_IN = '[{"counterfactualRenderer":{}}]';
+    const next = [{ nextContinuationData: { continuation: 'part-3' } }];
+    const seen = (...ids) => ids.map((id) => tile(id, { watched: 100 }));
+    const row = (items, continuations) => ({ shelfRenderer: { content: { horizontalListRenderer: { items, continuations } } } });
+    const what = (list) => JSON.stringify(list.items.map((i) => (i.tileRenderer ? i.tileRenderer.contentId : i))) + ' then ' + JSON.stringify(list.continuations);
+    const more = (page, kind, list, browseId) => page.parse({
+      responseContext: browse([], browseId).responseContext, continuationContents: { [kind]: list }
+    }).continuationContents[kind];
+    const ofRow = (page, items, continuations) => what(more(page, 'horizontalListContinuation', { items, continuations }));
+    const home = boot({ hideWatchedVideos: true });
+    let got = ofRow(home, seen('part2seen_1', 'part2seen_2'), next);
+    t('a part of a row with only watched videos: an item that draws nothing in their place, so YouTube asks for the next part',
+      got === STAND_IN + ' then ' + JSON.stringify(next), got);
+    got = ofRow(home, seen('part2seen_1').concat(tile('part2new__1')), next);
+    t('...none beside a video that stays', got === '["part2new__1"] then ' + JSON.stringify(next), got);
+    const last = home.parse({
+      responseContext: { _pad: pad }, continuationContents: { horizontalListContinuation: { items: seen('part2seen_1', 'part2seen_2') } },
+      onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: seen('actionseen1').concat(tile('actionnew_1')) } }]
+    });
+    got = what(last.continuationContents.horizontalListContinuation) + ' | ' +
+      last.onResponseReceivedActions[0].appendContinuationItemsAction.continuationItems.map((i) => i.tileRenderer.contentId).join();
+    t('...none in the last part, which has no next one; what else is in its answer is filtered as ever', got === '[] then undefined | actionnew_1', got);
+    const back = [{ previousContinuationData: { continuation: 'part-1' } }];
+    got = ofRow(home, seen('part2seen_1'), back);
+    t('...nor in one that only names the part before it', got === '[] then ' + JSON.stringify(back), got);
+    got = ofRow(home, [], next);
+    t('...nor in one YouTube sent empty', got === '[] then ' + JSON.stringify(next), got);
+    got = ofRow(boot({}), seen('part2seen_1', 'part2seen_2'), next);
+    t('...and with no filter on the part is as it came', got === '["part2seen_1","part2seen_2"] then ' + JSON.stringify(next), got);
+    // A grid asks on after an empty part by itself.
+    got = what(more(home, 'gridContinuation', { items: seen('gridseen__1'), continuations: next }));
+    t('a part of a grid with only watched videos is left empty', got === '[] then ' + JSON.stringify(next), got);
+
+    // More of a search's row comes as a section list with that one shelf in it.
+    const search = boot({ hideWatchedVideos: true, removeGlobalShorts: true }, { bodyClass: 'WEB_PAGE_TYPE_SEARCH' });
+    const rows = (page, contents, browseId) => more(page, 'sectionListContinuation', { contents }, browseId).contents
+      .map((s) => what(s.shelfRenderer.content.horizontalListRenderer)).join(' | ');
+    got = rows(search, [row(seen('part2seen_1', 'part2seen_2'), next)]);
+    t('a part of a search\'s row with only watched videos: the shelf stays, with the same item in it',
+      got === STAND_IN + ' then ' + JSON.stringify(next), got);
+    got = rows(search, [row(seen('part2seen_1'))]);
+    t('...the last part\'s shelf goes', got === '', got);
+    got = rows(search, [row(seen('part2seen_1'), next), row([tile('part2new__1')], next)]);
+    t('...as does an emptied one among more rows of the search', got === '["part2new__1"] then ' + JSON.stringify(next), got);
+    got = rows(search, [row(seen('part2seen_1'), next)], 'FEtopics');
+    t('...and one of the page before it, which comes late', got === '', got);
+    got = rows(search, [row([], next)]);
+    t('...one YouTube sent empty is as it came', got === '[] then ' + JSON.stringify(next), got);
+    const shorts = row([tile('part2short1')], next);
+    shorts.shelfRenderer.tvhtml5ShelfRendererType = 'TVHTML5_SHELF_RENDERER_TYPE_SHORTS';
+    got = rows(search, [shorts]);
+    t('...and a shelf that goes as a whole (Remove Shorts) does not come back', got === '', got);
+    got = rows(home, [row(seen('part2seen_1'), next)]);
+    t('more rows of another page: an emptied one goes, or its title would stand over nothing', got === '', got);
+
+    // The readers after the filters, and the filters with an item of this kind sent by YouTube.
+    const all = boot({
+      hideWatchedVideos: true, hideDuplicateVideos: true, removeGlobalShorts: true, removeAiVideos: true, removeMixes: true, minVideoLength: '5',
+      maxVideoAge: '7', blockedChannels: ['Spam Channel'], blockedKeywords: ['clickbait'], thumbnailQuality: 'eager', enableDeArrow: true,
+      extendLongPressMenu: true, enableLegacyEmojiFix: true
+    });
+    got = ofRow(all, seen('part2seen_1', 'part2seen_2'), next);
+    t('with every reader of the items on, the item stays as it is', got === STAND_IN + ' then ' + JSON.stringify(next), got);
+    const list = more(all, 'horizontalListContinuation', {
+      items: [{ counterfactualRenderer: {} }].concat(seen('part3seen_1'), tile('part3new__1', { longPress: { showMenuCommand: { menu: { menuRenderer: { items: [] } } } } })),
+      continuations: next
+    });
+    got = what(list);
+    t('...and one YouTube sent is passed over: the video behind it is kept, the watched one goes',
+      got === '[{"counterfactualRenderer":{}},"part3new__1"] then ' + JSON.stringify(next), got);
+    const kept = (list.items[1] || {}).tileRenderer;
+    got = kept && kept.onLongPressCommand.showMenuCommand.menu.menuRenderer.items.map((i) => i.menuServiceItemRenderer.text.runs[0].text).join('|') + ' ' +
+      kept.header.tileHeaderRenderer.thumbnail.thumbnails[0].url;
+    t('...the kept one with its long-press entries and its sharper thumbnail',
+      got === 'Add to queue|Block channel: Some Channel https://i.ytimg.com/vi/part3new__1/maxresdefault.jpg', got);
+    t('no jsdomError (a later part of a row)', [home, search, all].every((page) => page.errors.length === 0), home.errors.concat(search.errors, all.errors)[0]);
   }
 
   // ---- Hide Repeated Videos ----
@@ -634,6 +990,7 @@ run(async () => {
     const resolved = [];
     const feedback = [];
     let channelListed = true;
+    let feedbackListed = true;
     let blockItem;
     const yttv = (_win) => ({
       resolver: Object.assign(function Resolver() { }, { instance: { resolveCommand: (cmd) => { resolved.push(cmd); return 'original'; } } }),
@@ -654,7 +1011,7 @@ run(async () => {
                             { listItemViewModel: { rendererContext: { commandContext: { onTap: { innertubeCommand: { browseEndpoint: { browseId: 'FEwhat_to_watch' } } } } } } },
                             { listItemViewModel: { rendererContext: { commandContext: { onTap: { innertubeCommand: { browseEndpoint: { browseId: 'UCother', params: 'home' } } } } } } },
                             { listItemViewModel: { rendererContext: { commandContext: { onTap: { innertubeCommand: { feedbackEndpoint: { feedbackToken: 'TOKEN_NO_CHANNEL' } } } } } } }
-                          ].filter((x) => channelListed || !JSON.stringify(x).includes('UCother'))
+                          ].filter((x) => (channelListed || !JSON.stringify(x).includes('UCother')) && (feedbackListed || !JSON.stringify(x).includes('TOKEN')))
                         }
                       }
                     }
@@ -808,10 +1165,12 @@ run(async () => {
 
     const resolve = win._yttv.resolver.instance.resolveCommand;
     // A channel blocked drops the pages YouTube keeps as well (page-store-test).
-    const passed = () => resolved.filter((command) => !command.clearPersistentCacheAction);
+    const passed = () => resolved.filter((command) => !command.clearPersistentCacheAction && !command.removeItemAction);
+    const gone = () => resolved.filter((command) => command.removeItemAction).map((command) => command.removeItemAction.childId).join();
     t('long press: our action is not passed to YouTube', resolve(blockItem.menuServiceItemRenderer.serviceEndpoint) === true && resolved.length === 0);
     await wait(300);
     t('long press: Block channel adds the channel', JSON.stringify(config().blockedChannels) === '["Chan"]', JSON.stringify(config().blockedChannels));
+    t('long press: ...and the video goes from the page', gone() === 'tilemenu___', gone());
     t('long press: YouTube\'s own playlist edits pass through',
       resolve({ playlistEditEndpoint: { playlistId: 'WL', actions: [] } }) === 'original' && passed().length === 1);
     // webOS 25 wraps the entry's endpoint after a CLOSE_POPUP signal.
@@ -822,6 +1181,9 @@ run(async () => {
     t('long press: a wrapped action runs, and the signal beside it still reaches YouTube',
       wrapped === true && JSON.stringify(config().blockedChannels) === '["Chan","Other"]' &&
       passed().length === 2 && passed()[1].signalAction?.signal === 'CLOSE_POPUP', JSON.stringify(config().blockedChannels));
+    const order = resolved.map((command) => Object.keys(command)[0]).filter((name) => name !== 'clearPersistentCacheAction').join();
+    t('long press: ...the video goes after the menu has closed', gone() === 'tilemenu___,lockpanel__' &&
+      order === 'removeItemAction,playlistEditEndpoint,signalAction,removeItemAction', gone() + ' ' + order);
 
     resolve(builtEndpoint('Not interested'));
     resolve(builtEndpoint("Don't recommend channel"));
@@ -829,6 +1191,12 @@ run(async () => {
     const sent = feedback.filter((f) => f.path === '/youtubei/v1/feedback').map((f) => f.payload.feedbackTokens[0]).join(',');
     t('long press: the feedback entries send their panel\'s tokens',
       sent === 'TOKEN_NOT_INTERESTED,TOKEN_NO_CHANNEL' && feedback[0].payload.panelId === 'PANEL_ID', sent);
+    t('long press: ...and the video goes with each', gone() === 'tilemenu___,lockpanel__,lockpanel__,lockpanel__', gone());
+    feedbackListed = false;
+    resolve(builtEndpoint('Not interested'));
+    await wait(20);
+    t('long press: ...but stays when YouTube did not take it', gone() === 'tilemenu___,lockpanel__,lockpanel__,lockpanel__' &&
+      /Feedback not available/.test(win.document.querySelector('.foxtended-notification-container').textContent), gone());
     // YouTube's own entry of the panel our menu takes the place of; a tile does not name its channel's id (webOS 26, 2026-12-22).
     const before = passed().length;
     resolve(builtEndpoint('Go to channel'));
@@ -949,6 +1317,20 @@ run(async () => {
     state(0);
     await wait(50);
     t('queue: the video behind a late refusal still plays, once', count('spare000001') === 1, played.join());
+
+    // As short as a refusal can be: YouTube sends its answers without indents.
+    resolve(queueEntry(tile('missing0002', { title: 'Gone too', longPress: menu() })));
+    resolve(queueEntry(tile('afterit0002', { title: 'After it', longPress: menu() })));
+    await page('#/watch?v=spare000001', 'WEB_PAGE_TYPE_WATCH');
+    state(1, 'spare000001');
+    state(0);
+    await wait(50);
+    await page('#/watch?v=missing0002', 'WEB_PAGE_TYPE_WATCH');
+    const short = { responseContext: { visitorData: 'v'.repeat(80), maxAgeSeconds: 0 }, playabilityStatus: { status: 'ERROR', reason: 'Video unavailable' } };
+    parse(short);
+    await wait(2300);
+    t('queue: a refusal of a few hundred characters is taken too', JSON.stringify(short).length < 250 &&
+      count('missing0002') === 1 && count('afterit0002') === 1, JSON.stringify(short).length + ' ' + played.join());
   }
 
   // ---- Hide Recommended Videos Under the Player (NicholasBly/youtube-webos#207) ----

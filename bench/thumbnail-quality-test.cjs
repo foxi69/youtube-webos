@@ -164,6 +164,13 @@ run(async () => {
       { gridVideoRenderer: { thumbnail: thumbs('gridvideo01') } },
       { compactVideoRenderer: { thumbnail: thumbs('compactvid1') } },
       { videoRenderer: { thumbnail: thumbs('videorender') } },
+      // A playlist in the search: its picture is drawn as the top one of a stack. Its long-press menu has a copy of its own.
+      {
+        lockupViewModel: {
+          contentImage: { collectionThumbnailViewModel: { primaryThumbnail: { thumbnailViewModel: { image: { sources: [{ url: HQ('stackedlist') }] } } } } },
+          rendererContext: { commandContext: { onLongPress: { innertubeCommand: { showMenuCommand: { thumbnail: thumbs('stackedlist') } } } } }
+        }
+      },
       'not an item'
     ];
     const kinds = homeItems(parse(home([shelf(items)])));
@@ -176,12 +183,14 @@ run(async () => {
       kinds[5].lockupViewModel.contentImage.thumbnailViewModel.image.sources[0].url,
       kinds[6].gridVideoRenderer.thumbnail.thumbnails[0].url,
       kinds[7].compactVideoRenderer.thumbnail.thumbnails[0].url,
-      kinds[8].videoRenderer.thumbnail.thumbnails[0].url
+      kinds[8].videoRenderer.thumbnail.thumbnails[0].url,
+      kinds[9].lockupViewModel.contentImage.collectionThumbnailViewModel.primaryThumbnail.thumbnailViewModel.image.sources[0].url,
+      kinds[9].lockupViewModel.rendererContext.commandContext.onLongPress.innertubeCommand.showMenuCommand.thumbnail.thumbnails[0].url
     ];
     const ids = ['playlistrow', 'tileviewmod', 'longpress01', 'previewbtn1', 'pivotvideo1', 'lockupvm001', 'gridvideo01',
-      'compactvid1', 'videorender'];
+      'compactvid1', 'videorender', 'stackedlist', 'stackedlist'];
     t('every item kind: a playlist row, a view model tile, the long-press menu\'s copy, a preview button, a pivot, ' +
-      'a lockup and the legacy renderers', read.join() === ids.map(MAX).join(), read.join(' '));
+      'a lockup, the legacy renderers, a playlist\'s stack and its menu\'s copy', read.join() === ids.map(MAX).join(), read.join(' '));
 
     // Browse tabs (a channel, the library).
     const tabs = parse({

@@ -47,7 +47,7 @@ export const TOPICS = [
       ['minVideoLength', 'Takes out videos shorter than this.'],
       ['maxVideoAge', 'Takes out videos uploaded longer ago than this.'],
       'Never show these',
-      ['blockedChannels', 'Videos of these channels are taken out everywhere.'],
+      ['blockedChannels', "Videos of these channels are taken out everywhere but on the channel's own page and in playlists."],
       ['blockedKeywords', 'Takes out videos with one of these words in the title.']
     ]
   },
