@@ -31,6 +31,11 @@ export function isTrusted(entry) {
   return !!entry && !entry.original && (entry.locked || entry.votes >= 0);
 }
 
+/** A vote for YouTube's own, by the same rule. */
+export function keepsOriginal(entry) {
+  return !!entry && !!entry.original && (entry.locked || entry.votes >= 0);
+}
+
 /**
  * `title` formatted as Title Formatting says, the same for a crowdsourced one
  * (`isCustom`, whose ">" markers keep a word as written) as for YouTube's;

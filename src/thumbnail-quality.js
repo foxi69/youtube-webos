@@ -676,12 +676,18 @@ const NO_THUMBNAIL_CONTINUATIONS = {
   commentSectionContinuation: true
 };
 
+/** Whether an item section holds comments: tiles come under the same name. */
+function isCommentSection(key, section) {
+  const first = key === 'itemSectionContinuation' && section && section.contents && section.contents[0];
+  return !!first && !!(first.commentThreadRenderer || first.commentRenderer);
+}
+
 /** Whether every key of the continuation is one known to hold no thumbnails. */
 function isThumbnailFreeContinuation(contents) {
   if (!contents || typeof contents !== 'object') return false;
   let any = false;
   for (const key in contents) {
-    if (!NO_THUMBNAIL_CONTINUATIONS[key]) return false;
+    if (!NO_THUMBNAIL_CONTINUATIONS[key] && !isCommentSection(key, contents[key])) return false;
     any = true;
   }
   return any;
@@ -1213,8 +1219,8 @@ function onNavKey(e) {
   if (NAV_KEY_CODES[e.keyCode]) lastNavAt = now();
 }
 
-/** Milliseconds left on the navigation pause; 0 when the remote is quiet. */
-function navPauseLeft() {
+/** Milliseconds left on the navigation pause; 0 when the remote is quiet. DeArrow keeps it too. */
+export function navPauseLeft() {
   const left = NAV_PAUSE_MS - (now() - lastNavAt);
   return left > 0 ? left : 0;
 }

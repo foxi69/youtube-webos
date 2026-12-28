@@ -8,6 +8,17 @@ export const BRANDING_API = 'https://sponsor.ajay.app/api/branding';
 export const THUMBNAIL_API = 'https://dearrow-thumb.ajay.app/api/v1/getThumbnail';
 // A branding answer that takes longer is dropped (the original stays).
 export const FETCH_TIMEOUT_MS = 8000;
+// How long an answer is believed before the video is asked about again: one
+// with a title or a thumbnail for it, and one with neither (a new video often
+// gets its first within the day).
+export const BELIEVED_MS = 3 * 24 * 60 * 60 * 1000;
+export const NOTHING_BELIEVED_MS = 12 * 60 * 60 * 1000;
+// Videos whose answer is at hand need no request: so many of a response are
+// decided at once, before YouTube draws it, the others a few at a time, as
+// putting the titles of a whole page in order in one go holds an old TV up.
+export const KNOWN_AT_ONCE = 20;
+export const KNOWN_STEP = 5;
+export const KNOWN_STEP_MS = 50;
 // Lookups at a time. The videos with a tile on screen go first and may take
 // them all; the rest of the page is looked up in the background on at most
 // BACKGROUND_SLOTS of them, so the others stay free for what scrolling brings
@@ -46,6 +57,10 @@ export const DATA_URL_BUDGET = 4 * 1024 * 1024;
 // How long after a change the rendered tiles are brought in line, so a burst
 // of answers is one pass over the page.
 export const SWEEP_DELAY = 300;
+// After an arrow key YouTube slides its rows for 0.3 s. That pass and the
+// drawing of a picture would stall the slide, so both wait until it is over,
+// but this long at most: a held key slides on and on.
+export const SLIDE_WAIT_MAX_MS = 1500;
 // The thumbnail server answers 204 until it has rendered a random frame, which
 // takes well over 5 s, and a picture the viewers chose can fail or time out:
 // asked for again after these delays.

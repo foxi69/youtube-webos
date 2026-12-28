@@ -157,7 +157,7 @@ export const TOPICS = [
   {
     name: 'DeArrow', scene: 'dearrow', picture: true, rows: [
       ['enableDeArrow', 'Swaps clickbait titles and pictures for ones written by viewers.'],
-      ['dearrowShowBadge', 'Puts the DeArrow logo on those titles and pictures.'],
+      ['dearrowShowBadge', 'Puts the DeArrow logo on the tiles of those videos.'],
       'Titles',
       ['dearrowCrowdTitles', 'Uses the title viewers voted for.'],
       ['dearrowCasualMode', 'A title that voters found funny, clever or clear stays as it is.'],

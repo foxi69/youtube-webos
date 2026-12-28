@@ -10,11 +10,16 @@
 // Two shapes of video tile: the tileRenderer of the TV layouts, and the
 // lockupViewModel of the current one (search, some rows on webOS 25). The
 // badge goes on tileRenderers only, whose metadata lines it joins.
+//
+// The title over the player's controls is a third place, treated as a tile
+// with nothing but a title: the videoMetadataRenderer of the watch page's
+// answer. The Description and "Play again" have fields of their own there,
+// which keep YouTube's title.
 import { isVideoLockup } from '../ai-video-id.js';
 import { configRead } from '../config.js';
-import { itemTitle, itemDurationSeconds } from '../feed-filters.js';
+import { textOf, itemDurationSeconds } from '../feed-filters.js';
 import { TILES_PER_VIDEO, SCAN_MAX_DEPTH, SCAN_MAX_NODES, BADGE_MARK } from './constants.js';
-import { videos, showsCrowdsourced } from './state.js';
+import { videos, knownVideo, showsCrowdsourced } from './state.js';
 import { settledThumbnailUrl } from '../thumbnail-quality.js';
 import { emojiText } from '../adblock.js';
 
@@ -34,7 +39,8 @@ const SKIP_KEYS = {
 };
 
 // tile -> what YouTube had in it: { title, simpleText, runs, content,
-// thumbnail, listKey, thumbnails, items, badge }; `items` and `badge` are the
+// overPlayer, thumbnail, listKey, thumbnails, items, badge }; `overPlayer` is
+// what holds the title of the watch page, `items` and `badge` are the
 // metadata line the DeArrow badge went into and the badge itself, while it is
 // there.
 const originals = new WeakMap();
@@ -45,7 +51,7 @@ const originals = new WeakMap();
 let badgeTemplate = { metadataBadgeRenderer: { style: 'BADGE_STYLE_TYPE_SIMPLE' } };
 let badgeLearned = false;
 
-/** The video id of a video tile (a tileRenderer or a lockupViewModel), or null for anything else. */
+/** The video id of a video tile (a tileRenderer or a lockupViewModel) or of the watch page's title, or null for anything else. */
 function videoIdOf(node) {
   const tile = node.tileRenderer;
   if (tile) {
@@ -57,14 +63,17 @@ function videoIdOf(node) {
   if (lockup && isVideoLockup(lockup)) {
     return typeof lockup.contentId === 'string' && VIDEO_ID_RE.test(lockup.contentId) ? lockup.contentId : null;
   }
-  return null;
+  const id = node.videoMetadataRenderer?.videoId;
+  return typeof id === 'string' && VIDEO_ID_RE.test(id) ? id : null;
 }
 
-/** A tile's title object: { simpleText } or { runs } on a tileRenderer, { content } on a lockup. */
-const titleOf = (node) =>
-  node.tileRenderer
+/** A tile's title object: { simpleText } or { runs } on a tileRenderer and over the player, { content } on a lockup. */
+function titleOf(node) {
+  if (node.videoMetadataRenderer) return node.videoMetadataRenderer.title || null;
+  return node.tileRenderer
     ? node.tileRenderer.metadata?.tileMetadataRenderer?.title || null
     : node.lockupViewModel.metadata?.lockupMetadataViewModel?.title || null;
+}
 
 /** A tile's thumbnail object and the key of its image list in it. */
 function thumbnailOf(node) {
@@ -72,18 +81,19 @@ function thumbnailOf(node) {
     const thumbnail = node.tileRenderer.header?.tileHeaderRenderer?.thumbnail;
     return thumbnail ? [thumbnail, 'thumbnails'] : null;
   }
-  const image = node.lockupViewModel.contentImage?.thumbnailViewModel?.image;
+  const image = node.lockupViewModel?.contentImage?.thumbnailViewModel?.image;
   return image ? [image, 'sources'] : null;
 }
 
-/** What YouTube sent for a tile: its title, its thumbnail URL and its length in seconds. */
+/** What YouTube sent for a tile: its title, its thumbnail URL and its length in seconds; over the player the title alone. */
 function readTile(node) {
   const thumb = thumbnailOf(node);
   const list = thumb ? thumb[0][thumb[1]] : null;
   return {
-    original: itemTitle(node) || null,
+    original: textOf(titleOf(node)) || null,
     originalThumb: (Array.isArray(list) && list[0] && list[0].url) || null,
-    duration: itemDurationSeconds(node)
+    duration: itemDurationSeconds(node),
+    playerOnly: !!node.videoMetadataRenderer
   };
 }
 
@@ -156,6 +166,7 @@ function originalOf(node) {
     simpleText: title ? title.simpleText : undefined,
     runs: title ? title.runs : undefined,
     content: title ? title.content : undefined,
+    overPlayer: node.videoMetadataRenderer || null,
     thumbnail: thumb ? thumb[0] : null,
     listKey: thumb ? thumb[1] : null,
     thumbnails: thumb ? thumb[0][thumb[1]] : null,
@@ -170,6 +181,10 @@ function originalOf(node) {
 function restoreTitle(rec) {
   const title = rec.title;
   if (!title) return;
+  if (rec.overPlayer) {
+    rec.overPlayer.title = title;
+    return;
+  }
   if (rec.content !== undefined) {
     title.content = rec.content;
     return;
@@ -179,8 +194,16 @@ function restoreTitle(rec) {
   if (rec.runs) title.runs = rec.runs;
 }
 
-/** Writes `text` as a tile's title, in the field its shape draws. */
+/**
+ * Writes `text` as a tile's title, in the field its shape draws. No sweep
+ * follows over the player, where YouTube draws the title again as the controls
+ * come or go, and only when another object stands there.
+ */
 function writeTitle(rec, text) {
+  if (rec.overPlayer) {
+    rec.overPlayer.title = { simpleText: text };
+    return;
+  }
   if (rec.content !== undefined) {
     rec.title.content = text;
     return;
@@ -294,9 +317,11 @@ export function newVideo(id, own) {
     original: own.original,
     originalThumb: own.originalThumb,
     duration: own.duration,
+    playerOnly: own.playerOnly,
     prefix: null,
     raw: null,
     fetched: false,
+    askAgainAt: 0,
     queued: false,
     looking: false,
     retryAt: 0,
@@ -319,12 +344,14 @@ export function newVideo(id, own) {
 /**
  * Walks a parsed response breadth first (so videos come in screen order),
  * bounded by SCAN_MAX_NODES and SCAN_MAX_DEPTH: each video tile is
- * remembered, and written to when its video is decided. Returns the ids of
- * the videos to look up: the ones seen for the first time, and the ones whose
- * lookup failed (`wantsLookup`, from lookup.js).
+ * remembered, and written to when its video is decided. Returns whether there
+ * is one (`any`), and the ids of the videos to look up (`wanted`): the ones
+ * seen for the first time, and the ones due for another (`wantsLookup`, from
+ * lookup.js). The video that plays goes before the others, also those its
+ * Description links to, which come sooner in the walk.
  */
 export function patchResponseTiles(data, wantsLookup) {
-  const found = [];
+  const found = { any: false, wanted: [] };
   const nodes = [data, 0];
   let index = 0;
   while (index < nodes.length && index < SCAN_MAX_NODES * 2) {
@@ -332,17 +359,22 @@ export function patchResponseTiles(data, wantsLookup) {
     const depth = nodes[index++];
     if (depth > SCAN_MAX_DEPTH) continue;
 
-    if (node.tileRenderer || node.lockupViewModel) {
+    if (node.tileRenderer || node.lockupViewModel || node.videoMetadataRenderer) {
       const videoId = videoIdOf(node);
       if (videoId) {
+        found.any = true;
         if (!badgeLearned && node.tileRenderer) learnBadge(lineItemLists(node));
-        let video = videos.get(videoId);
+        let video = knownVideo(videoId);
         if (!video) {
           video = newVideo(videoId, readTile(node));
           videos.set(videoId, video);
-          found.push(videoId);
-        } else if (wantsLookup(video)) {
-          found.push(videoId);
+        } else if (video.playerOnly && !node.videoMetadataRenderer) {
+          // Its first tile: decided again, now with a picture.
+          Object.assign(video, readTile(node), { stale: true });
+        }
+        if (wantsLookup(video)) {
+          if (node.videoMetadataRenderer) found.wanted.unshift(videoId);
+          else found.wanted.push(videoId);
         }
         remember(video, node);
         if (video.resolved && !video.stale) applyToTile(node, video);

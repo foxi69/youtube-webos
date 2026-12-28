@@ -474,7 +474,7 @@ Each kind of part has its own colour on the seek bar: it is under the choices of
 | Setting | What it does | Default |
 | ------- | ------------ | ------- |
 | **DeArrow** | Swaps clickbait titles and pictures for ones written by viewers. | Off |
-| **Mark what it changed** | Puts the DeArrow logo on those titles and pictures. | On |
+| **Mark what it changed** | Puts the DeArrow logo on the tiles of those videos. | On |
 | **Better titles** | Uses the title viewers voted for. | On |
 | **Keep the fine ones** | A title that voters found funny, clever or clear stays as it is. | Off |
 | **Title style** | Evens out capitals. webOS 3 to 5 have Title Case alone. *As written, Title Case, Sentence case, lower case, First letter, Every Word* | Title Case on an English TV, else As written |
@@ -483,6 +483,10 @@ Each kind of part has its own colour on the seek bar: it is under the choices of
 | **If there is none** | For a random frame, the id of every video shown goes to DeArrow's server. *Random frame, Start frame, Middle frame, End frame, YouTube's own, Blank* | Random frame |
 
 DeArrow asks sponsor.ajay.app by hash prefix, like SponsorBlock; a picture it shows (and the random frame's time) is asked for by the video's id.
+Its answers for the latest 1000 videos stay on the TV, so their titles are there at the next start; each is asked for again after 3 days, or after
+12 hours when nobody had sent anything in for the video. Switching DeArrow off deletes them.
+
+The title over the player changes too, without the logo. The video's Description keeps YouTube's.
 </details>
 
 <details>

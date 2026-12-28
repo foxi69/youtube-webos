@@ -73,6 +73,17 @@ run(async () => {
     t('no page errors', errors.length === 0, errors.join(' | '));
   }
   {
+    // The answers DeArrow keeps on the TV are no setting: they go because the reset switches it off.
+    const { win, button, stored } = boot({ enableDeArrow: true }, { 'foxtended-dearrow-answers': '["titledvid01",500072,"Calm"]' });
+    const kept = () => win.localStorage.getItem('foxtended-dearrow-answers');
+    button.click();
+    await sleep(300);
+    t('DeArrow on: one press leaves its answers', stored().enableDeArrow === true && kept() === '["titledvid01",500072,"Calm"]', kept());
+    button.click();
+    await sleep(300);
+    t('...the reset switches it off, and its answers are gone', stored().enableDeArrow === false && kept() === null, kept());
+  }
+  {
     const { button, stored } = boot(CHANGED);
     button.click();
     await sleep(6300);

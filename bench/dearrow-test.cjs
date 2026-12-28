@@ -130,6 +130,8 @@ function boot(cfg, opts = {}) {
   };
   // After the environment of the build is applied, like the fetch above.
   const stubs = (win) => {
+    // Without a connection, and the TV says so: a request that fails is not sent twice.
+    if (opts.failOembed || opts.failById) Object.defineProperty(win.navigator, 'onLine', { value: false, configurable: true });
     // Images: submitted frames and YouTube's load; random frames still rendering do not (204).
     win.Image = class {
       set src(url) {

@@ -64,7 +64,13 @@ function stop() {
   }
 }
 
-function start(el) {
+function start(tile) {
+  const title = tile.querySelector(TITLE);
+  if (!title) return;
+  const el = clamped(title) ? title : clamped(title.parentElement) ? title.parentElement : null;
+  if (!el) return;
+  if (!base.parentNode) document.head.appendChild(base);
+  if (!anim.parentNode) document.head.appendChild(anim);
   const h = el.clientHeight;
   el.style.height = h + 'px';
   el.classList.add(CLASS);
@@ -108,13 +114,8 @@ function onFocus() {
   if (!configRead('scrollLongTitles')) return;
   const el = document.activeElement;
   const tile = el && el.closest && el.closest(TILE);
-  const title = tile && tile.querySelector(TITLE);
-  if (!title) return;
-  const target = clamped(title) ? title : clamped(title.parentElement) ? title.parentElement : null;
-  if (!target) return;
-  if (!base.parentNode) document.head.appendChild(base);
-  if (!anim.parentNode) document.head.appendChild(anim);
-  timer = setTimeout(() => start(target), DELAY_MS);
+  // The title and its style wait for the timer: at a key press YouTube is still at work.
+  if (tile) timer = setTimeout(() => start(tile), DELAY_MS);
 }
 
 document.addEventListener('focusin', onFocus, true);

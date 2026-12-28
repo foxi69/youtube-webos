@@ -6,6 +6,14 @@
 // Ported from mirijanristic's fork (src/core/fetch-timeout.js).
 
 const HAS_ABORT_CONTROLLER = typeof AbortController !== 'undefined';
+// A request that fails this soon found the connection dead that it was sent on:
+// after half an hour without one, the ones kept open are often gone. Sent once
+// more, it gets a new connection. Slower failures are the network's own.
+const DEAD_CONNECTION_MS = 1000;
+// None is sent twice for this long once a second try failed as well: then there
+// is no network, and the callers' own retries are enough.
+const RESEND_PAUSE_MS = 10000;
+let resendFailedAt = 0;
 
 function abortError() {
   const error = new Error('aborted');
@@ -18,6 +26,9 @@ function abortError() {
  * `data: null` (body unread) for any other status. Rejects like fetch() does,
  * with Error('timeout') once `timeoutMs` passes - headers or body - and with
  * an AbortError when `opts.signal` aborts.
+ *
+ * A request that ends on a dead connection is sent once more, under the same
+ * deadline (every one is a GET).
  *
  * The request runs on its own AbortController where the engine has one, so a
  * timeout drops the connection too. Without one (webOS 3 and 4) the request
@@ -56,11 +67,22 @@ export function fetchJsonWithTimeout(url, timeoutMs, opts) {
   });
 
   const bodyOn = opts && opts.bodyOn ? opts.bodyOn : null;
+  const send = () => (controller ? fetch(url, { signal: controller.signal }) : fetch(url));
   // A wrapper can throw before returning a promise. Keep that rejection in
   // the race too, so the deadline and outer abort listener are cleaned up.
   const request = Promise.resolve().then(() => {
     if (outer && outer.aborted) throw abortError();
-    return controller ? fetch(url, { signal: controller.signal }) : fetch(url);
+    const sent = Date.now();
+    return send().catch((error) => {
+      const now = Date.now();
+      // The deadline has passed, or the caller has given up.
+      const over = !timer || (outer && outer.aborted);
+      if (over || now - sent >= DEAD_CONNECTION_MS || navigator.onLine === false || Math.abs(now - resendFailedAt) < RESEND_PAUSE_MS) throw error;
+      return send().catch((again) => {
+        resendFailedAt = Date.now();
+        throw again;
+      });
+    });
   }).then(
     response => (response.ok || (bodyOn && bodyOn.indexOf(response.status) !== -1)
       ? response.json().then(data => ({ ok: response.ok, status: response.status, data }))

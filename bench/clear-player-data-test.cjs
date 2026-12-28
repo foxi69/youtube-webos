@@ -21,7 +21,9 @@ const KEPT = [
   'yt.leanback.default::available-identities',
   'yt.leanback.default::cached-access-tokens',
   'yt.leanback.default::last-identity-used',
-  'yt.leanback.default::migrated-mdx-paired-devices'
+  'yt.leanback.default::migrated-mdx-paired-devices',
+  // DeArrow's answers have no part in how a video plays.
+  'foxtended-dearrow-answers'
 ];
 // yt-player-caption-display-settings is not listed: caption-style.js renews it at every start.
 
@@ -43,7 +45,8 @@ function boot(storage) {
   const { win, errors } = bootPage({
     userAgent: UA.webos23,
     consoleErrors: false,
-    config: { enableAdBlock: false, seekStep: '10' },
+    // DeArrow on: with it off its answers go at every start.
+    config: { enableAdBlock: false, seekStep: '10', enableDeArrow: true },
     storage,
     raf: 'none',
     fetch: () => Promise.reject(new Error('offline')),
@@ -99,7 +102,7 @@ run(async () => {
     const left = CLEARED.filter((k) => win.localStorage.getItem(k) !== null);
     t('the player and device keys are gone', left.length === 0, left.join(', '));
     const changed = KEPT.filter((k) => win.localStorage.getItem(k) !== valueOf(k));
-    t('accounts and paired devices stay as they were', changed.length === 0, changed.join(', '));
+    t('accounts, paired devices and DeArrow\'s answers stay as they were', changed.length === 0, changed.join(', '));
     const cfg = JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}');
     t('this app\'s settings stay', cfg.enableAdBlock === false && cfg.seekStep === '10', JSON.stringify(cfg).slice(0, 80));
     t('the mark is gone', win.localStorage.getItem(PENDING) === null);

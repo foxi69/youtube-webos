@@ -252,6 +252,26 @@ run(async () => {
     const chat = cont({ liveChatContinuation: { actions: [{ item: { thumbnail: thumbs('livechat001') } }] } });
     t('a live chat poll is not searched for thumbnails',
       chat.continuationContents.liveChatContinuation.actions[0].item.thumbnail.thumbnails[0].url === HQ('livechat001'));
+    // Comments come as an item section, and so may tiles.
+    const section = (contents) => cont({ itemSectionContinuation: { contents } }).continuationContents.itemSectionContinuation.contents;
+    const comment = (id) => ({ commentRenderer: { authorThumbnail: thumbs(id) } });
+    const threads = section([{ commentThreadRenderer: { comment: comment('comment0001') } }]);
+    const replies = section([comment('comment0002'), { commentThreadRenderer: { comment: comment('comment0003') } }]);
+    t('comments, a comment with its replies: not searched for thumbnails',
+      threads[0].commentThreadRenderer.comment.commentRenderer.authorThumbnail.thumbnails[0].url === HQ('comment0001') &&
+      replies[0].commentRenderer.authorThumbnail.thumbnails[0].url === HQ('comment0002') &&
+      replies[1].commentThreadRenderer.comment.commentRenderer.authorThumbnail.thumbnails[0].url === HQ('comment0003'),
+      JSON.stringify([threads, replies]));
+    const others = [
+      section([tile('itemsection')])[0],
+      section([null, tile('nullsection')])[1],
+      cont({ itemSectionContinuation: { header: tile('nocontents1') } }).continuationContents.itemSectionContinuation.header,
+      cont({ itemSectionContinuation: null, other: tile('nosection01') }).continuationContents.other,
+      cont({ itemSectionContinuation: { contents: [comment('comment0004')] }, other: tile('besidecomm1') }).continuationContents.other,
+      cont({ otherContinuation: { contents: [comment('comment0005'), tile('othersectio')] } }).continuationContents.otherContinuation.contents[1]
+    ];
+    t('an item section of tiles, one with nothing first or without contents, none, comments beside another list or under another name: searched',
+      others.map(tileUrl).join() === ['itemsection', 'nullsection', 'nocontents1', 'nosection01', 'besidecomm1', 'othersectio'].map(MAX).join(), others.map(tileUrl).join(' '));
     const actions = parse({
       responseContext: { _pad: pad },
       onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: [tile('appendaction')] } }, null],
