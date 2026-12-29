@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Added
 
-+ Queue: two new actions for a button of the remote (*Settings, Remote*). *Add to the queue* adds the focused video without its long-press menu. *Show the queue* lists the queued videos from any page, next first; OK plays the one you choose, and the others keep their order. On the search page YouTube takes the numbers itself: use a colour button there.
++ Queue: two new actions for a button of the remote (*Settings, Remote*). *Add to the queue* adds the focused video without its long-press menu. *Show the queue* lists the queued videos from any page, next first; OK plays the one you choose, and the others keep their order.
 + A second action for each colour button, for when it is held for 2 seconds (*Settings, Remote*: *Red, held* and the others). What one press does then waits until you let the button go. Buttons without a second action act at once, as before (TV test soon).
 + The colour buttons can do one thing in a video and another on every other page: *Red, outside a video* and the others (*Settings, Remote*). By default they do the same everywhere. The settings can then open with Green on Home, for example, while Green does something else in the player. If no colour or number button opens them with one press in either place, Green does again, and the message at the start says "in a video" when the button opens them only there.
 + Six more buttons can have an action (*Settings, Remote*): P+, P-, Stop, Info, List and Guide, for remotes that have them. Not every TV passes them on to apps, and on *None* they do what they did before (TV test soon).
@@ -40,6 +40,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Most replayed graph* (*Settings, Player*): a short peak is drawn at its full height. It stood up to a quarter too low.
 + The settings: each topic opens on the row you left it on, as long as the app runs. It went back to its first row each time. Each change you make takes the TV less work, as the screen is drawn once for it, not twice, and only what changed is drawn again.
 + *Look by itself* (*Settings, App*): the app also looks for an update when it comes back from the background, still once a day at most. It only did so when it started, so a TV that keeps the app open for days never told you of a new version.
++ *Fast forward*, *Rewind* and *Left and Right jump* (*Settings, Remote* and *Player*): held down, they go faster and faster. With steps of 10 seconds an hour's film takes about 10 seconds to cross; it took 43 (TV test soon).
++ *Fast forward*, *Left and Right jump* and *Wheel seeks* (*Settings, Remote* and *Player*): a jump forward stops 5 seconds before the end of the video, or before the part SponsorBlock skips there. It could take you into the next video. From there the next press goes past the end, as before (TV test soon).
++ With a search result chosen, a number button does the action it is set to, if that works there; until now all numbers were typed into the search. On the search bar, its keyboard and the suggestions, and with no action set, numbers are typed as before (TV test soon).
 
 ## Fixed
 

@@ -440,6 +440,22 @@ run(async () => {
       await env.rest() === 'bbbbbbbbbbb,ccccccccccc,ddddddddddd,recommend01');
     t(n('Add to the queue: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
+  {
+    // On a search result the number adds it; back on the bar it types.
+    const env = await boot({}, { hash: '#/search?q=music' });
+    env.doc.body.className = 'WEB_PAGE_TYPE_SEARCH';
+    await wait(50);
+    const bar = env.card('ytlr-search-text-box', null);
+    const results = env.doc.querySelector('ytlr-app').appendChild(env.doc.createElement('ytlr-search-results'));
+    results.appendChild(env.card('yt-lockup-view-model', lockup('aaaaaaaaaaa', 'Found video'))).focus();
+    env.keys.length = 0;
+    await env.press(KEY.ADD);
+    t(n('Add to the queue on a search result: a number does it there'), /Added to queue \(1\): Found video/.test(env.toasts()) && !env.keys.includes(`keydown ${KEY.ADD}`),
+      `${env.toasts()} ${env.keys.join()}`);
+    bar.focus();
+    await env.press(KEY.ADD);
+    t(n('...and on the search bar it types'), env.toasts() === '' && env.keys.includes(`keydown ${KEY.ADD}`), `${env.toasts()} ${env.keys.join()}`);
+  }
 
   // ---- Show the queue ----
   {

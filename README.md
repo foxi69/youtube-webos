@@ -225,14 +225,14 @@ and the [Releases](https://github.com/foxi69/youtube-webos/releases) page.
 | 0-4, 6-9 | *None* | Can be set to any action. |
 | P+, P-, Stop, Info, List, Guide | *None* | Can be set to any action. Not every remote has them, and not every TV passes them on to apps. With *None* they do what they do in YouTube: Stop leaves the video. |
 | Back | In the settings: a step back, then closes them | Otherwise YouTube's normal Back. Holding it to close the settings does not also go back a page. From a page a button opened over a video, one press leads back to the video. |
-| Left / Right | YouTube's own | With *Left and Right jump* set, they seek by that step while the player controls are hidden. |
+| Left / Right | YouTube's own | With *Left and Right jump* set, they seek by that step while the player controls are hidden. Held down, they go faster and faster (with *Notifications* on, as the message is what shows the place). |
 | Hold OK on a video | YouTube's menu | With *More in the long-press menu* on, it also offers "Add to queue", "Block channel", "Not interested" and "Don't recommend channel". |
 | Magic Remote wheel | Scrolls | With *Wheel seeks* on, each notch on the focused progress bar seeks 10 s. |
 | Magic Remote pointer | Shows a 🦊 button | Moving the pointer shows a fox button in the top-right corner that opens and closes the settings, for remotes without colour buttons. |
 
 Every colour button and number key, and P+, P-, Stop, Info, List and Guide, can do any of these; pick it under **Remote** in the settings:
 
-- **Playback:** Play or pause, **Next video** (as the player's own Next button; with videos in the queue both play the next one of those), Fast forward, Rewind (the notice adds up the presses and says where you arrive), Next chapter, Previous chapter (the notice names the chapter),
+- **Playback:** Play or pause, **Next video** (as the player's own Next button; with videos in the queue both play the next one of those), Fast forward, Rewind (the notice adds up the presses and says where you arrive; held down, they go faster and faster, as Left and Right do; a jump forward stops 5 s before the end of the video, or before what SponsorBlock skips there, and from there the next press goes past the end), Next chapter, Previous chapter (the notice names the chapter),
   **Show chapters** (a list of the video's chapters with their start times, the one playing marked: Up/Down
   or the wheel to move, OK or a click to jump to one, Back to close; on a video with none, the ones SponsorBlock's viewers made, with
   *Viewers' chapters* on), **Jump to live** (back to the live edge of a live stream), Speed up, Speed down, Speed back to 1x,
@@ -261,6 +261,9 @@ Search and the rest. A Short counts as a video. The list has the actions that wo
 
 A colour button can have a second action for when it is held for 2 seconds (*Red, held* and the others). What one press does
 then waits until you let the button go. Colour buttons without one act as they are pressed.
+
+On the search page a number is typed into the search. With a search result chosen, a number that has an action working there
+(*Add to the queue*, say) does it instead.
 
 Holding a key that runs a seek keeps seeking; holding any other bound key runs it once and is not passed on
 to YouTube. A USB or Bluetooth keyboard can type in the search page if the TV passes its

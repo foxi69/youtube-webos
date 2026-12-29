@@ -71,7 +71,7 @@ export const toggleStop = () => toggle(true);
 
 /** Whether the video open now is to stop at its end. */
 export const stopsAtEnd = () => isOn(true);
-/** The furthest place in it that a jump goes to. */
+/** The furthest place in it that a skip of SponsorBlock's goes to. */
 export const lastJumpPlace = (video) => (stopsAtEnd() ? beforeStop(video) : Infinity);
 
 /** Stop after this video, for the sleep timer, whose last step it is; not for one that repeats. Returns whether it is on now. */

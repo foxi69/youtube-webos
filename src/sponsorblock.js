@@ -1068,6 +1068,27 @@ class SponsorBlockHandler {
   }
 
   /**
+   * From where `seconds` of the video play before its end, without the parts skipped by
+   * themselves on the way there. The viewer's jumps forward go no further.
+   */
+  placeBeforeEnd(seconds, duration) {
+    const once = configRead('skipSegmentsOnce');
+    const isSkipped = (seg) => seg.mode === 'auto_skip' && seg.originalIndex !== this.tempWhitelistIndex &&
+      !(once && this.skippedSegmentIndices.has(seg.originalIndex)) && !this.isUndone(seg);
+    let end = duration;
+    for (;;) {
+      // Of the parts in those seconds the one that ends last: others can lie inside it.
+      let last = null;
+      for (const seg of this.skipSegments) {
+        if (seg.start < end && seg.end > end - seconds && (!last || seg.end > last.end) && isSkipped(seg)) last = seg;
+      }
+      if (!last) return end - seconds;
+      seconds -= Math.max(0, end - last.end);
+      end = last.start;
+    }
+  }
+
+  /**
    * Whether a segment belongs to an undone skip: it plays until playback passes
    * where that skip had gone.
    */

@@ -913,6 +913,60 @@ function seekBase(video) {
   return skip ? skip.from : video.currentTime;
 }
 
+// Of the video in this run of presses: its length (0: a live stream, or not known), and
+// the last place a jump forward goes to.
+let seekLength = 0;
+let seekEnd = Infinity;
+// Seconds left to play there. YouTube's player takes the last second for the end, and a
+// press in the last 3 s keeps the comments closed (Comments at the end).
+const LEFT_TO_SEE_S = 5;
+
+/**
+ * The last place for jumps forward from `from`: LEFT_TO_SEE_S before the end, or before
+ * what SponsorBlock skips up to the end. None from behind it: those go past the end.
+ */
+function lastPlace(video, from) {
+  if (!seekLength) return Infinity;
+  const left = LEFT_TO_SEE_S * Math.max(1, video.playbackRate || 1);
+  const place = window.sponsorblock ? window.sponsorblock.placeBeforeEnd(left, seekLength) : seekLength - left;
+  return from + 1 > place ? Infinity : place;
+}
+
+/** Where the presses lead: not past the last place either as the video plays on. */
+function seekTarget(video) {
+  const to = seekBase(video) + pendingSeekOffset;
+  return pendingSeekOffset > 0 ? Math.min(seekEnd, to) : to;
+}
+
+// Since when a key is held, and when its last repeat came.
+let heldSince = 0;
+let heldAt = 0;
+// A held key's pace: a step for each repeat in the first second, then so many steps a
+// second, twice as many each second, up to this part of the video a second.
+const HOLD_EVEN_MS = 1000;
+const HOLD_STEPS_PER_S = 8;
+const HOLD_SHARE = 8;
+// The most that counts between two repeats: a page that was busy does not leap.
+const HOLD_GAP_MS = 300;
+
+/**
+ * What a press adds: its step, or for a held key more and more, by how long it is held,
+ * as TVs repeat a key at different rates. Always its step without a known length, or
+ * with no message to steer by.
+ */
+function heldSeconds(seconds, held) {
+  const now = Date.now();
+  const gap = Math.min(now - heldAt, HOLD_GAP_MS);
+  heldAt = now;
+  if (!held) heldSince = now;
+  const since = now - heldSince;
+  if (since <= HOLD_EVEN_MS || configRead('disableNotifications')) return seconds;
+  const step = Math.abs(seconds);
+  const pace = Math.min(step * HOLD_STEPS_PER_S * 2 ** (since / 1000 - 1), seekLength / HOLD_SHARE);
+  // In whole 5 s, as every step is.
+  return seconds / step * Math.max(step, 5 * Math.round(pace * gap / 5000));
+}
+
 /**
  * Where a video that opens, or loads again, starts. Its <video> is empty and
  * says 0 meanwhile; YouTube's player names the place once it has the answer for
@@ -942,7 +996,7 @@ function seekPlace(video, reloadTo) {
   const start = startingPlace(video);
   if (start === null ? !isFinite(video.duration) : !start) return '';
   if (isLiveStream(document.getElementById(SELECTORS.PLAYER_ID), video)) return '';
-  const place = start === null ? Math.min(video.duration, seekBase(video) + pendingSeekOffset) : start + pendingSeekOffset;
+  const place = start === null ? Math.min(video.duration, seekTarget(video)) : start + pendingSeekOffset;
   return ` · ${formatTime(Math.floor(place))}`;
 }
 
@@ -975,7 +1029,7 @@ function applyPendingSeek(video, seekUntil, openUntil) {
   }
   // Apply the total calculated seek in one single operation
   if (start === null) {
-    video.currentTime = seekBase(video) + pendingSeekOffset;
+    video.currentTime = seekTarget(video);
     seekedTo = video.currentTime;
   } else startFrom(Math.max(0, start + pendingSeekOffset));
   pendingSeekOffset = 0;
@@ -983,7 +1037,8 @@ function applyPendingSeek(video, seekUntil, openUntil) {
   if (!seekResetTimer) endSeekRun();
 }
 
-function performBurstSeek(seconds, video) {
+/** `held`: a held key's repeat. */
+function performBurstSeek(seconds, video, held) {
   if (!video) video = getVideo();
   if (!video) return;
   if (seekContext && !seekContext()) resetPendingSeek();
@@ -994,7 +1049,25 @@ function performBurstSeek(seconds, video) {
     if (Date.now() - skippedOnAt > SEEN_MS) endSeekRun();
   }
   const isFirst = !seekContext;
-  if (isFirst) seekContext = capturePlaybackContext(video);
+  if (isFirst) {
+    seekContext = capturePlaybackContext(video);
+    const player = document.getElementById(SELECTORS.PLAYER_ID);
+    seekLength = isFinite(video.duration) && isLiveStream(player, video) === false ? video.duration : 0;
+    // Not the last video's: a live stream has none.
+    seekEnd = Infinity;
+  }
+  seconds = heldSeconds(seconds, held && !isFirst);
+  if (seekLength && startingPlace(video) === null) {
+    const base = seekBase(video);
+    // What is gathered leads no further than 0:00 and the last place, so that a press the
+    // other way counts from there.
+    pendingSeekOffset = Math.max(-base, Math.min(pendingSeekOffset, Math.max(0, seekEnd - base)));
+    const at = base + pendingSeekOffset;
+    if (held) seconds = Math.max(seconds, -at);
+    if (isFirst || seconds < 0) seekEnd = lastPlace(video, at + Math.min(0, seconds));
+    const room = seekEnd - at;
+    if (seconds > room) seconds = room < 1 ? 0 : room;
+  }
 
   if ((seekAccumulator > 0 && seconds < 0) || (seekAccumulator < 0 && seconds > 0)) {
     // The other direction: only the message's total restarts. The part not
@@ -1013,7 +1086,7 @@ function performBurstSeek(seconds, video) {
   seekResetTimer = setTimeout(endSeekRun, 1200);
 
   const directionSymbol = seekAccumulator > 0 ? '+' : '';
-  const msg = `Skipped ${directionSymbol}${seekAccumulator}s${seekPlace(video, reloadTo)}`;
+  const msg = `Skipped ${directionSymbol}${Math.round(seekAccumulator)}s${seekPlace(video, reloadTo)}`;
 
   // One at a time: also the next run's takes the place of one still on the screen.
   if (activeSeekNotification && activeSeekNotification.isShown()) {
@@ -1023,12 +1096,13 @@ function performBurstSeek(seconds, video) {
   }
 
   // The first press jumps at once. Those that follow are gathered until 200 ms
-  // after the last, so that quick presses, or a held key, are one seek.
+  // after the last (300 ms for a held key, whose repeats can be 200 ms apart), so
+  // that quick presses, or a held key, are one seek.
   if (seekApplyTimer) clearTimeout(seekApplyTimer);
   const now = Date.now();
   const apply = () => applyPendingSeek(video, now + SEEK_WAIT_MS, now + OPENING_WAIT_MS);
   if (isFirst) apply();
-  else seekApplyTimer = setTimeout(apply, 200);
+  else seekApplyTimer = setTimeout(apply, held ? 300 : 200);
 }
 
 // --- Magic Remote scroll-wheel seeking ---
@@ -1132,6 +1206,7 @@ function handleSeekStepKey(evt) {
     // The keyup of a press we seeked with is ours too.
     if (code === seekStepKeyCode) {
       seekStepKeyCode = null;
+      if (heldKey === keyOf(code)) heldKey = null;
       evt.preventDefault();
       evt.stopImmediatePropagation();
     }
@@ -1148,7 +1223,9 @@ function handleSeekStepKey(evt) {
   evt.preventDefault();
   evt.stopImmediatePropagation();
   seekStepKeyCode = code;
-  performBurstSeek(code === REMOTE_KEYS.RIGHT.code ? step : -step, video);
+  // For noteRepeat(): no later listener gets this key.
+  heldKey = keyOf(code);
+  performBurstSeek(code === REMOTE_KEYS.RIGHT.code ? step : -step, video, keyRepeats);
 }
 
 window.addEventListener('keydown', handleSeekStepKey, true);
@@ -1650,7 +1727,8 @@ function cycleSleepTimer() {
   showNotification(`Sleep timer: ${minutes} min`);
 }
 
-function handleShortcutAction(action) {
+/** `held`: a held key's repeat (Fast forward, Rewind). */
+function handleShortcutAction(action, held) {
   // Global Actions - Do not require Video
   if (action === 'config_menu') {
     showOptionsPanel(!optionsPanelVisible);
@@ -1750,10 +1828,10 @@ function handleShortcutAction(action) {
       showChapterList();
       break;
     case 'seek_15_fwd':
-      performBurstSeek(5, video);
+      performBurstSeek(5, video, held);
       break;
     case 'seek_15_back':
-      performBurstSeek(-5, video);
+      performBurstSeek(-5, video, held);
       break;
     case 'play_pause':
       playPauseLogic(video);
@@ -1994,14 +2072,30 @@ let leftResultsHeld = false;
 // the page has moved the focus.
 const YELLOW_PRESS_MS = 500;
 
+/** Whether the focus is on the search results: not on the bar, its keyboard or the suggestions. */
+function onSearchResults() {
+  const focused = document.activeElement;
+  return isSearchPage() && !!focused && !!focused.closest('ytlr-search-results');
+}
+
 function leaveSearchResults(repeat) {
   if (repeat ? leftResultsHeld : Date.now() - leftResultsAt < YELLOW_PRESS_MS) return true;
-  const focused = document.activeElement;
-  leftResultsHeld = !repeat && isSearchPage() && !!focused && !!focused.closest('ytlr-search-results');
+  leftResultsHeld = !repeat && onSearchResults();
   if (!leftResultsHeld) return false;
   simulateBack();
   leftResultsAt = Date.now();
   return true;
+}
+
+// When a letter was typed, or a digit soon after one; 0 after an arrow.
+let typedAt = 0;
+const TYPING_MS = 3000;
+
+/** Whether a number on the search page is text: beside the results always, on them only within what a keyboard types. */
+function isTypedNumber() {
+  const typing = Date.now() - typedAt < TYPING_MS;
+  if (typing) typedAt = Date.now();
+  return typing || !onSearchResults();
 }
 
 /** Whether this key belongs to the last press that ran an action, less than `ms` ago. */
@@ -2030,7 +2124,7 @@ const eventHandler = (evt) => {
   const isNumberKey = evt.type === 'keydown' && evt.keyCode >= 48 && evt.keyCode <= 57;
 
   if (isNumberKey) {
-    if (isSearchPage() && !optionsPanelVisible) return true;
+    if (isSearchPage() && !optionsPanelVisible && isTypedNumber()) return true;
     keyName = String(evt.keyCode - 48);
   }
 
@@ -2038,6 +2132,9 @@ const eventHandler = (evt) => {
   if (otherKeys[code] && shortcutCache[code] !== 'none') keyName = code;
 
   if (!keyName) {
+    // Other keys can be in a text too (a sign, Shift, Backspace); an arrow is not.
+    if (code === 32 || (code >= 65 && code <= 90)) typedAt = Date.now();
+    else if (code >= 37 && code <= 40) typedAt = 0;
     // Not a managed key, unless Back leads from the page to the video below it.
     if ((code !== REMOTE_KEYS.BACK.code && code !== 27) || keyRepeats || !backToVideo()) return true;
     // Held, its repeats would leave the video again.
@@ -2136,7 +2233,7 @@ const eventHandler = (evt) => {
 
   evt.preventDefault();
   evt.stopPropagation();
-  handleShortcutAction(action);
+  handleShortcutAction(action, keyRepeats);
 
   return false;
 };
