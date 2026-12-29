@@ -229,7 +229,7 @@ const written = () => [
       'Who is watching',
       ['enableAutoLogin', 'Goes past the screens YouTube stops you with at the start.', 'next start'],
       ['autoSelectAccount', 'Goes straight to your account, without asking who is watching.', 'next start'],
-      ['perAccountSettings', 'Each account keeps its own choices.'],
+      ['perAccountSettings', 'Each account keeps its own choices and queue.'],
       'On this TV',
       ['enableTrackingBlock', 'Stops part of what YouTube reports about how you use the app.'],
       ['disableNotifications', 'The short messages this app shows in the corner.'],

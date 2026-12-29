@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Added
 
-+ Queue: two new actions for a button of the remote (*Settings, Remote*). *Add to the queue* adds the focused video without its long-press menu. *Show the queue* lists the queued videos from any page, next first; OK plays the one you choose, and the others keep their order.
++ Queue: two new actions for a button of the remote (*Settings, Remote*). *Add to the queue* adds the focused video without its long-press menu. *Show the queue* lists the queued videos from any page, next first; OK plays the one you choose, and the others keep their order. *Clear queue* is its first row. Hold OK on a video there to pick it up: Up and Down or the wheel move it, OK puts it down, Back puts it back where it was (TV test soon).
 + A second action for each colour button, for when it is held for 2 seconds (*Settings, Remote*: *Red, held* and the others). What one press does then waits until you let the button go. Buttons without a second action act at once, as before (TV test soon).
 + The colour buttons can do one thing in a video and another on every other page: *Red, outside a video* and the others (*Settings, Remote*). By default they do the same everywhere. The settings can then open with Green on Home, for example, while Green does something else in the player. If no colour or number button opens them with one press in either place, Green does again, and the message at the start says "in a video" when the button opens them only there.
 + Six more buttons can have an action (*Settings, Remote*): P+, P-, Stop, Info, List and Guide, for remotes that have them. Not every TV passes them on to apps, and on *None* they do what they did before (TV test soon).
@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + **Live chat** (*Settings, Player*, *Shown* by default): on *Hidden*, a live stream opens without its chat and without the button for it. The whole picture is free, and the TV no longer asks for new messages every few seconds. *Comments* on a button of the remote then says that the chat is hidden (TV test soon).
 + **12 or 24 hours** (*Settings, Appearance*, *As the TV* by default): the clock in the corner and the time a video ends in *12 hours* or *24 hours*, whatever language the TV is set to.
 + *Translate to* (*Settings, Subtitles*) has 15 more languages: Catalan, Estonian, Latvian, Lithuanian, Hebrew, Persian, Urdu, Bengali, Tamil, Telugu, Malay, Filipino, Traditional Chinese, Swahili and Afrikaans.
++ The video queue is kept until you play it or clear it, also when the app is closed. Nothing of it starts by itself: it goes on at the end of the next video, or with the player's next button. With *Settings per account* (*Settings, App*) on, each account has a queue of its own, and a guest's is not kept.
 
 ## Changed
 

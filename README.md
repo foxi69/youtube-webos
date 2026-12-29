@@ -74,7 +74,7 @@
     </td>
     <td valign="top">
       <h3>📋 A video queue</h3>
-      "Add to queue" in the long-press menu of any video (with <i>More in the long-press menu</i> on), or a button of the remote: the queued videos play one after another, the player's own next button goes along them, and a Queue row under the player shows them.
+      "Add to queue" in the long-press menu of any video (with <i>More in the long-press menu</i> on), or a button of the remote: the queued videos play one after another, the player's own next button goes along them, and a Queue row under the player shows them. The queue is kept until you play or clear it, also when the app is closed; nothing of it starts by itself.
     </td>
     <td valign="top">
       <h3>🔔 Updates on the TV</h3>
@@ -253,7 +253,8 @@ Every colour button and number key, and P+, P-, Stop, Info, List and Guide, can 
   an account it is YouTube's page to sign in), **Continue the last video** (the one you left last before its end, from where you left it and with its playlist,
   also after the app was closed; while a video is open it is the one before. A live stream opens live, and Shorts do not count)
 - **App:** Open settings, Reload the page, **Add to the queue** (the focused video), **Show the queue** (a list of its
-  videos, next first: Up/Down or the wheel to move, OK or a click to play one, Back to close), Next in queue, Clear the queue, **Long-press menu** (the
+  videos, next first: Up/Down or the wheel to choose, OK or a click to play one, Back to close; *Clear queue* is its first row. Hold OK on a video
+  to pick it up: Up/Down or the wheel then move it, OK puts it down, Back puts it back where it was), Next in queue, Clear the queue, **Long-press menu** (the
   menu a held OK opens on the focused video, for phone remotes that cannot hold a key)
 
 A colour button can do one thing in a video and another on every other page: set *Red, outside a video* (and the others) for Home,
@@ -569,7 +570,7 @@ The actions are listed under [Remote control](#-remote-control).
 | ------- | ------------ | ------- |
 | **Skip the questions** | Goes past the screens YouTube stops you with at the start. Applies from the next start. | On |
 | **Sign in by itself** | Goes straight to your account, without asking who is watching. Applies from the next start. | On |
-| **Settings per account** | Each account keeps its own choices. | Off |
+| **Settings per account** | Each account keeps its own choices and queue. | Off |
 | **Less tracking** | Stops part of what YouTube reports about how you use the app. | Off |
 | **Notifications** | The short messages this app shows in the corner. | On |
 | **Fox button** | A button in the corner that the Magic Remote's pointer can click to open this screen. | On |
@@ -585,12 +586,12 @@ The actions are listed under [Remote control](#-remote-control).
 
 **Sign in by itself** needs *Skip the questions*; off, the app always asks who is watching.
 
-**Settings per account:** each YouTube account on the TV keeps its own settings, and the ones that belong to the TV (the codec, say) stay shared.
-Guest mode starts from the defaults every time, and a guest's changes to them are not kept. On the account selector the settings do not open:
+**Settings per account:** each YouTube account on the TV keeps its own settings and its own video queue, and the settings that belong to the TV (the codec, say) stay shared.
+Guest mode starts from the defaults and an empty queue every time, and what a guest changes or queues is not kept. On the account selector the settings do not open:
 choose an account first.
 
 **All settings** needs a second OK within a few seconds. It puts every setting back to its default, apart from *Settings per account* itself and
-SponsorBlock's time saved, and forgets the videos *Continue the last video* knows. With *Settings per account* on, it resets this account's settings and the ones the whole TV shares; the other
+SponsorBlock's time saved, and forgets the videos *Continue the last video* knows. The video queue stays. With *Settings per account* on, it resets this account's settings and the ones the whole TV shares; the other
 accounts keep theirs.
 
 **YouTube's player data** (a second OK too) is for a TV that gets only low resolutions or buffers until the app is reinstalled. It clears what

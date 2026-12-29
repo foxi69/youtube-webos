@@ -22,7 +22,7 @@ import { noteCaptionsPicked } from './speed/player-state.js';
 import { showNotification, setNotificationOled, setNotificationTheme } from './notifications.js';
 import { addFocusedToQueue, openFocusedLongPressMenu } from './long-press-menu.js';
 import { createSettingsPanel } from './settings-panel.js';
-import { clearQueue, nextFromQueue, playNextInQueue, playQueued, queuedVideos } from './video-queue.js';
+import { clearQueue, nextFromQueue, orderQueue, playNextInQueue, playQueued, queuedVideos } from './video-queue.js';
 import { setStop, stopsAtEnd, toggleRepeat, toggleStop } from './repeat-video.js';
 import { onWebClientRefused } from './web-client.js';
 import { ResolveCommandRegistry } from './app_api/index';
@@ -515,6 +515,11 @@ function cancelDelayedPlaybackActions() {
 }
 window.addEventListener('hashchange', cancelDelayedPlaybackActions);
 window.addEventListener('foxtended-page-update', cancelDelayedPlaybackActions);
+// The queue in it is the account's before: a row being moved has no place in the new one's.
+window.addEventListener('foxtended-profile-change', () => {
+  if (listPopup) listPopup.from = -1;
+  closeList();
+});
 
 /**
  * The chapters' start times in seconds, from the bar renderer's data
@@ -710,8 +715,15 @@ async function skipChapter(direction = 'next') {
 }
 
 // --- The list pop-up: Show chapters, Show the queue ---
-// The open list: { box, rows, index, pick, closed }, or null.
+// The open list: { box, hint, rows, index, pick, moved, from, closed }, or null.
+// `from` is where the row that is being moved was picked up, -1 with none.
 let listPopup = null;
+// OK pressed on a row that can be moved, until it is let go: { at, last, timer }
+// as for a colour key (waitForHold), no timer once the press does nothing more.
+// It outlasts the list: closed with OK down, the rest of the press is held back.
+let okDown = null;
+// As long as YouTube's own long press on a tile.
+const LIST_HOLD_MS = 500;
 
 function selectListRow(index) {
   const { box, rows } = listPopup;
@@ -729,8 +741,18 @@ function selectListRow(index) {
   else if (rowBox.bottom > listBox.bottom) list.scrollTop += Math.ceil(rowBox.bottom - listBox.bottom);
 }
 
+/** An OK still down does nothing more, held on or let go. */
+function endListOk() {
+  if (!okDown) return;
+  clearTimeout(okDown.timer);
+  okDown.timer = null;
+}
+
+/** Closes the list. A row being moved stays where it is by then. */
 function closeList() {
   if (!listPopup) return;
+  if (listPopup.from !== -1) putListRowDown();
+  endListOk();
   const { box, closed } = listPopup;
   listPopup = null;
   box.remove();
@@ -743,31 +765,115 @@ function pickListRow(index) {
   pick(index);
 }
 
+// --- Its rows moved: OK held picks one up, Up and Down move it, OK puts it down ---
+/** Whether the list's rows can be moved: all but the first one, and only where there are two of them. */
+const canMoveRows = () => !!listPopup.moved && listPopup.rows.length > 2;
+
+function showListHint() {
+  if (canMoveRows()) listPopup.hint.textContent = listPopup.from === -1 ? 'Hold OK to move' : 'Up, Down: move. OK: done';
+}
+
+/** OK has been down for its time: the selected row is picked up. */
+function pickListRowUp() {
+  endListOk();
+  listPopup.from = listPopup.index;
+  listPopup.rows[listPopup.index].classList.add('moving');
+  showListHint();
+}
+
+/** Moves the picked-up row to `index`; the numbers stay in their order. */
+function moveListRow(index) {
+  const { rows } = listPopup;
+  const row = rows.splice(listPopup.index, 1)[0];
+  rows.splice(index, 0, row);
+  row.parentNode.insertBefore(row, rows[index + 1] || null);
+  for (let i = 1; i < rows.length; i++) rows[i].firstChild.textContent = String(i);
+  selectListRow(index);
+}
+
+function putListRowDown() {
+  const { rows, index, from, moved } = listPopup;
+  listPopup.from = -1;
+  rows[index].classList.remove('moving');
+  showListHint();
+  moved(from, index);
+}
+
+/** Up, Down or a notch of the wheel: the next row is selected, or the one picked up goes there. */
+function stepList(step) {
+  endListOk();
+  const moving = listPopup.from !== -1;
+  const index = listPopup.index + step;
+  if (index < (moving ? 1 : 0) || index >= listPopup.rows.length) return;
+  if (moving) moveListRow(index); else selectListRow(index);
+}
+
+/** A click on a row: with one picked up, that is put down instead. */
+function takeListRow(index) {
+  if (listPopup.from !== -1) putListRowDown(); else pickListRow(index);
+}
+
+function listOkDown(evt) {
+  if (okDown && isStillDown(okDown)) return;
+  okDown = null;
+  // Down since before the list opened.
+  if (keyRepeats) return;
+  if (listPopup.from === -1 && (!canMoveRows() || !listPopup.index)) {
+    pickListRow(listPopup.index);
+    swallowHeldKey();
+    return;
+  }
+  okDown = { at: evt.timeStamp, last: Date.now(), timer: null };
+  if (listPopup.from !== -1) putListRowDown();
+  else waitForHold(okDown, LIST_HOLD_MS, pickListRowUp);
+}
+
+function listOkUp(evt) {
+  if (!okDown) return;
+  if (wasHeld(okDown, evt, LIST_HOLD_MS)) pickListRowUp();
+  const { timer } = okDown;
+  clearTimeout(timer);
+  okDown = null;
+  if (timer) pickListRow(listPopup.index);
+}
+
+/** With the list closed: whether this is the rest of an OK that was down on it, which is not for the tile below. */
+function isRestOfOk(evt) {
+  if (!okDown || evt.keyCode !== REMOTE_KEYS.ENTER.code) return false;
+  const isUp = evt.type === 'keyup';
+  if (!isUp && isStillDown(okDown)) return true;
+  okDown = null;
+  return isUp;
+}
+
 /**
  * Opens a list with a row for each of `items` ({ mark, text }), the one at
  * `selected` chosen first. pick(index) runs for the row taken, once the list
- * has closed; closed() whenever it closes. Returns the rows.
+ * has closed; closed() whenever it closes. With moved(from, to) the rows after
+ * the first can be moved, and it runs when one is put down. Returns the rows.
  */
-function showList({ title, className, items, selected, pick, closed }) {
+function showList({ title, className, items, selected, pick, moved, closed }) {
   const theme = configRead('uiTheme');
-  const rows = items.map((item, i) => createElement('div', {
+  const rows = items.map((item) => createElement('div', {
     className: 'foxtended-chapter-row',
-    events: { click: () => { if (listPopup) pickListRow(i); } }
+    events: { click: (evt) => { if (listPopup) takeListRow(listPopup.rows.indexOf(evt.currentTarget)); } }
   }, createElement('span', { className: 'foxtended-chapter-time', text: item.mark }),
   createElement('span', { className: 'foxtended-chapter-name', text: item.text })));
+  const hint = createElement('span', { className: 'foxtended-chapter-hint' });
   const box = createElement('div', {
     className: `foxtended-chapter-list ${className}` +
       (configRead('enableOledCareMode') ? ' oled-care' : '') +
       (theme === 'classic-red' || theme === 'fox' ? ` theme-${theme}` : '')
-  }, createElement('div', { className: 'foxtended-chapter-title', text: title }),
+  }, createElement('div', { className: 'foxtended-chapter-title' }, createElement('span', { text: title }), hint),
   createElement('div', { className: 'foxtended-chapter-rows' }, ...rows));
   document.body.appendChild(box);
-  listPopup = { box, rows, index: -1, pick, closed };
+  listPopup = { box, hint, rows, index: -1, pick, moved, from: -1, closed };
+  showListHint();
   selectListRow(selected);
   return rows;
 }
 
-/** Show the queue: its videos, next first; OK plays one. The same key again closes it. */
+/** Show the queue: Clear queue, then its videos, next first; OK plays one, held it moves it. The same key again closes it. */
 function showQueueList() {
   swallowHeldKey();
   if (listPopup) { closeList(); return; }
@@ -776,9 +882,14 @@ function showQueueList() {
   showList({
     title: `Queue (${videos.length})`,
     className: 'foxtended-queue-list',
-    items: videos.map((video, i) => ({ mark: String(i + 1), text: video.title })),
-    selected: 0,
-    pick: (index) => playQueued(videos[index].videoId)
+    items: [{ mark: '', text: 'Clear queue' }].concat(videos.map((video, i) => ({ mark: String(i + 1), text: video.title }))),
+    // The first video, so a quick OK clears nothing.
+    selected: 1,
+    pick: (index) => { if (index) playQueued(videos[index - 1].videoId); else clearQueue(); },
+    moved: (from, to) => {
+      videos.splice(to - 1, 0, videos.splice(from - 1, 1)[0]);
+      orderQueue(videos.map((video) => video.videoId));
+    }
   });
 }
 
@@ -850,12 +961,20 @@ async function showChapterList() {
 
 /**
  * A list's keys, ahead of YouTube's: Up/Down move, OK takes the selected row,
- * Back closes, Left/Right do nothing (they would seek). The key that closed the
- * list is held back until released. Keys the app sends itself pass, and so do
- * all others: a bound one still runs its action.
+ * or held picks it up, Back closes or puts a picked-up row back where it was,
+ * Left/Right do nothing (they would seek). The key that closed the list is held
+ * back until released. Keys the app sends itself pass, and so do all others: a
+ * bound one still runs its action.
  */
 function handleListKey(evt) {
-  if (!listPopup || isSyntheticKey(evt)) return;
+  if (isSyntheticKey(evt)) return;
+  if (!listPopup) {
+    if (isRestOfOk(evt)) {
+      evt.preventDefault();
+      evt.stopImmediatePropagation();
+    }
+    return;
+  }
   const code = evt.keyCode;
   const k = REMOTE_KEYS;
   const handled = code === k.UP.code || code === k.DOWN.code || code === k.LEFT.code || code === k.RIGHT.code ||
@@ -864,25 +983,31 @@ function handleListKey(evt) {
   evt.preventDefault();
   evt.stopImmediatePropagation();
   // The pointer's OK is not for the selected row: the click takes the one pressed.
-  if (evt.type !== 'keydown' || isPointerOk(evt)) return;
-  const last = listPopup.rows.length - 1;
-  if (code === k.UP.code) selectListRow(Math.max(0, listPopup.index - 1));
-  else if (code === k.DOWN.code) selectListRow(Math.min(last, listPopup.index + 1));
-  else if (code === k.ENTER.code) { pickListRow(listPopup.index); swallowHeldKey(); }
-  else if (code === k.BACK.code || code === 27) { closeList(); swallowHeldKey(); }
+  if (isPointerOk(evt)) return;
+  if (evt.type !== 'keydown') {
+    if (code === k.ENTER.code) listOkUp(evt);
+    return;
+  }
+  if (code === k.UP.code) stepList(-1);
+  else if (code === k.DOWN.code) stepList(1);
+  else if (code === k.ENTER.code) listOkDown(evt);
+  else if (code === k.BACK.code || code === 27) {
+    if (listPopup.from === -1) closeList();
+    else { moveListRow(listPopup.from); putListRowDown(); }
+    swallowHeldKey();
+  }
 }
 
 /**
- * The Magic Remote's wheel while a list is open: a notch down selects the next
- * row, up the one before. It ends here, before YouTube and Scroll Wheel Seeks
+ * The Magic Remote's wheel while a list is open: a notch down is a Down, up an
+ * Up. It ends here, before YouTube and Scroll Wheel Seeks
  * (registered below, after this), so it never seeks behind the list.
  */
 function handleListWheel(evt) {
   if (!listPopup || !evt.deltaY) return;
   evt.preventDefault();
   evt.stopImmediatePropagation();
-  const last = listPopup.rows.length - 1;
-  selectListRow(Math.max(0, Math.min(last, listPopup.index + (evt.deltaY > 0 ? 1 : -1))));
+  stepList(evt.deltaY > 0 ? 1 : -1);
 }
 window.addEventListener('wheel', handleListWheel, { passive: false, capture: true });
 
@@ -1772,6 +1897,7 @@ function handleShortcutAction(action, held) {
     return;
   }
   if (action === 'queue_clear') {
+    closeList();
     clearQueue();
     return;
   }
@@ -1987,10 +2113,7 @@ window.addEventListener('keyup', (evt) => {
   if (colourDown && key === colourDown.name) {
     evt.preventDefault();
     evt.stopImmediatePropagation();
-    // A busy page reads the release before its own timer has run: the times the
-    // remote sent the two tell how long the key was down. Chromium 38 gives the
-    // dates the page read them, which say nothing of it: one press there.
-    if (colourDown.timer && evt.timeStamp < 1e12 && evt.timeStamp - colourDown.at >= HOLD_MS) colourHeld();
+    if (wasHeld(colourDown, evt, HOLD_MS)) colourHeld();
     colourUp();
   }
   if (key === swallowedKey) {
@@ -2000,25 +2123,47 @@ window.addEventListener('keyup', (evt) => {
   }
 }, true);
 
-// --- A colour key held for a second action ---
-// With one set (shortcut_hold_*), what one press does waits for the release.
-// { name, code, at, last, timer } from the press to the release, `last` when the
-// page last read it going down; no timer once the second action has run. Null
-// with no such key down.
-let colourDown = null;
-const HOLD_MS = 2000;
+// --- How long a key is down ---
+// A press that is waited on is { at, last, timer }: the keydown's timeStamp,
+// when the page last read the key going down, and the timer of its hold.
 const HOLD_LATE_MS = 100;
 
-/** Runs the second action once its time is up, unless the key is let go before. */
-function waitForHold() {
-  const due = Date.now() + HOLD_MS;
-  colourDown.timer = setTimeout(() => {
+/** Runs held() once `press` has been down for `ms`, unless its timer is cleared before. */
+function waitForHold(press, ms, held) {
+  const due = Date.now() + ms;
+  press.timer = setTimeout(() => {
     // Late, the page was busy, and a release may wait to be read: it goes
     // first. Once is enough, however busy the page still is.
-    if (Date.now() - due > HOLD_LATE_MS) colourDown.timer = setTimeout(colourHeld, HOLD_LATE_MS);
-    else colourHeld();
-  }, HOLD_MS);
+    if (Date.now() - due > HOLD_LATE_MS) press.timer = setTimeout(held, HOLD_LATE_MS);
+    else held();
+  }, ms);
 }
+
+/**
+ * Whether the keydown being read is still of `press`: a repeat, or the key's
+ * second code. Down anew after a pause, its release was lost: another press.
+ */
+function isStillDown(press) {
+  const lost = !keyRepeats && Date.now() - press.last > RELEASE_LOST_MS;
+  press.last = Date.now();
+  if (lost) clearTimeout(press.timer);
+  return !lost;
+}
+
+/**
+ * Whether a release says that `press` was held, though its timer has not run
+ * yet: a busy page reads the release first, and the times the remote sent the
+ * two tell how long the key was down. Chromium 38 gives the dates the page read
+ * them, which say nothing of it: one press there.
+ */
+const wasHeld = (press, evt, ms) => !!press.timer && evt.timeStamp < 1e12 && evt.timeStamp - press.at >= ms;
+
+// --- A colour key held for a second action ---
+// With one set (shortcut_hold_*), what one press does waits for the release.
+// { name, code, at, last, timer } from the press to the release; no timer once
+// the second action has run. Null with no such key down.
+let colourDown = null;
+const HOLD_MS = 2000;
 
 function runColour(action) {
   shortcutDebounceTime = 100;
@@ -2059,6 +2204,8 @@ function forgetKeysDown() {
   heldKey = null;
   if (colourDown) clearTimeout(colourDown.timer);
   colourDown = null;
+  if (okDown) clearTimeout(okDown.timer);
+  okDown = null;
 }
 window.addEventListener('blur', forgetKeysDown);
 document.addEventListener('visibilitychange', () => { if (document.hidden) forgetKeysDown(); });
@@ -2144,17 +2291,13 @@ const eventHandler = (evt) => {
     return false;
   }
 
-  // A held colour key goes on: its repeats, or its second code. Down anew after
-  // a pause, its release was lost: another press.
+  // A held colour key goes on.
   if (colourDown && colourDown.name === keyName) {
-    const lost = !keyRepeats && Date.now() - colourDown.last > RELEASE_LOST_MS;
-    colourDown.last = Date.now();
-    if (!lost) {
+    if (isStillDown(colourDown)) {
       evt.preventDefault();
       evt.stopImmediatePropagation();
       return false;
     }
-    clearTimeout(colourDown.timer);
     colourDown = null;
   }
 
@@ -2187,7 +2330,7 @@ const eventHandler = (evt) => {
       // The release of another one was lost: its time ends here.
       if (colourDown) clearTimeout(colourDown.timer);
       colourDown = { name: keyName, code, at: evt.timeStamp, last: Date.now(), timer: null };
-      waitForHold();
+      waitForHold(colourDown, HOLD_MS, colourHeld);
     }
     return false;
   }
