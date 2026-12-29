@@ -590,6 +590,29 @@ run(async () => {
       `${log.loads.join()} ${seeks.join()}`);
     win.close();
   }
+  for (const over of [false, true]) {
+    // Loaded again for another speed, the video is put where it was once it plays: at 0:00 after Start the video over.
+    const { win, p, log, frames } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_2: 'start_over' });
+    let state = 3;
+    p.getPlayerState = () => state;
+    const seeks = [];
+    p.seekTo = (to) => { seeks.push(to); };
+    p.playVideo = () => {};
+    const load = p.loadVideoById;
+    p.loadVideoById = function (...args) { load.apply(this, args); this.time = 0; };
+    await wait(600);
+    trustedKey(win, 49);
+    trustedKey(win, 49, win.document.body, 'keyup');
+    frames.pump(); frames.pump();
+    await wait(300);
+    if (over) trustedKey(win, 50);
+    state = 1;
+    p.time = 1;
+    await wait(AFTER_DELAY_MS);
+    t(over ? '...and Start the video over while it loads: it stays at the start' : 'Speed 1.5x, loaded again from its start: back to where it was',
+      log.loads.join() === 'abcdefghijk@42' && seeks.join() === (over ? '0' : '42'), `${log.loads.join()} ${seeks.join()}`);
+    win.close();
+  }
   // The subtitles over a load. YouTube takes its subtitle module away with the old video (no track to read then) and puts on
   // what it likes once the new one plays: a load of the app's in between, or right after, has no "off" to bring back.
   const SUBS = {

@@ -24,6 +24,8 @@ function isPlainHome() {
 }
 
 function launchedWithTarget() {
+  // A page loaded again (1) can still be given the parameters of the launch: its address says where it goes.
+  if (performance.navigation && performance.navigation.type === 1) return false;
   const params = extractLaunchParams();
   return !!(params && (params.contentTarget || params.target));
 }

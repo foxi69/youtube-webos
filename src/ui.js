@@ -214,6 +214,7 @@ const ACTION_SCOPES = {
   chapter_list: 'VIDEO',
   seek_15_fwd: 'VIDEO',
   seek_15_back: 'VIDEO',
+  start_over: 'VIDEO',
   play_pause: 'VIDEO',
   toggle_subs: 'VIDEO',
   toggle_comments: 'VIDEO',
@@ -1565,15 +1566,38 @@ function toggleCommentsLogic() {
   }
 }
 
-// Open Comments at the End of a Video. Only with autoplay off, as opening the
-// panel stops the countdown to the next video for good. Not when the viewer
-// pressed a key just before the end, and once a video: closed, it stays closed.
+// Open Comments at the End of a Video. Not when the viewer pressed a key just
+// before the end, and once a video: closed, it stays closed. Opening the panel
+// stops YouTube's countdown to the next video for good: with autoplay on, that
+// one is started here once the panel is closed.
 const END_KEY_WINDOW_MS = 3000;
 const END_OPEN_DELAY_MS = 1000;
 const END_COMMENT_SELECTORS = 'yt-button-container[aria-label="Comments"], ' +
   '[idomkey="TRANSPORT_CONTROLS_BUTTON_TYPE_COMMENTS"] ytlr-button';
 let commentsOpenedFor = null;
 let endTimer = null;
+let closeWatch = null;
+const CLOSE_LOOK_MS = 250;
+// For how many looks in a row the panel is gone when it was closed, as another
+// can take its place, and when it did not open at all.
+const CLOSED_LOOKS = 2;
+const UNOPENED_LOOKS = 40;
+
+/** Starts the next video once the side panel opened at the end of `videoId` is closed. */
+function playNextOnceClosed(videoId) {
+  let opened = false;
+  let gone = 0;
+  clearInterval(closeWatch);
+  closeWatch = setInterval(() => {
+    const open = isEngagementPanelVisible();
+    opened = opened || open;
+    gone = open ? 0 : gone + 1;
+    if (gone < (opened ? CLOSED_LOOKS : UNOPENED_LOOKS)) return;
+    clearInterval(closeWatch);
+    if (opened && openVideoId() === videoId) nextVideoLogic(getVideo());
+  }, CLOSE_LOOK_MS);
+}
+
 window.addEventListener('yt-player-state-change', ({ detail }) => {
   if (!detail) return;
   const videoId = detail.videoId;
@@ -1582,6 +1606,7 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
     // opened over a video that plays. Any state counts, as some come before it
     // plays again.
     clearTimeout(endTimer);
+    clearInterval(closeWatch);
     endTimer = null;
   }
   if (detail.state === 1 && videoId !== commentsOpenedFor) commentsOpenedFor = null;
@@ -1593,7 +1618,7 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
     // Read again: switched off with the pointer during the delay, no key counted.
     if (!configRead('openCommentsAtEnd') || lastPressAt() > endedAt - END_KEY_WINDOW_MS) return;
     if (!isWatchPage() || isShortsPage() || openVideoId() !== videoId) return;
-    if (commentsOpenedFor === videoId || isEngagementPanelVisible() || isAutoplayOn()) return;
+    if (commentsOpenedFor === videoId || isEngagementPanelVisible()) return;
     // No button (comments turned off, or none): nothing, and no message. Only a
     // button known to be the comments one: the places in COMMENT_SELECTORS can
     // hold another one, such as Dislike.
@@ -1603,6 +1628,7 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
     if (!button) return;
     commentsOpenedFor = videoId;
     triggerInternal(button, 'Comments at the end');
+    if (isAutoplayOn()) playNextOnceClosed(videoId);
   }, END_OPEN_DELAY_MS);
 });
 
@@ -1764,6 +1790,29 @@ function toggleStatsLogic() {
   }
 }
 
+// --- Start the video over ---
+// By YouTube's player, as its own Previous does: a seek of the player's own, still
+// open to where the video was left, would undo a time set on the <video>. In a live
+// stream it goes to the oldest place there is.
+function startOverLogic(video) {
+  const player = document.getElementById(SELECTORS.PLAYER_ID);
+  try {
+    if (isLiveStream(player, video) && !player.getProgressState().allowSeeking) {
+      showNotification('This live stream cannot go back');
+      return;
+    }
+    // Presses of Fast forward still on their way, and a load for another speed, lead to other places.
+    resetPendingSeek();
+    moveReload(-Infinity);
+    player.seekTo(0, true);
+    player.playVideo();
+    showNotification('Started over');
+  } catch (err) {
+    console.warn('[Shortcut] Start over failed:', err);
+    showNotification('Start over not available');
+  }
+}
+
 // --- Jump to Live ---
 // On a live stream that was paused or rewound, back to the live edge
 // (NicholasBly/youtube-webos#148). The player's own seekToLiveHead keeps its
@@ -1832,6 +1881,7 @@ function pauseNextVideo() {
 
 function endSleepTimer() {
   clearSleepTimer();
+  clearInterval(closeWatch);
   // The TV slept and did not report the app hidden: last night's timer.
   if (Date.now() > sleepTimerEndsAt + 60000) return;
   const video = getVideo();
@@ -1984,6 +2034,9 @@ function handleShortcutAction(action, held) {
       break;
     case 'seek_15_back':
       performBurstSeek(-5, video, held);
+      break;
+    case 'start_over':
+      startOverLogic(video);
       break;
     case 'play_pause':
       playPauseLogic(video);

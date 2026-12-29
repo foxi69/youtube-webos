@@ -1,12 +1,14 @@
 /**
  * Open Comments at the End of a Video, in the bundle: at the player's end
- * (state 0) the comments button is pressed, once a video, only with YouTube's
- * autoplay off for the account in use, and not on Shorts.
+ * (state 0) the comments button is pressed, once a video, and not on Shorts.
+ * With YouTube's autoplay on for the account in use, the next video starts once
+ * the comments are closed.
  *
  *   node bench/comments-at-end-test.cjs <bundle> [legacy|modern]
  *
  * The comments button is a stand-in with the TV app's shape: a
- * ytlr-button-renderer whose __instance carries its data.
+ * ytlr-button-renderer whose __instance carries its data. A press opens the
+ * comments panel. YouTube's resolver is one too: it keeps the commands it is sent.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime, setting } = require('./harness.cjs');
 
@@ -46,9 +48,19 @@ async function boot(cfg = {}, opts = {}) {
     },
     evaluate: false
   });
+  const commands = [];
+  win._yttv = { resolver: Object.assign(function Resolver() { }, { instance: { resolveCommand: (command) => { commands.push(command); return true; } } }) };
   evaluate();
   await wait(300);
   const doc = win.document;
+  // The panel at the side: the comments, or with `tag` another one.
+  const panel = (open, tag = 'ytlr-engagement-panel-section-list-renderer') => {
+    const shown = doc.querySelector('ytlr-engagement-panel-section-list-renderer, ytlr-engagement-panel-title-header-renderer');
+    if (shown) shown.remove();
+    if (open) doc.querySelector('ytlr-app').appendChild(doc.createElement(tag));
+  };
+  // What starts another video: YouTube's Next, or a video by its id.
+  const next = () => commands.map((c) => (c.signalAction ? c.signalAction.signal : c.watchEndpoint && c.watchEndpoint.videoId)).filter(Boolean).join();
   const clicks = [];
   const actions = doc.createElement('ytlr-player-actions-container');
   const renderer = doc.createElement('ytlr-button-renderer');
@@ -62,7 +74,7 @@ async function boot(cfg = {}, opts = {}) {
   } else {
     renderer.__instance = { props: { data: { icon: { iconType: 'COMMENT' } } } };
     const button = doc.createElement('yt-button-container');
-    button.addEventListener('click', () => clicks.push('comments'));
+    button.addEventListener('click', () => { clicks.push('comments'); if (!opts.noPanel) panel(true); });
     renderer.appendChild(button);
   }
   actions.appendChild(renderer);
@@ -70,7 +82,7 @@ async function boot(cfg = {}, opts = {}) {
   const state = (s, id = VIDEO_ID) =>
     win.dispatchEvent(new win.CustomEvent('yt-player-state-change', { detail: { state: s, videoId: id } }));
   const toasts = () => (doc.querySelector('.foxtended-notification-container') || {}).textContent || '';
-  const env = { win, doc, errors, clicks, state, toasts };
+  const env = { win, doc, errors, clicks, state, toasts, panel, next };
   envs.push(env);
   return env;
 }
@@ -115,12 +127,93 @@ run(async () => {
     await wait(SETTLE_MS);
     t(n('a Short: not opened'), env.clicks.length === 0, env.clicks.join());
   }
-  {
-    const env = await boot({}, { autoplay: true });
+  // ---- Closed again: with autoplay on the next video starts, once ----
+  const opened = async (opts, cfg) => {
+    const env = await boot(cfg, opts);
     env.state(1);
     env.state(0);
     await wait(SETTLE_MS);
-    t(n('autoplay on for this account: not opened'), env.clicks.length === 0, env.clicks.join());
+    return env;
+  };
+  // An autoplay record of another shape is not known, and counts as on.
+  for (const [name, opts, after] of [
+    ['autoplay on for this account', { autoplay: true }, 'PLAYER_PLAY_NEXT'], ['an autoplay record {data: false}', { autonav: { data: false } }, 'PLAYER_PLAY_NEXT'],
+    ['autoplay off', { autoplay: false }, '']
+  ]) {
+    const env = await opened(opts);
+    await wait(60000);
+    t(n(`${name}: the comments open, and nothing else starts while they are`), env.clicks.join() === 'comments' && env.next() === '', `${env.clicks.join()} ${env.next()}`);
+    env.panel(false);
+    await wait(700);
+    const first = env.next();
+    await wait(20000);
+    t(n(`...closed: ${after ? 'the next video starts, once' : 'the video stays at its end'}`), first === after && env.next() === after, `${first} | ${env.next()}`);
+    t(n('...with no toast'), env.toasts() === '', env.toasts());
+  }
+  {
+    // Put into the queue meanwhile (from a paired phone).
+    const env = await opened({ autoplay: true });
+    env.win._yttv.resolver.instance.resolveCommand({ playlistEditEndpoint: { foxtendedAction: { action: 'addToQueue', params: { videoId: 'queuedvid01', title: 'Queued' } } } });
+    env.panel(false);
+    await wait(700);
+    t(n('closed, with a video in the queue: that one starts'), env.next() === 'queuedvid01', env.next());
+  }
+  {
+    const env = await opened({ autoplay: true });
+    env.panel(false);
+    await wait(260);
+    env.panel(true, 'ytlr-engagement-panel-title-header-renderer');
+    await wait(5000);
+    t(n('another panel in the place of the comments: not closed yet'), env.next() === '', env.next());
+    env.panel(false);
+    await wait(700);
+    t(n('...that one closed: the next video starts'), env.next() === 'PLAYER_PLAY_NEXT', env.next());
+  }
+  for (const [name, happens] of [
+    ['the video plays again under them', (env) => env.state(1)],
+    ['the video is sought back, and paused there', (env) => env.state(2)],
+    ['the video is left for Home', (env) => { env.win.location.hash = '#/'; env.doc.body.className = 'WEB_PAGE_TYPE_BROWSE'; }],
+    ['another video is open', (env) => { env.win.location.hash = '#/watch?v=lmnopqrstuv'; }]
+  ]) {
+    const env = await opened({ autoplay: true });
+    happens(env);
+    env.panel(false);
+    await wait(20000);
+    t(n(`${name}, then they close: no next video`), env.clicks.join() === 'comments' && env.next() === '', env.next());
+  }
+  {
+    // The sleep timer runs out while they are open: it has paused, and closing them does not play on.
+    const env = await boot({ shortcut_key_7: 'sleep_timer' }, { autoplay: true });
+    trustedKey(env.win, 55);
+    trustedKey(env.win, 55, env.doc.body, 'keyup');
+    await wait(KEY_WINDOW_PAST_MS);
+    env.state(1);
+    env.state(0);
+    await wait(15 * 60000);
+    t(n('precondition: the comments are open, the sleep timer has run out'), env.clicks.join() === 'comments' && /playback paused/.test(env.toasts()), `${env.clicks.join()} ${env.toasts()}`);
+    env.panel(false);
+    await wait(5000);
+    t(n('the sleep timer ran out, then they close: no next video'), env.next() === '', env.next());
+  }
+  {
+    // The panel is there 2 s after the press.
+    const env = await opened({ autoplay: true, noPanel: true });
+    await wait(2000);
+    env.panel(true);
+    await wait(2000);
+    env.panel(false);
+    await wait(700);
+    t(n('comments that take 2 s to open, then closed: the next video starts'), env.next() === 'PLAYER_PLAY_NEXT', env.next());
+  }
+  {
+    // The press opened nothing: a panel of the viewer's own, much later, is not the comments at the end.
+    const env = await opened({ autoplay: true, noPanel: true });
+    await wait(12000);
+    env.panel(true);
+    await wait(2000);
+    env.panel(false);
+    await wait(3000);
+    t(n('comments that did not open: another panel closed later starts nothing'), env.clicks.join() === 'comments' && env.next() === '', env.next());
   }
   {
     const env = await boot();
@@ -174,14 +267,6 @@ run(async () => {
     await wait(SETTLE_MS);
     t(n('no comments button: no other button at its place is pressed'), env.clicks.length === 0, env.clicks.join());
     t(n('...and no toast'), env.toasts() === '', env.toasts());
-  }
-  {
-    // An autoplay record of another shape is not known: on, so not opened.
-    const env = await boot({}, { autonav: { data: false } });
-    env.state(1);
-    env.state(0);
-    await wait(SETTLE_MS);
-    t(n('an autoplay record {data: false}: counted as on, not opened'), env.clicks.length === 0, env.clicks.join());
   }
   {
     // Switched off with the pointer (no key) during the delay: not opened. The

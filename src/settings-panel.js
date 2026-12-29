@@ -16,8 +16,10 @@ import { escapeText as esc, fillWith } from './markup.js';
 import { picture } from './settings-pictures.js';
 import { afterKey, keyboardMarkup } from './settings-keyboard.js';
 import { aboutRows } from './about.js';
+import { askOnNextPage } from './auto-login.js';
 import { clearPlayerData } from './clear-player-data.js';
 import { forgetVideos } from './continue-video.js';
+import { restartApp } from './launch.js';
 import { blockChannel } from './long-press-menu.js';
 import { showNotification } from './notifications.js';
 import { formatTimeSaved } from './sponsorblock-extras.js';
@@ -187,6 +189,7 @@ export function createSettingsPanel(app) {
       },
       run: configResetCounters
     },
+    '@restart': Object.assign(twice('Restart', () => { askOnNextPage(true); restartApp(); }), { name: 'Restart the app' }),
     '@reset': Object.assign(twice('Reset', () => { configResetAll(); forgetVideos(); }), { name: 'All settings' }),
     '@clear': Object.assign(twice('Clear', clearPlayerData), { name: 'YouTube\'s player data' })
   }, aboutRows(refresh));
@@ -212,7 +215,7 @@ export function createSettingsPanel(app) {
       const { state, fields } = configGetProfileStatus();
       more = state === 'unknown' ? 'Account not recognised, the shared settings are in use' + (fields.length ? ` (fields: ${fields.join(', ')}).` : '.') : PROFILE[state] || '';
     }
-    return text + (when ? ` Applies from the ${when}.` : '') + (more && ' ' + more);
+    return text + (when ? ` Applies from the ${when}${when === 'next start' ? ' (App, Restart the app)' : ''}.` : '') + (more && ' ' + more);
   }
 
   // ---- the choices of a row ----

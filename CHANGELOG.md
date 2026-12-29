@@ -34,6 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + **Clock face** (*Settings, Appearance*, *Digits* by default): the clock as a dial with hands, as flip cards or in seven segments. These show the time only, without the date.
 + **Clock corner** (*Settings, Appearance*, *Top right* by default): the clock can stand in any of the four corners. At the bottom it goes away while the player's bar is up.
 + **When the video ends** (*Settings, Appearance*, off by default): beside the clock, for example "ends 21:10". It follows a pause, a jump and the speed. Not on live streams.
++ **Start the video over**, an action for the buttons (*Settings, Remote*): the video plays from its first second again, also while it is paused or at its end. A live stream starts from as far back as it goes.
++ **Restart the app** (*Settings, App*), for the settings that apply from the next start, such as *Start page* and *Left menu*. Your account, your video queue and *Continue the last video* stay; a running sleep timer is off afterwards.
 
 ## Changed
 
@@ -63,6 +65,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *OLED care* (*Settings, Appearance*): the white frame round a Short goes out 4 seconds after the last key, and the next key brings it back.
 + *Blocked channels* and *Words in the title* (*Settings, Home feed*) and *Never skip on* (*Settings, SponsorBlock*): a name you take out stays in its line, marked, until you leave the list. OK puts it back in its old place.
 + *Preview opens the video* (*Settings, Browsing*) is a time to choose: 5, 10, 20, 30 or 40 seconds of the preview. What was *On* is *40 s* now. The video no longer opens behind the settings, and when you come back from it, it does not open again by itself.
++ *Comments at the end* (*Settings, Player*) opens the comments with autoplay on too. Once you close them, the next video starts.
++ The message after a SponsorBlock skip has an edge in the colour of the part on the seek bar, so you see at a glance what was skipped.
 
 ## Fixed
 

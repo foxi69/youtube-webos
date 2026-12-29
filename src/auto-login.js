@@ -377,9 +377,9 @@ function askAfterBackground() {
   window.location.reload();
 }
 
-/** A relaunch that brings a video: asked on the page it loads, which holds the video back. */
-export function askOnNextPage() {
-  if (!wasHidden) return;
+/** A relaunch that brings a video: asked on the page it loads, which holds the video back. With `restarts`, as at every start. */
+export function askOnNextPage(restarts) {
+  if (!wasHidden && !restarts) return;
   wasHidden = false;
   if (configRead('autoSelectAccount')) return;
   try {

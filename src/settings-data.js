@@ -130,7 +130,7 @@ const written = () => [
       ['hideLiveChat', "The viewers' messages over a live stream. Hidden, the TV does not load them either.", 'next video'],
       ['shrinkVideoBesideMenus', 'The video gets smaller and plays on next to the comments and menus, not behind them.'],
       ['searchOverVideo', 'Yellow opens the search and the video plays on behind it. Yellow again returns to the video.'],
-      ['openCommentsAtEnd', 'Opens the comments when the video is over. Only with autoplay off.'],
+      ['openCommentsAtEnd', 'Opens the comments when the video is over. With autoplay on, the next video starts once you close them.'],
       ['nextShortAtEnd', 'At the end of a Short the next one starts. After an hour without a key the Short repeats.'],
       ['removeLowMemoryStyle', 'Takes away the boxes YouTube puts behind titles and times to save memory.']
     ]
@@ -255,6 +255,7 @@ const written = () => [
       ['checkForUpdates', 'Once a day, when you open the app.'],
       ['showWhatsNew', 'A list of the changes, once after an update.'],
       'Start again',
+      ['@restart', 'As if you closed the app and opened it again. A running sleep timer is then off.'],
       ['@reset', 'Sets every setting back to its default. Settings per account and the time saved stay as they are.'],
       ['@clear', 'For a TV that gets only low quality or keeps loading. Your settings and accounts stay, and the app restarts.'],
       'Support',

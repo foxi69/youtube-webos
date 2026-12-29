@@ -2,7 +2,7 @@ import sha256 from './sha256.js';
 import { configAddChangeListener, configRemoveChangeListener, segmentTypes, configGetAll, configRead, configWrite, configActiveProfile } from './config';
 import { showNotification } from './notifications.js';
 import { setMarkedParts } from './sponsorblock-parts.js';
-import sponsorBlockLabels, { isFullVideoSegment, shorterThan } from './sponsorblock-labels.js';
+import sponsorBlockLabels, { categoryColor, isFullVideoSegment, shorterThan } from './sponsorblock-labels.js';
 import { isLegacyWebOS } from './webos-utils.js';
 import { getVideo, isWatchAddress, openVideoId, rendererChapterStarts, videoIdOf } from './utils.js';
 import { currentChannelName, isChannelWhitelisted } from './sponsorblock-extras.js';
@@ -1012,10 +1012,16 @@ class SponsorBlockHandler {
         .filter((cat, idx, arr) => arr.indexOf(cat) === idx)
         .map(cat => this.getCategoryName(cat));
 
-      showNotification(`Skipped ${categories.join(', ')}`);
+      this.showSkip(categories.join(', '), chain.segments);
     });
 
     return true;
+  }
+
+  /** Says what was skipped, with an edge in its colour on the seek bar. Parts of several kinds have the theme's. */
+  showSkip(what, segments) {
+    const { category } = segments[0];
+    showNotification(`Skipped ${what}`, 3000, segments.every((seg) => seg.category === category) ? categoryColor(category) : '');
   }
 
   getCategoryName(category) {
@@ -2274,7 +2280,7 @@ class SponsorBlockHandler {
           `${uniqueNames[0]} and ${uniqueNames[1]}` :
           `${uniqueNames.slice(0, -1).join(', ')}, and ${uniqueNames[uniqueNames.length - 1]}`;
 
-      showNotification(`Skipped ${formattedName} segment`);
+      this.showSkip(`${formattedName} segment`, crossed);
     });
 
     this.log('info', `Skipped to ${jumpTarget}`);
@@ -2417,7 +2423,7 @@ class SponsorBlockHandler {
 
         this.clearManualNotification();
 
-        this.requestAF(() => showNotification('Skipped Segment'));
+        this.requestAF(() => this.showSkip('Segment', [manualSeg]));
 
         setTimeout(() => { this.isSkipping = false; }, 500);
         return true;

@@ -144,6 +144,7 @@ export const shortcutActions = {
   sb_skip_prev: 'Back to the last skipped part',
   seek_15_fwd: 'Fast forward',
   seek_15_back: 'Rewind',
+  start_over: 'Start the video over',
   play_pause: 'Play or pause',
   toggle_subs: 'Subtitles',
   toggle_comments: 'Comments',

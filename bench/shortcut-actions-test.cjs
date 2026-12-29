@@ -791,6 +791,67 @@ run(async () => {
       !/Jumped/.test(env.toasts()), env.toasts());
   }
 
+  // ---- Start the video over: YouTube's player goes to 0:00, or to the oldest place of a live stream ----
+  // `data`: what the player says of the video, `back`: how far back it lets a live stream go (null: not at all).
+  const overEnv = async ({ data = {}, back = 0, opts, state } = {}) => {
+    const env = await boot({ shortcut_key_5: 'start_over', shortcut_key_1: 'seek_15_fwd' }, opts);
+    const player = env.doc.getElementById('ytlr-player__player-container-player');
+    const asked = [];
+    player.getVideoData = () => Object.assign({ video_id: VIDEO_ID, isLive: false }, data);
+    player.getProgressState = () => ({ allowSeeking: back !== null });
+    player.getCurrentTime = () => env.vs.time;
+    player.seekTo = (to, ahead) => { asked.push(`${to} ${ahead}`); if (back !== null) env.vs.time = Math.max(back, to); };
+    player.playVideo = () => { asked.push('play'); env.vs.paused = false; };
+    Object.defineProperty(env.video, 'readyState', { configurable: true, get: () => 4 });
+    Object.assign(env.vs, state);
+    return Object.assign(env, { asked, player });
+  };
+  for (const [name, state] of [['playing', {}], ['paused', { paused: true }], ['at its end', { paused: true, time: 600 }]]) {
+    const env = await overEnv({ state });
+    await env.press(D(5));
+    t(n(`start over, ${name}: the player goes to 0:00 and plays`), env.asked.join() === '0 true,play' && env.vs.time === 0 && !env.vs.paused, env.asked.join());
+    t(n('...and a notice, one'), env.toasts() === 'Started over', env.toasts());
+    env.win.close();
+  }
+  for (const over of [false, true]) {
+    // Two more presses of Fast forward are gathered, and jump 200 ms after the last.
+    const env = await overEnv();
+    for (let i = 0; i < 3; i++) await env.press(D(1), {}, 'keydown');
+    if (over) await env.press(D(5));
+    await wait(400);
+    t(n(over ? 'start over right after Fast forward: what was still to jump does not' : 'Fast forward three times: the last two jump together'),
+      env.vs.jumps.join() === (over ? '105' : '105,115') && env.vs.time === (over ? 0 : 115), `${env.vs.jumps.join()} ${env.asked.join()} at ${env.vs.time}`);
+    if (over) {
+      await env.press(D(1));
+      t(n('...and the next Fast forward counts from the start'), env.vs.time === 5 && env.toasts() === 'Skipped +5s · 0:05', `${env.vs.time} ${env.toasts()}`);
+    }
+    env.win.close();
+  }
+  for (const [name, back, asked, time, says] of [
+    ['a live stream: as far back as it goes', 40, '0 true,play', 40, 'Started over'],
+    ['a live stream that cannot go back: only said', null, '', 100, 'This live stream cannot go back']
+  ]) {
+    const env = await overEnv({ data: { isLive: true }, back });
+    await env.press(D(5));
+    t(n(`start over, ${name}`), env.asked.join() === asked && env.vs.time === time && env.toasts() === says, `${env.asked.join()} at ${env.vs.time} ${env.toasts()}`);
+    env.win.close();
+  }
+  {
+    const env = await overEnv();
+    env.player.seekTo = () => { throw new Error('not ready'); };
+    await env.press(D(5));
+    t(n('start over: the player refusing is said'), env.toasts() === 'Start over not available' && env.errors.length === 0, `${env.toasts()} ${env.errors}`);
+    env.win.close();
+  }
+  for (const page of ['WEB_PAGE_TYPE_SHORTS', 'WEB_PAGE_TYPE_BROWSE', 'WEB_PAGE_TYPE_SEARCH', 'WEB_PAGE_TYPE_ACCOUNT_SELECTOR']) {
+    const env = await overEnv({ opts: { page } });
+    await env.press(D(5));
+    const works = page === 'WEB_PAGE_TYPE_SHORTS';
+    t(n(`start over on ${page}: ${works ? 'the Short starts over' : 'nothing'}`), env.asked.join() === (works ? '0 true,play' : '') &&
+      env.toasts() === (works ? 'Started over' : ''), `${env.asked.join()} ${env.toasts()}`);
+    env.win.close();
+  }
+
   // ---- Next video: the command of YouTube's own Next button ----
   for (const refuses of [false, true]) {
     const env = await boot({ shortcut_key_5: 'next_video' });

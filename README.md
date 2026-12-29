@@ -234,7 +234,7 @@ and the [Releases](https://github.com/foxi69/youtube-webos/releases) page.
 
 Every colour button and number key, and P+, P-, Stop, Info, List and Guide, can do any of these; pick it under **Remote** in the settings:
 
-- **Playback:** Play or pause, **Next video** (as the player's own Next button; with videos in the queue both play the next one of those), Fast forward, Rewind (the notice adds up the presses and says where you arrive; held down, they go faster and faster, as Left and Right do; a jump forward stops 5 s before the end of the video, or before what SponsorBlock skips there, and from there the next press goes past the end), Next chapter, Previous chapter (the notice names the chapter),
+- **Playback:** Play or pause, **Next video** (as the player's own Next button; with videos in the queue both play the next one of those), Fast forward, Rewind (the notice adds up the presses and says where you arrive; held down, they go faster and faster, as Left and Right do; a jump forward stops 5 s before the end of the video, or before what SponsorBlock skips there, and from there the next press goes past the end), **Start the video over** (from its first second, also while it is paused or at its end; a live stream from as far back as it goes), Next chapter, Previous chapter (the notice names the chapter),
   **Show chapters** (a list of the video's chapters with their start times, the one playing marked: Up/Down
   or the wheel to move, OK or a click to jump to one, Back to close; on a video with none, the ones SponsorBlock's viewers made, with
   *Viewers' chapters* on), **Jump to live** (back to the live edge of a live stream), Speed up, Speed down, Speed back to 1x,
@@ -477,7 +477,7 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 | **Live chat** | The viewers' messages over a live stream. Hidden, the TV does not load them either. Applies from the next video. | Shown |
 | **Shrink beside menus** | The video gets smaller and plays on next to the comments and menus, not behind them. | Off |
 | **Search over the video** | Yellow opens YouTube's search and the video plays on, darkened, behind it and its results. Yellow again returns to the video. Previews of the results stay off meanwhile, and SponsorBlock goes on skipping. | Off |
-| **Comments at the end** | Opens the comments when the video is over. Only with autoplay off. | Off |
+| **Comments at the end** | Opens the comments when the video is over. With autoplay on, the next video starts once you close them. With videos in the queue the next one comes at once, without them. | Off |
 | **Next Short by itself** | At the end of a Short the next one starts. After an hour without a key the Short repeats. Needs Shorts shown. | Off |
 | **Remove black text boxes** | Takes away the boxes YouTube puts behind titles and times to save memory. | On |
 
@@ -521,7 +521,7 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 | **Count my skips** | Tells SponsorBlock which parts were skipped, for the people who marked them. | Off |
 | **Time saved** | What skipping has saved you. OK starts the count again. | n/a (not a setting) |
 
-Each kind of part has its own colour on the seek bar: it is under the choices of its row. 🟦 Blue within 8 s of a skip takes it back.
+Each kind of part has its own colour on the seek bar: it is under the choices of its row. The message after a skip has an edge in that colour. 🟦 Blue within 8 s of a skip takes it back.
 
 **Count my skips** tells sponsor.ajay.app which parts were skipped (their ids only), as SponsorBlock's own extension does.
 </details>
@@ -614,6 +614,7 @@ The actions are listed under [Remote control](#-remote-control).
 | **App version** | The version you have. OK looks for a newer one, and installs it where the TV lets the app do that. | n/a (not a setting) |
 | **Look by itself** | Once a day, when you open the app. | On |
 | **Show what is new** | A list of the changes, once after an update. | On |
+| **Restart the app** | As if you closed the app and opened it again. A running sleep timer is then off. | n/a (not a setting) |
 | **All settings** | Sets every setting back to its default. Settings per account and the time saved stay as they are. | n/a (not a setting) |
 | **YouTube's player data** | For a TV that gets only low quality or keeps loading. Your settings and accounts stay, and the app restarts. | n/a (not a setting) |
 | **Support on Ko-fi** | The app is free and stays free. If you would like to support it, scan the code with your phone. | n/a (not a setting) |
@@ -625,7 +626,10 @@ The actions are listed under [Remote control](#-remote-control).
 Guest mode starts from the defaults and an empty queue every time, and what a guest changes or queues is not kept. On the account selector the settings do not open:
 choose an account first.
 
-**All settings** needs a second OK within a few seconds. It puts every setting back to its default, apart from *Settings per account* itself and
+**Restart the app** is for the settings that apply from the next start. It needs a second OK within a few seconds. The app opens on your start page, not on
+the video that was open. Your account, the video queue and the videos *Continue the last video* knows stay. With *Settings per account* on, a guest starts from the defaults and an empty queue again.
+
+**All settings** (a second OK too) puts every setting back to its default, apart from *Settings per account* itself and
 SponsorBlock's time saved, and forgets the videos *Continue the last video* knows. The video queue stays. With *Settings per account* on, it resets this account's settings and the ones the whole TV shares; the other
 accounts keep theirs.
 
