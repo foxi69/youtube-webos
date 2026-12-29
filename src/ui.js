@@ -2898,7 +2898,8 @@ function initGlobalStyles() {
   const CLASS_KEYS = {
     'foxtended-remove-borders': 'removeBlackBorders',
     'foxtended-no-animations': 'disableAnimations',
-    'foxtended-hide-recommended': 'hideRecommendedVideos'
+    'foxtended-hide-recommended': 'hideRecommendedVideos',
+    'foxtended-playlist-numbers': 'playlistNumbers'
   };
   for (const [cls, key] of Object.entries(CLASS_KEYS)) {
     syncClass(cls, key);

@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + **Words in names too** (*Settings, Home feed*, off by default): the words of *Words in the title* also take out videos of a channel with one of them in its name, and rows of Home with one in their name. A channel's own page and your playlists stay whole.
 + **Rows on Home** (*Settings, Home feed*): hides whole rows of Home and of its topics, such as Gaming, by their name. "Hide row" in the long-press menu of a video (*More in the long-press menu*) adds the row it is in. A row comes back when you take it off the list.
 + **Show hidden videos**, an action for the buttons (*Settings, Remote*): everything *Home feed* hides is there again, and a search is made without the filters of *Search*, until you press it once more. Ads stay out. It ends too when you change one of these settings or start the app again.
++ **Numbers in playlists** (*Settings, Browsing*, off by default): every video of a playlist shows its place in the list, in the corner of its picture, on the playlist's page and in its row under the player. Where YouTube leaves a video out, its number is left out too.
 
 ## Changed
 
@@ -145,6 +146,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + The settings run from left to right also when YouTube is in Hebrew or Arabic. Their rows and buttons were the wrong way round.
 + With the *Black screen* on, Shorts no longer go back two videos every half hour.
 + *Sleep timer*: when it runs out between two Shorts, the next one is paused too.
++ The red bar of the video you just watched is on the video's tiles as soon as you go back. It took up to 20 minutes, until YouTube loaded the page again.
 
 ## [1.0.1] - 2026/12/21
 

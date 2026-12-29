@@ -69,6 +69,7 @@ const written = () => [
       ['thumbnailTextSize', 'Full size keeps the titles as big as at 100%.'],
       ['keepFocusedRowSize', 'YouTube draws the chosen row bigger on Home. This keeps it like the others.'],
       ['scrollLongTitles', 'A title that is cut off scrolls after 2 seconds on it.'],
+      ['playlistNumbers', 'Each video of a playlist shows its place in the list.'],
       ['dearrowUntranslatedTitles', 'Shows titles as the uploader wrote them, not translated into your language.'],
       'Previews',
       ['videoPreviews', 'What plays when you stop on a video in the feed.'],

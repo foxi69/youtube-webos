@@ -1549,6 +1549,80 @@ run(async () => {
     t('it needs Ad Blocking, like the other filters', !!noAdBlock.parse(next(null)).contents.singleColumnWatchNextResults.pivot);
   }
 
+  // ---- Numbers in playlists ----
+  {
+    const b64 = (bytes) => Buffer.from(bytes, 'latin1').toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
+    // The token of a playlist's next part as YouTube makes it: the place that part begins at, packed three times.
+    const token = (next, id) => {
+      const place = next < 128 ? String.fromCharCode(next) : String.fromCharCode(128 | (next & 127), next >> 7);
+      const inner = '\x08\x01z\x1ePT:' + b64('\x08' + place + '"\x101234567890ABCDEF').replace(/=/g, '');
+      return encodeURIComponent(b64('\xe2\xa9\x85\xb2\x02\x5c\x12' + String.fromCharCode(id.length + 2) + 'VL' + id + '\x1a\x34' + encodeURIComponent(b64(inner))));
+    };
+    const list = (items, next, id = 'PLlong') => Object.assign({ contents: items, playlistId: id }, next && { continuations: [{ nextContinuationData: { continuation: typeof next === 'number' ? token(next, id) : next } }] });
+    const page = (items, next, id = 'PLlong') => ({
+      responseContext: browse([], 'VL' + id).responseContext,
+      contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { twoColumnRenderer: { leftColumn: {}, rightColumn: { playlistVideoListRenderer: list(items, next, id) } } } } } } }
+    });
+    const part = (items, next, id = 'PLlong') => ({ responseContext: browse([], 'VL' + id).responseContext, continuationContents: { playlistVideoListContinuation: list(items, next, id) } });
+    const itemsIn = (r) => (r.contents ? r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.twoColumnRenderer.rightColumn.playlistVideoListRenderer : r.continuationContents.playlistVideoListContinuation).contents;
+    const overlays = (i) => (i.tileRenderer ? i.tileRenderer.header.tileHeaderRenderer.thumbnailOverlays : i.lockupViewModel.contentImage.thumbnailViewModel.overlays);
+    const number = (i) => (overlays(i) || []).map((o) => o.thumbnailOverlayBadgeViewModel).filter((o) => o && o.position === 'THUMBNAIL_OVERLAY_BADGE_POSITION_TOP_START')
+      .map((o) => o.thumbnailBadges.map((b) => b.thumbnailBadgeViewModel.text).join('+')).join('+') || '-';
+    const numbers = (items) => items.filter((i) => i && (i.tileRenderer || i.lockupViewModel)).map(number).join(' ');
+    const three = (tag) => [1, 2, 3].map((i) => tile('list' + tag + i, { style: 'TILE_STYLE_YTLR_VERTICAL_LIST' }));
+    const { win, errors, parse } = boot({ playlistNumbers: true });
+    const seen = (answer) => numbers(itemsIn(parse(answer)));
+
+    let got = [page(three('a'), 3), part(three('b'), 6), part(three('b'), 6), part(three('c').slice(1))].map(seen).join(' | ');
+    t('Numbers in playlists: a playlist\'s first part starts at 1, a later one where its own token says, whenever it comes; the last one where the part before it said', got === '1 2 3 | 4 5 6 | 4 5 6 | 7 8', got);
+    got = [part(three('d'), 1503), part(three('e'), undefined, 'PLother'), part(three('e'))].map(seen).join(' | ');
+    t('...far down a long list too; the last part of another playlist, whose place nothing says, gets none', got === '1501 1502 1503 | - - - | 1504 1505 1506', got);
+    got = [page(three('f'), 'CAES'), part(three('g'), '4qmFsgJ%zz'), part(three('h'))].map(seen).join(' | ');
+    t('...a token that does not say it: no numbers after the first part, rather than wrong ones', got === '1 2 3 | - - - | - - -', got);
+    // A chart's videos have their place in their menu, whatever the part says.
+    const charted = (id, index) => tile(id, { style: 'TILE_STYLE_YTLR_VERTICAL_LIST', longPress: { showMenuCommand: { menu: { menuRenderer: { items: [{ menuNavigationItemRenderer: { navigationEndpoint: { watchEndpoint: { videoId: id, index } } } }] } } } } });
+    got = seen(part([charted('chart1_____', 40), charted('chart2_____', 42)], 15));
+    t('...a place the video itself names counts first', got === '41 43', got);
+
+    // What the tile says is as it came, and the number is not put on twice.
+    const plain = itemsIn(boot({}).parse(page(three('i'), 3)));
+    const once = parse(page(three('i'), 3));
+    const metadata = (items) => JSON.stringify(items.map((i) => i.tileRenderer.metadata));
+    got = numbers(plain) + ' ' + (metadata(itemsIn(once)) === metadata(plain)) + ' ' + JSON.stringify(overlays(itemsIn(once)[0])[0]) + ' ' + seen(once);
+    t('...the title and the lines stay as they came, the length too; an answer read again keeps one number; off: none',
+      got === '- - - true {"thumbnailOverlayTimeStatusRenderer":{"text":{"simpleText":"10:00"}}} 1 2 3', got);
+    const bare = tile('bare_______', { duration: null });
+    delete bare.tileRenderer.header.tileHeaderRenderer.thumbnailOverlays;
+    got = seen(page([bare, lockup('lockup_____'), null, { continuationItemRenderer: {} }, tile('fifth______')], 5));
+    t('...on a picture with nothing on it, and on a tile of the newer kind; what is no video is passed over', got === '1 2 5', got);
+
+    // The row of the playlist under the player: each video names its place. YouTube leaves out what does not play here.
+    const next = (id, items) => ({
+      responseContext: { _pad: pad }, currentVideoEndpoint: { watchEndpoint: Object.assign({ videoId: 'v' }, id && { playlistId: id }) },
+      contents: { singleColumnWatchNextResults: { pivot: { sectionListRenderer: { contents: [items, [tile('recommended')]].map((row) => ({ shelfRenderer: { content: { horizontalListRenderer: { items: row } } } })) } } } }
+    });
+    const inRow = (id, ...places) => places.map((index) => {
+      const item = tile('inrow' + index);
+      Object.assign(item.tileRenderer.onSelectCommand.watchEndpoint, { playlistId: id, index });
+      return item;
+    });
+    const rows = (answer) => parse(answer).contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents.map((s) => numbers(s.shelfRenderer.content.horizontalListRenderer.items)).join(' | ');
+    got = rows(next('PLmine', inRow('PLmine', 0, 1, 4))) + ' // ' + rows(next('RDmine', inRow('RDmine', 0, 1, 4))) + ' // ' + rows(next(null, inRow('PLmine', 0, 1, 4)));
+    t('...in the row under the player by the place each video names, with its gaps; not in a recommended row, a Mix, or without a playlist', got === '1 2 5 | - // - - - | - // - - - | -', got);
+    const more = next('PLmine', []);
+    more.continuationContents = { horizontalListContinuation: { items: inRow('PLmine', 20, 22) } };
+    got = numbers(parse(more).continuationContents.horizontalListContinuation.items);
+    t('...and in what that row loads later', got === '21 23', got);
+    got = numbers(itemsOf(parse(browse(inRow('PLmine', 3), 'FEwhat_to_watch'))));
+    t('...a video on Home that opens in a playlist gets none', got === '-', got);
+    const shown = boot({ playlistNumbers: true, enableAdBlock: false });
+    got = numbers(itemsIn(shown.parse(page(three('j'), 3))));
+    t('...with Ads shown too: it hides nothing', got === '1 2 3', got);
+    t('Numbers in playlists: a class for the AI badge, which stands in the same corner', win.document.documentElement.classList.contains('foxtended-playlist-numbers') &&
+      !boot({}).win.document.documentElement.classList.contains('foxtended-playlist-numbers'));
+    t('Numbers in playlists: no page errors', errors.concat(shown.errors).length === 0, errors.concat(shown.errors).join(' | '));
+  }
+
   // ---- Settings panel ----
   {
     const { win, config, errors } = boot({});

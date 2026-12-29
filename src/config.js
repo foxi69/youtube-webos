@@ -608,6 +608,8 @@ const configOptions = new Map([
   ['keepFocusedRowSize', { default: false, desc: "Keep the chosen row's size" }],
   // The focused tile's cut title scrolls up in its box (scroll-titles.js).
   ['scrollLongTitles', { default: false, desc: 'Scroll long titles' }],
+  // On the pictures of a playlist's videos, its place in the list (adblock.js, addNumber).
+  ['playlistNumbers', { default: false, desc: 'Numbers in playlists' }],
   // "Not interested", "Don't recommend channel", "Block channel" and "Hide row" in the
   // long-press menu of a video (long-press-menu.js).
   ['extendLongPressMenu', { default: false, desc: 'More in the long-press menu' }],

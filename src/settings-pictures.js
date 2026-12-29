@@ -360,6 +360,7 @@ const OWN = {
   thumbnailTextSize: (is, mode) => sized(Math.min(Number(look.get('thumbnailSize')) || 100, 70), mode === 'full'),
   keepFocusedRowSize: (is) => page(row(0, 4, { w: is ? 164 : 232, hit: true }) + row(3, 3, { w: 164 })),
   scrollLongTitles: (is) => page(tile(1, `<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="${is ? 'margin-left:-150px' : ''}">A week in the Dolomites by train, without a plan</span></div>`, { w: 380, hit: true, text: 'font-size:25px' })),
+  playlistNumbers: (is) => page([0, 1, 2].map((i) => `<div style="display:flex">${tile(i, '', { w: 158, hit: i === 1, body: art(i) + (is ? `<span class="bdg" style="right:auto;bottom:auto;left:6px;top:6px">${i + 14}</span>` : ''), badge: NAMES[i][2] })}<div style="padding:14px 8px;font-size:20px;font-weight:600">${NAMES[i][1]}</div></div>`).join('')),
   dearrowUntranslatedTitles: (is) => big(0, is ? 'Una settimana nelle Dolomiti in treno' : 'A week in the Dolomites by train', is ? 'As the uploader wrote it' : 'Translated by YouTube'),
   videoPreviews: (is, mode) => stopped(mode === 'off' ? '' : film(1), { off: 'Stays a picture', muted: 'Plays without sound', sound: 'Plays with sound' }[mode] || 'Plays as set in YouTube', mode === 'off' ? '18:24' : ''),
   continuePreviews: (is) => (is ? `<div class="vid">${film(1)}<div class="shade"></div>${note('Goes on full screen')}${bar('<i class="pl" style="width:6%"></i>')}<div class="tm"><span>0:12</span><span>18:24</span></div></div>` :

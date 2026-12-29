@@ -17,6 +17,7 @@ import { extractAiVideoId } from './ai-video-id.js';
 import { isAiVideoStored } from './ai-video-store.js';
 import { applySidebar } from './sidebar.js';
 import { applyNextShort } from './next-short.js';
+import { keepTiles } from './watched-bar.js';
 
 const DEBUG = false;
 const EMOJI_DEBUG = false;
@@ -115,7 +116,8 @@ const CONFIG_KEYS = {
   PREVIEW_HANDOVER: 'continuePreviews',
   PLAYLIST_PREVIEWS: 'playlistPreviews',
   PREVIEW_AUTO_OPEN: 'previewsOpenVideo',
-  KEEP_ROW_SIZE: 'keepFocusedRowSize'
+  KEEP_ROW_SIZE: 'keepFocusedRowSize',
+  PLAYLIST_NUMBERS: 'playlistNumbers'
 };
 
 // A video counts as watched from this much of its red progress bar.
@@ -315,6 +317,7 @@ const cfgFlags = {
   // The per-tile rewrites of the items that stay (decorateItem).
   decorateItems: false,
   extendLongPress: false,
+  playlistNumbers: false,
   // DeArrow's titles and thumbnails (dearrow/), after the filters.
   deArrow: false,
   // Open Playing Previews Without Reloading (fixPreviewCommands).
@@ -455,7 +458,8 @@ function recomputeFilterFlags() {
   cfgFlags.extendLongPress = !!cfgSnapshot[CONFIG_KEYS.LONG_PRESS];
   // Show Original Titles works through DeArrow's tile code, with DeArrow off too.
   cfgFlags.deArrow = !!cfgSnapshot[CONFIG_KEYS.DEARROW] || !!cfgSnapshot[CONFIG_KEYS.ORIGINAL_TITLES];
-  cfgFlags.decorateItems = cfgFlags.extendLongPress;
+  cfgFlags.playlistNumbers = !!cfgSnapshot[CONFIG_KEYS.PLAYLIST_NUMBERS];
+  cfgFlags.decorateItems = cfgFlags.extendLongPress || cfgFlags.playlistNumbers;
   cfgFlags.continuePreviews = !!cfgSnapshot[CONFIG_KEYS.PREVIEW_HANDOVER];
   cfgFlags.dropPlaylistPreviews = !cfgSnapshot[CONFIG_KEYS.PLAYLIST_PREVIEWS];
   const open = cfgSnapshot[CONFIG_KEYS.PREVIEW_AUTO_OPEN];
@@ -934,6 +938,7 @@ function parseAndFilter(self, text, reviver) {
 function filterSafely(data, text) {
   try {
     filterResponse(data, text);
+    keepTiles(data);
   } catch (e) {
     if (DEBUG) console.error('[AdBlock] Error during filtering:', e);
   }
@@ -1129,7 +1134,7 @@ function applySchemaFilters(data, responseType, config) {
           filterItemsOptimized(content?.gridRenderer?.items, config);
           // A playlist's page: rewritten, never filtered.
           const columns = content?.twoColumnRenderer;
-          decoratePlaylistRows(columns?.rightColumn?.playlistVideoListRenderer, config);
+          decoratePlaylistRows(columns?.rightColumn?.playlistVideoListRenderer, config, true);
           if (columns && config.enableLegacyEmojiFix) findAndProcessText(columns, 20);
         }
       }
@@ -1269,9 +1274,67 @@ function filterContinuation(data, config) {
   if (walksAfter && data.continuationContents) findAndProcessText(data.continuationContents, 20);
 }
 
-function decoratePlaylistRows(list, config) {
+function decoratePlaylistRows(list, config, isFirstPart) {
   if (!config.decorateItems || !Array.isArray(list?.contents)) return;
-  for (let i = 0; i < list.contents.length; i++) decorateItem(list.contents[i], config);
+  const begins = config.playlistNumbers ? placeOfPart(list, isFirstPart) : NaN;
+  for (let i = 0; i < list.contents.length; i++) {
+    if (config.playlistNumbers) addNumber(list.contents[i], begins + i);
+    decorateItem(list.contents[i], config);
+  }
+}
+
+// Playlist -> the place its next part begins at. The last part does not say its own.
+const nextPartAt = new Map();
+
+/** The place in its playlist, from 0, a part of the page begins at. NaN where nothing says it. */
+function placeOfPart(list, isFirstPart) {
+  const token = list.continuations?.[0]?.nextContinuationData?.continuation;
+  const next = placeInToken(token);
+  const begins = isFirstPart ? 0 : token ? next - list.contents.length : nextPartAt.get(list.playlistId);
+  if (token) nextPartAt.set(list.playlistId, next);
+  return begins;
+}
+
+/**
+ * The place, from 0, that the token of a playlist's next part asks for: packed three times over,
+ * at last as the number (7 bits a byte) after a first byte of 8. NaN in any other token.
+ */
+function placeInToken(token) {
+  const unpack = (text) => decodeBase64Url(String(text).replace(/%3D/g, '='));
+  const part = /VL[\w-]+\W[\s\S]{1,2}?([\w%-]{12,})/.exec(unpack(token));
+  const packed = part && /PT:([\w-]+)/.exec(unpack(part[1]));
+  const bytes = packed ? unpack(packed[1]) : '';
+  let place = bytes.charCodeAt(0) === 8 ? 0 : NaN;
+  for (let i = 1; ; i++) {
+    const byte = bytes.charCodeAt(i);
+    place += (byte & 127) * 128 ** (i - 1);
+    if (!(byte > 127)) return place;
+  }
+}
+
+const NUMBER_CORNER = 'THUMBNAIL_OVERLAY_BADGE_POSITION_TOP_START';
+
+/**
+ * Puts an item's number on its picture, as a badge of YouTube's own: its place in the playlist, from
+ * 0, as it says itself (in what it opens, or in its menu), or else the one given. Behind the length,
+ * as the preview countdown takes the first badge for that.
+ */
+function addNumber(item, given) {
+  const header = item?.tileRenderer?.header?.tileHeaderRenderer;
+  const picture = header || item?.lockupViewModel?.contentImage?.thumbnailViewModel;
+  const menu = item?.tileRenderer?.onLongPressCommand?.showMenuCommand?.menu?.menuRenderer?.items;
+  const place = itemWatchEndpoint(item)?.index ?? menu?.[0]?.menuNavigationItemRenderer?.navigationEndpoint?.watchEndpoint?.index ?? given;
+  if (!picture || !(place >= 0)) return;
+  const key = header ? 'thumbnailOverlays' : 'overlays';
+  const overlays = picture[key] || (picture[key] = []);
+  // An answer read again has it already.
+  if (overlays.some((overlay) => overlay?.thumbnailOverlayBadgeViewModel?.position === NUMBER_CORNER)) return;
+  overlays.push({
+    thumbnailOverlayBadgeViewModel: {
+      thumbnailBadges: [{ thumbnailBadgeViewModel: { text: String(place + 1), badgeStyle: 'THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT' } }],
+      position: NUMBER_CORNER
+    }
+  });
 }
 
 // The received actions and the received endpoints: a body can carry both.
@@ -1663,9 +1726,10 @@ function dropsByFeedFilters(item, config) {
   return !!(config.hideWatched && hideWatchedHere && itemWatchedPercent(item) >= WATCHED_PERCENT);
 }
 
-/** The rewrites of an item that stays: its long-press menu. */
+/** The rewrites of an item that stays: its number in the playlist being played, its long-press menu. */
 function decorateItem(item, config) {
   if (!item || typeof item !== 'object') return;
+  if (config.playlistNumbers && inPlaylistHere) addNumber(item);
   if (item.clusterShelfRenderer) decorateClusterShelf(item.clusterShelfRenderer, config);
   else if (config.extendLongPress) extendLongPressMenu(item, inPlaylistHere, rowNameHere);
 }

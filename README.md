@@ -160,6 +160,7 @@ in the [settings](#%EF%B8%8F-settings).
 - Search results by upload date, length, kind (videos, channels, playlists, movies) and 4K, HDR, live or subtitles.
 - [DeArrow](https://dearrow.ajay.app/) titles and pictures written by viewers in place of clickbait, with a title style;
   original, untranslated titles; [Return YouTube Dislike](https://returnyoutubedislike.com/) in the description.
+- The red bar of the video you just watched, on its tiles as soon as you go back.
 
 **[SponsorBlock](https://sponsor.ajay.app/)**
 - Every kind of part, the highlight and parts that only mute included, each in its own colour on the seek bar.
@@ -362,6 +363,7 @@ library, playlists and search alone.
 | **Text under them** | Full size keeps the titles as big as at 100%. Needs a smaller Thumbnail size. *With the thumbnail, Full size* webOS 6 and newer | With the thumbnail |
 | **Keep the chosen row's size** | YouTube draws the chosen row bigger on Home. This keeps it like the others. | Off |
 | **Scroll long titles** | A title that is cut off scrolls after 2 seconds on it. | Off |
+| **Numbers in playlists** | Each video of a playlist shows its place in the list. | Off |
 | **Original titles** | Shows titles as the uploader wrote them, not translated into your language. | Off |
 | **Video previews** | What plays when you stop on a video in the feed. *As in YouTube, Off, Without sound, With sound* | As in YouTube |
 | **Carry the preview on** | OK on a playing preview goes on with it full screen, without loading again. | Off |

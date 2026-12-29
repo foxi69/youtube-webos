@@ -229,6 +229,7 @@ run preview-autoopen-test "$B"
 run preview-end-test "$B" legacy
 run preview-countdown-test "$B"
 run preview-history-test "$B" legacy
+run watched-bar-test "$B" legacy
 run page-store-test "$B" legacy
 run show-hidden-test "$B" legacy
 run app-exit-test "$B" legacy
@@ -246,7 +247,7 @@ for t in smoke adblock-test panel-test module-behaviour-test upstream-fixes-test
   pivot-filters-test settings-reset-test clear-player-data-test preview-handover-test speed-preview-test \
   whats-new-test guide-fit-test keyboard-search-test screensaver-test quality-tag-test \
   watch-time-test search-filter-test low-memory-style-test review-fixes-test \
-  search-font-test scroll-titles-test preview-autoopen-test preview-end-test preview-countdown-test preview-history-test sponsorblock-skip-test \
+  search-font-test scroll-titles-test preview-autoopen-test preview-end-test preview-countdown-test preview-history-test watched-bar-test sponsorblock-skip-test \
   panel-nav-test fetch-hook-test most-replayed-bundle-test preview-fix-test search-over-video-test \
   screensaver-cases-test subtitle-translate-test auto-login-test about-test \
   launch-params-test clock-test menu-dim-test tile-size-test sponsorblock-bar-test sponsorblock-lifecycle-test \

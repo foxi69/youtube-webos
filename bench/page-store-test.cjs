@@ -94,7 +94,7 @@ run(async () => {
       sent = await after(() => setting(win, key).step());
       t(n(`${key}: loaded again`), sent === RELOADED, sent);
     }
-    for (const key of ['keepFocusedRowSize', 'playlistPreviews']) {
+    for (const key of ['keepFocusedRowSize', 'playlistPreviews', 'playlistNumbers']) {
       sent = await after(() => setting(win, key).click());
       t(n(`${key}: loaded again`), sent === RELOADED, sent);
     }

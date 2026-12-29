@@ -378,8 +378,10 @@ async function walk() {
   for (const name of ['playlistVideoListRenderer', 'playlistVideoListContinuation', 'buttonRenderer', 'tvhtml5Style', 'blockAdoption', 'autotransitionDelayMs']) {
     Object.defineProperty(win.Object.prototype, name, { get() { asked[name] = (asked[name] || 0) + 1; return undefined; } });
   }
+  // A guest's answer: the red bars (watched-bar.js) go through the tiles of the others once more.
+  const guests = [{ params: [{ key: 'logged_in', value: '0' }] }];
   const got = win.JSON.parse(win.JSON.stringify({
-    responseContext: { _pad: pad }, frameworkUpdates: { entityBatchUpdate: { mutations: [] } }, continuationContents: { horizontalListContinuation: { items: items() } }
+    responseContext: { _pad: pad, serviceTrackingParams: guests }, frameworkUpdates: { entityBatchUpdate: { mutations: [] } }, continuationContents: { horizontalListContinuation: { items: items() } }
   }));
   const gone = seen.slice();
   const times = (...names) => names.map((name) => gone.filter((x) => x === name).length).join();
