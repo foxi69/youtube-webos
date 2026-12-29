@@ -8,7 +8,7 @@ import { emptyUrl } from './hooks/empty-url.js';
 import { isSearchFiltered } from './hooks/json-stringify';
 import { upgradeResponseThumbnails } from './thumbnail-quality.js';
 import { raiseRowsAhead } from './rows-ahead.js';
-import { textOf, shownTitle, itemChannel, itemDurationSeconds, itemWatchedPercent, itemAgeDays, itemHandle, namedPage, pageChannel, isSameChannel, isLiveGame, keepsWatchedVideos, playingPlaylistId, isMixId, isMixItem } from './feed-filters.js';
+import { textOf, shownTitle, itemChannel, itemDurationSeconds, itemWatchedPercent, itemAgeDays, itemHandle, namedPage, pageChannel, isSameChannel, isLiveGame, keepsWatchedVideos, browseIdOf, playingPlaylistId, isMixId, isMixItem, isFilmToBuy, showsHidden, setShowsHidden } from './feed-filters.js';
 import { extendLongPressMenu, queueShelf } from './long-press-menu.js';
 import { noteQueuePlayability } from './video-queue.js';
 import { noteLiveStart } from './live-start.js';
@@ -80,6 +80,7 @@ const CONFIG_KEYS = {
   LIVE: 'removeLiveVideos',
   UPCOMING: 'removeUpcomingVideos',
   MEMBERS: 'removeMembersOnly',
+  FILMS: 'removeFilmsToBuy',
   AI: 'aiVideos',
   LIVE_GAMES: 'removeTopLiveGames',
   MIXES: 'removeMixes',
@@ -95,12 +96,15 @@ const CONFIG_KEYS = {
   AUTO_CAPTIONS: 'subtitlesAtStart',
   HIDE_WATCHED: 'hideWatchedVideos',
   MIN_LENGTH: 'minVideoLength',
+  MAX_LENGTH: 'maxVideoLength',
   MAX_AGE: 'maxVideoAge',
   SEARCH_DATE: 'searchUploadDate',
   DUPLICATES: 'hideDuplicateVideos',
   SUBSCRIPTIONS: 'subscriptionsFilters',
   BLOCKED_CHANNELS: 'blockedChannels',
   BLOCKED_KEYWORDS: 'blockedKeywords',
+  WORDS_IN_NAMES: 'blockedWordsInNames',
+  HIDDEN_ROWS: 'hiddenRows',
   ORIGINAL_AUDIO: 'forceOriginalAudio',
   UPSCALED: 'removeUpscaledFormats',
   FORCE_QUALITY: 'forceQuality',
@@ -277,6 +281,7 @@ const cfgFlags = {
   removeMembersOnly: false,
   // BADGE_* bits of the three above, so an item's badges are read once.
   badgeMask: 0,
+  removeFilmsToBuy: false,
   removeAiVideos: false,
   removeTopLiveGames: false,
   removeMixes: false,
@@ -293,12 +298,16 @@ const cfgFlags = {
   feedFilters: false,
   hideWatched: false,
   minLengthSeconds: 0,
+  maxLengthSeconds: 0,
   maxAgeDays: 0,
   // Search, Uploaded: from SEARCH_TOO_OLD.
   searchTooOldDays: 0,
   hideDuplicates: false,
   blockedChannels: null,
   blockedKeywords: null,
+  // The same words, where they count in the names of channels and rows too.
+  blockedNameWords: null,
+  hiddenRows: null,
   forceOriginalAudio: false,
   // Skip AI-Upscaled Qualities, Max Video Quality (filterVideoFormats).
   dropUpscaled: false,
@@ -339,6 +348,12 @@ let ownChannelHere;
 // Whether its videos are a playlist's own: on its page, or in its row under the player. Blocked
 // Channels leaves those.
 let inPlaylistHere = false;
+// It is no page of films, nor one that keeps what is on it.
+let filmsGoHere = false;
+// It has the rows of Home or of one of its topics.
+let homeRowsHere = false;
+// The name of the row the items are in, where it can be hidden by that.
+let rowNameHere = '';
 // Its row of live games is to go (isLiveGamesShelf).
 let liveGamesHere = false;
 // The rows under the player, whose texts the filters see to: the emoji walk of the watch page
@@ -383,7 +398,7 @@ function combineFlags(flags) {
   flags.badgeMask = (flags.removeLiveVideos ? BADGE_LIVE : 0) |
     (flags.removeUpcomingVideos ? BADGE_UPCOMING : 0) |
     (flags.removeMembersOnly ? BADGE_MEMBERS : 0);
-  flags.feedFilters = !!(flags.hideWatched || flags.minLengthSeconds ||
+  flags.feedFilters = !!(flags.hideWatched || flags.minLengthSeconds || flags.maxLengthSeconds ||
     flags.blockedChannels || flags.blockedKeywords || flags.maxAgeDays || flags.hideDuplicates);
 }
 
@@ -392,18 +407,21 @@ function recomputeFilterFlags() {
 
   const adBlock = !!cfgSnapshot[CONFIG_KEYS.ADBLOCK];
   cfgFlags.enableAdBlock = adBlock;
+  // What hides videos: all of it needs Ad Blocking, and none of it acts while the hidden ones are shown.
+  const filters = adBlock && !showsHidden();
   // These are Ad Blocking's own: the panel greys them out while it is off, so
   // they must do nothing then.
   cfgFlags.enableTrackingBlock = adBlock && !!cfgSnapshot[CONFIG_KEYS.TRACKING];
-  cfgFlags.removeGlobalShorts = adBlock && !!cfgSnapshot[CONFIG_KEYS.SHORTS];
-  cfgFlags.removeLiveVideos = adBlock && !!cfgSnapshot[CONFIG_KEYS.LIVE];
-  cfgFlags.removeUpcomingVideos = adBlock && !!cfgSnapshot[CONFIG_KEYS.UPCOMING];
-  cfgFlags.removeMembersOnly = adBlock && !!cfgSnapshot[CONFIG_KEYS.MEMBERS];
-  cfgFlags.removeAiVideos = adBlock && cfgSnapshot[CONFIG_KEYS.AI] === 'remove';
-  cfgFlags.removeTopLiveGames = adBlock && !!cfgSnapshot[CONFIG_KEYS.LIVE_GAMES];
-  cfgFlags.removeMixes = adBlock && !!cfgSnapshot[CONFIG_KEYS.MIXES];
-  cfgFlags.removeMostRelevant = adBlock && !!cfgSnapshot[CONFIG_KEYS.MOST_RELEVANT];
-  cfgFlags.hideRecommended = adBlock && !!cfgSnapshot[CONFIG_KEYS.RECOMMENDED];
+  cfgFlags.removeGlobalShorts = filters && !!cfgSnapshot[CONFIG_KEYS.SHORTS];
+  cfgFlags.removeLiveVideos = filters && !!cfgSnapshot[CONFIG_KEYS.LIVE];
+  cfgFlags.removeUpcomingVideos = filters && !!cfgSnapshot[CONFIG_KEYS.UPCOMING];
+  cfgFlags.removeMembersOnly = filters && !!cfgSnapshot[CONFIG_KEYS.MEMBERS];
+  cfgFlags.removeFilmsToBuy = filters && !!cfgSnapshot[CONFIG_KEYS.FILMS];
+  cfgFlags.removeAiVideos = filters && cfgSnapshot[CONFIG_KEYS.AI] === 'remove';
+  cfgFlags.removeTopLiveGames = filters && !!cfgSnapshot[CONFIG_KEYS.LIVE_GAMES];
+  cfgFlags.removeMixes = filters && !!cfgSnapshot[CONFIG_KEYS.MIXES];
+  cfgFlags.removeMostRelevant = filters && !!cfgSnapshot[CONFIG_KEYS.MOST_RELEVANT];
+  cfgFlags.hideRecommended = filters && !!cfgSnapshot[CONFIG_KEYS.RECOMMENDED];
   // Independent switches on the same hook.
   cfgFlags.enableLegacyEmojiFix = cfgEmojiFixEffective;
   cfgFlags.hideEndcards = !!cfgSnapshot[CONFIG_KEYS.ENDCARDS];
@@ -419,16 +437,20 @@ function recomputeFilterFlags() {
   // Force Max Quality's Up to: the formats above it go (Off and Max: none).
   cfgFlags.maxVideoLines = forceQualityLines(cfgSnapshot[CONFIG_KEYS.FORCE_QUALITY]);
   // The feed filters are Ad Blocking's, like the other item filters.
-  cfgFlags.hideWatched = adBlock && !!cfgSnapshot[CONFIG_KEYS.HIDE_WATCHED];
-  cfgFlags.minLengthSeconds = adBlock ? (Number(cfgSnapshot[CONFIG_KEYS.MIN_LENGTH]) || 0) * 60 : 0;
-  cfgFlags.maxAgeDays = adBlock ? Number(cfgSnapshot[CONFIG_KEYS.MAX_AGE]) || 0 : 0;
+  cfgFlags.hideWatched = filters && !!cfgSnapshot[CONFIG_KEYS.HIDE_WATCHED];
+  cfgFlags.minLengthSeconds = filters ? (Number(cfgSnapshot[CONFIG_KEYS.MIN_LENGTH]) || 0) * 60 : 0;
+  cfgFlags.maxLengthSeconds = filters ? (Number(cfgSnapshot[CONFIG_KEYS.MAX_LENGTH]) || 0) * 60 : 0;
+  cfgFlags.maxAgeDays = filters ? Number(cfgSnapshot[CONFIG_KEYS.MAX_AGE]) || 0 : 0;
   // The search's own setting, not Ad Blocking's.
   cfgFlags.searchTooOldDays = SEARCH_TOO_OLD.get(cfgSnapshot[CONFIG_KEYS.SEARCH_DATE]) || 0;
-  cfgFlags.hideDuplicates = adBlock && !!cfgSnapshot[CONFIG_KEYS.DUPLICATES];
-  const channels = adBlock ? lowerCasedList(cfgSnapshot[CONFIG_KEYS.BLOCKED_CHANNELS]) : [];
-  const keywords = adBlock ? lowerCasedList(cfgSnapshot[CONFIG_KEYS.BLOCKED_KEYWORDS]) : [];
+  cfgFlags.hideDuplicates = filters && !!cfgSnapshot[CONFIG_KEYS.DUPLICATES];
+  const channels = filters ? lowerCasedList(cfgSnapshot[CONFIG_KEYS.BLOCKED_CHANNELS]) : [];
+  const keywords = filters ? lowerCasedList(cfgSnapshot[CONFIG_KEYS.BLOCKED_KEYWORDS]) : [];
   cfgFlags.blockedChannels = channels.length ? channels : null;
   cfgFlags.blockedKeywords = keywords.length ? keywords : null;
+  cfgFlags.blockedNameWords = cfgSnapshot[CONFIG_KEYS.WORDS_IN_NAMES] ? cfgFlags.blockedKeywords : null;
+  const rows = filters ? lowerCasedList(cfgSnapshot[CONFIG_KEYS.HIDDEN_ROWS]) : [];
+  cfgFlags.hiddenRows = rows.length ? rows : null;
   combineFlags(cfgFlags);
   cfgFlags.extendLongPress = !!cfgSnapshot[CONFIG_KEYS.LONG_PRESS];
   // Show Original Titles works through DeArrow's tile code, with DeArrow off too.
@@ -468,7 +490,7 @@ function recomputeFilterFlags() {
   anyResponseFilterEnabled = fallbackFiltersEnabled || cfgFlags.hideLiveChat || cfgFlags.dropUpscaled || cfgFlags.maxVideoLines > 0;
 
   Object.assign(subscriptionsFlags, cfgFlags);
-  for (const key of subscriptionsKinds) subscriptionsFlags[FLAG_OF[key] || key] = adBlock && hiddenOnSubscriptions(key);
+  for (const key of subscriptionsKinds) subscriptionsFlags[FLAG_OF[key] || key] = filters && hiddenOnSubscriptions(key);
   combineFlags(subscriptionsFlags);
 
   Object.assign(cfgFlagsNoEmoji, cfgFlags, { enableLegacyEmojiFix: false });
@@ -476,15 +498,41 @@ function recomputeFilterFlags() {
   for (const k in cfgFlagsEmojiOnly) cfgFlagsEmojiOnly[k] = false;
   cfgFlagsEmojiOnly.badgeMask = 0;
   cfgFlagsEmojiOnly.minLengthSeconds = 0;
+  cfgFlagsEmojiOnly.maxLengthSeconds = 0;
   cfgFlagsEmojiOnly.maxAgeDays = 0;
   cfgFlagsEmojiOnly.searchTooOldDays = 0;
   cfgFlagsEmojiOnly.maxVideoLines = 0;
   cfgFlagsEmojiOnly.blockedChannels = null;
   cfgFlagsEmojiOnly.blockedKeywords = null;
+  cfgFlagsEmojiOnly.blockedNameWords = null;
+  cfgFlagsEmojiOnly.hiddenRows = null;
   cfgFlagsEmojiOnly.enableLegacyEmojiFix = cfgFlags.enableLegacyEmojiFix;
 }
 
+// Search's own filters, which go out with its request (hooks/json-stringify.ts).
+const SEARCH_KEYS = [CONFIG_KEYS.SEARCH_DATE, 'searchDuration', 'searchType', 'searchFeature'];
+// Every setting that hides something.
+const FILTER_KEYS = SEARCH_KEYS.concat(subscriptionsKinds, CONFIG_KEYS.ADBLOCK, CONFIG_KEYS.FILMS, CONFIG_KEYS.AI, CONFIG_KEYS.LIVE_GAMES, CONFIG_KEYS.MOST_RELEVANT,
+  CONFIG_KEYS.RECOMMENDED, CONFIG_KEYS.MIN_LENGTH, CONFIG_KEYS.MAX_LENGTH, CONFIG_KEYS.MAX_AGE, CONFIG_KEYS.SUBSCRIPTIONS, CONFIG_KEYS.BLOCKED_CHANNELS, CONFIG_KEYS.BLOCKED_KEYWORDS,
+  CONFIG_KEYS.WORDS_IN_NAMES, CONFIG_KEYS.HIDDEN_ROWS);
+
+/** Shows what the settings hide, or hides it again. Returns whether that changes anything: not with no filter on, and the first one switched on ends it. */
+export function toggleHidden() {
+  const before = listSettings();
+  setShowsHidden(!showsHidden());
+  recomputeFilterFlags();
+  return listSettings() !== before;
+}
+
 recomputeFilterFlags();
+// A filter changed while the hidden videos are shown would seem to do nothing: it ends that.
+for (const k of FILTER_KEYS) {
+  configAddChangeListener(k, () => {
+    if (!showsHidden()) return;
+    setShowsHidden(false);
+    recomputeFilterFlags();
+  });
+}
 for (const k of Object.values(CONFIG_KEYS)) {
   configAddChangeListener(k, recomputeFilterFlags);
 }
@@ -496,7 +544,7 @@ const NOT_FOR_LISTS = ['enableTrackingBlock', 'hideEndcards', 'hidePromoButtons'
 /** What the settings make of a page that lists videos, as text: another one, and the pages YouTube keeps are out of date. */
 export function listSettings() {
   return JSON.stringify([cfgFlags, subscriptionsFlags], (key, value) => (NOT_FOR_LISTS.indexOf(key) === -1 ? value : undefined)) +
-    [CONFIG_KEYS.THUMBNAILS, CONFIG_KEYS.SEARCH_DATE, 'searchDuration', 'searchType', 'searchFeature'].map((key) => cfgSnapshot[key]);
+    [cfgSnapshot[CONFIG_KEYS.THUMBNAILS]].concat(SEARCH_KEYS.map((key) => (showsHidden() ? 'any' : cfgSnapshot[key])));
 }
 
 const SCHEMA_REGISTRY = {
@@ -975,6 +1023,9 @@ function filterResponse(data, text) {
   // A long playlist's row comes in parts: 20 videos around the one playing, the
   // others as the viewer goes along it.
   if (playlistHere !== null && playsFrom(data.continuationContents?.horizontalListContinuation?.items, playlistHere)) leavePlaylistWhole();
+  filmsGoHere = flags.removeFilmsToBuy && !keepsWatchedVideos(data) && !/^(?:FEstorefront|MV)/.test(browseIdOf(data));
+  homeRowsHere = HOME_PAGES.test(named);
+  rowNameHere = '';
   liveGamesHere = flags.removeTopLiveGames && LIVE_GAMES_PAGES.test(named);
   // A part that names a page is a late one of the page before the search.
   searchDateHere = flags.searchTooOldDays && isSearchFiltered() &&
@@ -1524,6 +1575,7 @@ function shouldDropItem(item, config) {
   if (config.enableAdBlock && (hasAdRenderer(item) || isReelAd(item))) return true;
   if (config.removeGlobalShorts && (isShortsItem(item) || isShortsPageTile(item))) return true;
   if (config.removeMixes && isMixItem(item)) return true;
+  if (config.removeFilmsToBuy && filmsGoHere && isFilmToBuy(item)) return true;
   // AI Videos: Remove: only videos ai-content-filter.js already found labelled "AI".
   if (config.removeAiVideos && isAiVideoStored(extractAiVideoId(item))) return true;
   if (config.feedFilters && dropsByFeedFilters(item, config)) return true;
@@ -1580,7 +1632,7 @@ function isRepeat(item) {
 }
 
 function containsAny(text, needles) {
-  if (!text) return false;
+  if (!text || !needles) return false;
   const lower = text.toLowerCase();
   for (let i = 0; i < needles.length; i++) {
     if (lower.indexOf(needles[i]) !== -1) return true;
@@ -1594,13 +1646,14 @@ function containsAny(text, needles) {
  */
 function dropsByFeedFilters(item, config) {
   if (config.blockedKeywords && containsAny(shownTitle(item), config.blockedKeywords)) return true;
-  if (config.blockedChannels && !inPlaylistHere) {
+  if ((config.blockedChannels || config.blockedNameWords) && !inPlaylistHere) {
     const channel = (itemChannel(item, isShortsItem(item)) || '').toLowerCase();
-    if (channel && config.blockedChannels.indexOf(channel) !== -1 && !isSameChannel(ownChannelHere, channel, itemHandle(item))) return true;
+    if (channel && ((config.blockedChannels && config.blockedChannels.indexOf(channel) !== -1) || containsAny(channel, config.blockedNameWords)) &&
+      !isSameChannel(ownChannelHere, channel, itemHandle(item))) return true;
   }
-  if (config.minLengthSeconds) {
+  if (config.minLengthSeconds || config.maxLengthSeconds) {
     const seconds = itemDurationSeconds(item);
-    if (seconds !== null && seconds < config.minLengthSeconds) return true;
+    if (seconds !== null && (seconds < config.minLengthSeconds || (config.maxLengthSeconds && seconds > config.maxLengthSeconds))) return true;
   }
   if (config.maxAgeDays && listsFilterHere) {
     const days = itemAgeDays(item);
@@ -1614,7 +1667,7 @@ function dropsByFeedFilters(item, config) {
 function decorateItem(item, config) {
   if (!item || typeof item !== 'object') return;
   if (item.clusterShelfRenderer) decorateClusterShelf(item.clusterShelfRenderer, config);
-  else if (config.extendLongPress) extendLongPressMenu(item, inPlaylistHere);
+  else if (config.extendLongPress) extendLongPressMenu(item, inPlaylistHere, rowNameHere);
 }
 
 /**
@@ -1705,16 +1758,15 @@ function isLiveGamesShelf(shelf) {
 /** Whether a whole shelf goes: the Shorts shelf by type or title, the live games by their tiles, the titled shelves. */
 function shouldDropShelf(shelf, config) {
   const { removeGlobalShorts, removeTopLiveGames, removeMostRelevant } = config;
+  const byName = homeRowsHere && (config.hiddenRows || config.blockedNameWords);
   if (removeGlobalShorts && shelf.tvhtml5ShelfRendererType === YT_CONSTANTS.SHELF_TYPE_SHORTS) return true;
-  if (!removeGlobalShorts && !removeTopLiveGames && !removeMostRelevant) return false;
+  if (!removeGlobalShorts && !removeTopLiveGames && !removeMostRelevant && !byName) return false;
   if (liveGamesHere && isLiveGamesShelf(shelf)) return true;
   const title = getShelfTitleOptimized(shelf);
   if (removeGlobalShorts && title === UI_STRINGS.SHORTS_TITLE) return true;
-  if (!title || (!removeTopLiveGames && !removeMostRelevant)) return false;
-  // Once per shelf, and only with one of the two filters on.
   const key = title.toLowerCase();
   return (removeTopLiveGames && SHELF_TITLES.TOP_LIVE_GAMES.has(key)) ||
-    (removeMostRelevant && SHELF_TITLES.MOST_RELEVANT.has(key));
+    (removeMostRelevant && SHELF_TITLES.MOST_RELEVANT.has(key)) || !!(byName && ((config.hiddenRows && config.hiddenRows.indexOf(key) !== -1) || containsAny(key, config.blockedNameWords)));
 }
 
 // The items one section's lists had and those left once filtered: one object for
@@ -1787,6 +1839,7 @@ function processSectionListOptimized(contents, config, contextName = '', skipEmo
       const hideWatched = hideWatchedHere;
       const inPlaylist = inPlaylistHere;
       if (wholeRow) leavePlaylistWhole();
+      if (homeRowsHere && config.enableAdBlock && config.extendLongPress) rowNameHere = getShelfTitleOptimized(shelf);
       if (shelf === leadShelf || shouldDropShelf(shelf, config)) keepItem = false;
       // A shelf the filters emptied goes too: YouTube would draw its title over
       // grey tiles that wait for their content forever. One that came empty
@@ -1798,6 +1851,7 @@ function processSectionListOptimized(contents, config, contextName = '', skipEmo
       listsFilterHere = listsFilter;
       hideWatchedHere = hideWatched;
       inPlaylistHere = inPlaylist;
+      rowNameHere = '';
     } else if (filterSectionItemLists(item, config) === 0) {
       // A bare grid or horizontal list keeps its (filtered) place, and with
       // it its continuation; anything else is an item of its own.

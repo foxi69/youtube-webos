@@ -1,6 +1,6 @@
 /**
  * More entries in the menu a long press on a video tile opens: "Add to queue",
- * "Not interested", "Don't recommend channel" and "Block channel". Where YouTube
+ * "Not interested", "Don't recommend channel", "Block channel" and "Hide row". Where YouTube
  * opens its feedback panel instead, a menu with the usual entries and these
  * takes its place.
  *
@@ -132,6 +132,8 @@ function blockChannelItem(info, item, stays) {
   return serviceItem('Block channel: ' + info.channel, actionEndpoint('blockChannel', { name: info.channel, handle: itemHandle(item), videoId: info.videoId, stays }));
 }
 
+const hideRowItem = (name) => serviceItem('Hide row: ' + name, actionEndpoint('hideRow', { name }));
+
 function buildMenu(info, extraItems) {
   const inWatchLater = info.watchEndpoint.playlistId === 'WL';
   const watchLaterAction = inWatchLater
@@ -165,8 +167,11 @@ function buildMenu(info, extraItems) {
   };
 }
 
-/** Adds our entries to the long-press menu of a video tile, in place. `inPlaylist`: the video is one of a playlist shown whole. */
-export function extendLongPressMenu(item, inPlaylist) {
+/**
+ * Adds our entries to the long-press menu of a video tile, in place. `inPlaylist`: the video is one of a playlist shown
+ * whole. `rowName`: the row it is in, where that can be hidden.
+ */
+export function extendLongPressMenu(item, inPlaylist, rowName) {
   const info = tileInfo(item);
   if (!info) return;
 
@@ -179,6 +184,7 @@ export function extendLongPressMenu(item, inPlaylist) {
     items.push(queueItem(info));
     const block = blockChannelItem(info, item, inPlaylist);
     if (block) items.push(block);
+    if (rowName) items.push(hideRowItem(rowName));
     return;
   }
 
@@ -187,6 +193,7 @@ export function extendLongPressMenu(item, inPlaylist) {
   const extra = [channelItem(panel), queueItem(info)].concat(feedbackItems(panel, info));
   const block = blockChannelItem(info, item, inPlaylist);
   if (block) extra.push(block);
+  if (rowName) extra.push(hideRowItem(rowName));
   const menu = buildMenu(info, extra);
   info.holder[info.holderKey] = info.holderKey === 'onLongPress' ? { innertubeCommand: menu } : menu;
 }
@@ -347,21 +354,26 @@ function takeOut(childId) {
     .catch((err) => { console.warn('[LongPress] The video stays on the page:', err); });
 }
 
-/** Adds a channel to Blocked Channels (Filters tab). */
-export function blockChannel(name) {
-  const channel = String(name || '').trim();
-  if (!channel) return;
-  const list = configRead('blockedChannels');
-  const lower = channel.toLowerCase();
+/** Adds a name to a list of the settings and says so; `reload`: the open page is loaded again without it. */
+function addToList(key, value, added, already, reload) {
+  const name = String(value || '').trim();
+  if (!name) return;
+  const list = configRead(key);
+  const lower = name.toLowerCase();
   for (let i = 0; i < list.length; i++) {
     if (String(list[i]).toLowerCase() === lower) {
-      showNotification('Already blocked: ' + channel);
+      showNotification(already + name);
       return;
     }
   }
-  configWrite('blockedChannels', list.concat([channel]));
-  dropKeptPages(false);
-  showNotification('Channel blocked: ' + channel);
+  configWrite(key, list.concat([name]));
+  dropKeptPages(reload);
+  showNotification(added + name);
+}
+
+/** Adds a channel to Blocked channels. */
+export function blockChannel(name) {
+  addToList('blockedChannels', name, 'Channel blocked: ', 'Already blocked: ', false);
 }
 
 function runAction(custom) {
@@ -370,6 +382,8 @@ function runAction(custom) {
     blockChannel(params.name);
     // Its own page, or a playlist, goes on showing its videos.
     if (!params.stays && !isOnPageOf(String(params.name), params.handle)) takeOut(params.videoId);
+  } else if (custom.action === 'hideRow') {
+    addToList('hiddenRows', params.name, 'Row hidden: ', 'Already hidden: ', true);
   } else if (custom.action === 'addToQueue') {
     addToQueue(String(params.videoId), String(params.title));
   } else if (custom.action === 'clearQueue') {

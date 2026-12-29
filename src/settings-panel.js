@@ -76,7 +76,9 @@ const FRAME = '<div class="win"><div class="mist" data-ref="mist"></div>' +
   '<div class="track" data-ref="track"><i data-ref="thumb"></i></div><div class="side"><div data-ref="pic"></div><div data-ref="words"></div></div><div class="board" data-ref="board"></div></div>' +
   '<div class="keys" data-ref="keys"></div></div>';
 
-const PLACEHOLDER = { blockedKeywords: 'A word or phrase' };
+const PLACEHOLDER = { blockedKeywords: 'A word or phrase', hiddenRows: 'Name of a row' };
+// What the lists are counted in; the others are of channels.
+const COUNTED = { blockedKeywords: 'word', hiddenRows: 'row' };
 const NOTHING = {
   hiddenSidebarEntries: 'None yet: they show here once YouTube has loaded its left menu.',
   '@segments': 'None. They show here while a video with marked parts is open.'
@@ -199,7 +201,7 @@ export function createSettingsPanel(app) {
       return own ? own + ' different' : 'Same as elsewhere';
     }
     if (kind === 'menu') return value.length ? value.length + ' hidden' : 'All shown';
-    if (kind === 'names') return value.length ? `${value.length} ${key === 'blockedKeywords' ? 'word' : 'channel'}${value.length > 1 ? 's' : ''}` : 'None';
+    if (kind === 'names') return value.length ? `${value.length} ${COUNTED[key] || 'channel'}${value.length > 1 ? 's' : ''}` : 'None';
     return textOf(key);
   }
 

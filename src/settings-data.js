@@ -5,7 +5,7 @@
  */
 import {
   aiVideoModes, clockBackgroundModes, clockHourModes, clockModes, configGetDefault, configRead, dearrowThumbnailFallbacks,
-  dearrowTitleFormats, dimIdleModes, forceQualityModes, hiddenOnSubscriptions, logoStyles, maxVideoAgeModes, minVideoLengthModes, outsideActions,
+  dearrowTitleFormats, dimIdleModes, forceQualityModes, hiddenOnSubscriptions, logoStyles, maxVideoAgeModes, maxVideoLengthModes, minVideoLengthModes, outsideActions,
   sbMinSegmentLengthModes, sbModes, sbModesHighlight, searchDurationModes, searchFeatureModes, searchTypeModes, searchUploadDateModes,
   seekStepModes, shortcutActions, subtitleBackgroundModes, subtitleDelayModes, subtitleOpacityModes,
   subtitleOutlineModes, subtitlePositionModes, subtitlesAtStartModes, subtitleTextColorModes, thumbnailQualityModes,
@@ -37,6 +37,7 @@ const written = () => [
       ['removeLiveVideos', 'Takes out streams that are live now.'],
       ['removeUpcomingVideos', 'Takes out premieres and streams that have not started.'],
       ['removeMembersOnly', 'Takes out videos you can only watch as a paying member of the channel.'],
+      ['removeFilmsToBuy', 'Takes out films you have to buy or rent first. Free films stay.'],
       ['removeMixes', 'Takes out the playlists YouTube makes itself. Albums and charts stay.'],
       ['removeTopLiveGames', 'Takes out the row of games people stream now.'],
       ['removeMostRelevant', 'Takes out the row YouTube puts above your newest subscriptions.'],
@@ -46,10 +47,13 @@ const written = () => [
       ['subscriptionsFilters', 'Pick what Subscriptions shows. A kind you leave alone follows the other pages.'],
       ['aiVideos', 'Videos YouTube itself labels as AI. Marked puts a badge on them. Hidden needs Ads set to Hidden.'],
       ['minVideoLength', 'Takes out videos shorter than this.'],
+      ['maxVideoLength', 'Takes out videos longer than this. A stream that is live now has no length: it stays.'],
       ['maxVideoAge', 'Takes out videos uploaded longer ago than this.'],
       'Never show these',
       ['blockedChannels', "Videos of these channels are taken out everywhere but on the channel's own page and in playlists."],
-      ['blockedKeywords', 'Takes out videos with one of these words in the title.']
+      ['blockedKeywords', 'Takes out videos with one of these words in the title.'],
+      ['blockedWordsInNames', 'The words above also take out videos of a channel with one of them in its name, and rows of Home with one in their name.'],
+      ['hiddenRows', 'Rows with one of these names are taken out of Home and its topics, such as Gaming. With More in the long-press menu on, "Hide row" there adds one.']
     ]
   },
   {
@@ -58,7 +62,7 @@ const written = () => [
       ['startPage', 'The page the app opens on.', 'next start'],
       ['hiddenSidebarEntries', 'Pick what the left menu shows. Home always stays.', 'next start'],
       ['fitPageBesideGuide', 'Shrinks the page when the left menu is open, instead of pushing it off the screen.'],
-      ['extendLongPressMenu', "Adds Add to queue, Not interested, Don't recommend channel and Block channel."],
+      ['extendLongPressMenu', "Adds Add to queue, Not interested, Don't recommend channel, Block channel and, on Home, Hide row."],
       'Thumbnails and titles',
       ['thumbnailQuality', 'Original is the safest, Fast is the sharpest, Smooth is the lightest for the TV.'],
       ['thumbnailSize', 'Smaller ones, so more fit in a row.'],
@@ -288,7 +292,7 @@ function offered(key) {
 }
 
 const TABLES = {
-  aiVideos: aiVideoModes, minVideoLength: minVideoLengthModes, maxVideoAge: maxVideoAgeModes,
+  aiVideos: aiVideoModes, minVideoLength: minVideoLengthModes, maxVideoLength: maxVideoLengthModes, maxVideoAge: maxVideoAgeModes,
   thumbnailQuality: thumbnailQualityModes, thumbnailTextSize: thumbnailTextModes, videoPreviews: videoPreviewModes,
   searchUploadDate: searchUploadDateModes, searchDuration: searchDurationModes, searchType: searchTypeModes,
   searchFeature: searchFeatureModes, forceQuality: forceQualityModes, showVideoQuality: videoQualityDisplayModes,
@@ -304,7 +308,7 @@ const TABLES = {
 };
 
 // Switches that take something away say so; the two named "disable..." are shown the right way round.
-const HIDES = ['enableAdBlock', 'removeGlobalShorts', 'removeLiveVideos', 'removeUpcomingVideos', 'removeMembersOnly',
+const HIDES = ['enableAdBlock', 'removeGlobalShorts', 'removeLiveVideos', 'removeUpcomingVideos', 'removeMembersOnly', 'removeFilmsToBuy',
   'removeMixes', 'removeTopLiveGames', 'removeMostRelevant', 'hideRecommendedVideos', 'hideWatchedVideos',
   'hideDuplicateVideos', 'hideEndcards', 'hidePromoButtons', 'hideLiveChat'];
 const REVERSED = ['disableNotifications', 'disableAnimations'];

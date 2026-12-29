@@ -37,10 +37,14 @@ const TILES = [
   ['', 'How a clock keeps time', '11:02'], ['hideWatchedVideos', 'Bread without kneading', '9:40'],
   ['removeMixes', 'Mix: evening jazz', 'Mix'], ['', 'Repairing a 1974 radio', '31:15'], ['aiVideos', 'The lost city, rebuilt', '12:08'],
   ['removeUpcomingVideos', 'Premiere on Friday', 'Soon'], ['removeMembersOnly', 'Behind the scenes', 'Members'],
+  ['removeFilmsToBuy', 'The Lighthouse Keeper', 'Buy'],
   ['hideDuplicateVideos', 'A week in the Dolomites by train', '18:24'], ['minVideoLength', 'Trailer', '0:48'],
+  ['maxVideoLength', 'A fireplace, all night', '10:00:00'],
   ['maxVideoAge', 'Our first video, 2014', '7:21'], ['', 'Night train to Bucharest', '24:50'], ['', 'Fixing the old boat', '16:33'],
   ['', 'Soup for ten', '13:05'], ['removeTopLiveGames', 'Boss fight, live', 'LIVE'], ['removeMostRelevant', 'Most relevant for you', '6:15'],
-  ['blockedChannels', 'From a channel you block', '10:10'], ['blockedKeywords', 'A title with your word', '8:30']
+  ['blockedChannels', 'From a channel you block', '10:10'], ['blockedKeywords', 'A title with your word', '8:30'],
+  ['blockedWordsInNames', 'A channel with your word', '14:20'],
+  ['hiddenRows', 'From a row you hide', '3:45']
 ];
 
 function gone(key) {
@@ -60,9 +64,10 @@ const clockBox = (mode, goesOut) => (CLOCK[mode] ? `<span style="${goesOut ? 'op
   `${CLOCK[mode].replace('20:15', evening(15))}${on('showWatchTime') ? ' (1 h 5 min)' : ''}</span>` : '');
 
 function home(key) {
-  // Too short goes whatever its kind, but for the tile this row is about.
-  const short = (x) => x.tile[0] !== key && parseInt(x.tile[2], 10) < look.get('minVideoLength');
-  let keep = TILES.map((tile, i) => ({ tile, i })).filter((x) => !gone(x.tile[0]) && !short(x));
+  // Too short or too long goes whatever its kind, but for the tile this row is about.
+  const minutes = (time) => parseInt(time, 10) * (/:.*:/.test(time) ? 60 : 1);
+  const outside = (x) => x.tile[0] !== key && (minutes(x.tile[2]) < look.get('minVideoLength') || minutes(x.tile[2]) >= (Number(look.get('maxVideoLength')) || Infinity));
+  let keep = TILES.map((tile, i) => ({ tile, i })).filter((x) => !gone(x.tile[0]) && !outside(x));
   // The kind this row is about comes to the front, so its tile is in the picture.
   const hit = keep.filter((x) => x.tile[0] === key)[0];
   if (hit) {
@@ -345,7 +350,7 @@ const OWN = {
     return home(look.line);
   },
   fitPageBesideGuide: (is) => page(guide(['Home', 'Subscriptions', 'Library', 'History'], 'Home') + besideGuide(is ? 116 : 164)),
-  extendLongPressMenu: (is) => page(row(0, 3, { w: 164, hit: true }) + row(3, 3, { w: 164 }) + menuBox(['Play', 'Save to playlist'].concat(is ? ['Add to queue', 'Not interested', 'Don\'t recommend channel', 'Block channel'] : []), 2)),
+  extendLongPressMenu: (is) => page(row(0, 3, { w: 164, hit: true }) + row(3, 3, { w: 164 }) + menuBox(['Play', 'Save to playlist'].concat(is ? ['Add to queue', 'Not interested', 'Don\'t recommend channel', 'Block channel', 'Hide row'] : []), 2)),
   thumbnailQuality: (is, mode) => {
     const blur = { off: 3, sd: 1.2 }[mode] || 0;
     return page(tile(1, mode === 'off' ? 'As YouTube loads them' : escapeText(look.text('thumbnailQuality')), { w: 430, text: 'font-size:23px', body: blur ? `<div style="height:100%;-webkit-filter:blur(${blur}px);filter:blur(${blur}px)">${art(1)}</div>` : '' }));

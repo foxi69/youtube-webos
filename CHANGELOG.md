@@ -24,6 +24,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + **On Subscriptions** (*Settings, Home feed*, *Same as elsewhere* by default): Shorts, live, upcoming and members-only videos, Mixes, watched and repeated videos can each be shown or hidden on Subscriptions alone. Shorts can go from Home and the other pages and stay on Subscriptions, for example, or the other way round.
 + *Blocked channels* and *Words in the title* (*Settings, Home feed*) and *Never skip on* (*Settings, SponsorBlock*): OK on the text box opens a keyboard on the screen, with the letters of the language YouTube or the TV is set to. On webOS 26 no letters could be typed there.
 + **Next Short by itself** (*Settings, Player*, off by default): at the end of a Short the next one starts, not the same one again. While the comments, a menu or the settings are open, and after an hour without a key, the Short repeats as before.
++ **Longer than** (*Settings, Home feed*, off by default): takes out videos longer than 30 minutes, 1, 1.5, 2, 3 or 4 hours. A stream that is live now has no length: it stays.
++ **Films to buy** (*Settings, Home feed*, *Shown* by default): on *Hidden*, films you have to buy or rent first are taken out. Free films stay. YouTube's own store, History, Library and your playlists keep all of them.
++ **Words in names too** (*Settings, Home feed*, off by default): the words of *Words in the title* also take out videos of a channel with one of them in its name, and rows of Home with one in their name. A channel's own page and your playlists stay whole.
++ **Rows on Home** (*Settings, Home feed*): hides whole rows of Home and of its topics, such as Gaming, by their name. "Hide row" in the long-press menu of a video (*More in the long-press menu*) adds the row it is in. A row comes back when you take it off the list.
++ **Show hidden videos**, an action for the buttons (*Settings, Remote*): everything *Home feed* hides is there again, and a search is made without the filters of *Search*, until you press it once more. Ads stay out. It ends too when you change one of these settings or start the app again.
 
 ## Changed
 

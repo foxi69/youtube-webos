@@ -10,7 +10,8 @@ import { toggleChannelWhitelist, titleTrayChannel } from './sponsorblock-extras.
 import { formatTime } from './sponsorblock-labels.js';
 import { toggleAudioOnly } from './audio-only.js';
 import { sendKey, isPointerOk, REMOTE_KEYS, COLOR_CODE_MAP, isWatchPage, isShortsPage, isSearchPage, SELECTORS, getVideo, SYNTHETIC_KEY_FLAG, isSyntheticKeyEcho, isAutoplayOn, isGuestMode, isLiveStream, openVideoId, rendererChapterStarts, rendererChapters } from './utils.js';
-import { initTrackingBlock, destroyTrackingBlock, isChatHidden, listSettings } from './adblock.js';
+import { initTrackingBlock, destroyTrackingBlock, isChatHidden, listSettings, toggleHidden } from './adblock.js';
+import { showsHidden } from './feed-filters.js';
 import { dropKeptPages } from './page-store.js';
 import logoOrangeUrl from './icons/logo-orange.png';
 import logoBlueUrl from './icons/logo-blue.png';
@@ -207,6 +208,7 @@ const ACTION_SCOPES = {
   oled_toggle: 'GLOBAL',
   sleep_timer: 'GLOBAL',
   refresh_page: 'NON_VIDEO',
+  show_hidden: 'GLOBAL',
   chapter_skip: 'VIDEO',
   chapter_skip_prev: 'VIDEO',
   chapter_list: 'VIDEO',
@@ -442,11 +444,12 @@ function showOptionsPanel(visible) {
     // The binding may have changed while the panel was open: if no key opens
     // it any more, Green does again.
     ensureMenuKey(true);
-    if (listSettings() !== listSettingsBefore) {
-      dropKeptPages(document.body.classList.contains('WEB_PAGE_TYPE_BROWSE') || isSearchPage());
-    }
+    if (listSettings() !== listSettingsBefore) reloadLists();
   }
 }
+
+/** Drops the pages YouTube keeps, and loads the open one again if it lists videos. */
+const reloadLists = () => dropKeptPages(document.body.classList.contains('WEB_PAGE_TYPE_BROWSE') || isSearchPage());
 
 // Trap focus inside options panel when visible
 document.addEventListener('focus', (e) => {
@@ -1935,6 +1938,16 @@ function handleShortcutAction(action, held) {
       return;
     }
     dropKeptPages(true);
+    return;
+  }
+
+  if (action === 'show_hidden') {
+    if (!toggleHidden()) {
+      showNotification('Nothing to show: no filter is on');
+      return;
+    }
+    reloadLists();
+    showNotification(showsHidden() ? 'Hidden videos are shown until you press this again' : 'Hidden videos are hidden again');
     return;
   }
 

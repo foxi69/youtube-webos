@@ -199,6 +199,195 @@ run(async () => {
     t('the videos beside the player are filtered too', pivotIds === 'pivotok____', pivotIds);
     t('no jsdomError (feed filters)', errors.length === 0, errors[0]);
   }
+  // ---- Longer than ----
+  {
+    // A stream live now has a word where the length is, a playlist its number of videos.
+    const feed = () => [tile('short059___', { duration: '0:59' }), tile('under2h____', { duration: '1:59:59' }), tile('just2h_____', { duration: '2:00:00' }), tile('over2h_____', { duration: '2:00:01' }),
+      lockup('lockup1h___', { duration: '1:00:00' }), lockup('lockup11h__', { duration: '11:54:58' }), tile('livenow____', { duration: 'LIVE' }), tile('nolength___', { duration: null }),
+      lockup('playlist___', { duration: '312 videos' }), { videoRenderer: { videoId: 'oldlong____', title: { simpleText: 'Old' }, lengthText: { simpleText: '3:10:00' } } }];
+    const ofAll = (r) => itemsOf(r).map((i) => (i.videoRenderer ? i.videoRenderer.videoId : (i.tileRenderer || i.lockupViewModel).contentId)).join();
+    const all = ofAll(browse(feed()));
+    const long = boot({ maxVideoLength: '120' });
+    let got = ofAll(long.parse(browse(feed())));
+    t('Longer than 2 hours: longer ones go, one of just that length, a live stream and what has no length stay',
+      got === 'short059___,under2h____,just2h_____,lockup1h___,livenow____,nolength___,playlist___', got);
+    got = ofAll(boot({}).parse(browse(feed())));
+    t('...Off: all of them stay', got === all && setting(long.win, 'maxVideoLength').value === '2 hours' && setting(boot({}).win, 'maxVideoLength').value === 'Off', got);
+    got = ofAll(boot({ maxVideoLength: '30', minVideoLength: '1' }).parse(browse(feed())));
+    t('...30 minutes with Shorter than 1 minute: what is between them stays, and what has no length', got === 'livenow____,nolength___,playlist___', got);
+    got = ofAll(boot({ maxVideoLength: '30', enableAdBlock: false, extendLongPressMenu: true }).parse(browse(feed())));
+    t('...it needs Ads on Hidden, as the others do', got === all, got);
+    // More of a grid, on another page.
+    const more = long.parse({ responseContext: { _pad: pad }, continuationContents: { gridContinuation: { items: feed() } } }).continuationContents.gridContinuation.items.length;
+    t('...and it acts further down a page', more === 7, more);
+    t('Longer than: no page errors', long.errors.length === 0, long.errors.join(' | '));
+  }
+
+  // ---- Words in names too ----
+  {
+    // The page's rows, one a title: [title, items]. YouTube's newer header has the title in a line with a picture.
+    const page = (named, rows) => {
+      const r = browse([], named);
+      r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents = rows.map(([title, items], i) => ({
+        shelfRenderer: {
+          headerRenderer: { shelfHeaderRenderer: i % 2 ? { title: { runs: [{ text: title }] } } : { avatarLockup: { avatarLockupRenderer: { title: { simpleText: title } } } } },
+          content: { horizontalListRenderer: { items } }
+        }
+      }));
+      return r;
+    };
+    const rowsOf = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents
+      .map((s) => s.shelfRenderer.content.horizontalListRenderer.items.map((i) => (i.tileRenderer || i.lockupViewModel).contentId).join()).join(' | ');
+    const feed = () => [
+      ['Recommended', [tile('titled_____', { title: 'Chess tonight' }), tile('named______', { channel: 'The CHESS Club' }), lockup('lockupname_', { channel: 'Chessable' }), tile('neither____')]],
+      ['Chess for everyone', [tile('inrow1_____')]], [' ', [tile('noname_____')]], ['Gaming', [tile('inrow2_____')]]];
+    const ALL = 'titled_____,named______,lockupname_,neither____ | inrow1_____ | noname_____ | inrow2_____';
+    const TITLES = 'named______,lockupname_,neither____ | inrow1_____ | noname_____ | inrow2_____';
+    const names = boot({ blockedKeywords: ['chess'], blockedWordsInNames: true });
+    let got = rowsOf(boot({ blockedKeywords: ['chess'] }).parse(page('FEtopics', feed())));
+    t('Words in the title: the title alone counts, not the name of the channel or of the row', got === TITLES, got);
+    got = ['FEtopics', 'FEwhat_to_watch', 'FEtopics_gaming'].map((named) => rowsOf(names.parse(page(named, feed()))));
+    t('Words in names too: the channels and the rows with the word go as well, on Home and its topics', got.every((x) => x === 'neither____ | noname_____ | inrow2_____'), got.join(' // '));
+    got = ['UCsome-channel', 'FEsubscriptions'].map((named) => rowsOf(names.parse(page(named, feed())))).concat(rowsOf(names.parse(page(undefined, feed()))));
+    t('...on another page the rows stay, whatever their name: a search has the word looked for in it', got.every((x) => x === 'neither____ | inrow1_____ | noname_____ | inrow2_____'), got.join(' // '));
+    got = rowsOf(boot({ blockedKeywords: [], blockedWordsInNames: true }).parse(page('FEtopics', feed())));
+    t('...with no word in the list all stay', got === ALL, got);
+    got = rowsOf(boot({ blockedKeywords: ['chess'], blockedWordsInNames: true, enableAdBlock: false, extendLongPressMenu: true }).parse(page('FEtopics', feed())));
+    t('...and with Ads shown', got === ALL, got);
+
+    // Rows that come further down Home, and more of a row whose tiles are all of such a channel.
+    const more = names.parse({
+      responseContext: browse([], 'FEwhat_to_watch').responseContext,
+      continuationContents: { sectionListContinuation: { contents: page('', feed()).contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents } }
+    }).continuationContents.sectionListContinuation.contents.length;
+    t('...the rows further down the page too', more === 3, more);
+
+    // The channel's own page, where all of them have the name; one of its videos can have the word in its title.
+    const own = page('UCchess-club', [['Videos', [tile('ownvideo___', { channel: 'Chess Club' }), tile('owntitled__', { title: 'Chess tonight', channel: 'Chess Club' }), tile('guest______', { channel: 'Chess Guests' })]]]);
+    own.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.header = { channelHeaderRenderer: { title: { simpleText: 'Chess Club' } } };
+    got = rowsOf(names.parse(own));
+    t('...on the channel\'s own page its videos stay, but for one with the word in its title', got === 'ownvideo___', got);
+    // The row of the playlist the video plays from.
+    const next = (list) => {
+      const inList = tile('inlist_____', { channel: 'Chess Club' });
+      inList.tileRenderer.onSelectCommand.watchEndpoint.playlistId = 'PLmine';
+      const rows = [[inList], [tile('besides____', { channel: 'Chess Club' }), tile('besides2___')]].map((items) => ({ shelfRenderer: { content: { horizontalListRenderer: { items } } } }));
+      const r = names.parse({
+        responseContext: { _pad: pad }, currentVideoEndpoint: { watchEndpoint: list ? { videoId: 'v', playlistId: 'PLmine' } : { videoId: 'v' } },
+        contents: { singleColumnWatchNextResults: { pivot: { sectionListRenderer: { contents: rows } } } }
+      });
+      return r.contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents.map((s) => s.shelfRenderer.content.horizontalListRenderer.items.map((i) => i.tileRenderer.contentId).join()).join(' | ');
+    };
+    got = next(true) + ' // ' + next(false);
+    t('...under a video the playlist it plays from stays whole, a recommended video goes', got === 'inlist_____ | besides2___ // besides2___', got);
+    t('Words in names too: no page errors', names.errors.length === 0, names.errors.join(' | '));
+
+    // ---- Rows on Home ----
+    {
+      const menu = () => ({ showMenuCommand: { menu: { menuRenderer: { items: [] } } } });
+      const news = () => [
+        ['Breaking news', [tile('break1_____', { longPress: menu() }), lockup('break2_____', { longPress: { innertubeCommand: menu() } })]], ['Breaking news: sport', [tile('sport______', { longPress: menu() })]],
+        [' ', [tile('noname_____', { longPress: menu() })]], ['Top stories', [tile('stories____')]]];
+      const WHOLE = 'break1_____,break2_____ | sport______ | noname_____ | stories____';
+      const hidden = boot({ hiddenRows: ['  breaking NEWS ', 'Top stories'] });
+      let seen = ['FEtopics', 'FEwhat_to_watch', 'FEtopics_news'].map((named) => rowsOf(hidden.parse(page(named, news()))));
+      t('Rows on Home: a row with one of the names goes from Home and its topics, one with more to its name and one with none stay',
+        seen.every((x) => x === 'sport______ | noname_____'), seen.join(' // '));
+      seen = ['UCsome-channel', 'FEsubscriptions', undefined].map((named) => rowsOf(hidden.parse(page(named, news()))));
+      t('...on other pages all stay', seen.every((x) => x === WHOLE), seen.join(' // '));
+      seen = [boot({}), boot({ hiddenRows: ['Breaking news'], enableAdBlock: false, extendLongPressMenu: true })].map((env) => rowsOf(env.parse(page('FEtopics', news()))));
+      t('...with no name in the list, and with Ads shown', seen.every((x) => x === WHOLE), seen.join(' // '));
+      const further = hidden.parse({
+        responseContext: browse([], 'FEtopics').responseContext,
+        continuationContents: { sectionListContinuation: { contents: page('', news()).contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents } }
+      }).continuationContents.sectionListContinuation.contents.length;
+      t('...the rows further down the page too', further === 2, further);
+
+      // The entry in the menu of a video, with OK held on it.
+      const sent = [];
+      const env = boot({ extendLongPressMenu: true }, { yttv: () => ({ resolver: Object.assign(function Resolver() { }, { instance: { resolveCommand: (cmd) => { sent.push(cmd); return 'original'; } } }) }) });
+      await wait(300);
+      const entries = (item) => {
+        const holder = item.tileRenderer ? item.tileRenderer.onLongPressCommand : item.lockupViewModel.rendererContext.commandContext.onLongPress.innertubeCommand;
+        return holder.showMenuCommand.menu.menuRenderer.items;
+      };
+      const textsOf = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents.slice(0, 3)
+        .map((s) => s.shelfRenderer.content.horizontalListRenderer.items.map((i) => entries(i).map((x) => x.menuServiceItemRenderer.text.runs[0].text).join('|')).join()).join(' / ');
+      const shown = env.parse(page('FEtopics', news()));
+      const PLAIN = 'Add to queue|Block channel: Some Channel';
+      const got39 = textsOf(shown);
+      t('OK held on a video of a row of Home: Hide row with the name the row has, none where it has none',
+        got39 === `${PLAIN}|Hide row: Breaking news,${PLAIN}|Hide row: Breaking news / ${PLAIN}|Hide row: Breaking news: sport / ${PLAIN}`, got39);
+      const others = textsOf(env.parse(page('FEsubscriptions', news()))) + ' // ' + textsOf(boot({ extendLongPressMenu: true, enableAdBlock: false }).parse(page('FEtopics', news())));
+      t('...no such entry on another page, nor with Ads shown', others === [`${PLAIN},${PLAIN} / ${PLAIN} / ${PLAIN}`, `${PLAIN},${PLAIN} / ${PLAIN} / ${PLAIN}`].join(' // '), others);
+      const part = env.parse({ responseContext: browse([], 'FEtopics').responseContext, continuationContents: { horizontalListContinuation: { items: [tile('part2______', { longPress: menu() })] } } })
+        .continuationContents.horizontalListContinuation.items[0];
+      t('...nor on what the row loads later, whose name is not in the answer', entries(part).map((x) => x.menuServiceItemRenderer.text.runs[0].text).join('|') === PLAIN);
+      // Where YouTube opens its feedback panel, and a video that stands under the rows.
+      const panel = { innertubeCommand: { showEngagementPanelEndpoint: { identifier: { tag: 'PANEL_ID' }, globalConfiguration: { params: 'PARAMS' } } } };
+      const loose = page('FEtopics', [['Breaking news', [lockup('panelled___', { longPress: panel })]]]);
+      loose.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents.push(tile('loose______', { longPress: menu() }));
+      const [inRow, under] = env.parse(loose).contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents;
+      const last = [inRow.shelfRenderer.content.horizontalListRenderer.items[0], under].map((item) => entries(item).pop().menuServiceItemRenderer.text.runs[0].text).join(' / ');
+      t('...it is in the menu that takes the place of YouTube\'s feedback panel too, not in that of a video under the rows', last === 'Hide row: Breaking news / Block channel: Some Channel', last);
+      sent.length = 0;
+      const press = () => env.win._yttv.resolver.instance.resolveCommand(entries(shown.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents[0]
+        .shelfRenderer.content.horizontalListRenderer.items[1]).pop().menuServiceItemRenderer.serviceEndpoint);
+      press();
+      await wait(300);
+      const said = () => Array.from(env.win.document.querySelectorAll('.message')).pop().textContent;
+      t('...pressed: the name goes into the list, a message says so, and the page is loaded again without the row',
+        JSON.stringify(env.config().hiddenRows) === '["Breaking news"]' && said() === 'Row hidden: Breaking news' && sent.filter((c) => c.signalAction).map((c) => c.signalAction.signal).join() === 'SOFT_RELOAD_PAGE' &&
+        rowsOf(env.parse(page('FEtopics', news()))) === 'sport______ | noname_____ | stories____', JSON.stringify(env.config().hiddenRows) + ' ' + said() + ' ' + JSON.stringify(sent));
+      const row = setting(env.win, 'hiddenRows');
+      const listed = row.value;
+      const box = row.open() && env.win.document.querySelector('.foxtended-text-input').placeholder;
+      Array.from(env.win.document.querySelectorAll('.opt')).find((line) => /^Breaking news/.test(line.textContent.trim())).click();
+      await wait(300);
+      t('...the settings list it, and OK on it there brings the row back', listed === '1 row' && box === 'Name of a row' && JSON.stringify(env.config().hiddenRows) === '[]' &&
+        rowsOf(env.parse(page('FEtopics', news()))) === WHOLE, listed + ' ' + box + ' ' + JSON.stringify(env.config().hiddenRows));
+      t('Rows on Home: no page errors', hidden.errors.length + env.errors.length === 0, hidden.errors.concat(env.errors).join(' | '));
+    }
+  }
+
+  // ---- Films to buy ----
+  {
+    // A film to buy or rent opens the film's own page, a free one plays; both have the same kind of badge.
+    const film = (id, badge, command) => {
+      const item = tile(id, { duration: '2:01:00' });
+      Object.assign(item.tileRenderer, { contentType: 'TILE_CONTENT_TYPE_VIDEO', onSelectCommand: command });
+      item.tileRenderer.metadata.tileMetadataRenderer.lines.push({ lineRenderer: { items: [{ lineItemRenderer: { badge: { metadataBadgeRenderer: { style: 'BADGE_STYLE_TYPE_YPC', label: badge } } } }] } });
+      return item;
+    };
+    const asLockup = (id, command) => {
+      const item = lockup(id);
+      item.lockupViewModel.contentType = 'LOCKUP_CONTENT_TYPE_MOVIE';
+      item.lockupViewModel.rendererContext.commandContext.onTap.innertubeCommand = command;
+      return item;
+    };
+    const films = () => [film('buyorrent__', 'Buy or rent', { browseEndpoint: { browseId: 'MVbuyorrent__' } }), film('freewithads', 'Free with ads', { watchEndpoint: { videoId: 'freewithads' } }),
+      asLockup('lockupbuy__', { browseEndpoint: { browseId: 'MVlockupbuy__' } }), asLockup('lockupfree_', { watchEndpoint: { videoId: 'lockupfree_' } }),
+      film('achannel___', 'Try now', { browseEndpoint: { browseId: 'UCsome-channel' } }), film('nocommand__', 'Buy', undefined), tile('video______')];
+    const ALL = films().map((i) => (i.tileRenderer || i.lockupViewModel).contentId).join();
+    const LEFT = 'freewithads,lockupfree_,achannel___,nocommand__,video______';
+    const { win, errors, parse } = boot({ removeFilmsToBuy: true });
+    let got = [undefined, 'FEwhat_to_watch', 'FEtopics_movies', 'UCsome-channel'].map((named) => ids(parse(browse(films(), named))));
+    t('Films to buy on Hidden: what opens a film\'s own page goes, a free film, a channel and a video stay', got.every((x) => x === LEFT), got.join(' // '));
+    got = ['FEstorefront', 'MVbuyorrent__', 'FElibrary', 'FEhistory', 'VLPLmyfilms'].map((named) => ids(parse(browse(films(), named))));
+    t('...they stay in the store, on a film\'s page, in the Library, in History and in playlists', got.every((x) => x === ALL), got.join(' // '));
+    got = ids(boot({}).parse(browse(films())));
+    t('...Shown: all stay', got === ALL, got);
+    got = ids(boot({ removeFilmsToBuy: true, enableAdBlock: false, extendLongPressMenu: true }).parse(browse(films())));
+    t('...and with Ads shown', got === ALL, got);
+    // More of the store's grid names no page; the address has it.
+    const more = () => parse({ responseContext: { _pad: pad }, continuationContents: { gridContinuation: { items: films() } } }).continuationContents.gridContinuation.items.length;
+    got = [more()];
+    win.location.hash = '#/browse?c=FEstorefront';
+    got.push(more());
+    t('...the store\'s further films stay by its address, elsewhere they go', got.join() === '5,7', got.join());
+    t('Films to buy: no page errors', errors.length === 0, errors.join(' | '));
+  }
+
   // ---- Titles and channels elsewhere than under the picture ----
   {
     const line = (text) => ({ lineRenderer: { items: [{ lineItemRenderer: { text: { simpleText: text } } }] } });

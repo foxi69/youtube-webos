@@ -121,6 +121,7 @@ export const thumbnailQualityModes = {
 export const shortcutActions = {
   none: 'None',
   refresh_page: 'Reload the page',
+  show_hidden: 'Show hidden videos',
   chapter_skip: 'Next chapter',
   chapter_skip_prev: 'Previous chapter',
   chapter_list: 'Show chapters',
@@ -237,6 +238,17 @@ export const minVideoLengthModes = {
   5: '5 min',
   10: '10 min',
   20: '20 min'
+};
+
+/** Hide Videos Longer Than, in minutes; '0' is off. It starts above where Shorter Than ends, so that the two never hide every video. */
+export const maxVideoLengthModes = {
+  0: 'Off',
+  30: '30 min',
+  60: '1 hour',
+  90: '1.5 hours',
+  120: '2 hours',
+  180: '3 hours',
+  240: '4 hours'
 };
 
 /**
@@ -434,6 +446,7 @@ const configOptions = new Map([
   ['removeLiveVideos', { default: false, desc: 'Live videos' }],
   ['removeUpcomingVideos', { default: false, desc: 'Upcoming videos' }],
   ['removeMembersOnly', { default: false, desc: 'Members-only videos' }],
+  ['removeFilmsToBuy', { default: false, desc: 'Films to buy' }],
   ['aiVideos', { default: 'show', desc: 'AI videos' }],
   ['removeTopLiveGames', { default: false, desc: 'Top live games' }],
   // YouTube's generated Mix playlists (feed-filters.js isMixItem).
@@ -444,6 +457,7 @@ const configOptions = new Map([
   // Feed filters (feed-filters.js). Like the filters above, they need Ad Blocking on.
   ['hideWatchedVideos', { default: false, desc: 'Watched videos' }],
   ['minVideoLength', { default: '0', desc: 'Shorter than' }],
+  ['maxVideoLength', { default: '0', desc: 'Longer than' }],
   ['maxVideoAge', { default: '0', desc: 'Older than' }],
   ['hideDuplicateVideos', { default: false, desc: 'Repeated videos' }],
   // What was picked for Subscriptions alone, by kind (subscriptionsKinds): whether it is hidden there. Never
@@ -452,6 +466,8 @@ const configOptions = new Map([
   // Names as YouTube shows them; compared without case.
   ['blockedChannels', { default: [], desc: 'Blocked channels' }],
   ['blockedKeywords', { default: [], desc: 'Words in the title' }],
+  ['blockedWordsInNames', { default: false, desc: 'Words in names too' }],
+  ['hiddenRows', { default: [], desc: 'Rows on Home' }],
   ['enableSponsorBlock', { default: true, desc: 'SponsorBlock' }],
   ['enableMutedSegments', { default: false, desc: 'Parts that only mute' }],
   ['sbPeriodicRefresh', { default: true, desc: 'Look for new parts' }],
@@ -592,7 +608,7 @@ const configOptions = new Map([
   ['keepFocusedRowSize', { default: false, desc: "Keep the chosen row's size" }],
   // The focused tile's cut title scrolls up in its box (scroll-titles.js).
   ['scrollLongTitles', { default: false, desc: 'Scroll long titles' }],
-  // "Not interested", "Don't recommend channel" and "Block channel" in the
+  // "Not interested", "Don't recommend channel", "Block channel" and "Hide row" in the
   // long-press menu of a video (long-press-menu.js).
   ['extendLongPressMenu', { default: false, desc: 'More in the long-press menu' }],
   // DeArrow (dearrow/): crowdsourced titles and thumbnails, from

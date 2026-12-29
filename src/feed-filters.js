@@ -32,6 +32,11 @@ export function textOf(value) {
   return text === null ? null : text.replace(INVISIBLE_RE, '').trim();
 }
 
+// The button action Show hidden videos: the filters are off until it is pressed again. Kept here alone, never stored.
+let hiddenShown = false;
+export const showsHidden = () => hiddenShown;
+export const setShowsHidden = (shown) => { hiddenShown = shown; };
+
 function videoRendererOf(item) {
   return item.videoRenderer || item.gridVideoRenderer || item.compactVideoRenderer || null;
 }
@@ -439,6 +444,13 @@ export function isMixItem(item) {
     return isMixId(lockup.contentId) || opensMix(tap);
   }
   return !!(item.radioRenderer || item.compactRadioRenderer || item.gridRadioRenderer);
+}
+
+/** Whether an item is a film to buy or rent: it opens the film's own page, where a free one plays. */
+export function isFilmToBuy(item) {
+  const command = item.tileRenderer ? item.tileRenderer.onSelectCommand
+    : item.lockupViewModel?.rendererContext?.commandContext?.onTap?.innertubeCommand;
+  return /^MV/.test(command?.browseEndpoint?.browseId);
 }
 
 /**

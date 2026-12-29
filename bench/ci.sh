@@ -230,6 +230,7 @@ run preview-end-test "$B" legacy
 run preview-countdown-test "$B"
 run preview-history-test "$B" legacy
 run page-store-test "$B" legacy
+run show-hidden-test "$B" legacy
 run app-exit-test "$B" legacy
 
 # The same bundle again as webOS 22 and newer run it.
@@ -253,7 +254,7 @@ for t in smoke adblock-test panel-test module-behaviour-test upstream-fixes-test
   page-bridge-test comments-fix-test rows-ahead-test settings-dependencies-test settings-keyboard-test lang-settings-fix-test app-quality-fix-test \
   emoji-font-test ai-filter-cases-test speed-cases-test thumbnail-quality-test \
   video-quality-cases-test dearrow-cases-test \
-  whos-watching-test comments-at-end-test page-store-test app-exit-test; do
+  whos-watching-test comments-at-end-test page-store-test show-hidden-test app-exit-test; do
   run "$t" "$M" modern
 done
 run dearrow-test "$M" modern

@@ -183,7 +183,7 @@ in the [settings](#%EF%B8%8F-settings).
 **Remote control**
 - Any of about 40 actions on the four colour buttons, 0-9 and, where the TV passes them on, P+, P-, Stop, Info, List and Guide. A colour button can have another one outside a video, and a second one for when it is held down.
 - Magic Remote wheel seeking, a Left/Right seek step, and a 🦊 button for remotes without colour buttons.
-- More entries in a video's long-press menu: Add to queue, Block channel, Not interested, Don't recommend channel.
+- More entries in a video's long-press menu: Add to queue, Block channel, Hide row, Not interested, Don't recommend channel.
 - Typing in search with a USB or Bluetooth keyboard, on TVs older than webOS 25 (newer ones do not pass its letters to the app).
 
 **Look**
@@ -226,7 +226,7 @@ and the [Releases](https://github.com/foxi69/youtube-webos/releases) page.
 | P+, P-, Stop, Info, List, Guide | *None* | Can be set to any action. Not every remote has them, and not every TV passes them on to apps. With *None* they do what they do in YouTube: Stop leaves the video. |
 | Back | In the settings: a step back, then closes them | Otherwise YouTube's normal Back. Holding it to close the settings does not also go back a page. From a page a button opened over a video, one press leads back to the video. |
 | Left / Right | YouTube's own | With *Left and Right jump* set, they seek by that step while the player controls are hidden. Held down, they go faster and faster (with *Notifications* on, as the message is what shows the place). |
-| Hold OK on a video | YouTube's menu | With *More in the long-press menu* on, it also offers "Add to queue", "Block channel", "Not interested" and "Don't recommend channel". |
+| Hold OK on a video | YouTube's menu | With *More in the long-press menu* on, it also offers "Add to queue", "Block channel", "Not interested" and "Don't recommend channel", and on Home "Hide row". |
 | Magic Remote wheel | Scrolls | With *Wheel seeks* on, each notch on the focused progress bar seeks 10 s. |
 | Magic Remote pointer | Shows a 🦊 button | Moving the pointer shows a fox button in the top-right corner that opens and closes the settings, for remotes without colour buttons. |
 
@@ -252,7 +252,7 @@ Every colour button and number key, and P+, P-, Stop, Info, List and Guide, can 
 - **Pages, from anywhere:** Open Subscriptions, Open History, Open Watch later (over a video too: Back then leads to the video, where it was; without
   an account it is YouTube's page to sign in), **Continue the last video** (the one you left last before its end, from where you left it and with its playlist,
   also after the app was closed; while a video is open it is the one before. A live stream opens live, and Shorts do not count)
-- **App:** Open settings, Reload the page, **Add to the queue** (the focused video), **Show the queue** (a list of its
+- **App:** Open settings, Reload the page, **Show hidden videos** (everything *Home feed* hides, until you press it again), **Add to the queue** (the focused video), **Show the queue** (a list of its
   videos, next first: Up/Down or the wheel to choose, OK or a click to play one, Back to close; *Clear queue* is its first row. Hold OK on a video
   to pick it up: Up/Down or the wheel then move it, OK puts it down, Back puts it back where it was), Next in queue, Clear the queue, **Long-press menu** (the
   menu a held OK opens on the focused video, for phone remotes that cannot hold a key)
@@ -300,6 +300,7 @@ Feature availability and behavior may differ between legacy webOS (3–6) and mo
 | **Live videos** | Takes out streams that are live now. | Shown |
 | **Upcoming videos** | Takes out premieres and streams that have not started. | Shown |
 | **Members-only videos** | Takes out videos you can only watch as a paying member of the channel. | Shown |
+| **Films to buy** | Takes out films you have to buy or rent first. Free films stay, and all of them in YouTube's own store, in History, Library and playlists. | Shown |
 | **Mixes** | Takes out the playlists YouTube makes itself. Albums and charts stay. | Shown |
 | **Top live games** | Takes out the row of games people stream now. | Shown |
 | **"Most relevant" row** | Takes out the row YouTube puts above your newest subscriptions. | Shown |
@@ -309,22 +310,35 @@ Feature availability and behavior may differ between legacy webOS (3–6) and mo
 | **On Subscriptions** | Pick what Subscriptions shows. A kind you leave alone follows the other pages. | Same as elsewhere |
 | **AI videos** | Videos YouTube itself labels as AI. Marked puts a badge on them. Hidden needs Ads set to Hidden. *Shown, Marked, Hidden* | Shown |
 | **Shorter than** | Takes out videos shorter than this. *1, 2, 3, 5, 10 or 20 minutes* | Off |
+| **Longer than** | Takes out videos longer than this. A stream that is live now has no length: it stays. *30 minutes, 1, 1.5, 2, 3 or 4 hours* | Off |
 | **Older than** | Takes out videos uploaded longer ago than this. *1 week, 1, 3 or 6 months, 1 or 2 years* | Off |
 | **Blocked channels** | Videos of these channels are taken out everywhere but on the channel's own page and in playlists. | None |
 | **Words in the title** | Takes out videos with one of these words in the title. | None |
+| **Words in names too** | The same words also take out videos of a channel with one of them in its name, and rows of Home with one in their name. | Off |
+| **Rows on Home** | Rows with one of these names are taken out of Home and its topics, such as Gaming. | None |
 
 Everything but *Marked* for AI videos needs **Ads** set to *Hidden*. **AI videos** set to *Hidden* takes a video out from the second time it is
 listed, and not on playlist pages. **Watched videos** stay in History, Library and playlists.
+
+The button action **Show hidden videos** (*Remote*) switches all of this off for a while, and the filters of *Search* too: the page is loaded
+again with everything in it. Ads stay out. Pressed again, all is hidden as before. It also ends when you change one of these settings or start
+the app again. Over a video, the rows under the
+player follow with the next video you open. The left menu stays as it is.
 
 **On Subscriptions** has a switch for Shorts, live, upcoming and members-only videos, Mixes, watched and repeated videos. It counts on that
 page alone and stays when the kind's own row changes: Shorts can go from Home and every other page and stay on Subscriptions, or the other way
 round. A Short you open from Subscriptions is closed only when Shorts are hidden there.
 
-**Blocked channels** and **Words in the title** have a text box: OK on it opens a keyboard, and its *Done* adds what you typed. OK on a name in
-the list takes it out. It stays in its line until you leave the list, and OK puts it back. The keyboard has a-z, the digits, four signs and the
-letters of the language YouTube or the TV is set to. Some languages have only a-z and the digits: Thai, Chinese, Japanese, Korean, Persian, Urdu
-and the languages of India among them. Where the TV's own keyboard opens, that one is used. Channels can also be blocked without typing: with
-*Block this video's channel* in the list while one plays, or with "Block channel" in the long-press menu (*More in the long-press menu*).
+**Blocked channels**, **Words in the title** and **Rows on Home** have a text box: OK on it opens a keyboard, and its *Done* adds what you
+typed. OK on a name in the list takes it out. It stays in its line until you leave the list, and OK puts it back. The keyboard has a-z, the
+digits, four signs and the letters of the language YouTube or the TV is set to. Some languages have only a-z and the digits: Thai, Chinese,
+Japanese, Korean, Persian, Urdu and the languages of India among them. Where the TV's own keyboard opens, that one is used. Channels can also be
+blocked without typing: with *Block this video's channel* in the list while one plays, or with "Block channel" in the long-press menu (*More in
+the long-press menu*).
+
+**Rows on Home** needs the whole name of the row, as YouTube shows it. "Hide row" in the long-press menu of a video in the row adds it for you.
+A row without a name cannot be hidden, and a row YouTube gives another name comes back. For a row whose name changes, add the part that stays
+the same to **Words in the title** and turn on **Words in names too**.
 
 **Older than** reads the "2 years ago" on the tile. On webOS 6 and newer it works in any language YouTube is set to; on webOS 3-5 in English,
 Hungarian, German, Spanish, French, Italian, Portuguese, Dutch, Polish, Russian, Ukrainian, Turkish, Chinese, Japanese and Korean. A video as
@@ -341,7 +355,7 @@ library, playlists and search alone.
 | ------- | ------------ | ------- |
 | **Start page** | The page the app opens on. Applies from the next start. *Home, Subscriptions, Library, History*, and what else YouTube's left menu has: *Music, Live, Gaming* and so on | Home |
 | **Left menu** | Pick what the left menu shows. Home always stays. Applies from the next start. | All shown |
-| **More in the long-press menu** | Adds Add to queue, Not interested, Don't recommend channel and Block channel. | Off |
+| **More in the long-press menu** | Adds Add to queue, Not interested, Don't recommend channel, Block channel and, on Home, Hide row. | Off |
 | **Fit the page beside the menu** | Shrinks the page when the left menu is open, instead of pushing it off the screen. webOS 5 and newer | Off |
 | **Sharper thumbnails** | Original is the safest, Fast is the sharpest, Smooth is the lightest for the TV. *Off, Original, Fast, Smooth* | Off |
 | **Thumbnail size** | Smaller ones, so more fit in a row. *100% to 60%* webOS 6 and newer | 100% |
