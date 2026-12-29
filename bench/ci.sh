@@ -149,6 +149,7 @@ run queue-shelf-test "$B" legacy
 run queue-keys-test "$B" legacy
 run open-page-test "$B" legacy
 run shorts-leave-test "$B" legacy
+run shorts-frame-test "$B" legacy
 run early-browse-test "$B" legacy
 run pivot-filters-test "$B"
 run settings-reset-test "$B"
@@ -194,12 +195,14 @@ run whos-watching-test "$B" legacy
 run about-test "$B" legacy
 run launch-params-test "$B" legacy
 run clock-test "$B" legacy
+run menu-dim-test "$B" legacy
 run tile-size-test "$B" legacy
 run sponsorblock-bar-test "$B" legacy
 run sponsorblock-lifecycle-test "$B" legacy
 run dislike-panel-test "$B" legacy
 run keyboard-search-cases-test "$B" legacy
 run math-letters-test
+run viewer-presses-test
 run adblock-cases-test "$B" legacy
 run shortcut-actions-test "$B" legacy
 run comments-at-end-test "$B" legacy
@@ -235,14 +238,14 @@ run webos-version-test "$M" modern
 # dependency-test (the emoji fix), speed-legacy-install-test and
 # emoji-loop-test, which are about webOS 3 and 4.
 for t in smoke adblock-test panel-test module-behaviour-test upstream-fixes-test \
-  new-features-test feed-features-test video-formats-test settings-backup-test caption-style-test subtitle-look-test oled-gradients-test speed-remember-test sponsorblock-extras-test audio-only-test queue-shelf-test queue-keys-test open-page-test shorts-leave-test early-browse-test dislike-timing-test per-account-test \
+  new-features-test feed-features-test video-formats-test settings-backup-test caption-style-test subtitle-look-test oled-gradients-test speed-remember-test sponsorblock-extras-test audio-only-test queue-shelf-test queue-keys-test open-page-test shorts-leave-test shorts-frame-test early-browse-test dislike-timing-test per-account-test \
   pivot-filters-test settings-reset-test clear-player-data-test preview-handover-test speed-preview-test \
   whats-new-test guide-fit-test keyboard-search-test screensaver-test quality-tag-test \
   watch-time-test search-filter-test low-memory-style-test review-fixes-test \
   search-font-test scroll-titles-test preview-autoopen-test preview-countdown-test preview-history-test sponsorblock-skip-test \
   panel-nav-test fetch-hook-test most-replayed-bundle-test preview-fix-test search-over-video-test \
   screensaver-cases-test subtitle-translate-test auto-login-test about-test \
-  launch-params-test clock-test tile-size-test sponsorblock-bar-test sponsorblock-lifecycle-test \
+  launch-params-test clock-test menu-dim-test tile-size-test sponsorblock-bar-test sponsorblock-lifecycle-test \
   dislike-panel-test keyboard-search-cases-test adblock-cases-test shortcut-actions-test \
   page-bridge-test comments-fix-test rows-ahead-test settings-dependencies-test lang-settings-fix-test app-quality-fix-test \
   emoji-font-test ai-filter-cases-test speed-cases-test thumbnail-quality-test \

@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + **12 or 24 hours** (*Settings, Appearance*, *As the TV* by default): the clock in the corner and the time a video ends in *12 hours* or *24 hours*, whatever language the TV is set to.
 + *Translate to* (*Settings, Subtitles*) has 15 more languages: Catalan, Estonian, Latvian, Lithuanian, Hebrew, Persian, Urdu, Bengali, Tamil, Telugu, Malay, Filipino, Traditional Chinese, Swahili and Afrikaans.
 + The video queue is kept until you play it or clear it, also when the app is closed. Nothing of it starts by itself: it goes on at the end of the next video, or with the player's next button. With *Settings per account* (*Settings, App*) on, each account has a queue of its own, and a guest's is not kept.
++ **Menus go darker** (*Settings, Appearance*, off by default): when no key is pressed for 15, 30 or 45 seconds, YouTube's pages and the settings go dark, to spare an OLED screen. Any key, a click or a move of the pointer brings the light back, and the key does its work as usual. Never while a video or a preview plays, or while there is a code for your phone on the screen (TV test soon).
++ **Only after a key press** (*Settings, Appearance*, off by default): the clock in the corner goes out 10 seconds after the last key, to spare an OLED screen, and comes back with the next one (TV test soon).
 
 ## Changed
 
@@ -44,6 +46,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Fast forward*, *Rewind* and *Left and Right jump* (*Settings, Remote* and *Player*): held down, they go faster and faster. With steps of 10 seconds an hour's film takes about 10 seconds to cross; it took 43 (TV test soon).
 + *Fast forward*, *Left and Right jump* and *Wheel seeks* (*Settings, Remote* and *Player*): a jump forward stops 5 seconds before the end of the video, or before the part SponsorBlock skips there. It could take you into the next video. From there the next press goes past the end, as before (TV test soon).
 + With a search result chosen, a number button does the action it is set to, if that works there; until now all numbers were typed into the search. On the search bar, its keyboard and the suggestions, and with no action set, numbers are typed as before (TV test soon).
++ *OLED care* (*Settings, Appearance*): the white frame round a Short goes out 4 seconds after the last key, and the next key brings it back (TV test soon).
 
 ## Fixed
 

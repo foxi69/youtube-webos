@@ -5,7 +5,7 @@
  */
 import {
   aiVideoModes, clockBackgroundModes, clockHourModes, clockModes, configGetDefault, configRead, dearrowThumbnailFallbacks,
-  dearrowTitleFormats, forceQualityModes, logoStyles, maxVideoAgeModes, minVideoLengthModes, outsideActions, sbMinSegmentLengthModes,
+  dearrowTitleFormats, dimIdleModes, forceQualityModes, logoStyles, maxVideoAgeModes, minVideoLengthModes, outsideActions, sbMinSegmentLengthModes,
   sbModes, sbModesHighlight, searchDurationModes, searchFeatureModes, searchTypeModes, searchUploadDateModes,
   seekStepModes, shortcutActions, startPageModes, subtitleBackgroundModes, subtitleDelayModes, subtitleOpacityModes,
   subtitleOutlineModes, subtitlePositionModes, subtitlesAtStartModes, subtitleTextColorModes, thumbnailQualityModes,
@@ -210,9 +210,10 @@ const written = () => [
       'Colours and light',
       ['uiTheme', 'The colours of this settings screen.'],
       ['removeBlackBorders', "YouTube's buttons and this screen look like glass. With OLED care this screen stays black."],
-      ['enableOledCareMode', 'True black everywhere, to spare an OLED screen.'],
+      ['enableOledCareMode', 'True black everywhere, to spare an OLED screen. The frame round a Short goes out 4 seconds after the last key.'],
       ['videoShelfOpacity', 'How strong the black behind the rows under a video is, with OLED care on.'],
       ['uiBrightness', "Dims YouTube's menus and pictures, never the playing video."],
+      ['dimIdleMenus', 'When no key is pressed, to spare an OLED screen. Any key brings the light back. Never while a video or a preview plays.'],
       ['disableAnimations', 'Off makes the menus feel quicker on an old TV.'],
       ['logoStyle', 'The logo at the top of every page.'],
       'Clock',
@@ -220,6 +221,7 @@ const written = () => [
       ['clockHours', "For the clock, and for the time a video ends. The TV's language decides, unless you pick."],
       ['clockDuringPlayback', 'Keeps the clock on the screen while a video plays.'],
       ['clockHiddenInMenus', 'Hides the clock on Home, Search and the other pages. It shows only with a video.'],
+      ['clockOnlyAfterKey', 'The clock goes out 10 seconds after the last key, to spare an OLED screen. Any key brings it back.'],
       ['showWatchTime', 'Beside the clock: how long videos have played since the app started.'],
       ['clockBackground', 'The box behind the clock.']
     ]
@@ -291,7 +293,7 @@ const TABLES = {
   subtitleTranslateLang: subtitleTranslateLanguages, subtitleDelay: subtitleDelayModes,
   subtitlePosition: subtitlePositionModes, subtitleTextColor: subtitleTextColorModes,
   subtitleOutline: subtitleOutlineModes, subtitleBackground: subtitleBackgroundModes,
-  subtitleOpacity: subtitleOpacityModes, seekStep: seekStepModes, timeRemainingMode: timeRemainingModes,
+  subtitleOpacity: subtitleOpacityModes, seekStep: seekStepModes, dimIdleMenus: dimIdleModes, timeRemainingMode: timeRemainingModes,
   sbMinSegmentLength: sbMinSegmentLengthModes, sbMode_highlight: sbModesHighlight,
   dearrowTitleFormatting: titleFormatChoices(dearrowTitleFormats), dearrowThumbnailFallback: dearrowThumbnailFallbacks,
   uiTheme: uiThemes, logoStyle: logoStyles, clockMode: clockModes, clockHours: clockHourModes,
@@ -360,7 +362,7 @@ export function needOf(row) {
   if (scene === 'sponsor' && key !== 'enableSponsorBlock' && key.charAt(0) !== '@' && !configRead('enableSponsorBlock')) return 'Turn on SponsorBlock first.';
   if (scene === 'dearrow' && key !== 'enableDeArrow' && !configRead('enableDeArrow')) return 'Turn on DeArrow first.';
   if (key === 'dearrowThumbnailFallback' && !configRead('dearrowCrowdThumbnails')) return 'Turn on Better pictures first.';
-  if (['clockDuringPlayback', 'clockHiddenInMenus', 'showWatchTime', 'clockBackground'].indexOf(key) !== -1 && configRead('clockMode') === 'off') return 'Turn on the clock first.';
+  if (['clockDuringPlayback', 'clockHiddenInMenus', 'clockOnlyAfterKey', 'showWatchTime', 'clockBackground'].indexOf(key) !== -1 && configRead('clockMode') === 'off') return 'Turn on the clock first.';
   if (key === 'clockHours' && configRead('clockMode') === 'off' && ['end', 'both'].indexOf(configRead('timeRemainingMode')) === -1) return 'Turn on the clock first, or Ends at under Player.';
   if ((key === 'enablePlaybackSpeed' || key === 'rememberPlaybackSpeed') && !speedRuns()) return 'Not on this TV.';
   if (key === 'rememberPlaybackSpeed' && !configRead('enablePlaybackSpeed')) return 'Turn on the speed menu first.';

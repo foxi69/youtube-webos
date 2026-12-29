@@ -55,7 +55,7 @@ const CLOCK = { time: '20:15', datetime: '18 Dec, 20:15', daydatetime: 'Fri, 18 
 // A quarter past eight and later, as the app writes it.
 const evening = (minute) => localTimeFormat({ hour: 'numeric', minute: 'numeric' }, look.get('clockHours'))(new Date(2026, 11, 18, 20, minute).getTime());
 
-const clockBox = (mode) => (CLOCK[mode] ? `<span style="font-size:18px;font-weight:600;padding:2px 8px;border-radius:5px;background:rgba(255,255,255,${look.get('clockBackground') === 'faint' ? 0.04 : 0.14})">` +
+const clockBox = (mode, goesOut) => (CLOCK[mode] ? `<span style="${goesOut ? 'opacity:.3;' : ''}font-size:18px;font-weight:600;padding:2px 8px;border-radius:5px;background:rgba(255,255,255,${look.get('clockBackground') === 'faint' ? 0.04 : 0.14})">` +
   `${CLOCK[mode].replace('20:15', evening(15))}${on('showWatchTime') ? ' (1 h 5 min)' : ''}</span>` : '');
 
 function home(key) {
@@ -68,11 +68,11 @@ function home(key) {
     keep = keep.filter((x) => x !== hit);
     keep.splice(1, 0, hit);
   }
-  const bright = key === 'uiBrightness' ? look.get('uiBrightness') / 100 : 1;
+  const bright = key === 'uiBrightness' ? look.get(key) / 100 : key === 'dimIdleMenus' && look.get(key) !== '0' ? 0.2 : 1;
   const logo = look.get('logoStyle');
   // A row greyed out until something else is on is drawn as with that on: here, and for DeArrow and SponsorBlock.
   const clock = key === 'clockHiddenInMenus' && on(key) ? 'off' :
-    !CLOCK[look.get('clockMode')] && /^(?:clockHours|clockHiddenInMenus|showWatchTime|clockBackground)$/.test(key) ? 'time' : look.get('clockMode');
+    !CLOCK[look.get('clockMode')] && /^(?:clockHours|clockHiddenInMenus|clockOnlyAfterKey|showWatchTime|clockBackground)$/.test(key) ? 'time' : look.get('clockMode');
   const tiles = keep.slice(0, 6).map((x) => {
     const [kind, title, badge] = x.tile;
     return `<div class="t${x === hit ? ' hit' : ''}"><div class="p">${art(x.i)}${kind === 'hideWatchedVideos' ? '<span class="wb"></span>' : ''}` +
@@ -81,7 +81,7 @@ function home(key) {
   }).join('');
   return `<div class="yt" style="opacity:${bright}${on('enableOledCareMode') ? ';background:#000' : ''}"><div class="top">` +
     `<span class="logo" style="visibility:${logo === 'hidden' ? 'hidden' : 'visible'}"><i></i>${logo === 'premium' ? 'Premium' : 'YouTube'}</span>` +
-    clockBox(clock) +
+    clockBox(clock, key === 'clockOnlyAfterKey' && on(key)) +
     `</div><div class="menu"><i></i><i></i><i></i><i></i><i></i></div><div class="grid">${tiles}</div></div>`;
 }
 
@@ -255,7 +255,7 @@ const CODES = { '@kofi': [qrKofiUrl, 'ko-fi.com/foxi69'], '@github': [qrGithubUr
 function app(key) {
   const code = CODES[key];
   return '<div class="rem" style="display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:25px;font-weight:600">' +
-    (code ? `<img alt="" style="width:238px;height:238px;border-radius:10px;background:#fff;margin-bottom:16px" src="${code[0]}"/><span>${code[1]}</span>` :
+    (code ? `<img alt="" class="foxtended-qr" style="width:238px;height:238px;border-radius:10px;background:#fff;margin-bottom:16px" src="${code[0]}"/><span>${code[1]}</span>` :
       `<img alt="" style="width:176px;height:176px" src="${look.logo}"/><span class="foxtended-about-version">YouTube Foxtended ${escapeText(VERSION_LABEL)}</span>`) + '</div>';
 }
 

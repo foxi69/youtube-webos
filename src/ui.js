@@ -29,7 +29,8 @@ import { ResolveCommandRegistry } from './app_api/index';
 import { closeSearchOverVideo } from './search-over-video.js';
 import { backToVideo, openPage } from './open-page.js';
 import { continueVideo } from './continue-video.js';
-import { countPress, lastPressAt } from './viewer-presses.js';
+import { countPress, lastPressAt, noteUse, POINTER_CODES, whenLeftAlone } from './viewer-presses.js';
+import { playingVideo } from './preview-fix.js';
 
 // YouTube puts every element that scrolls back to its top (a capture "scroll"
 // listener on window). For the app's own windows and lists the event is stopped
@@ -1270,9 +1271,6 @@ function noteRepeat(evt) {
 }
 
 // --- Black screen: any button only brings the picture back ---
-// The Magic Remote's pointer coming and going. No keys, though they are sent as such.
-const POINTER_CODES = [1536, 1537];
-
 /** Takes the press away from the app and from YouTube. Before every other key listener of this file. */
 function handleBlackScreenKey(evt) {
   // A repeat is of a key pressed before.
@@ -2748,6 +2746,7 @@ function addOledStyles() {
         html.oled-theme-active .iha0pc { color: #000 !important; }
         html.oled-theme-active .p0DeOc { background-color: #000 !important; background-image: none !important; }
         html.oled-theme-active ytlr-player-focus-ring { border: 0.375rem solid rgb(200, 200, 200) !important; }
+        html.foxtended-frame-out ytlr-player-focus-ring { visibility: hidden !important; }
         html.oled-theme-active ytlr-surface-page { background-image: none !important; background-color: #000 !important; }
         html.oled-theme-active.oled-transparent-shelf .UGcxnc .dxLAmd,
         html.oled-theme-active.oled-transparent-shelf .UGcxnc .Dc2Zic .JkDfAc { background-color: rgba(0, 0, 0, 0) !important; }
@@ -2909,6 +2908,23 @@ function syncOledShelfOpacity() {
   document.documentElement.classList.toggle('oled-transparent-shelf', opacityVal > 50);
 }
 
+// The white frame round a Short stands still on the screen: with OLED care it goes out once the remote
+// was left alone, and is back with the next key. By a class on <html>, as YouTube rewrites the frame's own.
+const FRAME_OUT_MS = 4000;
+let endFrameWait = null;
+const setFrameOut = (out) => document.documentElement.classList.toggle('foxtended-frame-out', out);
+
+function syncShortsFrame() {
+  if (endFrameWait) {
+    endFrameWait();
+    endFrameWait = null;
+    setFrameOut(false);
+  }
+  if (!isShortsPage() || !configRead('enableOledCareMode')) return;
+  endFrameWait = whenLeftAlone(FRAME_OUT_MS, () => setFrameOut(true), () => setFrameOut(false));
+}
+window.addEventListener('foxtended-page-update', syncShortsFrame);
+
 function applyOledMode(enabled) {
   // The OLED rules (addOledStyles) hang on a class on <html>, not on <body>:
   // YouTube rewrites body.className as pages and panels change.
@@ -2920,6 +2936,7 @@ function applyOledMode(enabled) {
   else document.documentElement.classList.remove('oled-transparent-shelf');
 
   syncPointerButtonTheme();
+  syncShortsFrame();
 }
 
 function applyTheme(theme) {
@@ -2979,30 +2996,70 @@ configAddChangeListener('videoShelfOpacity', () => {
   if (configRead('enableOledCareMode')) syncOledShelfOpacity();
 });
 
-// --- UI Brightness ---
+// --- Menu brightness and Menus go darker ---
 //
 // A dark layer over the browse UI (home, search, channels...), never over the
 // watch page or Shorts, so that the video is not dimmed. It lets every pointer
-// event through and sits under the settings panel, the notifications, the clock
-// and the pointer button (ui.css).
+// event through. For Menu brightness it sits under the settings panel, the
+// clock and the pointer button (ui.css). Once the remote was left alone it is
+// darker and lies over them too, under the Black screen and the messages.
+const IDLE_DIM = 0.8; // leaves 3% of the light: the focus can still be made out
 let dimOverlay = null;
-function syncUiBrightness() {
-  const brightness = Number(configRead('uiBrightness')) || 100;
-  const on = brightness < 100 && !isWatchPage() && !isShortsPage();
-  if (!on) {
-    if (dimOverlay) dimOverlay.style.display = 'none';
-    return;
-  }
+let idleDim = false;
+let endIdleWait = null;
+
+function drawDim() {
+  const menuDim = (100 - (Number(configRead('uiBrightness')) || 100)) / 100;
+  const dim = isWatchPage() || isShortsPage() ? 0 : idleDim ? IDLE_DIM : menuDim;
   if (!dimOverlay) {
-    if (!document.body) return;
+    if (!dim || !document.body) return;
     dimOverlay = createElement('div', { id: 'foxtended-dim-overlay' });
     document.body.appendChild(dimOverlay);
   }
-  dimOverlay.style.opacity = String((100 - Math.max(0, brightness)) / 100);
-  dimOverlay.style.display = 'block';
+  dimOverlay.style.opacity = String(dim);
+  dimOverlay.style.zIndex = idleDim ? '9998' : '';
+  dimOverlay.style.display = dim ? 'block' : 'none';
+}
+
+function setIdleDim(on) {
+  idleDim = on;
+  drawDim();
+}
+
+let firstPageSeen = false;
+
+/** Whether YouTube shows a page of any kind. The time the remote is left alone counts from the first one. */
+function hasPage() {
+  const shown = !!document.body && document.body.className.indexOf('WEB_PAGE_TYPE_') !== -1;
+  if (shown && !firstPageSeen) {
+    firstPageSeen = true;
+    noteUse();
+  }
+  return shown;
+}
+
+// YouTube's code for signing in, and any QR code: read or scanned with a phone in the hand, not the remote.
+const PHONE_CODES = 'ytlr-url-sign-in-renderer, ytlr-qr-code-renderer';
+const phoneCodeShown = () => !!document.querySelector(PHONE_CODES) || (optionsPanelVisible && !!document.querySelector('.foxtended-qr'));
+
+function canDim() {
+  const begun = firstPageSeen;
+  return hasPage() && begun && !playingVideo() && !phoneCodeShown();
+}
+
+/** Draws the layer as the settings and the page want it, and begins the wait for Menus go darker anew. */
+function syncUiBrightness() {
+  if (endIdleWait) endIdleWait();
+  const seconds = isWatchPage() || isShortsPage() ? 0 : Number(configRead('dimIdleMenus'));
+  endIdleWait = seconds ? whenLeftAlone(seconds * 1000, () => canDim() && setIdleDim(true), () => setIdleDim(false)) : null;
+  setIdleDim(false);
 }
 configAddChangeListener('uiBrightness', syncUiBrightness);
+configAddChangeListener('dimIdleMenus', syncUiBrightness);
 window.addEventListener('foxtended-page-update', syncUiBrightness);
+// Something new without a key: a preview that starts late, or a page opened by voice. Between two pages of a kind only the address changes.
+document.addEventListener('playing', () => { if (idleDim) syncUiBrightness(); }, true);
+window.addEventListener('hashchange', () => { if (endIdleWait) syncUiBrightness(); });
 
 // --- Settings button for the Magic Remote pointer ---
 //
@@ -3068,6 +3125,7 @@ document.addEventListener('mousemove', (evt) => {
   if (evt.clientX === lastPointerX && evt.clientY === lastPointerY) return;
   lastPointerX = evt.clientX;
   lastPointerY = evt.clientY;
+  noteUse();
   showPointerButton();
 }, true);
 // webOS reports the pointer appearing and disappearing (it hides on a D-pad
@@ -3097,10 +3155,7 @@ syncTrackingBlock();
 // selector), but no longer than 30 s.
 (function showStartupHint() {
   const startedAt = Date.now();
-  const pageReady = () => {
-    const cls = (document.body && document.body.className) || '';
-    return cls.indexOf('WEB_PAGE_TYPE_') !== -1 && cls.indexOf(SELECTORS.ACCOUNT_SELECTOR) === -1;
-  };
+  const pageReady = () => hasPage() && document.body.className.indexOf(SELECTORS.ACCOUNT_SELECTOR) === -1;
   const check = () => {
     if (pageReady() || Date.now() - startedAt > 30000) {
       // The key bound at start (a viewer may have moved the menu off Green).

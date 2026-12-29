@@ -1,6 +1,7 @@
 import { configRead, configAddChangeListener, configRemoveChangeListener } from './config';
 import { debounce, isShortsPage, isWatchPage, localTimeFormat } from './utils';
 import { watchTimeMs, formatWatchTime } from './watch-time.js';
+import { whenLeftAlone } from './viewer-presses.js';
 import './watch.css';
 
 // In the locale's own order: "Oct 12, 2:05 PM" (datetime), "Mon, Oct 12, 2:05
@@ -11,6 +12,9 @@ const CLOCK_FORMATS = {
   daydatetime: { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' },
   fulldaydatetime: { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' }
 };
+
+// Only after a key press: twice as long as YouTube's own controls stay after a key.
+const OUT_AFTER_MS = 10000;
 
 class Watch {
   constructor(mode) {
@@ -44,6 +48,9 @@ class Watch {
     this.placeByPage = this.placeByPage.bind(this);
     window.addEventListener('hashchange', this.placeByPage);
     this.placeByPage();
+    this.setGoesOut = this.setGoesOut.bind(this);
+    configAddChangeListener('clockOnlyAfterKey', this.setGoesOut);
+    this.setGoesOut();
 
     this.updateVisibility();
   }
@@ -96,7 +103,7 @@ class Watch {
 
   /** Runs at each focus move: a style is written only when it changes, as webOS 3 makes a frame for any write. */
   updateVisibility() {
-    if (!this._watch) return;
+    if (!this._watch || this._out) return;
 
     if (configRead('clockHiddenInMenus') && !isWatchPage() && !isShortsPage()) {
       if (this._watch.style.display !== 'none') this._watch.style.display = 'none';
@@ -138,6 +145,24 @@ class Watch {
     }
   }
 
+  /** Only after a key press: out once the remote was left alone, back with the next press. */
+  setGoesOut() {
+    if (this._endWait) this._endWait();
+    this._endWait = configRead('clockOnlyAfterKey') ? whenLeftAlone(OUT_AFTER_MS, () => this.putOut(true), () => this.putOut(false)) : null;
+    if (this._out) this.putOut(false);
+  }
+
+  /** Out, it has no timer and nothing is written to it. Back, the time is right before it shows. */
+  putOut(out) {
+    this._out = out;
+    if (!out) {
+      this.startClock();
+      return;
+    }
+    clearTimeout(this._timer);
+    this._watch.style.display = 'none';
+  }
+
   setupGlobalListeners() {
     this.boundStateChange = (e) => {
       const state = e.detail.state;
@@ -167,6 +192,8 @@ class Watch {
 
     configRemoveChangeListener('clockDuringPlayback', this.updateVisibility);
     configRemoveChangeListener('clockHiddenInMenus', this.updateVisibility);
+    configRemoveChangeListener('clockOnlyAfterKey', this.setGoesOut);
+    if (this._endWait) this._endWait();
     window.removeEventListener('foxtended-page-update', this.updateVisibility);
     configRemoveChangeListener('showWatchTime', this.refreshText);
     configRemoveChangeListener('clockBackground', this.setBackground);
@@ -201,7 +228,9 @@ function applyClockMode(mode) {
   }
 }
 
-applyClockMode(configRead('clockMode'));
+// The clock needs <body>.
+if (document.body) applyClockMode(configRead('clockMode'));
+else document.addEventListener('DOMContentLoaded', () => applyClockMode(configRead('clockMode')));
 
 configAddChangeListener('clockMode', (evt) => {
   applyClockMode(evt.detail.newValue);

@@ -187,7 +187,7 @@ in the [settings](#%EF%B8%8F-settings).
 - Typing in search with a USB or Bluetooth keyboard, on TVs older than webOS 25 (newer ones do not pass its letters to the app).
 
 **Look**
-- The settings in Fox, Blue or Red; OLED care (true black everywhere) and a black screen on Red; menu brightness.
+- The settings in Fox, Blue or Red; OLED care (true black everywhere) and a black screen on Red; menu brightness, and menus that go darker when no key is pressed.
 - YouTube's Liquid Glass look, for the settings too, a clock with the date and the time watched, and Stats for nerds as a see-through,
   rounded panel.
 - Smaller thumbnails for more in a row, the chosen row kept at its size, long titles that scroll, a shorter left menu,
@@ -548,15 +548,17 @@ The actions are listed under [Remote control](#-remote-control).
 | ------- | ------------ | ------- |
 | **Colours** | The colours of this settings screen. *Fox, Blue, Red* | Fox |
 | **Liquid Glass** | YouTube's buttons and this screen look like glass. With OLED care this screen stays black. | Off |
-| **OLED care** | True black everywhere, to spare an OLED screen. | Off |
+| **OLED care** | True black everywhere, to spare an OLED screen. The frame round a Short goes out 4 seconds after the last key. | Off |
 | **Black under the player's rows** | How strong the black behind the rows under a video is. Needs OLED care. *100% to 0%* | 100% |
 | **Menu brightness** | Dims YouTube's menus and pictures, never the playing video. *100% to 40%* | 100% |
+| **Menus go darker** | When no key is pressed for this long, to spare an OLED screen. Any key, click or move of the pointer brings the light back. Never while a video or a preview plays, or while the page shows a code for your phone. *Off, After 15 s, After 30 s, After 45 s* | Off |
 | **Animations** | Off makes the menus feel quicker on an old TV. | On |
 | **YouTube logo** | The logo at the top of every page. *As in YouTube, Premium, Hidden* | As in YouTube |
 | **Clock** | Shows the time in the corner. *Off, Time, Date and time, Short day, date, time, Full day, date, time* | Off |
 | **12 or 24 hours** | For the clock, and for the time a video ends. The TV's language decides, unless you pick. Needs the clock, or *Ends at* under *Player*. *As the TV, 12 hours, 24 hours* | As the TV |
 | **Also during a video** | Keeps the clock on the screen while a video plays. Needs the clock. | Off |
 | **Not in the menus** | Hides the clock on Home, Search and the other pages. It shows only with a video. Needs the clock. | Off |
+| **Only after a key press** | The clock goes out 10 seconds after the last key, to spare an OLED screen, and comes back with the next one. Needs the clock. | Off |
 | **Time watched** | Beside the clock: how long videos have played since the app started. Needs the clock. | Off |
 | **Clock background** | The box behind the clock. *Glass, Faint* | Glass |
 </details>

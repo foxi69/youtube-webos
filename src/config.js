@@ -370,6 +370,14 @@ export const seekStepModes = {
   60: '60 s'
 };
 
+/** Menus go darker: seconds without a key. All under a minute, when an LG OLED TV's own screensaver comes. */
+export const dimIdleModes = {
+  0: 'Off',
+  15: 'After 15 s',
+  30: 'After 30 s',
+  45: 'After 45 s'
+};
+
 /**
  * Force Video Codec: 'auto' leaves the choice to the player and the server, the
  * others narrow what the player accepts (force-codec.js). 'no_av1' is apart
@@ -510,6 +518,7 @@ const configOptions = new Map([
   ['clockHours', { default: 'tv', desc: '12 or 24 hours' }],
   ['clockDuringPlayback', { default: false, desc: 'Also during a video' }],
   ['clockHiddenInMenus', { default: false, desc: 'Not in the menus' }],
+  ['clockOnlyAfterKey', { default: false, desc: 'Only after a key press' }],
   // How long videos have played since the app started, after the time (watch-time.js).
   ['showWatchTime', { default: false, desc: 'Time watched' }],
   ['clockBackground', { default: 'glass', desc: 'Clock background' }],
@@ -567,6 +576,7 @@ const configOptions = new Map([
   ['keepAppOpenWhenPaused', { default: false, desc: 'Stay open when paused' }],
   // Percent, 40-100 in steps of 10: dims the browse UI, never the video.
   ['uiBrightness', { default: 100, desc: 'Menu brightness' }],
+  ['dimIdleMenus', { default: '0', desc: 'Menus go darker' }],
   // Each YouTube account on the TV keeps its own settings (see below).
   ['perAccountSettings', { default: false, desc: 'Settings per account' }],
   ['startPage', { default: 'home', desc: 'Start page' }],

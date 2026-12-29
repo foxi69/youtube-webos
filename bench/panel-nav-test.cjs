@@ -385,7 +385,7 @@ run(async () => {
   // These work in the background: there is nothing to see.
   const UNSEEN = ['sbReportSkips', 'perAccountSettings', 'enableTrackingBlock', 'blockWebosCast', 'checkForUpdates'];
   // How many drawings the choices share: the same picture is right for some, as Off and Max are both 2160p60 here.
-  const SHARED = { minVideoLength: 4, maxVideoAge: 2, forceQuality: 6, subtitlesAtStart: 2, subtitleTranslateLang: 6, subtitleTextColor: 8, clockHours: 2 };
+  const SHARED = { minVideoLength: 4, maxVideoAge: 2, forceQuality: 6, subtitlesAtStart: 2, subtitleTranslateLang: 6, subtitleTextColor: 8, clockHours: 2, dimIdleMenus: 2 };
   const bare = [];
   const still = [];
   let walked = 0;
@@ -454,7 +454,7 @@ run(async () => {
     `${walked} ${bare.join()} left out: ${dead.join()}`);
   t(n('...and it changes with the choice, but for what works unseen'), !still.length, still.join());
 
-  for (const [topic, main, key, seen] of [['Appearance', 'clockMode', 'clockBackground', /8:15 PM/], ['Appearance', 'clockMode', 'clockHours', /8:15 PM/], ['DeArrow', 'enableDeArrow', 'dearrowCrowdTitles', /With DeArrow/], ['SponsorBlock', 'enableSponsorBlock', 'sbMode_sponsor', /skipped/]]) {
+  for (const [topic, main, key, seen] of [['Appearance', 'clockMode', 'clockBackground', /8:15 PM/], ['Appearance', 'clockMode', 'clockHours', /8:15 PM/], ['Appearance', 'clockMode', 'clockOnlyAfterKey', /8:15 PM/], ['DeArrow', 'enableDeArrow', 'dearrowCrowdTitles', /With DeArrow/], ['SponsorBlock', 'enableSponsorBlock', 'sbMode_sponsor', /skipped/]]) {
     const other = setting(win, main);
     const was = other.value;
     if (main === 'clockMode') other.pick('Off'); else other.set(false);

@@ -635,6 +635,52 @@ const t = (name, ok, extra) => {
   });
   t(n('OLED-Care brings its rules when it is turned on'), oledRules === '0 true 1 false 1', oledRules);
 
+  // Menus go darker: 15 s after the last key the page and the settings over it are dark, and a real key brings the light.
+  const pickDim = (choice) => page.evaluate((i) => {
+    const el = document.querySelector('.foxtended-ui-container');
+    const row = () => el.querySelector('.row[data-key="dimIdleMenus"]');
+    for (let c = 0; c < el.querySelectorAll('.cat').length && !row(); c++) el.querySelectorAll('.cat')[c].click();
+    if (!row().classList.contains('focus')) row().click();
+    row().click();
+    el.querySelectorAll('.opt')[i].click();
+  }, choice);
+  const dim = () => page.evaluate(() => {
+    const el = document.getElementById('foxtended-dim-overlay');
+    if (!el || getComputedStyle(el).display === 'none') return 'light';
+    const height = (sel) => Number(getComputedStyle(document.querySelector(sel)).zIndex);
+    const top = Number(getComputedStyle(el).zIndex);
+    return `${getComputedStyle(el).opacity} ${top > height('.foxtended-ui-container')} ${top < height('.foxtended-notification-container')}`;
+  });
+  await page.evaluate(() => { document.body.classList.add('WEB_PAGE_TYPE_BROWSE'); });
+  await pickDim(1);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(14000);
+  const nearly = await dim();
+  await page.waitForTimeout(1500);
+  const dark = await dim();
+  await page.keyboard.press('ArrowUp');
+  const lit = await dim();
+  await pickDim(0);
+  await page.evaluate(() => { document.body.classList.remove('WEB_PAGE_TYPE_BROWSE'); });
+  t(n('Menus go darker: 15 s after a key the settings are dark, the messages are not, and the next key brings the light'),
+    nearly === 'light' && dark === '0.8 true true' && lit === 'light', [nearly, dark, lit].join(' | '));
+
+  // The frame round a Short, with OLED care: out once the remote was left alone.
+  const ring = await page.evaluate(() => {
+    const root = document.documentElement;
+    const was = root.className;
+    const el = document.querySelector('ytlr-app').appendChild(document.createElement('ytlr-player-focus-ring'));
+    const look = () => `${getComputedStyle(el).visibility} ${getComputedStyle(el).borderTopColor}`;
+    root.classList.add('oled-theme-active');
+    const seen = [look()];
+    root.classList.add('foxtended-frame-out');
+    seen.push(look());
+    root.className = was;
+    el.remove();
+    return seen.join(' | ');
+  });
+  t(n('OLED-Care: the frame round a Short is there, and gone with its class'), ring === 'visible rgb(200, 200, 200) | hidden rgb(200, 200, 200)', ring);
+
   // Chromium applies the selector specificity that decides which fill wins.
   const previewFill = await page.evaluate(() => {
     const root = document.documentElement;

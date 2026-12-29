@@ -63,9 +63,11 @@
 }
 
 /* ---------------------------------------------------------------------------
-   UI Brightness: a dark layer over YouTube's browse UI (ui.js
-   syncUiBrightness). Under the panel (1000), the clock (1199) and the
-   notifications (10001); every pointer event goes through it. */
+   Menu brightness and Menus go darker: a dark layer over YouTube's browse UI
+   (ui.js drawDim). Here for Menu brightness, under the clock (1199) and the
+   settings (9000). With the remote left alone it goes over both (9998), under
+   the Black screen (10000) and the messages (10001). Every pointer event goes
+   through it. */
 #foxtended-dim-overlay {
   position: fixed;
   top: 0;

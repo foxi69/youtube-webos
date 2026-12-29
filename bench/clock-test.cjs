@@ -3,14 +3,15 @@
  * setting, kept to the minute and caught up when the TV comes back from the
  * background, OLED-Care, and when it hides over a playing video and shows
  * again. And 12 or 24 hours, for the time a video ends too
- * (src/time-remaining.js).
+ * (src/time-remaining.js). And Only after a key press: when it goes out, what
+ * brings it back, and that nothing is written to it meanwhile.
  *
  *   node bench/clock-test.cjs <bundle> [legacy|modern]
  *
  * The page's clock is a fake the test sets; the text is compared with what Intl
  * gives for that time. watch-time-test covers the watch time after the clock.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, wait: sleep, stepTime, until: waitFor, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait: sleep, stepTime, until: waitFor, setting } = require('./harness.cjs');
 
 // Not UTC, where a time zone's offset taken the wrong way round shows nothing.
 process.env.TZ = 'Asia/Kolkata';
@@ -440,5 +441,181 @@ run(async () => {
     env.stateChange(-1);
     t(n('the player gone: shown again'), await waitFor(env.shown, 1000), env.el().style.display);
     t(n('over a video: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+  }
+
+  // ---- Only after a key press ----
+  const press = (env, c = 40, init) => trustedKey(env.win, c, undefined, 'keydown', init);
+  const display = (env) => env.el().style.display;
+  const right = (env) => env.text() === TIME.format(env.now());
+  // What is written to the clock from here on: a style, or the text.
+  const watched = (env) => {
+    const writes = [];
+    let value = display(env);
+    Object.defineProperty(env.el().style, 'display', { configurable: true, get: () => value, set: (v) => { writes.push(v); value = v; } });
+    new env.win.MutationObserver((list) => { list.forEach(() => { writes.push('text'); }); }).observe(env.el(), { childList: true, characterData: true, subtree: true });
+    return writes;
+  };
+  // Two minutes without a key, with what YouTube does by itself: the focus, the player's state and the page change.
+  const goOn = async (env) => {
+    await sleep(120000);
+    env.doc.body.dispatchEvent(new env.win.FocusEvent('focusin', { bubbles: true }));
+    await sleep(100);
+    for (const state of [1, 2, -1]) { env.stateChange(state); await sleep(100); }
+    env.win.dispatchEvent(new env.win.CustomEvent('foxtended-page-update', { detail: {} }));
+    await sleep(100);
+  };
+  {
+    const env = boot({ clockMode: 'time' }, MID);
+    await sleep(2000);
+    press(env);
+    const was = env.text();
+    await sleep(61000);
+    t(n('Only after a key press is off: the clock stays, the minute turns'), env.shown() && was === '3:00 PM' && env.text() === '3:01 PM', `${display(env)} ${was} ${env.text()}`);
+    const writes = watched(env);
+    await goOn(env);
+    t(n('...two minutes more write its text twice, its style never'), writes.join() === 'text,text', writes.join());
+  }
+  {
+    const env = boot({ clockMode: 'time', clockOnlyAfterKey: true }, MID);
+    await sleep(2000);
+    press(env);
+    await sleep(9999);
+    const before = display(env);
+    await sleep(1);
+    t(n('Only after a key press: there for 9,999 ms after a key, gone at 10,000'), before === 'block' && env.hidden(), `${before} ${display(env)}`);
+    for (const ms of [4000, 4000, 0]) { press(env); await sleep(ms); }
+    await sleep(9999);
+    const held = display(env);
+    await sleep(1);
+    t(n('...keys at 0, 4 and 8 s: gone at 18,000 ms'), held === 'block' && env.hidden(), `${held} ${display(env)}`);
+
+    const old = env.text();
+    const writes = watched(env);
+    await goOn(env);
+    t(n('...gone, it stays so for two minutes with nothing written to it, whatever YouTube does'), writes.length === 0 && env.text() === old && !right(env), `${writes.join()} ${env.text()}`);
+    delete env.el().style.display;
+    env.el().style.display = 'none';
+
+    // This listener stands for YouTube's.
+    let atPage = '';
+    const page = () => { atPage = `${display(env)} ${right(env)}`; };
+    env.doc.addEventListener('keydown', page, true);
+    const key = press(env);
+    env.doc.removeEventListener('keydown', page, true);
+    t(n('...a key brings it back with the right time before the page has the key, and the page gets it'), atPage === 'block true' && !key.defaultPrevented, `${atPage} ${key.defaultPrevented}`);
+    await sleep(61000);
+    press(env);
+    await sleep(9000);
+    press(env);
+    await sleep(9000);
+    press(env);
+    const turned = env.text();
+    for (let i = 0; i < 8; i++) { await sleep(9000); press(env); }
+    t(n('...while keys come the minute turns as ever'), env.shown() && env.text() !== turned && right(env), `${turned} ${env.text()}`);
+
+    await sleep(10000);
+    const seen = [display(env)];
+    press(env, 38, { props: { __foxtendedSynthetic: true } });
+    seen.push(display(env));
+    press(env, 1537);
+    seen.push(display(env));
+    press(env, 38);
+    seen.push(display(env));
+    t(n('...not by the app\'s own key, nor by the pointer going away; Up brings it'), seen.join() === 'none,none,none,block', seen.join());
+    await sleep(130000);
+    const gone = display(env);
+    env.doc.dispatchEvent(new env.win.Event('visibilitychange'));
+    t(n('...back from another app: there, with the right time'), gone === 'none' && env.shown() && right(env), `${gone} ${display(env)} ${env.text()}`);
+
+    // The TV's date set while it waits: the page's own clock goes on.
+    await sleep(5000);
+    env.clock.offset += 3 * 60 * MIN;
+    await sleep(4999);
+    const waiting = display(env);
+    await sleep(1);
+    t(n('...the TV\'s date set meanwhile: gone as before'), waiting === 'block' && env.hidden(), `${waiting} ${display(env)}`);
+    press(env);
+    t(n('...and back with the new time'), env.shown() && right(env), env.text());
+
+    // The test's clicks are no presses of the remote.
+    await sleep(10000);
+    const states = [display(env)];
+    env.toggle('clockOnlyAfterKey');
+    states.push(display(env), right(env));
+    press(env);
+    await sleep(61000);
+    states.push(display(env), right(env));
+    t(n('...switched off while it is gone: there at once, and it stays'), states.join() === 'none,block,true,block,true', states.join());
+    env.toggle('clockOnlyAfterKey');
+    await sleep(3000);
+    setting(env.win, 'clockMode').pick('Off');
+    await sleep(20000);
+    const clocks = [env.doc.querySelectorAll('.webOs-watch').length];
+    setting(env.win, 'clockMode').pick('Time');
+    clocks.push(env.doc.querySelectorAll('.webOs-watch').length, display(env));
+    await sleep(9999);
+    clocks.push(display(env));
+    await sleep(1);
+    clocks.push(display(env));
+    t(n('...the clock off for 20 s and on again: 10 s from then'), clocks.join() === '0,1,block,block,none', clocks.join());
+    setting(env.win, 'clockMode').pick('Off');
+    press(env);
+    t(n('...no page errors'), env.errors.length === 0, env.errors.join(' | '));
+  }
+  {
+    // Where it shows is for the other rows to say.
+    const env = boot({ clockMode: 'time', clockOnlyAfterKey: true, clockHiddenInMenus: true }, MID);
+    await sleep(12000);
+    press(env);
+    const seen = [display(env)];
+    env.doc.body.className = 'WEB_PAGE_TYPE_WATCH';
+    await sleep(150);
+    seen.push(display(env));
+    t(n('Only after a key press with Not in the menus: a key shows it with a video alone'), seen.join() === 'none,block', seen.join());
+  }
+  {
+    const env = boot({ clockMode: 'time', clockOnlyAfterKey: true }, MID);
+    env.doc.body.className = 'WEB_PAGE_TYPE_WATCH';
+    const player = env.doc.querySelector('ytlr-app').appendChild(env.doc.createElement('ytlr-watch-default'));
+    player.setAttribute('hybridnavfocusable', 'true');
+    await sleep(12000);
+    press(env);
+    const seen = [display(env)];
+    player.removeAttribute('hybridnavfocusable');
+    player.appendChild(env.doc.createElement('button')).focus();
+    await sleep(100);
+    seen.push(display(env));
+    t(n('...without Also during a video: a key does not put it over the bare video, but beside the controls'), seen.join() === 'none,block', seen.join());
+  }
+  {
+    // The bundle runs before the parser has reached <body>. The emoji fix of webOS 3 and 4 is off: it needs <body> at once.
+    let onReady = null;
+    const env = boot({ clockMode: 'time', enableLegacyEmojiFix: false }, MID, false, false, (win) => {
+      const { document: doc } = win;
+      const add = doc.addEventListener;
+      const ready = [];
+      doc.addEventListener = function (type, fn, options) {
+        if (type === 'DOMContentLoaded') ready.push(fn); else add.call(this, type, fn, options);
+      };
+      const { body } = doc;
+      body.remove();
+      onReady = () => { doc.documentElement.appendChild(body); ready.forEach((fn) => { fn.call(doc, new win.Event('DOMContentLoaded')); }); };
+    });
+    const before = env.doc.querySelectorAll('.webOs-watch').length;
+    onReady();
+    t(n('started before <body> is there: the clock comes with it'), before === 0 && env.shown() && right(env) && env.errors.length === 0,
+      `${before} ${env.text()} ${env.errors.join(' | ')}`);
+  }
+  {
+    // A TV that takes 20 s to show YouTube's first page.
+    const env = boot({ clockMode: 'time', clockOnlyAfterKey: true }, MID, false, false, (win) => { win.document.body.className = ''; });
+    await sleep(20200);
+    const seen = [display(env)];
+    env.doc.body.className = 'WEB_PAGE_TYPE_BROWSE';
+    await sleep(10299);
+    seen.push(display(env));
+    await sleep(1);
+    seen.push(display(env));
+    t(n('...at the start: it goes 10 s after the first page came'), seen.join() === 'none,block,none', seen.join());
   }
 });
