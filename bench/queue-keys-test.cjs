@@ -488,6 +488,11 @@ run(async () => {
       env.rows().join());
     t(n('...under its own title, with how to move one'), Array.from(env.doc.querySelector('.foxtended-chapter-title').children).map((el) => el.textContent).join('|') === 'Queue (3)|Hold OK to move',
       env.doc.querySelector('.foxtended-chapter-title').textContent);
+    const looks = Array.from(env.doc.querySelectorAll('.foxtended-chapter-row')).map((row) => {
+      const [line, bin] = [row, row.firstChild].map((el) => env.win.getComputedStyle(el));
+      return `${line.borderBottomStyle === 'solid' ? 'line' : ''}${/svg/.test(bin.backgroundImage) ? ' bin' : ''}`;
+    });
+    t(n('...Clear queue has a bin and a line under it, the videos have none'), looks.join() === 'line bin,,,', looks.join());
     env.keys.length = 0;
     await env.press(KEY.DOWN);
     t(n('...Down selects the second'), env.rows()[2].endsWith('*') && !env.rows()[1].endsWith('*'), env.rows().join());

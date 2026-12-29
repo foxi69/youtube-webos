@@ -174,6 +174,15 @@ async function main() {
   const uri = m.buildHeatmapUri(a, 6.42);
   t('uri is an SVG data URI without raw quotes or spaces',
     uri.indexOf('data:image/svg+xml,') === 0 && !/["' ]/.test(uri.slice(19)), uri.slice(0, 80));
+  // The line is 2px wide and half of it lies above the highest point. 25px and 38px are the graph's heights at 720p and 1080p.
+  const svg = decodeURIComponent(uri.slice(19));
+  const [, viewTop, viewHeight] = /viewBox="0 (\S+) 1000 (\S+)"/.exec(svg).map(Number);
+  t('the line is 2px wide on the screen (precondition)', /stroke-width="2" vector-effect="non-scaling-stroke"/.test(svg), svg.slice(-160));
+  t('the bottom of the shape is the bottom of the graph', viewTop + viewHeight === 100, `${viewTop} + ${viewHeight}`);
+  for (const height of [25, 38]) {
+    const room = -viewTop * height / viewHeight;
+    t(`a peak of full height keeps the upper half of its line, in ${height}px`, room >= 1, `${room.toFixed(2)}px above it`);
+  }
   t('no markers, no graph', m.buildHeatmapUri(null) === '' && m.buildHeatmapPath([]) === '');
 
   // ---- lookup ----

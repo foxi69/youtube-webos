@@ -345,6 +345,18 @@ const t = (name, ok, extra) => {
   t(n('the quality tag is dark grey and rounded, light grey with OLED-Care'),
     qtag.normal === 'rgba(40, 40, 40, 0.8) 8px' && qtag.oled.indexOf('rgba(255, 255, 255, 0.2) ') === 0, JSON.stringify(qtag));
 
+  // The label of an all-ad video stands in the title, which has a shadow of its own in YouTube's page.
+  const labelled = await page.evaluate(() => {
+    const tray = document.body.appendChild(document.createElement('ytlr-video-title-tray'));
+    const title = tray.appendChild(document.createElement('div'));
+    title.setAttribute('idomkey', 'title-text');
+    title.style.textShadow = 'rgb(0, 0, 0) 0px 2px 4px';
+    const out = [null, '::before'].map((part) => getComputedStyle(title, part).textShadow);
+    tray.remove();
+    return out;
+  });
+  t(n('the word on the label of an all-ad video has no shadow, the title keeps its own'), labelled.join(' / ') === 'rgb(0, 0, 0) 0px 2px 4px / none', labelled.join(' / '));
+
   // The wheel over the settings panel never reaches YouTube's listener on
   // document, which turns each notch into an arrow key. The events must stay
   // uncanceled: a preventDefault would stop the page under the pointer from

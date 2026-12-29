@@ -2282,5 +2282,8 @@
   {"id":"fetch-answer-blob-address","file":"tools/whatwg-fetch-loader.cjs","from":" && !/^blob:/i.test(request.url) ?","to":" ?","why":"an answer from a blob: address without a type is text/xml on webOS 3, where it was text/plain"},
   {"id":"fetch-answer-utf32","file":"tools/whatwg-fetch-loader.cjs","from":"bytes[0] === 0 || ","to":"","why":"an answer in UTF-32 comes as rubbish on webOS 3"},
   {"id":"fetch-answer-charset-in-type","file":"tools/whatwg-fetch-loader.cjs","from":" || /charset=/.test(type)","to":"","why":"an answer sent as \"text/html charset=...\", without the semicolon, is not read in its charset on webOS 3"},
-  {"id":"fetch-answer-raw-type","file":"tools/whatwg-fetch-loader.cjs","from":"(xhr.getResponseHeader('content-type') || '')","to":"(options.headers.get('content-type') || '')","why":"the type of blob() is trimmed of more than Chromium took away on webOS 3"}
+  {"id":"fetch-answer-raw-type","file":"tools/whatwg-fetch-loader.cjs","from":"(xhr.getResponseHeader('content-type') || '')","to":"(options.headers.get('content-type') || '')","why":"the type of blob() is trimmed of more than Chromium took away on webOS 3"},
+  {"id":"heat-line-room","file":"src/heatmap-data.js","from":"viewBox=\"0 -5 1000 105\"","to":"viewBox=\"0 0 1000 100\"","why":"the line is cut in half at the top of a peak of full height"},
+  {"id":"queue-list-bin","file":"src/ui.css","from":".foxtended-queue-list .foxtended-chapter-row:first-child .foxtended-chapter-time {","to":".foxtended-queue-list .foxtended-chapter-row .foxtended-chapter-time {","why":"every video of the queue's list has a bin"},
+  {"id":"queue-list-line","file":"src/ui.css","from":"  border-bottom: 0.09vh solid rgba(255, 255, 255, 0.3);\n}\n\n.foxtended-queue-list","to":"}\n\n.foxtended-queue-list","why":"Clear queue looks like one of the videos"}
 ]

@@ -17,6 +17,8 @@ ytlr-video-title-tray [idomkey="title-text"]::before {
   font-weight: 700;
   line-height: 1.65;
   white-space: nowrap;
+  /* The title's own dark shadow would blur the word on its coloured ground. */
+  text-shadow: none;
 
   margin-right: 0.5em;
   /* The left padding leaves room for the icon, a background image, so one
