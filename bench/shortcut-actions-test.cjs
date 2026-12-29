@@ -896,6 +896,35 @@ run(async () => {
     t(n(`sleep timer, video ${label}: ...after a key it plays`), env.vs.pauses === pauses * 2, String(env.vs.pauses));
   }
 
+  // Between two Shorts the <video> is paused and has played nothing yet, and it did not end. One that has only
+  // begun is paused 2 s later, as YouTube takes no key for it before. A Short the timer paused in its middle can
+  // be played again from a phone.
+  for (const [label, paused, at, key, pauses] of [['between two Shorts', true, 0, false, '0,1'], ['between two Shorts, then a key', true, 0, true, '0,0'],
+    ['as a Short begins', false, 0, false, '0,1'], ['in a Short', false, 9, false, '1,1']]) {
+    const env = await boot({}, { page: 'WEB_PAGE_TYPE_SHORTS' });
+    let time = at;
+    Object.defineProperties(env.video, { ended: { get: () => false }, played: { get: () => ({ length: time ? 1 : 0 }) }, currentTime: { get: () => time, set: () => { } } });
+    env.vs.paused = paused;
+    await env.press(D(K.sleep));
+    env.long.find((h) => h.ms === 15 * 60000).fn();
+    if (!at) {
+      env.vs.paused = false;
+      env.video.dispatchEvent(new env.win.Event('playing'));
+    }
+    await wait(1990);
+    const before = Number(env.vs.paused);
+    time = at + 2;
+    if (key) await env.press(KEY.UP);
+    await wait(20);
+    t(n(`sleep timer ${label}: paused in its first 2 s, and after them`), `${before},${Number(env.vs.paused)}` === pauses, `${before},${Number(env.vs.paused)}`);
+    env.vs.pauses = 0;
+    env.vs.paused = false;
+    await wait(5000);
+    env.video.dispatchEvent(new env.win.Event('playing'));
+    await wait(2010);
+    t(n(`sleep timer ${label}: ...played again later without a key, it plays`), env.vs.pauses === 0, String(env.vs.pauses));
+  }
+
   // The TV slept meanwhile (Quick Start+), and the timer with it: the rest runs
   // on the next day, and leaves that day's video alone.
   for (const [label, late, over] of [['a minute late', 60000, false], ['more than a minute late', 60001, false],

@@ -16,6 +16,7 @@ import { applyDeArrow } from './dearrow/index.js';
 import { extractAiVideoId } from './ai-video-id.js';
 import { isAiVideoStored } from './ai-video-store.js';
 import { applySidebar } from './sidebar.js';
+import { applyNextShort } from './next-short.js';
 
 const DEBUG = false;
 const EMOJI_DEBUG = false;
@@ -315,6 +316,8 @@ const cfgFlags = {
   // and with Force Max Quality on too (fixPreviewCommands).
   stopAutoOpen: true,
   stopSeamless: true,
+  // On: the time chosen, in ms. 0: YouTube's own.
+  previewOpenMs: 0,
   // Keep the Focused Row's Size: the rows' enlarge effect goes (fixPreviewCommands).
   keepRowSize: false
 };
@@ -433,7 +436,9 @@ function recomputeFilterFlags() {
   cfgFlags.decorateItems = cfgFlags.extendLongPress;
   cfgFlags.continuePreviews = !!cfgSnapshot[CONFIG_KEYS.PREVIEW_HANDOVER];
   cfgFlags.dropPlaylistPreviews = !cfgSnapshot[CONFIG_KEYS.PLAYLIST_PREVIEWS];
-  cfgFlags.stopAutoOpen = !cfgSnapshot[CONFIG_KEYS.PREVIEW_AUTO_OPEN];
+  const open = cfgSnapshot[CONFIG_KEYS.PREVIEW_AUTO_OPEN];
+  cfgFlags.stopAutoOpen = !open;
+  cfgFlags.previewOpenMs = open === true ? 0 : Number(open) * 1000 || 0;
   cfgFlags.keepRowSize = !!cfgSnapshot[CONFIG_KEYS.KEEP_ROW_SIZE];
   cfgFlags.stopSeamless = cfgFlags.stopAutoOpen || forceQualityOn(cfgSnapshot[CONFIG_KEYS.FORCE_QUALITY]);
 
@@ -938,9 +943,11 @@ function filterResponse(data, text) {
   raiseRowsAhead(data, responseType);
   // The left menu, whatever else is on: also with nothing hidden, as the settings list what it has now.
   applySidebar(data);
+  // Before the Shorts guard below, too.
+  applyNextShort(data);
   // The walk is only for a text that holds what a switch in use looks for: previews, a playlist's
   // page, or rows that grow.
-  if ((cfgFlags.stopSeamless && canHold(text, AUTOTRANSITION_KEY)) ||
+  if (((cfgFlags.stopSeamless || cfgFlags.previewOpenMs) && canHold(text, AUTOTRANSITION_KEY)) ||
     (cfgFlags.stopAutoOpen && canHold(text, INLINE_PLAYBACK_KEY)) ||
     (cfgFlags.dropPlaylistPreviews && canHold(text, PLAYLIST_LIST_KEY)) ||
     (cfgFlags.keepRowSize && canHold(text, ENLARGE_KEY)) ||
@@ -2158,6 +2165,8 @@ function dropFormats(formats, shouldDrop, fits) {
 // all of it, as where they sit is in no schema here.
 // - Previews Open the Video, off: autotransitionDelayMs, after which YouTube
 //   opens the video, becomes -1, its own "no timer".
+// - The same with a time chosen: autotransitionDelayMs becomes that. YouTube
+//   counts it from when the preview plays, not from the focus.
 // - The same on, with Force Max Quality: forceSeamlessAutotransition goes, so
 //   YouTube loads the video again (unless the next setting is on) and does not
 //   carry on at the preview's quality. fadeoutDurationMs: 1 keeps the sound
@@ -2203,6 +2212,7 @@ function fixPreview(obj, flags) {
   if (flags.keepRowSize && obj.tvhtml5Style?.effects?.enlarge) obj.tvhtml5Style.effects.enlarge = false;
   if (obj.autotransitionDelayMs !== undefined) {
     if (flags.stopAutoOpen) obj.autotransitionDelayMs = -1;
+    else if (flags.previewOpenMs && obj.autotransitionDelayMs > 0) obj.autotransitionDelayMs = flags.previewOpenMs;
     if (flags.stopSeamless && obj.forceSeamlessAutotransition) {
       obj.forceSeamlessAutotransition = false;
       if (!flags.stopAutoOpen && obj.autotransitionDelayMs > 0) obj.fadeoutDurationMs = 1;

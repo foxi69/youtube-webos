@@ -94,10 +94,16 @@ run(async () => {
       sent = await after(() => setting(win, key).step());
       t(n(`${key}: loaded again`), sent === RELOADED, sent);
     }
-    for (const key of ['keepFocusedRowSize', 'playlistPreviews', 'previewsOpenVideo']) {
+    for (const key of ['keepFocusedRowSize', 'playlistPreviews']) {
       sent = await after(() => setting(win, key).click());
       t(n(`${key}: loaded again`), sent === RELOADED, sent);
     }
+    for (const time of ['5 s', '10 s', '40 s']) {
+      sent = await after(() => setting(win, 'previewsOpenVideo').step());
+      if (time === '10 s') await after(() => setting(win, 'previewsOpenVideo').pick('30 s'));
+      t(n(`Preview opens the video, on to ${time}: loaded again`), sent === RELOADED, sent);
+    }
+    t(n('...40 s'), setting(win, 'previewsOpenVideo').value === '40 s', setting(win, 'previewsOpenVideo').value);
     sent = await env.reload();
     t(n('the key for Reload the page: loaded again'), sent === RELOADED, sent);
     t(n('no page errors'), env.errors.length === 0, env.errors.join(' | '));

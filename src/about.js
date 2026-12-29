@@ -10,9 +10,10 @@
 import { configRead, configAddChangeListener, CONFIG_KEY } from './config.js';
 import { showNotification } from './notifications.js';
 import { VERSION_LABEL } from './version.js';
-import { REMOTE_KEYS, isPointerOk } from './utils.js';
+import { REMOTE_KEYS, isPointerOk, isWindowOpen } from './utils.js';
 import { lunaCall } from './webos-utils.js';
 import { leftAloneFor } from './viewer-presses.js';
+import { endPreview } from './mute-previews.js';
 
 /* global __FOXTENDED_UPDATE_LISTING__ */
 const LISTING = typeof __FOXTENDED_UPDATE_LISTING__ === 'string' && __FOXTENDED_UPDATE_LISTING__ ? __FOXTENDED_UPDATE_LISTING__ : null;
@@ -515,6 +516,7 @@ function openDialog({ title, subtitle, notes, extra, buttons, emptyText }) {
   box.appendChild(row);
   dialog = { root, reader, buttons: made, focus: 0 };
   document.body.appendChild(root);
+  endPreview();
   root.addEventListener('mousedown', (evt) => evt.preventDefault()); // no button takes the focus (isPointerOk)
   focusButton(0);
 
@@ -541,11 +543,9 @@ function whenIdle(maxWaitMs, fn) {
   let timer;
   const tick = () => {
     if (Date.now() - start > maxWaitMs) return;
-    const panel = document.querySelector('.foxtended-ui-container');
-    const panelOpen = panel && panel.style.display !== 'none';
     const browsing = document.body && document.body.classList.contains('WEB_PAGE_TYPE_BROWSE');
     const rest = STILL_MS - leftAloneFor();
-    if (dialog || !browsing || panelOpen || document.hidden || rest > 0) {
+    if (isWindowOpen() || !browsing || document.hidden || rest > 0) {
       timer = setTimeout(tick, rest > 0 ? rest : 2000);
       return;
     }

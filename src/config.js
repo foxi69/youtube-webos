@@ -485,6 +485,8 @@ const configOptions = new Map([
   ['hideLiveChat', { default: false, desc: 'Live chat' }],
   // ui.js: the comments panel at the end of a watched video, autoplay off only.
   ['openCommentsAtEnd', { default: false, desc: 'Comments at the end' }],
+  // next-short.js
+  ['nextShortAtEnd', { default: false, desc: 'Next Short by itself' }],
   // Set in the player responses, which say whether subtitles start on.
   ['subtitlesAtStart', { default: 'youtube', desc: 'When a video starts' }],
   // subtitle-translate.js: with Translated, a video already in the target language starts without subtitles.

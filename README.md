@@ -351,7 +351,7 @@ library, playlists and search alone.
 | **Original titles** | Shows titles as the uploader wrote them, not translated into your language. | Off |
 | **Video previews** | What plays when you stop on a video in the feed. *As in YouTube, Off, Without sound, With sound* | As in YouTube |
 | **Carry the preview on** | OK on a playing preview goes on with it full screen, without loading again. | Off |
-| **Preview opens the video** | A preview left playing opens its video after about 40 seconds. | Off |
+| **Preview opens the video** | A preview left playing opens its video after this time. *Off, 5 s, 10 s, 20 s, 30 s, 40 s* | Off |
 | **Previews in playlists** | Also in Watch later. Some webOS 25 TVs play only their sound. | Off |
 | **Fix black previews** | For a preview that has sound but shows a black tile. | On |
 | **Uploaded** | Search shows only videos this new. *Any time, Last hour, Today, This week, This month, This year* | Any time |
@@ -367,8 +367,9 @@ YouTube has loaded the menu.
 and the original is written as *Title style* says.
 
 **Video previews:** *Off* and the two sound choices set YouTube's own setting. A preview that opens its video by itself is loaded again at the
-full quality when *Best quality* is on, unless *Carry the preview on* is on too. With *Preview opens the video* off, a channel page's header
-buttons play no preview, as YouTube opens its video 8 s into one.
+full quality when *Best quality* is on, unless *Carry the preview on* is on too. The time of *Preview opens the video* counts from when the
+preview plays. The preview ends when the settings open over it, and a video you come back from does not open again by itself. With it off, a
+channel page's header buttons play no preview: YouTube opens its video 8 s into one, whatever time is chosen here.
 
 **Text under them** at *Full size* leaves more room between the rows, so fewer of them fit on the screen.
 </details>
@@ -455,6 +456,7 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 | **Shrink beside menus** | The video gets smaller and plays on next to the comments and menus, not behind them. | Off |
 | **Search over the video** | Yellow opens YouTube's search and the video plays on, darkened, behind it and its results. Yellow again returns to the video. Previews of the results stay off meanwhile, and SponsorBlock goes on skipping. | Off |
 | **Comments at the end** | Opens the comments when the video is over. Only with autoplay off. | Off |
+| **Next Short by itself** | At the end of a Short the next one starts. After an hour without a key the Short repeats. Needs Shorts shown. | Off |
 | **Remove black text boxes** | Takes away the boxes YouTube puts behind titles and times to save memory. | On |
 
 **Speed menu** unlocks YouTube's Speed menu: 0.25× to 2× with the pitch kept.

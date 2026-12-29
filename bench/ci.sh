@@ -150,6 +150,7 @@ run queue-keys-test "$B" legacy
 run open-page-test "$B" legacy
 run shorts-leave-test "$B" legacy
 run shorts-frame-test "$B" legacy
+run next-short-test "$B" legacy
 run early-browse-test "$B" legacy
 run pivot-filters-test "$B"
 run settings-reset-test "$B"
@@ -225,6 +226,7 @@ run review-fixes-test "$B"
 run search-font-test "$B"
 run scroll-titles-test "$B"
 run preview-autoopen-test "$B"
+run preview-end-test "$B" legacy
 run preview-countdown-test "$B"
 run preview-history-test "$B" legacy
 run page-store-test "$B" legacy
@@ -239,11 +241,11 @@ run webos-version-test "$M" modern
 # dependency-test (the emoji fix), speed-legacy-install-test and
 # emoji-loop-test, which are about webOS 3 and 4.
 for t in smoke adblock-test panel-test module-behaviour-test upstream-fixes-test \
-  new-features-test feed-features-test video-formats-test settings-backup-test caption-style-test subtitle-look-test oled-gradients-test speed-remember-test sponsorblock-extras-test audio-only-test queue-shelf-test queue-keys-test open-page-test shorts-leave-test shorts-frame-test early-browse-test dislike-timing-test per-account-test \
+  new-features-test feed-features-test video-formats-test settings-backup-test caption-style-test subtitle-look-test oled-gradients-test speed-remember-test sponsorblock-extras-test audio-only-test queue-shelf-test queue-keys-test open-page-test shorts-leave-test next-short-test shorts-frame-test early-browse-test dislike-timing-test per-account-test \
   pivot-filters-test settings-reset-test clear-player-data-test preview-handover-test speed-preview-test \
   whats-new-test guide-fit-test keyboard-search-test screensaver-test quality-tag-test \
   watch-time-test search-filter-test low-memory-style-test review-fixes-test \
-  search-font-test scroll-titles-test preview-autoopen-test preview-countdown-test preview-history-test sponsorblock-skip-test \
+  search-font-test scroll-titles-test preview-autoopen-test preview-end-test preview-countdown-test preview-history-test sponsorblock-skip-test \
   panel-nav-test fetch-hook-test most-replayed-bundle-test preview-fix-test search-over-video-test \
   screensaver-cases-test subtitle-translate-test auto-login-test about-test \
   launch-params-test clock-test menu-dim-test tile-size-test sponsorblock-bar-test sponsorblock-lifecycle-test \

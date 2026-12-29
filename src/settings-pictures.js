@@ -359,7 +359,7 @@ const OWN = {
   videoPreviews: (is, mode) => stopped(mode === 'off' ? '' : film(1), { off: 'Stays a picture', muted: 'Plays without sound', sound: 'Plays with sound' }[mode] || 'Plays as set in YouTube', mode === 'off' ? '18:24' : ''),
   continuePreviews: (is) => (is ? `<div class="vid">${film(1)}<div class="shade"></div>${note('Goes on full screen')}${bar('<i class="pl" style="width:6%"></i>')}<div class="tm"><span>0:12</span><span>18:24</span></div></div>` :
     `<div class="vid">${note('Loads again')}${at('left:266px;top:136px;width:60px;height:60px;box-sizing:border-box;border-radius:30px;border:7px solid #444;border-top-color:#fff')}</div>`),
-  previewsOpenVideo: (is) => stopped(film(1), is ? 'Opens by itself after about 40 s' : 'Plays in its tile'),
+  previewsOpenVideo: (is) => stopped(film(1), is ? 'Opens by itself after ' + look.text('previewsOpenVideo') : 'Plays in its tile'),
   playlistPreviews: (is) => page([0, 1, 2].map((i) => `<div style="display:flex">${tile(i, '', { w: 158, hit: i === 1, body: is && i === 1 ? film(1) : '', badge: is && i === 1 ? 'Preview' : NAMES[i][2] })}<div style="padding:14px 8px;font-size:20px;font-weight:600">${NAMES[i][1]}</div></div>`).join('')),
   fixBlackPreviews: (is) => stopped(is ? film(1) : '<div style="height:100%;background:#000"></div>', is ? 'Picture and sound' : 'Sound, but a black tile'),
   searchUploadDate: (is, v) => found(pick(AGES, v).map((text) => ['', text])),
@@ -373,6 +373,11 @@ const OWN = {
   removeUpscaledFormats: (is) => watch(menuBox((is ? [] : ['2160p Super resolution', '1440p Super resolution']).concat(['1080p', '720p', '480p']))),
   forceVideoCodec: () => watch(note('Codec: ' + escapeText(look.text('forceVideoCodec')))),
   forceOriginalAudio: (is) => watch(note(is ? 'Sound: the original' : 'Sound: may be dubbed')),
+  // The Short at its end, and what comes from below.
+  nextShortAtEnd: (is) => {
+    const short = (top, i) => `<div class="vid" style="left:203px;right:auto;top:${top}px;bottom:auto;width:187px;height:333px;border-radius:12px">${art(i)}</div>`;
+    return `<div class="vid" style="background:#0f0f0f">${is ? short(-130, 1) + short(215, 4) : short(0, 1)}${note(is ? 'The next one starts' : 'Starts again')}</div>`;
+  },
   noSubtitlesSpokenLanguage: (is) => `<div class="vid">${film(1)}${note('Already in your language')}${is ? '' : '<div class="sub" style="bottom:22px"><span style="background:rgba(0,0,0,.6)">Every evening, time stops here.</span></div>'}</div>`,
 
   uiTheme: () => '<div class="rem" style="padding:26px 34px;font-size:22px;font-weight:600;color:var(--ink)">' + ['Ads', 'Shorts', 'SponsorBlock', 'Clock'].map((name, i) =>

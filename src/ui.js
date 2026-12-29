@@ -31,6 +31,8 @@ import { backToVideo, openPage } from './open-page.js';
 import { continueVideo } from './continue-video.js';
 import { countPress, lastPressAt, noteUse, POINTER_CODES, whenLeftAlone } from './viewer-presses.js';
 import { playingVideo } from './preview-fix.js';
+import { holdNextShort } from './next-short.js';
+import { endPreview } from './mute-previews.js';
 
 // YouTube puts every element that scrolls back to its top (a capture "scroll"
 // listener on window). For the app's own windows and lists the event is stopped
@@ -413,11 +415,14 @@ function showOptionsPanel(visible) {
     optionsPanel.show(true);
     lastSafeFocus = optionsPanel;
     optionsPanelVisible = true;
+    holdNextShort(true);
+    endPreview();
     listSettingsBefore = listSettings();
   } else if (!visible && optionsPanelVisible && optionsPanel) {
     optionsPanel.show(false);
     optionsPanel.blur();
     optionsPanelVisible = false;
+    holdNextShort(false);
     lastSafeFocus = null;
     const returnFocus = panelReturnFocus;
     panelReturnFocus = null;
@@ -869,6 +874,7 @@ function showList({ title, className, items, selected, pick, moved, closed }) {
   }, createElement('div', { className: 'foxtended-chapter-title' }, createElement('span', { text: title }), hint),
   createElement('div', { className: 'foxtended-chapter-rows' }, ...rows));
   document.body.appendChild(box);
+  endPreview();
   listPopup = { box, hint, rows, index: -1, pick, moved, from: -1, closed };
   showListHint();
   selectListRow(selected);
@@ -1796,6 +1802,13 @@ function clearSleepTimer() {
   sleepTimerStep = -1;
 }
 
+// YouTube takes no key but Back for a Short paused as it starts: it plays for a moment first.
+function pauseForSleep(video) {
+  const now = Date.now();
+  if (isShortsPage() && video.currentTime < 1) setTimeout(() => { if (lastPressAt() < now) video.pause(); }, 2000);
+  else video.pause();
+}
+
 // The timer ran out between two videos: the next one is paused as it starts,
 // unless the viewer has pressed a key by then, and again for a few seconds, as
 // Force Max Quality plays it after its switch. Later it is the viewer's, also
@@ -1807,7 +1820,7 @@ function pauseNextVideo() {
     const now = Date.now();
     if (lastPressAt() >= ranOutAt || now > endsAt) document.removeEventListener('playing', onPlaying, true);
     else if (evt.target === getVideo()) {
-      evt.target.pause();
+      pauseForSleep(evt.target);
       endsAt = Math.min(endsAt, now + 5000);
     }
   };
@@ -1819,8 +1832,8 @@ function endSleepTimer() {
   // The TV slept and did not report the app hidden: last night's timer.
   if (Date.now() > sleepTimerEndsAt + 60000) return;
   const video = getVideo();
-  if (video && !video.paused) video.pause();
-  if (isWatchPage() && (!video || video.ended || !video.played || !video.played.length)) pauseNextVideo();
+  if (video && !video.paused) pauseForSleep(video);
+  if ((isWatchPage() || isShortsPage()) && (!video || video.ended || !video.played || !video.played.length)) pauseNextVideo();
   showNotification('Sleep timer: playback paused');
 }
 
@@ -1874,8 +1887,9 @@ function handleShortcutAction(action, held) {
       // (window._lact) fresh, so that "Are you still watching?" does not pause
       // the video under the overlay with Bypass Nag Screens off. They do not
       // reset the TV's idle timer: screensaver-fix.js holds the screensaver
-      // off.
+      // off. Not on Shorts, where that is never asked and an Up goes back a Short.
       oledKeepAliveTimer = setInterval(() => {
+        if (isShortsPage()) return;
         sendKey(REMOTE_KEYS.UP);
         setTimeout(() => sendKey(REMOTE_KEYS.UP), 250);
       }, 30 * 60 * 1000);

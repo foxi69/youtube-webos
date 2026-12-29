@@ -5,8 +5,8 @@
  */
 import {
   aiVideoModes, clockBackgroundModes, clockHourModes, clockModes, configGetDefault, configRead, dearrowThumbnailFallbacks,
-  dearrowTitleFormats, dimIdleModes, forceQualityModes, logoStyles, maxVideoAgeModes, minVideoLengthModes, outsideActions, sbMinSegmentLengthModes,
-  sbModes, sbModesHighlight, searchDurationModes, searchFeatureModes, searchTypeModes, searchUploadDateModes,
+  dearrowTitleFormats, dimIdleModes, forceQualityModes, hiddenOnSubscriptions, logoStyles, maxVideoAgeModes, minVideoLengthModes, outsideActions,
+  sbMinSegmentLengthModes, sbModes, sbModesHighlight, searchDurationModes, searchFeatureModes, searchTypeModes, searchUploadDateModes,
   seekStepModes, shortcutActions, subtitleBackgroundModes, subtitleDelayModes, subtitleOpacityModes,
   subtitleOutlineModes, subtitlePositionModes, subtitlesAtStartModes, subtitleTextColorModes, thumbnailQualityModes,
   thumbnailTextModes, tileSizeModes, timeRemainingModes, uiThemes, videoCodecModes, videoPreviewModes,
@@ -69,7 +69,7 @@ const written = () => [
       'Previews',
       ['videoPreviews', 'What plays when you stop on a video in the feed.'],
       ['continuePreviews', 'OK on a playing preview goes on with it full screen, without loading again.'],
-      ['previewsOpenVideo', 'A preview left playing opens its video after about 40 seconds.'],
+      ['previewsOpenVideo', 'A preview left playing opens its video after this time.'],
       ['playlistPreviews', 'Also in Watch later. Some webOS 25 TVs play only their sound.'],
       ['fixBlackPreviews', 'For a preview that has sound but shows a black tile.'],
       'Search',
@@ -125,6 +125,7 @@ const written = () => [
       ['shrinkVideoBesideMenus', 'The video gets smaller and plays on next to the comments and menus, not behind them.'],
       ['searchOverVideo', 'Yellow opens the search and the video plays on behind it. Yellow again returns to the video.'],
       ['openCommentsAtEnd', 'Opens the comments when the video is over. Only with autoplay off.'],
+      ['nextShortAtEnd', 'At the end of a Short the next one starts. After an hour without a key the Short repeats.'],
       ['removeLowMemoryStyle', 'Takes away the boxes YouTube puts behind titles and times to save memory.']
     ]
   },
@@ -325,6 +326,8 @@ export function choicesOf(key) {
 function makeChoices(key) {
   if (key === 'videoShelfOpacity') return percents(100, 0, 5);
   if (key === 'uiBrightness') return percents(100, 40, 10);
+  // On: YouTube's own time.
+  if (key === 'previewsOpenVideo') return [{ value: false, text: 'Off' }].concat([5, 10, 20, 30].map((s) => ({ value: s, text: s + ' s' })), { value: true, text: '40 s' });
   const table = key === 'thumbnailSize' ? tileSizeModes : TABLES[key] ||
     (key.indexOf('sbMode_') === 0 ? sbModes : key.indexOf('shortcut_outside_') === 0 ? outsideActions : key.indexOf('shortcut_') === 0 ? shortcutActions : null);
   if (table) {
@@ -372,6 +375,8 @@ export function needOf(row) {
   if (key === 'videoShelfOpacity' && !configRead('enableOledCareMode')) return 'Turn on OLED care first.';
   if (key === 'fixBlackPreviews' && configRead('enableOledCareMode')) return 'Always on with OLED care.';
   if (key === 'thumbnailTextSize' && configRead('thumbnailSize') === '100') return 'Pick a smaller thumbnail size first.';
+  // Hidden on every page: those of Subscriptions have a say of their own.
+  if (key === 'nextShortAtEnd' && configRead('enableAdBlock') && configRead('removeGlobalShorts') && hiddenOnSubscriptions('removeGlobalShorts')) return 'Set Shorts to Shown first.';
   return '';
 }
 

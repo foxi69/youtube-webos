@@ -80,6 +80,25 @@ run(async () => {
     parent.set(true);
     t(n('...and back on: they can be changed again'), keys.every((key) => !setting(win, key).dead));
   }
+  // Next Short by itself needs Shorts on some page: Subscriptions can show them alone, and with Ads shown none are hidden.
+  const next = () => { const row = setting(win, 'nextShortAtEnd'); return `${row.dead} ${row.text.indexOf('Set Shorts to Shown first.') === 0}`; };
+  const own = (name) => setting(win, 'subscriptionsFilters').pick(name);
+  const seen = [next()];
+  setting(win, 'removeGlobalShorts').set(true);
+  seen.push(next());
+  own('Shorts');
+  seen.push(next());
+  own('Shorts');
+  seen.push(next());
+  setting(win, 'enableAdBlock').set(false);
+  seen.push(next());
+  setting(win, 'enableAdBlock').set(true);
+  setting(win, 'removeGlobalShorts').set(false);
+  own('Shorts'); // hidden there alone
+  seen.push(next());
+  own('Shorts');
+  t(n('Next Short by itself waits for Shorts only when they are hidden everywhere'), seen.join() === 'false false,true true,false false,true true,false false,false false', seen.join());
+
   setting(win, 'enableAdBlock').set(false);
   setting(win, 'enableSponsorBlock').set(false);
   setting(win, 'enableDeArrow').set(false);

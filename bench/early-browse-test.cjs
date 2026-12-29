@@ -102,6 +102,10 @@ run(async () => {
   got = await inPlace(home(row([preview])), { continuePreviews: true, previewsOpenVideo: true, playlistPreviews: true, keepFocusedRowSize: false, forceQuality: 'off' });
   const command = JSON.stringify(listOf(got.early)[0].shelfRenderer.content.horizontalListRenderer.items[0].tileRenderer.onFocusCommand);
   t('its previews carry on when opened, as the later ones', command === '{"startInlinePlaybackCommand":{"blockAdoption":false}}', command);
+  preview.tileRenderer.onFocusCommand = { startInlinePlaybackCommand: { autotransitionDelayMs: 39000, forceSeamlessAutotransition: true } };
+  got = await inPlace(home(row([preview])), { previewsOpenVideo: 10, playlistPreviews: true, keepFocusedRowSize: false, forceQuality: 'off' });
+  const timed = JSON.stringify(listOf(got.early)[0].shelfRenderer.content.horizontalListRenderer.items[0].tileRenderer.onFocusCommand);
+  t('...and open their video after the time chosen', timed === '{"startInlinePlaybackCommand":{"autotransitionDelayMs":10000,"forceSeamlessAutotransition":true}}', timed);
   // A Home of a shape not known here goes through the search for lists.
   got = await inPlace({ responseContext: named, newHome: { inner: { gridRenderer: { items: [{ adSlotRenderer: {} }, video('aaaaaaaaaaa')] } } } }, {});
   t('a Home of no known shape: its ads go too', ids(got.early.newHome.inner.gridRenderer.items) === 'aaaaaaaaaaa', JSON.stringify(got.early.newHome));

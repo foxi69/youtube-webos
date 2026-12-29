@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Start page* (*Settings, Browsing*): besides *Home*, *Subscriptions*, *Library* and *History* you can pick any other page of YouTube's left menu: *Music*, *Live*, *Gaming* and so on. If YouTube takes the page out of its menu, the app opens on Home.
 + **On Subscriptions** (*Settings, Home feed*, *Same as elsewhere* by default): Shorts, live, upcoming and members-only videos, Mixes, watched and repeated videos can each be shown or hidden on Subscriptions alone. Shorts can go from Home and the other pages and stay on Subscriptions, for example, or the other way round (TV test soon).
 + *Blocked channels* and *Words in the title* (*Settings, Home feed*) and *Never skip on* (*Settings, SponsorBlock*): OK on the text box opens a keyboard on the screen, with the letters of the language YouTube or the TV is set to. On webOS 26 no letters could be typed there (TV test soon).
++ **Next Short by itself** (*Settings, Player*, off by default): at the end of a Short the next one starts, not the same one again. While the comments, a menu or the settings are open, and after an hour without a key, the Short repeats as before (TV test soon).
 
 ## Changed
 
@@ -51,6 +52,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + With a search result chosen, a number button does the action it is set to, if that works there; until now all numbers were typed into the search. On the search bar, its keyboard and the suggestions, and with no action set, numbers are typed as before (TV test soon).
 + *OLED care* (*Settings, Appearance*): the white frame round a Short goes out 4 seconds after the last key, and the next key brings it back (TV test soon).
 + *Blocked channels* and *Words in the title* (*Settings, Home feed*) and *Never skip on* (*Settings, SponsorBlock*): a name you take out stays in its line, marked, until you leave the list. OK puts it back in its old place.
++ *Preview opens the video* (*Settings, Browsing*) is a time to choose: 5, 10, 20, 30 or 40 seconds of the preview. What was *On* is *40 s* now. The video no longer opens behind the settings, and when you come back from it, it does not open again by itself (TV test soon).
 
 ## Fixed
 
@@ -136,6 +138,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Block this video's channel* (*Settings, Home feed*, *Blocked channels*) blocks the channel it names, also when the next video has started behind the open list.
 + webOS 3: an OK held down on a switch in the settings turns it once. It could turn it back after 2 seconds. Tried in desktop Chromium 38, not on a TV.
 + The settings run from left to right also when YouTube is in Hebrew or Arabic. Their rows and buttons were the wrong way round (TV test soon).
++ With the *Black screen* on, Shorts no longer go back two videos every half hour.
++ *Sleep timer*: when it runs out between two Shorts, the next one is paused too.
 
 ## [1.0.1] - 2026/12/21
 
