@@ -678,13 +678,9 @@ function listHasWord(list, word) {
 function listHasStartOfWord(list, word) {
   word = word.replace(/[[「〈《【〔⦗『〖〘<({:〙〗』⦘〕】》〉」)}\]]/g, "");
 
-  for (const item of list) {
-    if (word.startsWith(item)) {
-      return true;
-    }
-  }
-
-  return false;
+  // [foxtended] Was a loop over the list: all but "osu!" end with their only "_",
+  // so what a word has up to its first one is looked up.
+  return word.startsWith("osu!") || list.has(word.substring(0, word.indexOf("_") + 1));
 }
 
 // [foxtended] localizeHtmlPageWithFormatting / getLocalizedMessageWithFormatting

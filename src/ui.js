@@ -32,21 +32,18 @@ import { continueVideo } from './continue-video.js';
 import { countPress, lastPressAt } from './viewer-presses.js';
 
 // YouTube puts every element that scrolls back to its top (a capture "scroll"
-// listener on window), which pinned the settings pages there: the remote moved
-// the focus below the panel's edge and the page never followed. Registered
-// at load, this stops the event before YouTube's sees the panel's own
-// scrolling, or a list's (Show chapters, Show the queue), when it comes first.
+// listener on window). For the app's own windows and lists the event is stopped
+// here before YouTube's listener sees it, when this one comes first.
 const OWN_SCROLLERS = '.foxtended-ui-container, .foxtended-dialog-backdrop, .foxtended-chapter-list';
 window.addEventListener('scroll', (evt) => {
   const target = evt.target;
   if (target instanceof Element && target.closest(OWN_SCROLLERS)) evt.stopImmediatePropagation();
 }, true);
-// YouTube's listener can be registered first (a fresh install's first start),
-// and then it runs before ours. So its reset is dropped too: a write to an own
-// scroller's scrollTop or scrollLeft while that scroller's own scroll event is
-// being dispatched. The panel scrolls from key and wheel handlers, never there.
-// Chrome before 43 keeps these on each element, not on the prototype: there
-// only the listener above holds.
+// YouTube's listener can also be registered first (a fresh install's first
+// start). So a write to an own scroller's scrollTop or scrollLeft during that
+// scroller's own scroll event is dropped too; the app itself never scrolls
+// there. Chrome before 43 has these on each element, not on the prototype:
+// there only the listener above holds.
 ['scrollTop', 'scrollLeft'].forEach((prop) => {
   const desc = Object.getOwnPropertyDescriptor(Element.prototype, prop);
   if (!desc || !desc.set || !desc.configurable) return;
@@ -62,9 +59,9 @@ window.addEventListener('scroll', (evt) => {
   });
 });
 
-// The Magic Remote wheel over the settings rolls their list. YouTube turns each
-// notch into an Up or Down key (a wheel listener on document), so the event
-// ends here, on window, before YouTube's.
+// The Magic Remote's wheel over the settings rolls their list. The event ends
+// here, on window, before YouTube's listener on document turns each notch into
+// an Up or Down key.
 window.addEventListener('wheel', (evt) => {
   const target = evt.target;
   if (!(target instanceof Element) || !target.closest('.foxtended-ui-container')) return;
@@ -84,15 +81,13 @@ let lastShortcutKey = -1;
 let lastShortcutCode = 0;
 let lastShortcutReleased = false;
 let shortcutDebounceTime = 100;
-// Burst actions opt out of the debounce so seeks can be repeated quickly, but
-// they still have to swallow the duplicate one physical press produces: the
-// colour buttons emit two codes that both map to the same name (red 403/166,
-// green 404/172, yellow 405/170, blue 406/167/191) in the same tick. No remote
-// repeats inside 50ms; a held seek key's repeats go through, so holding it
-// keeps seeking.
+// Burst actions skip the debounce, so that seeks can be repeated quickly, but
+// not the second code that one press of a colour button sends in the same tick
+// (red 403/166, green 404/172, yellow 405/170, blue 406/167/191). No remote
+// repeats inside 50 ms, so a held seek key keeps seeking.
 const BURST_DUPLICATE_MS = 50;
-// Where two quick taps mean two. A switch, or Skip, tapped again on a TV that does
-// not answer is meant once: twice would undo it, or go on to the highlight.
+// Where two quick taps mean two. A switch, or Skip, tapped again because the TV
+// did not answer is meant once: twice would undo it, or go on to the highlight.
 const STEP_ACTIONS = ['seek_15_fwd', 'seek_15_back', 'chapter_skip', 'chapter_skip_prev', 'speed_up', 'speed_down', 'sleep_timer'];
 
 // Seek Burst Variables
@@ -120,7 +115,7 @@ let activePlayPauseNotification = null;
 let endNotification = null;
 let playPauseNotificationTimer = null;
 
-// Lazy load variable
+// Made when the settings are first opened.
 let optionsPanel = null;
 // The Magic Remote settings button (see showPointerButton). Declared up here
 // because applyTheme() runs at load, before that section.
@@ -135,7 +130,7 @@ const shortcutCache = {};
 const holdCache = {};
 // ...and outside a video, 'same' for what it does in one.
 const outsideCache = {};
-// Define keys including colors. One of these has to open the settings: otherKeys may not reach the app.
+// The number and colour keys. One of these has to open the settings: otherKeys may not reach the app.
 const shortcutKeys = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'red', 'green', 'yellow', 'blue'];
 
 const cachedSelectors = {
@@ -144,7 +139,7 @@ const cachedSelectors = {
   save: null
 };
 
-// Candidate lists hoisted to module scope so they aren't rebuilt per keypress.
+// The selectors to try for a button, in this order.
 const COMMENT_SELECTORS = [
   'yt-button-container[aria-label="Comments"]',
   'yt-icon.qHxFAf.ieYpu.nGYLgf',
@@ -160,10 +155,8 @@ const SAVE_SELECTORS = [
 ];
 const DESCRIPTION_FALLBACK_SELECTOR = 'ytlr-button-renderer yt-formatted-string.XGffTd.OqGroe';
 
-// "Try the cached selector, else walk the candidate list, else cache the
-// winner" — was hand-rolled three times with subtly different fallback
-// behaviour. If a cached selector stops matching we now always fall through to
-// the full walk instead of returning null.
+// The first of `selectors` that finds something. It is kept, and tried first
+// the next time.
 function resolveCached(cacheKey, selectors) {
   const cached = cachedSelectors[cacheKey];
   if (cached) {
@@ -180,10 +173,8 @@ function resolveCached(cacheKey, selectors) {
   return null;
 }
 
-// A player button found by what it does (its icon or the panel it opens), not
-// by its label or class: those change with the UI language and YouTube's
-// builds. On webOS 25 in Hungarian the comments button is "Megjegyzések" with a
-// new icon class, so no selector above matched it.
+// A player button found by what it does (its icon or the panel it opens), as
+// its label and class change with the UI language and YouTube's builds.
 const panelTargetOf = (d) => d.command && d.command.changeEngagementPanelVisibilityAction && d.command.changeEngagementPanelVisibilityAction.targetId;
 const iconTypeOf = (d) => (d.icon && d.icon.iconType) || '';
 const isCommentsButton = (d) => iconTypeOf(d) === 'COMMENT' || panelTargetOf(d) === 'comment-item-section';
@@ -289,15 +280,11 @@ const pressOutside = (name) => (!outsideCache[name] || outsideCache[name] === 's
 const pressHere = (name) => (isVideoPage() ? shortcutCache[name] : pressOutside(name));
 
 // --- Helpers ---
-// Element#matches / Element#closest polyfills now live in polyfills.js,
-// imported via utils.js so every module gets them regardless of import order.
 
 const simulateBack = () => { sendKey(REMOTE_KEYS.BACK); };
 
-// Engagement panel detection. The two renderers are alternative shells YouTube
-// uses depending on the panel type (comments/description vs. title-header
-// panels); we query both and return whichever exists. Centralized here because
-// the same chain was inlined in three shortcut handlers.
+// YouTube's engagement panel (comments, description and the like) comes in one
+// of two shells, depending on its type.
 const ENGAGEMENT_PANEL_SELECTOR =
   'ytlr-engagement-panel-section-list-renderer, ytlr-engagement-panel-title-header-renderer';
 const getEngagementPanel = () => document.querySelector(ENGAGEMENT_PANEL_SELECTOR);
@@ -313,8 +300,8 @@ const ARROW_KEY_CODE = {
   [REMOTE_KEYS.DOWN.code]: 'down'
 };
 
-// Built from REMOTE_KEYS in utils.js — one source of truth for color codes
-// and their per-remote alternates.
+// The colour of a key code, whichever of its codes the remote sends
+// (REMOTE_KEYS in utils.js).
 const getKeyColor = (charCode) => COLOR_CODE_MAP.get(charCode) || null;
 /** A key by its name: the codes of one colour are one key, a digit is the digit, any other its code. */
 const keyOf = (code) => getKeyColor(code) || (code >= 48 && code <= 57 ? String(code - 48) : code);
@@ -348,9 +335,9 @@ const createElement = (tag, props = {}, ...children) => {
 
 // --- Settings screen ---
 
-// The channel of the video being watched, as the player names it, or ''.
-// webOS 25 leaves the player's author empty, so the first item of the
-// title tray's metadata line (the channel) is the fallback.
+// The channel of the video being watched, as the player names it, or ''. webOS
+// 25 leaves the player's author empty: then the first item of the title tray's
+// metadata line.
 function currentVideoChannel() {
   if (!isWatchPage()) return '';
   const player = document.getElementById(SELECTORS.PLAYER_ID);
@@ -376,8 +363,8 @@ function blackScreenOff() {
   showNotification('Black screen off');
 }
 
-// Left on, the app would come back black: with Quick Start+ it keeps running
-// while the TV is off, or behind another app. LG's voice search only blurs it.
+// Left on, the app would come back black: it keeps running behind another app
+// and, with Quick Start+, while the TV is off. LG's voice search only blurs it.
 document.addEventListener('visibilitychange', () => { if (document.hidden) endOledBlackout(); });
 
 function showOptionsPanel(visible) {
@@ -386,9 +373,9 @@ function showOptionsPanel(visible) {
   }
   if (visible === undefined || visible === null) visible = true;
 
-  // With per-account settings, the account selector still has the previous
-  // account's settings loaded: a change there would land in that account's,
-  // not in the one chosen next. Opened once an account (or guest) is chosen.
+  // On the account selector the previous account's settings are still loaded:
+  // with per-account settings a change there would land in that account's, not
+  // in the one chosen next.
   if (visible && !optionsPanelVisible && configRead('perAccountSettings') &&
     document.body && document.body.classList.contains(SELECTORS.ACCOUNT_SELECTOR)) {
     showNotification('Choose an account first: settings are kept per account');
@@ -420,14 +407,12 @@ function showOptionsPanel(visible) {
       document.body.appendChild(optionsPanel);
     }
 
-    console.info('Showing and focusing options panel!');
     hidePointerButton();
     optionsPanel.show(true);
     lastSafeFocus = optionsPanel;
     optionsPanelVisible = true;
     listSettingsBefore = listSettings();
   } else if (!visible && optionsPanelVisible && optionsPanel) {
-    console.info('Hiding options panel!');
     optionsPanel.show(false);
     optionsPanel.blur();
     optionsPanelVisible = false;
@@ -495,8 +480,8 @@ function capturePlaybackContext(video) {
   const src = sourceOf();
   let id = playbackVideoId();
   // An id the player cannot give (now or then) is no change: the route, the
-  // element and its source still decide. The first id read is kept, so a
-  // later different one is a change even when the capture could not read it.
+  // element and its source still decide. The first id read is kept, so that a
+  // later different one is a change.
   const sameId = (now) => {
     if (!now) return true;
     if (!id) id = now;
@@ -532,11 +517,10 @@ window.addEventListener('hashchange', cancelDelayedPlaybackActions);
 window.addEventListener('foxtended-page-update', cancelDelayedPlaybackActions);
 
 /**
- * The chapters' start times in seconds. The bar renderer's data has them
- * (chapters[].start); the widths of the bar's chapter elements are the
- * fallback: whole pixels, so a few seconds off on a short video, and on a
- * long one the bar draws only some of the chapters (50 of 71 on a 4.7-hour
- * video, read on the TV), which put the skip minutes off.
+ * The chapters' start times in seconds, from the bar renderer's data
+ * (chapters[].start). Fallback: the widths of the bar's chapter elements. They
+ * are whole pixels, so a few seconds off on a short video, and on a long one
+ * the bar draws only some of the chapters.
  */
 function chapterStarts(chapterEls, duration) {
   const starts = rendererChapterStarts();
@@ -560,12 +544,10 @@ function chapterStarts(chapterEls, duration) {
 }
 
 /**
- * Skip to Next/Previous Chapter on a video with no chapters of its own: the
- * community's chapters from SponsorBlock (sponsorblock.js communityChapters),
- * with Use Community Chapters on. Their starts and ends are the stops; the
- * chapter's name comes with the notice. False when there are none.
+ * The community's chapters (sponsorblock.js communityChapters) with Use Community Chapters on; [] otherwise.
+ * On a video with no chapters of its own, their starts and ends are what Skip to Next/Previous Chapter stops
+ * at.
  */
-/** The community's chapters (sponsorblock.js communityChapters) with Use Community Chapters on; [] otherwise. */
 function communityChapterList() {
   if (!configRead('sbCommunityChapters') || !window.sponsorblock ||
     typeof window.sponsorblock.communityChapters !== 'function') return [];
@@ -604,17 +586,16 @@ function skipCommunityChapter(video, direction) {
   return true;
 }
 
-// The chapter lookup's state, shared by Skip to Next/Previous Chapter and
-// Show Chapters: the Enter that makes the player load its chapter bar is
-// sent once per video.
+// Shared by Skip to Next/Previous Chapter and Show Chapters: the Enter that
+// makes the player load its chapter bar is sent once per video.
 const chapterLoad = { loading: null, hasForced: false, lastBase: null, lastId: null };
 
 /**
- * The video and its chapter bar's elements, for the chapter actions. With no
- * bar on the page yet, the first call for a video sends an Enter (the player's
- * controls load it) and waits for it. Null when there is nothing to do: no
- * video, Shorts, a lookup already waiting, or another playback by its end.
- * `closeForcedControls` puts the controls that Enter opened away again.
+ * The video and its chapter bar's elements. With no bar on the page, the first
+ * call for a video sends an Enter, as the player's controls load it, and waits;
+ * `closeForcedControls` puts those controls away again. Null when there is
+ * nothing to do: no video, Shorts, a lookup already waiting, or another
+ * playback by its end.
  */
 async function loadChapters() {
   if (isShortsPage()) return null;
@@ -623,8 +604,8 @@ async function loadChapters() {
   const video = getVideo();
   if (!video || !video.duration) return null;
 
-  // Another video: another address or source, or another readable id. An id
-  // the player cannot give now is no change (the last readable one stays).
+  // Another video: another address or source, or another id. One the player
+  // cannot give now is no change (the last one stays).
   const base = `${window.location.href}|${video.currentSrc || video.src}`;
   const id = playbackVideoId();
   const isCurrent = capturePlaybackContext(video);
@@ -642,16 +623,14 @@ async function loadChapters() {
   const getChapterEls = () => {
     const bar = document.querySelector('ytlr-multi-markers-player-bar-renderer [idomkey="progress-bar"]');
     if (!bar) return [];
-    // Avoid creating an array copy if possible, but structure might require it.
-    // Using bar.children directly in loop below.
     return bar.children;
   };
 
   let chapterEls = getChapterEls();
 
-  // Hack: Force UI to load chapters if they aren't in DOM
-  // Not with a panel open (comments, description), the controls up already or the
-  // video over: the Enter would be OK on what has the focus there (Like, Subscribe).
+  // An Enter has the player load the chapters. Not with a panel open (comments,
+  // description), the controls up already or the video over: there it would be OK on
+  // what has the focus (Like, Subscribe).
   if (chapterEls.length === 0 && !chapterLoad.hasForced && !isEngagementPanelVisible() && !playerControlsShown(false) && !video.ended) {
     chapterLoad.hasForced = true;
     wasForcedNow = true;
@@ -703,7 +682,6 @@ async function skipChapter(direction = 'next') {
         break;
       }
     } else if (currentTime >= startTimestamp) {
-      // Prev logic
       prevChapterStart = currentChapterStart;
       currentChapterStart = startTimestamp;
     } else {
@@ -712,7 +690,7 @@ async function skipChapter(direction = 'next') {
     }
   }
 
-  // Finalize Previous Target
+  // Back to the start of the chapter playing; within its first 3 s, to the one before.
   if (direction !== 'next') {
     if (currentTime - currentChapterStart > 3) targetTime = currentChapterStart;
     else targetTime = prevChapterStart;
@@ -741,9 +719,9 @@ function selectListRow(index) {
   listPopup.index = index;
   const row = rows[index];
   row.classList.add('selected');
-  // Scrolled by hand: scrollIntoView takes no options before Chrome 61. From
+  // Scrolled by hand, as scrollIntoView takes no options before Chrome 61. From
   // the boxes, not offsetTop: rows are fractions of a pixel high, and whole
-  // pixels left every fifth row's bottom a pixel or two out of sight.
+  // pixels would leave a row's bottom out of sight.
   const list = box.querySelector('.foxtended-chapter-rows');
   const listBox = list.getBoundingClientRect();
   const rowBox = row.getBoundingClientRect();
@@ -806,9 +784,9 @@ function showQueueList() {
 
 // --- Show chapters ---
 /**
- * What Show Chapters lists: the video's own chapters (named from the bar's
- * data; from the bar's widths, unnamed, when the data has no start times),
- * or with none the community's (Use Community Chapters on). In order.
+ * What Show Chapters lists, in order: the video's own chapters (from the bar's
+ * widths, unnamed, when its data has no start times), or with none the
+ * community's.
  */
 function chapterListItems(video, chapterEls) {
   const own = rendererChapters();
@@ -854,8 +832,8 @@ function openChapterList(video, items) {
 
 /** Show Chapters: opens the list, or closes it when open (the same key again). */
 async function showChapterList() {
-  // Its key is held back until released, opening or closing (as Back's is):
-  // its repeats and its keyup never reach YouTube.
+  // Its key is held back until released: its repeats and its keyup never reach
+  // YouTube.
   swallowHeldKey();
   if (listPopup) { closeList(); return; }
   const loaded = await loadChapters();
@@ -872,9 +850,9 @@ async function showChapterList() {
 
 /**
  * A list's keys, ahead of YouTube's: Up/Down move, OK takes the selected row,
- * Back closes. Left/Right do nothing (they would seek). The key that closed
- * the list is held back until released, as the settings panel's is. Keys the
- * mod sends itself pass. Other keys go on, a bound one still runs its action.
+ * Back closes, Left/Right do nothing (they would seek). The key that closed the
+ * list is held back until released. Keys the app sends itself pass, and so do
+ * all others: a bound one still runs its action.
  */
 function handleListKey(evt) {
   if (!listPopup || isSyntheticKey(evt)) return;
@@ -895,9 +873,9 @@ function handleListKey(evt) {
 }
 
 /**
- * The Magic Remote's wheel while a list is open: a notch down selects the
- * next row, up the one before. Taken from YouTube and from Scroll Wheel
- * Seeks (registered below, after this), so it never seeks behind the list.
+ * The Magic Remote's wheel while a list is open: a notch down selects the next
+ * row, up the one before. It ends here, before YouTube and Scroll Wheel Seeks
+ * (registered below, after this), so it never seeks behind the list.
  */
 function handleListWheel(evt) {
   if (!listPopup || !evt.deltaY) return;
@@ -925,10 +903,10 @@ function skipSinceJump() {
 }
 
 /**
- * Where the run of presses counts on from: where the video is, or, skipped on
- * from the run's last jump, where that led. Counted from the segment's end a
- * viewer who goes back never gets to before it, and one who goes on loses what
- * comes after it.
+ * Where the run of presses counts on from: where the video is, or, when
+ * SponsorBlock skipped on from the run's last jump, where that jump led.
+ * Counted from the segment's end, going back would never get to before the
+ * segment, and going on would miss what comes after it.
  */
 function seekBase(video) {
   const skip = skipSinceJump();
@@ -936,9 +914,9 @@ function seekBase(video) {
 }
 
 /**
- * Where a video that opens, or loads again, starts: its <video> is empty and
- * says 0 meanwhile. YouTube's player names the place once it has the answer
- * for the video, and says 0 before that. Null when the <video> has a time.
+ * Where a video that opens, or loads again, starts. Its <video> is empty and
+ * says 0 meanwhile; YouTube's player names the place once it has the answer for
+ * the video, and says 0 before that. Null when the <video> has a time.
  */
 function startingPlace(video) {
   if (video.readyState) return null;
@@ -954,10 +932,10 @@ function startFrom(place) {
 }
 
 /**
- * Where a jump leads, as the seek bar writes it: ' · 12:40'. Nothing for a
- * live stream, or a video whose length, or start, is not known yet. One that
- * loads again goes on from `reloadTo`: until it plays, its own time says
- * something else.
+ * Where a jump leads, as the seek bar writes it: ' · 12:40'. Nothing for a live
+ * stream, or while the video's length or start is not known. One that loads
+ * again goes on from `reloadTo`, as its own time says something else until it
+ * plays.
  */
 function seekPlace(video, reloadTo) {
   if (reloadTo !== null) return ` · ${formatTime(Math.floor(reloadTo))}`;
@@ -979,17 +957,18 @@ function applyPendingSeek(video, seekUntil, openUntil) {
   }
   if (!seekContext || !seekContext()) { resetPendingSeek(); return; }
   const start = startingPlace(video);
-  // Asked before it has the answer, YouTube's player starts the video at 0:00;
-  // from a time set on the empty <video> it starts there, wherever it was left.
+  // Wait for the player to have the answer: a seek before that starts the video
+  // at 0:00, and a time set on the empty <video> starts it there, wherever it
+  // was left.
   if (start === 0) {
     if (Date.now() >= openUntil) resetPendingSeek();
     else seekApplyTimer = setTimeout(() => applyPendingSeek(video, Date.now() + SEEK_WAIT_MS, openUntil), 100);
     return;
   }
   // YouTube's player does not notice a jump made while a seek of its own is open
-  // (to where the video was left, as it starts): 3 s later it goes back there. So
-  // the jump waits for that one to land. One of these jumps, or SponsorBlock's on
-  // from it, it follows.
+  // (to where the video was left, as it starts), and goes back there 3 s later:
+  // so the jump waits for that one to land. A jump made here, or SponsorBlock's
+  // on from it, is not waited for: the player follows those.
   if (video.seeking && video.currentTime !== seekedTo && !skipSinceJump() && Date.now() < seekUntil) {
     seekApplyTimer = setTimeout(() => applyPendingSeek(video, seekUntil, openUntil), 100);
     return;
@@ -1017,24 +996,22 @@ function performBurstSeek(seconds, video) {
   const isFirst = !seekContext;
   if (isFirst) seekContext = capturePlaybackContext(video);
 
-  // Reset accumulators if direction changes (e.g. going from +15 to -15)
   if ((seekAccumulator > 0 && seconds < 0) || (seekAccumulator < 0 && seconds > 0)) {
-    // Only the toast's running total restarts; the part not applied to
-    // the video yet still counts (+5, +5, -5 must move +5, not -5).
+    // The other direction: only the message's total restarts. The part not
+    // applied to the video yet still counts (+5, +5, -5 must move +5, not -5).
     seekAccumulator = 0;
   }
 
   seekAccumulator += seconds;
-  // Add to the queue, don't apply to video yet. One that loads again for
-  // another speed has no time to add to: it goes on from there once it plays.
+  // Only added up here. A video that loads again for another speed has no time
+  // to add to: it goes on from there once it plays.
   const reloadTo = moveReload(seconds);
   if (reloadTo === null) pendingSeekOffset += seconds;
 
-  // Reset the "UI Fade Out" timer
+  // The run is over 1.2 s after its last press.
   if (seekResetTimer) clearTimeout(seekResetTimer);
   seekResetTimer = setTimeout(endSeekRun, 1200);
 
-  // Update UI immediately (lightweight operation)
   const directionSymbol = seekAccumulator > 0 ? '+' : '';
   const msg = `Skipped ${directionSymbol}${seekAccumulator}s${seekPlace(video, reloadTo)}`;
 
@@ -1045,8 +1022,8 @@ function performBurstSeek(seconds, video) {
     activeSeekNotification = showNotification(msg);
   }
 
-  // The first press jumps at once. Those that follow are gathered, for 200 ms
-  // after the last: rapid presses, or a held key, are then one heavy seek.
+  // The first press jumps at once. Those that follow are gathered until 200 ms
+  // after the last, so that quick presses, or a held key, are one seek.
   if (seekApplyTimer) clearTimeout(seekApplyTimer);
   const now = Date.now();
   const apply = () => applyPendingSeek(video, now + SEEK_WAIT_MS, now + OPENING_WAIT_MS);
@@ -1055,10 +1032,9 @@ function performBurstSeek(seconds, video) {
 }
 
 // --- Magic Remote scroll-wheel seeking ---
-// While the progress bar has focus, each wheel notch seeks: up is forward,
-// down is back. Anywhere else the wheel keeps scrolling as before. Ported from
-// jesvijonathan's fork, onto the burst-seek path so rapid notches coalesce
-// into one seek and one notification.
+// While the progress bar has the focus, each wheel notch seeks: up is forward,
+// down is back. Quick notches add up to one seek and one message. From
+// jesvijonathan's fork.
 const SCROLL_SEEK_STEP_S = 10;
 // webOS 25 marks the focused bar with zylon-focus only.
 const isProgressBarFocused = () => !!document.querySelector('ytlr-progress-bar.ytLrProgressBarFocused, ytlr-progress-bar[focused], ytlr-progress-bar.zylon-focus');
@@ -1084,8 +1060,9 @@ let keyReadAt = 0;
 const RELEASE_LOST_MS = 1000;
 
 /**
- * Not by evt.repeat alone: Chromium 38 leaves it off one repeat in every 2 s. One
- * that follows another repeat of the same key soon, with no release between, is one.
+ * Not by evt.repeat alone, as Chromium 38 leaves it off a repeat now and then: a
+ * keydown soon after another repeat of the same key, with no release between, is one
+ * too.
  */
 function noteRepeat(evt) {
   if (isSyntheticKey(evt)) return;
@@ -1131,14 +1108,13 @@ window.addEventListener('keydown', handleBlackScreenKey, true);
 
 // --- Left/Right Seek Step ---
 // While the player controls are hidden, Left and Right seek by the chosen step
-// instead of YouTube's own, on the burst-seek path, so quick presses add up to
-// one seek. With the controls on screen they move along the controls as
-// before. (From MickLesk's fork.)
+// instead of YouTube's own, and quick presses add up to one seek. From
+// MickLesk's fork.
 let seekStepKeyCode = null;
 
 // Taken as shown unless the controls are found and neither active nor holding
-// the focus: wrongly taking Left and Right from the controls is worse than
-// leaving them to YouTube. `notFound` is the answer when they are not found.
+// the focus: taking Left and Right from them is worse than leaving a seek to
+// YouTube. `notFound` is the answer when they are not found.
 function playerControlsShown(notFound = true) {
   const controls = document.querySelector('yt-focus-container[idomkey="controls"]');
   if (!controls) return notFound;
@@ -1146,9 +1122,9 @@ function playerControlsShown(notFound = true) {
 }
 
 function handleSeekStepKey(evt) {
-  // A list open: Left and Right are its own (it ignores them), never a seek
-  // behind it. This listener runs before the list's, and before the one that
-  // swallows what is left of a press.
+  // With a list open, Left and Right are its own, never a seek behind it. This
+  // listener runs before the list's, and before the one that swallows what is
+  // left of a press.
   const code = evt.keyCode;
   if (isSyntheticKey(evt) || listPopup || keyOf(code) === swallowedKey) return;
   if (code !== REMOTE_KEYS.LEFT.code && code !== REMOTE_KEYS.RIGHT.code) return;
@@ -1161,9 +1137,8 @@ function handleSeekStepKey(evt) {
     }
     return;
   }
-  // A press that is not taken below is YouTube's, and so is its keyup: a
-  // keyup we never got (the panel opened meanwhile) must not leave the next
-  // one of this key swallowed.
+  // A press not taken below is YouTube's, and so is its keyup, also when the
+  // keyup of the last one taken never came (the panel opened meanwhile).
   seekStepKeyCode = null;
   const step = Number(configRead('seekStep')) || 0;
   if (!step || optionsPanelVisible || !isWatchPage() || isShortsPage()) return;
@@ -1185,7 +1160,7 @@ function triggerInternal(element, name) {
   try { element.click(); success = true; }
   catch (e) { console.warn(`[Shortcut] Standard click failed for ${name}:`, e); }
 
-  // Try to access internal React/Polymer instance for robust clicking
+  // Also through YouTube's own component behind the element, as a click alone may not do it.
   const instance = element.__instance;
   if (instance && typeof instance.onSelect === 'function') {
     try {
@@ -1197,8 +1172,7 @@ function triggerInternal(element, name) {
   return success;
 }
 
-// --- Shortcut Helper Functions (Static Logic) ---
-// Extracted to prevent object allocation inside handlers
+// --- Shortcut helper functions ---
 
 // A name's text: a string, { simpleText } or { runs }, as YouTube gives it
 // (subtitle-translate.js's own tracks too); '' when it has none.
@@ -1220,9 +1194,9 @@ function subtitlesOnNotice(track) {
   return 'Subtitles: ON';
 }
 
-// A list entry that can be switched on as it is: a track that names itself
-// (a language code or a vss id), not a translation entry (as pickTrack takes
-// them). An empty object is what switches the subtitles off.
+// A track that can be switched on as it is: one with a language code or a vss
+// id, and not a translation entry. An empty object would switch the subtitles
+// off.
 function usableTrack(track) {
   if (!track || typeof track !== 'object' || Array.isArray(track) || track.translationLanguage) return false;
   const ids = [track.languageCode, track.vssId, track.vss_id];
@@ -1239,21 +1213,18 @@ function videoCaptionTracks(player) {
   return videoData && Array.isArray(videoData.captionTracks) ? videoData.captionTracks.filter(usableTrack) : [];
 }
 
-// The tracks to choose from, only those that can be switched on: the
-// player's list, else the video's caption tracks (the captions API can answer
-// before it has a list, or one with no track in it that can be switched on).
+// The tracks to choose from: those of the player's list that can be switched
+// on, or with none the video's own, as the captions API can answer before it
+// has a list.
 function captionTracks(player, trackList) {
   if (Array.isArray(trackList) && trackList.some(usableTrack)) return trackList.filter(usableTrack);
   return videoCaptionTracks(player);
 }
 
 // A track to switch on when the player cannot choose one itself: in the TV's
-// language, picked as Subtitles When a Video Starts picks (pickTrack: its own
-// words before speech recognition), its region first, then its script, then
-// any (zh-TW, zh-Hant, zh); else the video's default; else the first. No
-// translation entry in any of the three. The first alone is no choice: the
-// list is in alphabetical order (Afrikaans first on a TED talk with many
-// translations, measured on the TV).
+// language (its region first, then its script, then any: zh-TW, zh-Hant, zh),
+// else the video's default, else the first. Never a translation entry. The
+// first is the last resort, as the list is in alphabetical order.
 function pickCaptionTrack(tracks) {
   if (!tracks || !tracks.length) return null;
   const tag = String((typeof navigator !== 'undefined' && navigator.language) || '').toLowerCase();
@@ -1266,10 +1237,8 @@ function pickCaptionTrack(tracks) {
 }
 
 // The track in the viewer's subtitle language (Auto-Translate Subtitles), or
-// null: the same language and the same pick as Subtitles When a Video Starts
-// (currentTarget, pickTrack), so both turn on the same one: its own words,
-// else speech recognition, else the auto-translated copy subtitle-translate.js
-// adds to a video with no track in that language.
+// null. Picked as Subtitles When a Video Starts does (currentTarget,
+// pickTrack), so that both turn on the same one.
 function preferredCaptionTrack(tracks) {
   const lang = currentTarget();
   return lang ? pickTrack(tracks, lang) : null;
@@ -1294,16 +1263,14 @@ function toggleSubtitlesLogic(player) {
             showNotification(subtitlesOnNotice(track));
             toggledViaApi = true;
           };
-          // The viewer's subtitle language, when one is set.
-          // Also among the video's own tracks, before the player's choice:
-          // the list can lack the one in that language.
-          // While YouTube refuses to translate, what it is made from.
+          // The viewer's subtitle language, when one is set: also among the
+          // video's own tracks, as the list can lack it. While YouTube refuses
+          // to translate, the track it is made from.
           const preferred = originalInstead(player, preferredCaptionTrack(tracks) || preferredCaptionTrack(videoCaptionTracks(player)));
           if (preferred) switchOn(preferred);
-          // Else the player's own choice, as its captions button makes it:
-          // the viewer's last language, else the video's (English on that
-          // TED talk, webOS 25). It only switches on, and has set the track
-          // when it returns (measured on the TV).
+          // Else the player's own choice, as its captions button makes it: the
+          // viewer's last language, else the video's. It only switches on, and
+          // has set the track when it returns.
           if (!toggledViaApi && typeof player.toggleSubtitlesOn === 'function') {
             // A player still starting can throw here: the track is read
             // again (it may have been set), else the list below is tried.
@@ -1314,8 +1281,8 @@ function toggleSubtitlesLogic(player) {
               toggledViaApi = true;
             }
           }
-          // Else from the tracks (captionTracks already gave the video's
-          // own when the list had none to use).
+          // Else from the tracks (the video's own, when the list had none to
+          // use).
           if (!toggledViaApi) {
             const target = pickCaptionTrack(tracks);
             if (target) switchOn(target);
@@ -1388,10 +1355,9 @@ function toggleCommentsLogic() {
   }
 }
 
-// Open Comments at the End of a Video. With autoplay on, opening the panel
-// stops the countdown to the next video for good (webOS 25), so it opens only
-// with autoplay off. Not when the viewer pressed a key just before the end
-// (leaving, most likely), and once a video: closed, it stays closed.
+// Open Comments at the End of a Video. Only with autoplay off, as opening the
+// panel stops the countdown to the next video for good. Not when the viewer
+// pressed a key just before the end, and once a video: closed, it stays closed.
 const END_KEY_WINDOW_MS = 3000;
 const END_OPEN_DELAY_MS = 1000;
 const END_COMMENT_SELECTORS = 'yt-button-container[aria-label="Comments"], ' +
@@ -1402,9 +1368,9 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
   if (!detail) return;
   const videoId = detail.videoId;
   if (detail.state !== 0) {
-    // Left the end within the delay (replayed, or the next video): not
-    // opened over a video that plays. Any state counts: replayed with the
-    // pointer on the TV it went -1, 5, 3, and played only after the delay.
+    // The end was left within the delay (replayed, or the next video): not
+    // opened over a video that plays. Any state counts, as some come before it
+    // plays again.
     clearTimeout(endTimer);
     endTimer = null;
   }
@@ -1418,10 +1384,9 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
     if (!configRead('openCommentsAtEnd') || lastPressAt() > endedAt - END_KEY_WINDOW_MS) return;
     if (!isWatchPage() || isShortsPage() || openVideoId() !== videoId) return;
     if (commentsOpenedFor === videoId || isEngagementPanelVisible() || isAutoplayOn()) return;
-    // No button (comments turned off, or none): nothing, and no toast.
-    // Pressed with no key, so only a button known to be the comments one:
-    // the positional selectors of COMMENT_SELECTORS (and one cached by the
-    // Toggle Comments key) could hit another button there, a dislike say.
+    // No button (comments turned off, or none): nothing, and no message. Only a
+    // button known to be the comments one: the places in COMMENT_SELECTORS can
+    // hold another one, such as Dislike.
     const target = findPlayerButton((d) => isCommentsButton(d) && !d.isDisabled) ||
       document.querySelector(END_COMMENT_SELECTORS);
     const button = target && target.closest('yt-button-container, ytlr-button');
@@ -1439,9 +1404,7 @@ function toggleDescriptionLogic() {
     target = cachedEl ? cachedEl.closest('yt-button-container') : null;
   }
 
-  // Text-matching pass can't be expressed as a selector, so it stays bespoke.
-  // The querySelectorAll result is iterated directly rather than materialised
-  // into an array first.
+  // By its text, which a selector cannot look for.
   if (!target) {
     const candidates = document.querySelectorAll('yt-formatted-string.XGffTd.OqGroe');
     for (let i = 0; i < candidates.length; i++) {
@@ -1476,8 +1439,7 @@ function toggleDescriptionLogic() {
 
 function saveToPlaylistLogic() {
   const el = findPlayerButton(isSaveButton) || resolveCached('save', SAVE_SELECTORS);
-  // Structural check rather than comparing against the selector string, so
-  // this keeps working if the selector text ever changes.
+  // Where the selector found the icon: the button around it.
   const target = el && el.tagName === 'YT-ICON' ? el.closest('yt-button-container') : el;
 
   const panel = document.querySelector('.AmQJbe');
@@ -1489,7 +1451,7 @@ function saveToPlaylistLogic() {
 }
 
 // The thumbs-up under the player: the first of the like/dislike pair, its
-// aria-pressed true while liked (webOS 25, 2026-11-29).
+// aria-pressed true while liked.
 const LIKE_BUTTON_SELECTOR = 'ytlr-like-button-renderer yt-icon-button:first-of-type yt-button-container';
 
 function likeVideoLogic() {
@@ -1528,16 +1490,15 @@ function playPauseLogic(video) {
     const controls = document.querySelector('yt-focus-container[idomkey="controls"]');
     const isControlsVisible = controls && controls.classList.contains('zylon-focus');
 
-    // Only run hiding logic if the controls are not already visible
+    // The pause brings the player's controls up: they are kept off the screen and closed again, unless they
+    // were up already.
     if (!isControlsVisible) {
       const watchOverlay = document.querySelector('.webOs-watch');
 
       document.body.classList.add('foxtended-hide-controls');
       if (watchOverlay) watchOverlay.style.opacity = '0';
 
-      // We only process the dismissal timers if we aren't on a Shorts page
       if (!isShortsPage()) {
-        // Lazy-check the engagement panel visibility
         if (!isEngagementPanelVisible()) {
           shortcutDebounceTime = 650;
 
@@ -1554,8 +1515,8 @@ function playPauseLogic(video) {
         }
       }
 
-      // Cleanup CSS and overlay (on Shorts too, or the controls and the
-      // clock stay hidden after leaving them)
+      // On Shorts too, or the controls and the clock would stay hidden after
+      // leaving them.
       setTimeout(() => {
         document.body.classList.remove('foxtended-hide-controls');
         if (watchOverlay) watchOverlay.style.opacity = '';
@@ -1621,10 +1582,9 @@ function jumpToLiveLogic(video) {
 
 // --- Sleep Timer ---
 // Each press steps to the next duration; past the last one it is Stop after this
-// video, where there is one to end, and then it switches off.
-// When it runs out the video is paused, so the TV's own idle timer and
-// screensaver take over as if the viewer had stopped watching (the screensaver
-// not over the Black screen: screensaver-fix.js).
+// video, where there is one to end, and then it switches off. When the time is
+// up the video is paused, so that the TV's own idle timer and screensaver take
+// over (the screensaver not over the Black screen: screensaver-fix.js).
 const SLEEP_TIMER_STEPS_MIN = [15, 30, 60, 90, 120];
 let sleepTimerStep = -1;
 let sleepTimerId = null;
@@ -1636,7 +1596,7 @@ function clearSleepTimer() {
 }
 
 // The timer ran out between two videos: the next one is paused as it starts,
-// unless the viewer has pressed a key by then, and again for a few seconds:
+// unless the viewer has pressed a key by then, and again for a few seconds, as
 // Force Max Quality plays it after its switch. Later it is the viewer's, also
 // with no key here (a paired phone).
 function pauseNextVideo() {
@@ -1664,8 +1624,8 @@ function endSleepTimer() {
 }
 
 // Timers may stand still while the TV sleeps or the app is hidden: back on the
-// screen, the rest goes by the clock. One whose time went by meanwhile is
-// over: last night's would pause a video of the next day.
+// screen, the rest goes by the clock. One whose time went by meanwhile is over,
+// or it would pause a video of the next day.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !sleepTimerId) return;
   clearTimeout(sleepTimerId);
@@ -1701,22 +1661,18 @@ function handleShortcutAction(action) {
     if (blackScreen) {
       blackScreenOff();
     } else {
-      // Above SponsorBlock's popup (9999) and Skip button (1200), both on
-      // the body, so the screen stays black (its seek-bar marks stay in
-      // the watch page's own layer, z-index 2); below the notification
-      // container (10001), so the toasts - this feature's own included -
-      // are read. The clock (1199) is hidden by the class instead, so it
-      // does not burn in on a black screen.
+      // Above SponsorBlock's popup (9999) and Skip button (1200), so that the
+      // screen stays black, but below the notifications (10001). The clock
+      // (1199) is hidden by the class, so that it does not burn in.
       blackScreen = createElement('div', { id: 'oled-black-overlay', style: { position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: '#000', zIndex: 10000 } });
       document.body.appendChild(blackScreen);
       document.documentElement.classList.add('foxtended-oled-blackout');
 
-      // Two presses of Up every 30 minutes keep YouTube's own last-activity
-      // time (window._lact, from its key listeners) fresh, so "Are you
-      // still watching?" does not pause the video under the overlay with
-      // Bypass Nag Screens off (an untrusted key moves it: measured on
-      // webOS 25). They do not reset the TV's idle timer; the screensaver
-      // is held off by screensaver-fix.js.
+      // Two presses of Up every 30 minutes keep YouTube's last-activity time
+      // (window._lact) fresh, so that "Are you still watching?" does not pause
+      // the video under the overlay with Bypass Nag Screens off. They do not
+      // reset the TV's idle timer: screensaver-fix.js holds the screensaver
+      // off.
       oledKeepAliveTimer = setInterval(() => {
         sendKey(REMOTE_KEYS.UP);
         setTimeout(() => sendKey(REMOTE_KEYS.UP), 250);
@@ -1765,13 +1721,12 @@ function handleShortcutAction(action) {
     return;
   }
 
-  // Player Actions - Require Video/Context
-  // Player actions only make sense on a watch or Shorts page.
+  // Player actions: only on a watch or Shorts page.
   if (!isWatchPage() && !isShortsPage()) return;
 
-  // Before the <video> is asked for: on Shorts it may not be there yet, and
-  // the key still says there is no video to repeat. One message, updated, so
-  // On and Off are not both on the screen after two quick presses.
+  // Before the <video> is asked for: on Shorts it may not be there yet, and the
+  // key still says there is no video to repeat. One message, updated, so that
+  // On and Off are not both on the screen.
   if (action === 'repeat_video' || action === 'stop_after_video') {
     const msg = action === 'repeat_video' ? toggleRepeat() : toggleStop();
     // Notifications off: none is shown, and none kept (it would be a no-op).
@@ -1850,9 +1805,8 @@ function handleShortcutAction(action) {
       toggleChannelWhitelist();
       break;
     case 'toggle_subs':
-      // Resolved here rather than above the switch: only this one action
-      // needs it, and the .html5-video-player fallback is a full-document
-      // class-selector walk that was being paid on every shortcut keypress.
+      // Looked up here, as only this action needs it and the fallback searches
+      // the whole page.
       toggleSubtitlesLogic(
         document.getElementById(SELECTORS.PLAYER_ID) || document.querySelector('.html5-video-player')
       );
@@ -1886,7 +1840,7 @@ function handleShortcutAction(action) {
     case 'sb_manual_skip':
       try {
         if (window.sponsorblock) {
-          const handled = window.sponsorblock.handleBlueButton(); // Keep naming convention even if not blue button
+          const handled = window.sponsorblock.handleBlueButton(); // whichever button it is on
           if (!handled) showNotification('No action available');
         } else showNotification('SponsorBlock not loaded');
       } catch (e) { showNotification('Error: ' + e.message); }
@@ -1899,8 +1853,7 @@ function handleShortcutAction(action) {
 // --- Global Input Handler ---
 
 // Whether `el` takes typed text: a textarea, or an input other than a checkbox
-// or a colour. A digit with one of the panel's checkboxes focused is still a
-// shortcut (a digit bound to the menu must close the panel from there too).
+// or a colour. With one of those focused a digit is still a shortcut.
 function isTextBox(el) {
   if (!el) return false;
   if (el.tagName === 'TEXTAREA') return true;
@@ -1909,12 +1862,11 @@ function isTextBox(el) {
 
 const isSyntheticKey = (evt) => !!evt[SYNTHETIC_KEY_FLAG] || evt.isTrusted === false || isSyntheticKeyEcho(evt);
 
-// The key that closed the settings panel (Back, Escape, an Enter, the menu
-// key) is swallowed until it is released: a held Back keeps repeating, and
-// once the panel's own handler is gone the repeats would reach YouTube as a
-// page back. heldKey is the trusted key currently down (by keyOf()), so
-// showOptionsPanel(false) knows which one closed it. Keys this mod sends
-// itself pass (play/pause sends Back).
+// The key that closed the settings panel is swallowed until it is released: a
+// held Back repeats, and with the panel's own handler gone YouTube would take
+// the repeats as a page back. heldKey is the trusted key that is down (by
+// keyOf()), so showOptionsPanel(false) knows which one it was. Keys the app
+// sends itself pass (play/pause sends Back).
 let heldKey = null;
 let swallowedKey = null;
 let swallowTimer = null;
@@ -2069,12 +2021,11 @@ const eventHandler = (evt) => {
   const code = evt.keyCode || evt.charCode;
   const keyColor = getKeyColor(code);
 
-  // FAST FAIL: If typing in a native text box, let standard characters (like 0-9) pass through instantly
+  // What is typed into a text box goes to it, the digits too.
   if (!keyColor && isTextBox(evt.target)) {
     return true;
   }
 
-  // Identify Key (Name)
   let keyName = keyColor;
   const isNumberKey = evt.type === 'keydown' && evt.keyCode >= 48 && evt.keyCode <= 57;
 
@@ -2110,7 +2061,6 @@ const eventHandler = (evt) => {
     colourDown = null;
   }
 
-  // Get Action
   const held = holdCache[keyName] || 'none';
   // A key that opens the settings when held, or on other pages than this one, closes them with one press.
   const closes = optionsPanelVisible && [shortcutCache, outsideCache, holdCache].some((cache) => cache[keyName] === 'config_menu');
@@ -2151,23 +2101,21 @@ const eventHandler = (evt) => {
     return false;
   }
 
-  // Release the key instantly if the action's required scope doesn't match the page
+  // An action that does not work on this page leaves the key to YouTube.
   if (!canRunHere(action)) return true;
 
-  // A bound key, from here on the mod's, reaches no other listener on window
-  // either: YouTube's sits there too, after this one, and stopPropagation()
-  // in the branches below does not keep it from a listener on the same
-  // target. Held, pressed again within the debounce or with the settings
-  // panel open, alike.
+  // From here on the key is the app's and reaches no other listener on window:
+  // YouTube's is there too, after this one, and stopPropagation() in the
+  // branches below does not keep it from a listener on the same target.
   evt.stopImmediatePropagation();
 
   // --- Proceed to Debounce and Execution ---
 
   const isBurstAction = action === 'seek_15_fwd' || action === 'seek_15_back';
 
-  // A held bound key: its repeats are one press and never reach YouTube (a
-  // held digit would jump the video to a percentage). The seeks batch their
-  // presses, repeats included, so a held seek key keeps seeking.
+  // A held bound key: its repeats are one press and never reach YouTube (a held
+  // digit would jump the video to a percentage). The seeks add their presses
+  // up, so a held seek key keeps seeking.
   if (keyRepeats && !isBurstAction) {
     evt.preventDefault();
     evt.stopPropagation();
@@ -2193,63 +2141,29 @@ const eventHandler = (evt) => {
   return false;
 };
 
-// window, not document, and in the capture phase. YouTube's own key handler
-// sits on window capture and calls stopPropagation for the colour keys it
-// claims - yellow routes to search - so a document-capture listener never saw
-// a trusted yellow keydown at all. The userScript runs before YouTube's app
-// code, so registering here first resolves our binding before theirs. Keys
-// with no binding return without preventDefault and propagate as before.
-// A list's keys: after the held-key tracking above (a key that closes the
-// list is held back with it), before the shortcuts and YouTube.
+// On window and in the capture phase, not on document: YouTube's key handler
+// sits on window's capture and stops the colour keys it claims (Yellow opens
+// the search). This script runs before YouTube's, so its bindings come first; a
+// key with no binding goes on. A list's keys come after the held-key tracking
+// above, as the key that closes the list is held back by it, and before the
+// shortcuts.
 window.addEventListener('keydown', handleListKey, true);
 window.addEventListener('keyup', handleListKey, true);
 window.addEventListener('keydown', eventHandler, true);
 
 // --- Initialization & CSS Injection ---
 
-// YouTube TV's minified CSS (2026-12) leaves some backdrops grey in OLED-Care.
-// Keep the original direction, stops and fallback order, with the grey stops
-// replaced by black. A stop is [position, black alpha or literal CSS colour].
-// An empty position uses the gradient's implicit stop position.
+// YouTube's own CSS leaves some backdrops grey in OLED care: here are its
+// gradients with the grey stops made black. Its -webkit- forms are left out, as
+// every engine from Chromium 38 on takes the standard one. A stop is [position,
+// black's alpha or a CSS colour]; with an empty position it is where the
+// gradient puts it.
 function oledGradientCss() {
-  const directions = {
-    'to right': ['left', 'left top,right top'],
-    'to bottom': ['top', 'left top,left bottom'],
-    '180deg': ['top', 'left top,left bottom'],
-    'to left': ['right', 'right top,left top'],
-    '270deg': ['right', 'right top,left top'],
-    'to top': ['bottom', 'left bottom,left top'],
-    '0deg': ['bottom', 'left bottom,left top']
-  };
   const stopColor = (color) => /^[.\d]+$/.test(color) ? `rgba(0,0,0,${color})` : color;
   const cssStops = (stops) => stops.map(([position, color]) =>
     position ? `${stopColor(color)} ${position}` : stopColor(color)).join(',');
-
-  function linear(direction, stops) {
-    const [side, points] = directions[direction];
-    const webkitStops = stops.map(([position, value], i) => {
-      const color = stopColor(value);
-      if (i === 0 && (position === '0' || !position)) return `from(${color})`;
-      if (i === stops.length - 1 && (position === '100%' || !position)) return `to(${color})`;
-      return position ? `color-stop(${position},${color})` : `color-stop(${color})`;
-    }).join(',');
-    const values = cssStops(stops);
-    return {
-      legacy: `-webkit-gradient(linear,${points},${webkitStops})`,
-      prefixed: `-webkit-linear-gradient(${side},${values})`,
-      standard: `linear-gradient(${direction},${values})`
-    };
-  }
-
-  function radial(size, position, stops) {
-    const values = cssStops(stops);
-    const standard = `radial-gradient(${size} at ${position},${values})`;
-    return {
-      legacy: standard,
-      prefixed: `-webkit-radial-gradient(${position},${size},${values})`,
-      standard
-    };
-  }
+  const linear = (direction, stops) => `linear-gradient(${direction},${cssStops(stops)})`;
+  const radial = (size, position, stops) => `radial-gradient(${size} at ${position},${cssStops(stops)})`;
 
   const transparentToBlack = [['', 'transparent'], ['', '#000']];
   const steepBannerFade = [
@@ -2328,8 +2242,7 @@ function oledGradientCss() {
   const translucentBannerFade = [['59.02%', '1'], ['72.55%', '.5'], ['100%', '.1']];
   const spotlightFade = [['0', '0'], ['100%', '#000']];
 
-  // Keep the prefixed and standard forms where YouTube omitted -webkit-gradient.
-  // Entries may have several layers that need the corresponding syntax together.
+  // [selectors, the layers of their background].
   const gradients = [
     [['.md0WFc:before'], [linear('to right', transparentToBlack)]],
     [
@@ -2444,8 +2357,8 @@ function oledGradientCss() {
         radial('180.27% 259.62%', '100% -12.96%', bannerCornerFade)
       ]
     ],
-    [['.Vdm04.KWY3Me:before'], [radial('67.97% 120.83%', '22.81% 33.89%', spotlightFade)], false],
-    [['.Vdm04.KWY3Me.dhkBlb:before'], [radial('67.97% 120.83%', '77.19% 33.89%', spotlightFade)], false],
+    [['.Vdm04.KWY3Me:before'], [radial('67.97% 120.83%', '22.81% 33.89%', spotlightFade)]],
+    [['.Vdm04.KWY3Me.dhkBlb:before'], [radial('67.97% 120.83%', '77.19% 33.89%', spotlightFade)]],
     [
       [
         '.Vdm04.IFZMkd:before',
@@ -2491,7 +2404,7 @@ function oledGradientCss() {
       ]
     ],
     [['.YHA8m', '.hsdF6b', '.RYo6Fb .hsdF6b'], [linear('to left', transparentToBlack)]],
-    [['.IVkfVe'], [linear('to bottom', [['', '#212121'], ['', '#000']])], false],
+    [['.IVkfVe'], [linear('to bottom', [['', '#212121'], ['', '#000']])]],
     [['.Cy4KMb'], [linear('to right', [['', 'transparent'], ['50%', '#000'], ['', 'transparent']])]],
     [
       ['.mEwOgb .YagQS.G9vpyc .iBziif', '.mEwOgb .uhVihf .k9yTyc'],
@@ -2513,7 +2426,7 @@ function oledGradientCss() {
           ['0', '#0b0b0b'], ['30%', '#0b0b0b'], ['65%', '#010101'],
           ['75%', '#000'], ['100%', '#000']
         ])
-      ], false
+      ]
     ],
     [['.app-quality-root .uEOtr'], [linear('to top', [['12.75rem', '#000'], ['12.75rem', 'transparent']])]],
     [
@@ -2535,13 +2448,8 @@ function oledGradientCss() {
 
   const underOledCare = (selectors) => selectors.map((sel) => `html.oled-theme-active ${sel}`).join(',\n');
   const rules = [];
-  for (const [selectors, layers, includeLegacy = true] of gradients) {
-    const under = underOledCare(selectors);
-    const variants = includeLegacy ? ['legacy', 'prefixed', 'standard'] : ['prefixed', 'standard'];
-    for (const variant of variants) {
-      const images = layers.map((layer) => layer[variant]).join(',');
-      rules.push(`${under} { background-image: ${images} !important; }`);
-    }
+  for (const [selectors, layers] of gradients) {
+    rules.push(`${underOledCare(selectors)} { background-image: ${layers.join(',')} !important; }`);
   }
 
   // Shorts tile fade and opaque fills under scrolled channel rows and posts.
@@ -2567,38 +2475,19 @@ function oledGradientCss() {
   return rules.join('\n');
 }
 
-function initGlobalStyles() {
-  // Static stylesheet — written once, never rebuilt. Toggling a class on the
-  // <html> element activates/deactivates each section. We use documentElement
-  // rather than body because YouTube's leanback app rewrites body.className
-  // on tab navigation (Home → Gaming, etc.) and would wipe our toggles.
-  // .foxtended-hide-controls stays on body because it's owned by play/pause logic,
-  // not config — YouTube never touches it.
-  const style = createElement('style');
-  style.textContent = `
-        html.foxtended-oled-blackout .webOs-watch { display: none !important; }
-        html.foxtended-audio-only video { visibility: hidden !important; }
+let globalStyle = null;
+let oledStyle = null;
 
-        html.foxtended-hide-logo ytlr-redux-connect-ytlr-logo-entity,
-        html.foxtended-hide-logo ytlr-logo-entity { visibility: hidden !important; }
-
-        body.foxtended-hide-controls .GLc3cc,
-        body.foxtended-hide-controls .webOs-watch,
-        body.foxtended-hide-controls .ytLrWatchDefaultShadow,
-        body.foxtended-hide-controls [idomkey='shadow'],
-        body.foxtended-hide-controls .ytLrWatchDefault2025Shadow { opacity: 0 !important; }
-
-        /* OLED-care mode — written once, toggled by html.oled-theme-active.
-           Gated on <html> rather than <body> because YouTube's leanback app
-           rewrites body.className on tab navigation and panel dialogs, which
-           would wipe a body-class gate and silently disable these rules.
-           Same reason foxtended-hide-logo / foxtended-remove-borders
-           already live on documentElement.
-
-           The shelf backdrop's opacity is a rule of its own in
-           <style id="foxtended-oled-opacity"> (syncOledShelfOpacity), so a
-           videoShelfOpacity slider tick never rebuilds this block; the
-           conditional rules sit under html.oled-transparent-shelf. */
+/**
+ * OLED care's rules, put in the page the first time the mode is on. Switched by
+ * html.oled-theme-active, not by a class on <body>, as YouTube rewrites
+ * body.className. The shelf backdrop's opacity is a rule of its own
+ * (syncOledShelfOpacity), so that a change of it does not rebuild these.
+ */
+function addOledStyles() {
+  if (oledStyle) return;
+  oledStyle = createElement('style');
+  oledStyle.textContent = `
         html.oled-theme-active #container,
         html.oled-theme-active .ytLrGuideResponseMask,
         html.oled-theme-active .geClSe,
@@ -2620,13 +2509,35 @@ function initGlobalStyles() {
 
         /* OLED-Care gradients and fills from YouTube TV */
         ${oledGradientCss()}
+    `;
+  // Before the global rules, not at the end: of two equal rules the later one
+  // counts, and Remove Black Text Boxes has some for the same elements.
+  globalStyle.insertAdjacentElement('beforebegin', oledStyle);
+}
 
-        /* The .app-quality-root rules below restyle YouTube's low-memory
-           black boxes. With Remove Black Text Boxes on (app-quality-fix.js)
-           the class is off <body> and the boxes are gone, so they apply only
-           with it off. */
+function initGlobalStyles() {
+  // Written once: a class on <html> switches each section on. Not on <body>, as
+  // YouTube rewrites body.className; only .foxtended-hide-controls, which
+  // play/pause sets for a moment, is there.
+  globalStyle = createElement('style');
+  globalStyle.textContent = `
+        html.foxtended-oled-blackout .webOs-watch { display: none !important; }
+        html.foxtended-audio-only video { visibility: hidden !important; }
+
+        html.foxtended-hide-logo ytlr-redux-connect-ytlr-logo-entity,
+        html.foxtended-hide-logo ytlr-logo-entity { visibility: hidden !important; }
+
+        body.foxtended-hide-controls .GLc3cc,
+        body.foxtended-hide-controls .webOs-watch,
+        body.foxtended-hide-controls .ytLrWatchDefaultShadow,
+        body.foxtended-hide-controls [idomkey='shadow'],
+        body.foxtended-hide-controls .ytLrWatchDefault2025Shadow { opacity: 0 !important; }
+
+        /* YouTube's low-memory black boxes. With Remove Black Text Boxes on,
+           app-quality-fix.js takes .app-quality-root off <body>, so the
+           rules for it apply only with it off. */
         /* Titles over more than one line: less space around each line in
-           those boxes. Always on, no setting (it was Fix Multiline Titles). */
+           those boxes. */
         .app-quality-root .SK1srf .WVWtef,
         .app-quality-root .SK1srf .niS3yd {
             padding-bottom: 0.37vh !important;
@@ -2658,10 +2569,9 @@ function initGlobalStyles() {
             background-color: transparent !important;
         }
         html.foxtended-remove-borders .ltewod.BZ345e { background-color: #f1f1f1 !important; }
-        /* The player's left (channel, description, subscribe) and middle (previous,
-           next) buttons: YouTube draws them itself, solid in memory saving and
-           faintly white without it. A focused one turns into .lu66D.zylon-focus,
-           its white highlight, and is left alone. (#158) */
+        /* The player's left (channel, description, subscribe) and middle
+           (previous, next) buttons, which YouTube draws itself. A focused one
+           has its white highlight (.zylon-focus) and is left alone. */
         html.foxtended-remove-borders ytlr-player-actions-container yt-button-container.CgA6bd.UMztjd:not(.zylon-focus),
         html.foxtended-remove-borders .MIiKQd.CgA6bd,
         html.foxtended-remove-borders .clJQEe,
@@ -2684,10 +2594,10 @@ function initGlobalStyles() {
         }
         body .ytLrWatchDefault2025Shadow { background-color: rgba(11, 11, 11, 0.5) !important; }
 
-        /* Disable Animations. Scoped to YouTube's own app root, so the settings
-           panel, notifications and the clock (all on <body>) keep theirs.
-           Near-zero durations rather than "none": a transitionend or
-           animationend that YouTube waits for still fires, just at once.
+        /* Disable Animations. Only inside YouTube's own app root: the
+           settings panel, notifications and the clock (all on <body>) keep
+           theirs. Near-zero durations rather than "none", so that a
+           transitionend or animationend YouTube waits for still fires.
            Chrome 38 (webOS 3) only knows the -webkit- animation properties. */
         html.foxtended-no-animations ytlr-app,
         html.foxtended-no-animations ytlr-app *,
@@ -2710,7 +2620,7 @@ function initGlobalStyles() {
            under the player keeps its grey skeleton tiles up for good. */
         html.foxtended-hide-recommended ytlr-pivot ytlr-ghost-surface { display: none !important; }
     `;
-  document.head.appendChild(style);
+  document.head.appendChild(globalStyle);
 
   const syncClass = (cls, key) => document.documentElement.classList.toggle(cls, !!configRead(key));
   const CLASS_KEYS = {
@@ -2740,9 +2650,8 @@ function currentLogoVariant() {
         : 'logo-blue';
 }
 
-// The shelf backdrop's opacity, written as a rule of its own rather than a CSS
-// custom property: Chromium 38 (webOS 3) has no var() and dropped the whole
-// declaration, leaving the shelf un-blacked. From mirijanristic's fork.
+// The shelf backdrop's opacity, written as a rule of its own: Chromium 38
+// (webOS 3) has no var() for a CSS custom property. From mirijanristic's fork.
 function syncOledShelfOpacity() {
   const opacityVal = configRead('videoShelfOpacity');
   let style = document.getElementById('foxtended-oled-opacity');
@@ -2756,11 +2665,10 @@ function syncOledShelfOpacity() {
 }
 
 function applyOledMode(enabled) {
-  // All the OLED rules now live in initGlobalStyles() as static CSS gated by
-  // html.oled-theme-active. We toggle on documentElement (not body) because
-  // YouTube rewrites body.className on navigation/panel transitions — a body
-  // gate would silently drop OLED whenever YT touched the class string.
+  // The OLED rules (addOledStyles) hang on a class on <html>, not on <body>:
+  // YouTube rewrites body.className as pages and panels change.
   setNotificationOled(enabled);
+  if (enabled) addOledStyles();
 
   document.documentElement.classList.toggle('oled-theme-active', !!enabled);
   if (enabled) syncOledShelfOpacity();
@@ -2775,9 +2683,8 @@ function applyTheme(theme) {
 }
 
 // The key that opens the settings panel, one that does so on Home first. With
-// none bound (the viewer gave the menu key another action), Green opens it
-// again; `announce` says so in a toast. Runs at start and whenever the panel
-// closes, so a binding changed in the panel takes effect without a restart.
+// none bound Green opens it again, and `announce` says so in a message. Runs at
+// the start and whenever the panel closes.
 function ensureMenuKey(announce) {
   const key = shortcutKeys.find(k => pressOutside(k) === 'config_menu') || shortcutKeys.find(k => shortcutCache[k] === 'config_menu');
   if (key) return key;
@@ -2798,13 +2705,11 @@ initLogoStyle();
 initMathLetters();
 initPlaybackSpeed();
 
-// Initial apply (will skip UI elements if they don't exist yet, but handle global styles)
 applyOledMode(configRead('enableOledCareMode'));
 configAddChangeListener('enableOledCareMode', (evt) => applyOledMode(evt.detail.newValue));
 
-// The Fox theme is this app's default. An install that already stored the
-// old default (blue) is moved to it once; after that the choice is the
-// viewer's.
+// The Fox theme is the default. An install that has the old default (blue)
+// stored is moved to it once; after that the choice is the viewer's.
 if (!configRead('foxThemeApplied')) {
   configWrite('foxThemeApplied', true);
   if (configRead('uiTheme') === 'blue-force-field') configWrite('uiTheme', 'fox');
@@ -2825,17 +2730,16 @@ function syncTrackingBlock() {
 configAddChangeListener('enableTrackingBlock', syncTrackingBlock);
 
 configAddChangeListener('videoShelfOpacity', () => {
-  // Cheap update — rewrites the one-rule opacity <style> and toggles the
-  // transparent-shelf class. No rebuild of the global stylesheet.
+  // Only the opacity's own rule and its class: the other OLED rules stay.
   if (configRead('enableOledCareMode')) syncOledShelfOpacity();
 });
 
 // --- UI Brightness ---
 //
 // A dark layer over the browse UI (home, search, channels...), never over the
-// watch page or Shorts, so the video itself is not dimmed. It lets every
-// pointer event through, and it sits under the settings panel, notifications,
-// the clock and the pointer button (ui.css), so only YouTube's own UI dims.
+// watch page or Shorts, so that the video is not dimmed. It lets every pointer
+// event through and sits under the settings panel, the notifications, the clock
+// and the pointer button (ui.css).
 let dimOverlay = null;
 function syncUiBrightness() {
   const brightness = Number(configRead('uiBrightness')) || 100;
@@ -2857,14 +2761,10 @@ window.addEventListener('foxtended-page-update', syncUiBrightness);
 
 // --- Settings button for the Magic Remote pointer ---
 //
-// Remotes with no colour buttons (the LG MR26, NicholasBly/youtube-webos#189)
-// had no way into the panel. A fox button in the top-right corner (the logo
-// and colours of the current theme, see syncPointerButtonTheme) shows while
-// the pointer is in use - on a real move, never on its own - and fades a few
-// seconds after the last one, or as soon as webOS hides the pointer. A click
-// opens the settings. It is a plain <div> with no tabindex (tabIndex
-// -1) and takes no focus on click, so neither D-pad navigation nor YouTube's
-// focus model can ever land on it.
+// A way into the settings for remotes with no colour buttons (the LG MR26): a
+// button in the top-right corner, shown while the pointer moves and a few
+// seconds after. It has no tabindex and takes no focus on a click, so the
+// arrows and YouTube's focus never land on it.
 const POINTER_BUTTON_HIDE_MS = 4000;
 let pointerButtonTimer = 0;
 let lastPointerX = -1;
@@ -2897,8 +2797,8 @@ function createPointerButton() {
   return btn;
 }
 
-// The button follows the panel's theme: the same logo variant as the panel
-// heading, and a class per variant for the ring and hover colours in ui.css.
+// The button follows the theme: its logo, and a class per variant for the ring
+// and hover colours in ui.css.
 function syncPointerButtonTheme() {
   if (!pointerButton) return;
   const variant = currentLogoVariant();
@@ -2947,11 +2847,9 @@ onWebClientRefused(() => showNotification('YouTube refused the AI label and Most
 syncUiBrightness();
 syncTrackingBlock();
 
-// Startup hint. It used to fire a fixed 2s after the script loaded and stay
-// 3s, so on a TV still showing the splash or the account picker it came and
-// went unseen. Wait instead until YouTube shows a real page (a
-// WEB_PAGE_TYPE_* class on <body> that is not the account selector), then
-// show it a little longer. Gives up waiting after 30s and shows it anyway.
+// The hint at the start, which key opens the settings. It waits until YouTube
+// shows a real page (a WEB_PAGE_TYPE_* class on <body> that is not the account
+// selector), but no longer than 30 s.
 (function showStartupHint() {
   const startedAt = Date.now();
   const pageReady = () => {

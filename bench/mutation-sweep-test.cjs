@@ -1,10 +1,9 @@
 /**
- * The mutation sweep's parallel test run (bench/mutation-sweep-run.cjs),
- * driven with stand-in child processes whose errors and exits the test
- * decides: it settles once, only after every child has exited, with the
- * first failure or null; and a process that cannot start rejects, also after
- * a failure and when two cannot start; a child past the deadline is stopped
- * and is the failure; cancel() stops the run and rejects.
+ * The mutation sweep's parallel test run (bench/mutation-sweep-run.cjs), with
+ * stand-in child processes the test ends itself. It settles once, after every
+ * child has exited, with the first failure or null; a child past the deadline
+ * is stopped and is the failure; it rejects when a process cannot start, and on
+ * cancel().
  *
  * Usage: node bench/mutation-sweep-test.cjs
  */
@@ -16,10 +15,9 @@ const FAIL_LINE = /^FAIL/;
 const { t, run } = createReporter();
 const tick = () => new Promise((r) => setImmediate(r));
 
-// Stand-in children, by test name: each records kill() and is ended by the
-// test. As Node's: a started child has a pid; one that could not start has
-// none and emits 'error', then 'close'; a running one can emit 'error' (a
-// failed kill()) and still runs until its 'close'.
+// Stand-in children, by test name, each ended by the test. As in Node, one that
+// could not start has no pid and emits 'error', then 'close'; a running one can
+// emit 'error' (a failed kill()) and runs on until its 'close'.
 function harness() {
   const children = {};
   let pid = 1000;
@@ -231,9 +229,8 @@ run(async () => {
   }
 
   // ---- Every mutant still finds its line ----
-  // The sweep skips a mutant whose `from` is not in its file exactly once,
-  // and a skipped one is counted neither killed nor survived: a change to the
-  // source that moves the text away must move the mutant along.
+  // The sweep skips a mutant whose `from` is not in its file exactly once, so a
+  // change to the source that moves the text must move the mutant along.
   {
     const fs = require('fs');
     const path = require('path');

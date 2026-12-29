@@ -243,7 +243,9 @@ If you test on your own TV with DevTools (`npm run inspect`):
   checks for it.
 - **Settings.** A new setting gets its default in `config.js`, a row in the panel, a line in the README's
   settings list and a CHANGELOG entry. Names use `foxtended`, never `ytaf`.
-- **Comments** explain why, not what. Keep them true when the code changes.
+- **Comments** say what the code does, in a sentence or two, with a short reason where it would otherwise look
+  wrong. Test results, measurements, dates and TV models go into the pull request, not into the code. Keep
+  comments true when the code changes.
 - **No new dependencies** for something a few lines can do. The package runs on 1 GB TVs.
 
 ### Settled decisions
@@ -264,7 +266,7 @@ Please don't send pull requests that undo these; they were tried or decided for 
 
 1. **Fork, branch from `main`**, one topic per branch. Keep it rebased or merged with `main`.
 2. **Commit messages in English**: a short subject line, then a body that says what was wrong and why the change
-   fixes it. Put measurements and test results in the body or the pull request: they outlive local notes.
+   fixes it. Put measurements and test results in the pull request: they outlive local notes.
 3. **Open it as a draft** while you still work on it; mark it ready when it is done, tested and CI is green.
 4. **The description** says:
    - what was wrong or missing, and `Fixes #N` for the issue;

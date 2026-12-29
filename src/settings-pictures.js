@@ -1,8 +1,8 @@
 /**
- * The drawings beside the settings: a small TV picture that shows what the
- * chosen row does. `picture(key, scene, look)` returns markup (markup.js).
- * `look` is how the screen sees the settings, a choice that is only being
- * looked at included: get(key), text(key), colour(key), and the logo's address.
+ * The drawings beside the settings: a small TV picture of what the chosen row
+ * does. `picture(key, scene, look)` returns markup (markup.js). `look` gives
+ * the settings as the screen sees them, a choice only being looked at included:
+ * get(key), text(key), colour(key), and the logo's address.
  */
 import { escapeText } from './markup.js';
 import { configGetDesc, otherKeys } from './config.js';

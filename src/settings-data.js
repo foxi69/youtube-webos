@@ -1,8 +1,7 @@
 /**
- * What the settings screen shows (settings-panel.js draws it): the topics, the
- * rows of each with their explanation, the choices of a setting and what a
- * setting needs first. The names of the settings and of the choices are in
- * config.js.
+ * What the settings screen shows (settings-panel.js draws it): the topics,
+ * their rows with an explanation each, the choices of a setting and what it
+ * needs first. The names are in config.js.
  */
 import {
   aiVideoModes, clockBackgroundModes, clockHourModes, clockModes, configGetDefault, configRead, dearrowThumbnailFallbacks,
@@ -23,12 +22,12 @@ import { isWebOS25, simulatorMode } from './webos-utils.js';
 
 /**
  * The topics. A row is a heading (a string) or [key, explanation, when it
- * applies (at once if left out)]. A key that starts with @ is no setting: the
- * row does something, or lists something (settings-panel.js and about.js).
- * `scene` picks the drawing (settings-pictures.js); with `picture` it stands
- * beside the rows, else it shows only beside the choices of one.
+ * applies (at once if left out)]; a key that starts with @ is no setting, but a
+ * row that does or lists something. `scene` picks the drawing
+ * (settings-pictures.js), which stands beside the rows with `picture`, else
+ * only beside the choices of one.
  */
-export const TOPICS = [
+const written = () => [
   {
     name: 'Home feed', scene: 'feed', picture: true, rows: [
       'Hide from the feed',
@@ -251,18 +250,23 @@ export const TOPICS = [
   }
 ];
 
-/** The row of a setting, with the scene of the topic it belongs to as its last item. */
-const rowOf = {};
-TOPICS.forEach((topic) => {
-  topic.rows = topic.rows.filter((row) => typeof row === 'string' || offered(row[0]));
-  topic.rows.forEach((row) => { if (typeof row !== 'string') rowOf[row[0]] = { key: row[0], text: row[1], when: row[2] || '', scene: topic.scene }; });
-});
-TOPICS.unshift({
-  name: 'Overview', scene: 'look',
-  rows: ['Used most', ['enableAdBlock'], ['enableSponsorBlock'], ['removeGlobalShorts'], ['forceQuality'],
-    'For this TV', ['enableOledCareMode'], ['uiTheme']]
-});
-TOPICS.forEach((topic) => { topic.rows = topic.rows.map((row) => (typeof row === 'string' ? row : rowOf[row[0]])); });
+/** The topics as the screen uses them. Made when it is first opened: the start of the app needs none of this. */
+export function makeTopics() {
+  const topics = written();
+  // The row of a setting, with the scene of the topic it belongs to as its last item.
+  const rowOf = {};
+  topics.forEach((topic) => {
+    topic.rows = topic.rows.filter((row) => typeof row === 'string' || offered(row[0]));
+    topic.rows.forEach((row) => { if (typeof row !== 'string') rowOf[row[0]] = { key: row[0], text: row[1], when: row[2] || '', scene: topic.scene }; });
+  });
+  topics.unshift({
+    name: 'Overview', scene: 'look',
+    rows: ['Used most', ['enableAdBlock'], ['enableSponsorBlock'], ['removeGlobalShorts'], ['forceQuality'],
+      'For this TV', ['enableOledCareMode'], ['uiTheme']]
+  });
+  topics.forEach((topic) => { topic.rows = topic.rows.map((row) => (typeof row === 'string' ? row : rowOf[row[0]])); });
+  return topics;
+}
 
 /** Whether this TV has any use for the setting. */
 function offered(key) {

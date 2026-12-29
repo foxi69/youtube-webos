@@ -1,8 +1,7 @@
-// webpack loader: a stylesheet, already through postcss-loader, as a module
-// that hands its text to src/styles.js, which puts every stylesheet of the
-// bundle into the page as one <style>, written once. A url() to a file next to
-// the stylesheet becomes an import of it (the PNG rule inlines it as a data
-// URI), as css-loader did. (From mirijanristic's fork.)
+// webpack loader: makes a stylesheet, already through postcss-loader, a module
+// that hands its text to src/styles.js, which puts all of them into the page as
+// one <style>. A url() to a file next to the stylesheet becomes an import of
+// it, inlined as a data URI. From mirijanristic's fork.
 'use strict';
 
 const path = require('path');
@@ -34,7 +33,7 @@ module.exports = function cssCollectLoader(css) {
       const name = `cssUrl${imports.length - 1}`;
       const request = url.charAt(0) === '.' ? url : './' + url;
       imports.push(`import ${name} from ${JSON.stringify(request)};`);
-      // Unquoted, as css-loader wrote it: a data URI needs no quotes.
+      // Unquoted: a data URI needs no quotes.
       parts.push(JSON.stringify(css.slice(last, match.index) + 'url('), name, '")"');
       last = match.index + match[0].length;
     }

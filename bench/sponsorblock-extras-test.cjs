@@ -20,9 +20,8 @@ stepTime();
 const boot = (cfg, segments, opts = {}) => {
   if (opts.consoleErrors === undefined) opts.consoleErrors = false;
   if (!('author' in opts)) opts.author = 'Some Channel';
-  // opts.refuse: keys localStorage refuses to store (quota); opts.refused counts the refusals.
-  // Refused by setItem and by assignment alike (the app writes both ways), as
-  // settings-backup-test's stand-in does.
+  // opts.refuse: keys localStorage refuses to store (quota), by setItem and by assignment
+  // alike, as the app writes both ways; opts.refused counts the refusals.
   if (opts.refuse) {
     const before = opts.beforeEval;
     opts.beforeEval = (win) => {
@@ -187,7 +186,7 @@ run(async () => {
   }
 
   // ---- Undo with Blue, the time saved ----
-  // The page's clock stands still unless moved: the 8 s window cannot run out on a slow machine.
+  // The page's clock stands still unless moved, so the 8 s window cannot run out by itself.
   {
     const clock = {};
     // Earlier runs saved 100 s in 4 skips: this one's is added to them.
@@ -208,6 +207,26 @@ run(async () => {
       Math.abs(stored(env.win).sbTimeSaved - 100) < 1e-9 && stored(env.win).sbSkipCount === 4,
       JSON.stringify([stored(env.win).sbTimeSaved, stored(env.win).sbSkipCount]));
     t(n('report off: nothing is sent'), env.reported.length === 0, env.reported.join());
+  }
+  // The settings open over a video that plays on: what a skip changes is seen in them.
+  {
+    const env = await boot({ sbTimeSaved: 100, sbSkipCount: 4 }, [seg('sponsor', 30, 60)]);
+    env.win.foxtended_showOptionsPanel(true);
+    const row = () => env.win.document.querySelector('.row[data-key="@saved"] .tip');
+    for (const topic of env.win.document.querySelectorAll('.cat')) if (!row()) topic.click();
+    const main = env.win.document.querySelector('.main');
+    let drawings = 0;
+    const settle = async (act) => {
+      await act();
+      await wait(50);
+      const said = `${row().textContent} after ${drawings}`;
+      drawings = 0;
+      return said;
+    };
+    Object.defineProperty(main, 'className', { configurable: true, get: () => 'main', set: () => { drawings++; } });
+    const first = await settle(() => { });
+    const then = await settle(() => env.playTo(30.2));
+    t(n('the time saved in the open settings follows a skip, in one drawing'), first === '1 min 40 s after 0' && then === '2 min 10 s after 1', `${first}, ${then}`);
   }
   // Pressed twice because the TV did not answer, both read together: done once.
   // The second would go on to the highlight, as a press a moment later does.
@@ -292,9 +311,9 @@ run(async () => {
     // Refused before the read too: the restore's own refusal is one more.
     const refusedBefore = opts.refused || 0;
     release();
-    // The restore over: its journal has the account's counts taken out (they
-    // are in the account's copy) and keeps the shared ones. Before it, the
-    // journal from the skip would pass the check below with no restore at all.
+    // The restore is over once its journal has the account's counts taken out
+    // (they are in the account's copy): before that, the check below would pass
+    // with no restore at all.
     const journal = () => { try { return JSON.parse(env.win.localStorage.getItem('foxtended-settings-changed')); } catch { return null; } };
     const settled = await until(() => {
       const j = journal();
@@ -315,10 +334,9 @@ run(async () => {
       JSON.stringify([stored(next.win).sbTimeSaved, stored(next.win).sbSkipCount]));
   }
   {
-    // Separate settings on in the copy, a skip before the read, and both the
-    // shared record and the account's refused by localStorage, while the copy
-    // aborts its writes: the account's merged totals are nowhere stored, so
-    // the skip stays in the journal and the next start adds it once.
+    // Separate settings on in the copy and a skip before the read; localStorage
+    // refuses both records and the copy aborts its writes: the skip stays in
+    // the journal, and the next start adds it once.
     const clock = {};
     let release;
     const gate = new Promise((r) => { release = r; });
@@ -354,10 +372,10 @@ run(async () => {
   }
   {
     // Two owners of one account: a skip with no account loaded, then Separate
-    // Settings switched on and a skip in the account, both before the read.
-    // The recovery's first write of the account's record is refused, the
-    // second (with both merged) stored; the shared record stays refused and
-    // the copy aborts. The next start has each skip once.
+    // Settings switched on and a skip in the account, both before the read. The
+    // first merge into the account's record is refused, the second (with both
+    // skips) stored; the shared record and the copy refuse theirs. The next
+    // start has each skip once.
     const clock = {};
     let release;
     const gate = new Promise((r) => { release = r; });
@@ -368,10 +386,10 @@ run(async () => {
     ]);
     const storage = { 'yt.leanback.default::last-identity-used': JSON.stringify({ data: { accountId: 'abc' } }) };
     const idb = { gate, abortWrites: true };
-    // After the release, the account's record is written twice: back from the
-    // copy (it was written from the defaults before the read), then with the
-    // first owner's merge (the copy's 4 skips and its 1). That one is refused,
-    // known by what it holds, not by its place among the writes.
+    // After the release the account's record is written twice: back from the
+    // copy, then with the first owner's merge (the copy's 4 skips and its 1).
+    // The merge is the one refused, known by what it holds, not by its place
+    // among the writes.
     const ctl = { armed: false, refusedProfile: 0 };
     const firstMerge = (value) => { try { return JSON.parse(value).sbSkipCount === 5; } catch { return false; } };
     const beforeEvaluate = (w) => {
@@ -420,9 +438,9 @@ run(async () => {
       own().sbSkipCount === 6 && Math.abs(own().sbTimeSaved - (100 + (60 - 30.2) + (80 - 70.2))) < 1e-9, JSON.stringify(own()));
   }
   {
-    // Its control: the same, with the copy storing the account's merged
-    // record. The journal lets the skip go once it is there, and the next
-    // start (the copy's 129.8 s) does not add it again.
+    // Its control: the copy stores the account's merged record, so the journal
+    // lets the skip go and the next start (the copy's 129.8 s) does not add it
+    // again.
     const clock = {};
     let release;
     const gate = new Promise((r) => { release = r; });
@@ -455,10 +473,10 @@ run(async () => {
       Math.abs(own().sbTimeSaved - (100 + 60 - 30.2)) < 1e-9 && own().sbSkipCount === 5, JSON.stringify(own()));
   }
   for (const laterWrite of [false, true]) {
-    // The account's record survives in localStorage and refuses the merge, the
-    // copy takes it (129.8 s) and the journal lets the skip go: the next start
-    // takes the copy's, not the 100 s left behind. With a later write stored
-    // locally (the copy refusing that one), the local record is the newest.
+    // The account's record in localStorage refuses the merge and the copy takes
+    // it (129.8 s): the next start takes the copy's, not the 100 s left behind.
+    // With a later write stored locally and refused by the copy, the local
+    // record is the newest.
     const name = laterWrite ? 'stale record, written later' : 'stale record';
     const clock = {};
     let release;
@@ -515,10 +533,9 @@ run(async () => {
   }
   {
     // An earlier run marked the account's record as older than the copy. This
-    // one skips before the read and stores the merge (the copy's 100 s plus
-    // the skip) in localStorage; the shared record is still refused and the
-    // copy's write aborts. The local record is the newest now, so the mark
-    // goes and the next start keeps it, not the copy's older one.
+    // one skips before the read and stores the merge in localStorage, while the
+    // shared record is refused and the copy's write aborts: the mark goes, and
+    // the next start keeps the local record, not the copy's older one.
     const clock = {};
     let release;
     const gate = new Promise((r) => { release = r; });
@@ -620,9 +637,9 @@ run(async () => {
       Math.abs(rec(A).sbTimeSaved - (100 + 60 - 30.2)) < 1e-9 && rec(A).sbSkipCount === 5, JSON.stringify(rec(A)));
   }
   {
-    // The same while the copy is read: separate settings switched on in abc,
-    // a skip there, then a switch to xyz that waits for the read. The read
-    // loads xyz from none, and Blue still takes nothing back from it.
+    // The same while the copy is read: separate settings switched on in abc, a
+    // skip there, then a switch to xyz that waits for the read. Blue takes
+    // nothing back from xyz.
     const clock = {};
     let release;
     const gate = new Promise((r) => { release = r; });
@@ -654,8 +671,8 @@ run(async () => {
       changes[0].to === hashString('accountId=xyz'), JSON.stringify(changes));
     t(n('switch during the read: precondition: the skip went to abc’s totals'),
       await until(() => rec(A).sbSkipCount === 5, 2000), JSON.stringify(rec(A)));
-    // The panel stays open (it keeps Blue from the player), so the undo Blue
-    // runs is asked for directly; Blue reaching it is checked above.
+    // The panel stays open and keeps Blue from the player, so the undo is asked
+    // for directly.
     t(n('switch during the read: precondition: the skip can still be taken back by time and place'),
       !!env.sb() && !!env.sb().lastAutoSkip, JSON.stringify(env.sb() && env.sb().lastAutoSkip));
     const undone = env.sb().undoLastSkip();
@@ -703,9 +720,9 @@ run(async () => {
   }
 
   {
-    // Separate settings on, no account readable at the start (no restore): the
-    // skip goes to the shared totals. An existing account then loads (from
-    // none, not by a restore): Blue must not take the skip off its totals.
+    // Separate settings on, no account readable at the start: the skip goes to
+    // the shared totals. An account with a record of its own then loads: Blue
+    // must not take the skip off its totals.
     const A = 'foxtended-configuration::' + hashString('accountId=abc');
     const clock = {};
     const storage = { [A]: JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4 }) };
@@ -786,8 +803,7 @@ run(async () => {
   }
   {
     // The jump from the start made at 0.4 s: a segment nested at 0.1 to 0.25 s
-    // is behind the playhead, played and not crossed, so not reported. (The
-    // case above, a jump made at 0, reports both.)
+    // is behind the playhead, so it is not reported.
     const env = await boot({ sbReportSkips: true }, [seg('sponsor', 0, 60), seg('selfpromo', 0.1, 0.25)], { startAt: 0.4 });
     await wait(50);
     const uuids = env.reported.map((r) => r.split('UUID=')[1]).sort().join();
@@ -804,9 +820,9 @@ run(async () => {
     t(n(`report on: chain from ${from} s: reports what the jump crossed`), uuids === want, uuids);
   }
   {
-    // The same cut chain without reporting: the jump lands at the manual
-    // segment's start, which then offers its own skip. Blue within the 8 s
-    // takes the auto skip back (to 31 s), not the manual skip to 70 s.
+    // 30 to 40 and 40.1 to 60 chain, and the jump lands at the start of a
+    // manual segment, which then offers its own skip: Blue within the 8 s takes
+    // the auto skip back (to 31 s), not the manual skip to 70 s.
     const clock = {};
     const env = await boot({ sbMode_outro: 'manual_skip' },
       [seg('sponsor', 30, 40), seg('selfpromo', 40.1, 60), seg('outro', 40.1, 70)], { clock });
@@ -821,9 +837,8 @@ run(async () => {
       String(env.state.time));
   }
   {
-    // The same, with the Skip button clicked (the Magic Remote pointer): it
-    // says Skip, so it skips the manual segment to 70 s; only the key takes
-    // the auto skip back.
+    // The same with the Skip button clicked (the Magic Remote pointer): it says
+    // Skip, so it skips the manual segment, to 70 s.
     const clock = {};
     const env = await boot({ sbMode_outro: 'manual_skip' },
       [seg('sponsor', 30, 40), seg('selfpromo', 40.1, 60), seg('outro', 40.1, 70)], { clock });
@@ -912,9 +927,9 @@ run(async () => {
     t(n('undo, two segments: passing them ends it'), env.sb().undone === null);
   }
   {
-    // Two undos, each ending at its own landing point: A (30 to 60) undone,
-    // then B (25 to 30, stopped at A's start) undone. Past 30, B's ends while
-    // A's goes on: from 25 again, B is skipped and A still plays.
+    // Two undos, each ending at its own landing point: A (30 to 60), then B (25
+    // to 30). Past 30 B's ends while A's goes on: from 25 again B is skipped
+    // and A still plays.
     const clock = {};
     const env = await boot({}, [seg('sponsor', 30, 60), seg('selfpromo', 25, 30)], { clock });
     await env.playTo(30.2);
@@ -977,9 +992,8 @@ run(async () => {
     t(n('two undos: the first undone segment still plays'), env.state.time === 36, String(env.state.time));
   }
   {
-    // A combined skip undone; a refresh keeps its first segment and puts a
-    // longer one around it. Past that first segment, it no longer holds the
-    // new one's skip back.
+    // A combined skip undone, then a refresh puts a longer segment around its
+    // first one: past that first one the new segment is skipped.
     const clock = {};
     const env = await boot({}, [seg('sponsor', 30, 35), seg('selfpromo', 35.1, 60)], { clock });
     await env.playTo(30.2);
@@ -1056,9 +1070,9 @@ run(async () => {
   }
 
   {
-    // The channel not known yet, and the list emptied while the jump waits: it
-    // comes, from the change of the list itself. The channel's 1 s retry is
-    // held (not run), so it cannot be what makes the jump.
+    // The channel not known yet and the list emptied while the jump waits: the
+    // change of the list itself makes the jump (the channel's 1 s retry is
+    // held).
     const held = [];
     const opts = {
       author: '',
@@ -1149,9 +1163,7 @@ run(async () => {
   }
   {
     // The one before is not on the list, this one is: nothing is skipped, also once the player reports it.
-    // The retry's 1 s timer is held, not scheduled: the player's data
-    // changes while it waits, and the test runs it, so the rebuild it makes is
-    // seen, and a slow run cannot let it fire first.
+    // The retry's 1 s timer is held, and run by hand once the player's data has changed.
     const held = [];
     const opts = {
       videoId: 'zzzzzzzzzzz', author: 'Old Channel',
@@ -1477,8 +1489,8 @@ run(async () => {
     t(n('skip button: and it goes'), !button());
   }
   {
-    // As on the TV (webOS 25): the player's own element is 0 px high, and
-    // YouTube's <ytlr-player> around it has the player's size.
+    // The player's own element can be 0 px high (webOS 25): YouTube's
+    // <ytlr-player> around it has the player's size.
     const env = await boot({ sbMode_sponsor: 'manual_skip' }, [seg('sponsor', 30, 60)]);
     env.player.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1920, bottom: 0, width: 1920, height: 0 });
     const outer = env.win.document.createElement('ytlr-player');

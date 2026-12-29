@@ -1,8 +1,8 @@
 /**
- * Settings that only act while another is on are greyed out in the settings,
- * say what to do first, keep their own value and cannot be changed meanwhile;
- * they follow the other one at once (needOf in src/settings-data.js). Also:
- * every setting the app keeps has a row, or is one of those known to have none.
+ * Settings that only act while another is on (needOf in src/settings-data.js):
+ * while it is off they are greyed out, say what to do first and cannot be
+ * changed, and they keep their own value. Every setting the app keeps has a
+ * row, or is one of those known to have none.
  *
  *   node bench/settings-dependencies-test.cjs <bundle> [legacy|modern]
  */

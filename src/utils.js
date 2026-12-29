@@ -21,8 +21,8 @@ export const REMOTE_KEYS = {
   RED: { code: 403, key: 'Red', alt: [166] },
   GREEN: { code: 404, key: 'Green', alt: [172] },
   YELLOW: { code: 405, key: 'Yellow', alt: [170] },
-  // Secondary yellow keycode emitted by some webOS remotes alongside 405.
-  // Used by screensaver-fix.js to send both halves of the keep-alive burst.
+  // The second code some remotes send for Yellow, beside 405.
+  // screensaver-fix.js sends both.
   YELLOW_ALT: { code: 170, key: 'Yellow', charCode: 170 },
   BLUE: { code: 406, key: 'Blue', alt: [167, 191] }
 };
@@ -30,9 +30,7 @@ export const REMOTE_KEYS = {
 // Numeric keys 0-9 are mechanical: keyCode 48 + n.
 for (let i = 0; i <= 9; i++) REMOTE_KEYS[i] = { code: 48 + i, key: String(i) };
 
-// Single source of truth for color-key codes, including the alternate codes
-// emitted by some webOS remotes. ui.js consumes this instead of maintaining a
-// parallel table.
+// The colour of every colour-key code, with the other codes some remotes send.
 export const COLOR_CODE_MAP = new Map();
 for (const name of ['RED', 'GREEN', 'YELLOW', 'BLUE']) {
   const def = REMOTE_KEYS[name];
@@ -46,7 +44,7 @@ let _isShortsPage = false;
 let _isAccountSelectorPage = false;
 let _isSearchPage = false;
 
-// Cache document.body to avoid DOM lookup overhead if used frequently
+// document.body, kept once it is there.
 let _body = typeof document !== 'undefined' ? document.body : null;
 
 function updatePageState() {
@@ -90,8 +88,8 @@ if (typeof document !== 'undefined') {
     _body = document.body;
     const pageObserver = new MutationObserver((mutations) => {
       for (let m of mutations) {
-        // Cheap pre-filter: only care if a WEB_PAGE_TYPE_ class actually changed.
-        // Body classes flip constantly for focus/animation state.
+        // Only a change of the WEB_PAGE_TYPE_ class counts: YouTube changes the
+        // body's classes all the time, for the focus and its animations.
         const oldV = m.oldValue || '';
         const newV = m.target.className || '';
         if (newV === oldV) continue;
@@ -128,20 +126,19 @@ const HOUR_CYCLES = { '12h': 'h12', '24h': 'h23' };
 const timeFormats = {};
 
 /**
- * Writes a time (ms) on the TV's clock, in its locale's format. Chromium 38
- * and 53 (webOS 3-4) format local times by a time zone table of their own,
- * from 2014 and 2016: a country that has changed its time since got it an hour
- * off. Date asks the TV, so its time is what is formatted, as UTC, which needs
- * no table. `hours` is clockHours: '12h', '24h', or else as the locale has them.
- * One formatter is made for each of these and each `options`.
+ * Writes a time (ms) on the TV's clock, in its locale's format. webOS 3 and 4
+ * format local times by an old time zone table of their own, so the TV's own
+ * time, which Date asks for, is formatted as UTC. `hours` is clockHours: '12h',
+ * '24h', or else as the locale has them. One formatter is kept for each `hours`
+ * and `options`.
  */
 export function localTimeFormat(options, hours) {
   const key = hours + JSON.stringify(options);
   if (!timeFormats[key]) {
     const cycle = HOUR_CYCLES[hours];
     // webOS 3 to 5 (Chromium up to 68) know neither hourCycle nor Intl.Locale;
-    // hour12 gives the right hours there. Newer ones (seen in 87 to 120) write
-    // 24:05 for it in English, and in Hungarian 0:05 in the afternoon for 12:05.
+    // hour12 gives the right hours there. In newer ones it writes 24:05 in
+    // English, and in Hungarian 0:05 in the afternoon for 12:05.
     const how = cycle && (Intl.Locale ? { hourCycle: cycle } : { hour12: hours === '12h' });
     const format = new Intl.DateTimeFormat(navigator.language, Object.assign({ timeZone: 'UTC' }, options, how));
     timeFormats[key] = (ms) => format.format(new Date(ms - new Date(ms).getTimezoneOffset() * 60000));
@@ -200,16 +197,15 @@ export function videoIdOf(hash) {
 
 /**
  * The id of the video open on the watch page, or null on another page's address.
- * A playlist's address can name none (#/watch?list=ID, youtube.com/tv,
- * 2026-12-22): then the player says, for a moment still with the video before.
+ * A playlist's address can name none (#/watch?list=ID): then the player says,
+ * for a moment still with the video before.
  */
 export function openVideoId(hash = location.hash) {
   return videoIdOf(hash) || (isWatchAddress(hash) ? playerVideoId() : null);
 }
 
-// Cached <video> lookup. Several shortcut handlers re-query
-// document.querySelector('video') per keypress; cache it for the lifetime of
-// a watch/shorts session and invalidate when the page state changes.
+// The page's <video>, kept as long as it is in the page and a video page is
+// open.
 let _cachedVideo = null;
 export function getVideo() {
   if (_cachedVideo && _cachedVideo.isConnected) return _cachedVideo;
@@ -218,8 +214,6 @@ export function getVideo() {
 }
 if (typeof window !== 'undefined') {
   window.addEventListener('foxtended-page-update', (e) => {
-    // Drop the cache whenever we leave a video page; the next getVideo() call
-    // will re-query on demand.
     if (!e.detail.isWatch && !e.detail.isShorts) _cachedVideo = null;
   });
 }
@@ -248,11 +242,9 @@ export function isGuestMode() {
   }
 }
 
-// Whether the video playing is a live stream (Jump to Live, Repeat Video, Stop
-// after this video): true for a <video> with no end, else the player's own word
-// for it (on the TV a video on demand has isLive: false). null when the player
-// does not say (no player, no getVideoData, it threw, no boolean isLive): not
-// known.
+// Whether the video playing is a live stream: true for a <video> with no end,
+// else what the player says. null when it does not say (no player, no isLive):
+// not known.
 export function isLiveStream(player, video) {
   if (video.duration === Infinity) return true;
   try {
@@ -263,10 +255,10 @@ export function isLiveStream(player, video) {
 }
 
 /**
- * Whether YouTube's "Autoplay next video" is on for the account in use. The
- * TV app keeps it by account in AUTONAV_FOR_LIVING_ROOM ({gaia id: bool}),
- * the guest's in AUTONAV_FOR_SIGN_OUT. Not known (no record, no account):
- * on, YouTube's default.
+ * Whether YouTube's "Autoplay next video" is on for the account in use:
+ * AUTONAV_FOR_LIVING_ROOM has it by account ({gaia id: bool}),
+ * AUTONAV_FOR_SIGN_OUT for the guest. Not known (no record, no account): on,
+ * YouTube's default.
  */
 export function isAutoplayOn() {
   try {
@@ -282,7 +274,7 @@ export function isAutoplayOn() {
   }
 }
 
-// Define Property Descriptor factory to reduce object allocation
+// The descriptor of a property that is always `val`.
 const createDescriptor = (val) => ({ get: () => val });
 
 // Feature Detect once at startup
@@ -305,15 +297,14 @@ try {
   };
 }
 
-// Property stamped onto every KeyboardEvent this module dispatches. Read by
-// perf_mon.js (and anything else that needs "was this a real remote press?").
+// The mark on every KeyboardEvent this module sends, for whatever has to tell a
+// real press of the remote from it.
 export const SYNTHETIC_KEY_FLAG = '__foxtendedSynthetic';
 
-// YouTube TV sends a colour key this module dispatches back a moment later,
-// unflagged, as the colour's other keycode (Yellow 405 -> 170; measured on
-// webOS 25: 1-24 ms later). A Chrome with isTrusted marks that echo untrusted
-// and a press trusted; Chrome 38 has no isTrusted, so there the colour and time
-// of the last one sent tell the echo from a press.
+// YouTube sends a colour key this module dispatches back a moment later,
+// without the mark and as the colour's other code (Yellow 405 -> 170).
+// isTrusted tells that echo from a press. Chrome 38 has no isTrusted: there the
+// colour and time of the last one sent tell.
 const ECHO_WINDOW_MS = 100;
 let lastSentColor = null;
 let lastSentAt = 0;
@@ -326,9 +317,9 @@ export function isSyntheticKeyEcho(evt) {
 
 /**
  * Whether `evt` is the OK that YouTube sends to what is under the pointer when
- * the remote is pressed there, right after the mousedown (webOS 26). The click
- * still comes and does the work. Chrome 38 has no isTrusted: a press of the
- * remote goes to what has the focus there.
+ * the remote is pressed there (webOS 26). The click still comes and does the
+ * work. Chrome 38 has no isTrusted: there a press of the remote goes to what
+ * has the focus.
  */
 export function isPointerOk(evt) {
   if (evt.keyCode !== REMOTE_KEYS.ENTER.code) return false;
@@ -349,12 +340,8 @@ export function sendKey(keyDef, target = document.body) {
   const keyDownEvt = createEventStrategy('keydown', eventOpts);
   const keyUpEvt = createEventStrategy('keyup', eventOpts);
 
-  // Explicitly mark keys this mod synthesises. Listeners that must only react
-  // to a real remote press (perf_mon's hotkey, for one) cannot rely on
-  // `evt.isTrusted === false` alone: on Chromium 38 events built via
-  // document.createEvent('KeyboardEvent') can report isTrusted as undefined,
-  // and `undefined === false` is false — so the guard would fail open and
-  // treat screensaver-fix's 30s keep-alive burst as a user pressing a button.
+  // Marks the keys the app sends itself. isTrusted alone does not tell them
+  // from a press: on Chromium 38 it can be undefined.
   keyDownEvt[SYNTHETIC_KEY_FLAG] = true;
   keyUpEvt[SYNTHETIC_KEY_FLAG] = true;
 

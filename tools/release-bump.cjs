@@ -1,13 +1,10 @@
 #!/usr/bin/env node
 /**
- * Brings main up to a published release, so the repository always names the
- * latest one: the version in package.json, package-lock.json and
- * assets/appinfo.json (what a local build and its settings show), and the
- * three version flags of screenshots/fork-trail.svg (the last three releases,
- * oldest first). Run by .github/workflows/build_repo.yml on a full release.
- *
- * Each file only moves forward: a release older than the version it already
- * has (a fix on an older line) leaves it alone.
+ * Brings main up to a published release: the version in package.json,
+ * package-lock.json and assets/appinfo.json, and the three version flags of
+ * screenshots/fork-trail.svg (the last three releases, oldest first). Run by
+ * .github/workflows/build_repo.yml on a full release. No file goes back to an
+ * older version.
  *
  * Usage: node tools/release-bump.cjs <version> [repository root]
  */
@@ -43,9 +40,8 @@ function bump(version, root) {
   const changed = [];
   const at = (name) => path.join(root, name);
 
-  // Each version field on its own: one raised by hand (package.json, say)
-  // must not keep the others behind, and none is ever lowered. A missing or
-  // malformed one is written.
+  // Each version field on its own: one raised by hand must not keep the others
+  // behind. None is ever lowered; a missing or malformed one is written.
   const older = (v) => typeof v !== 'string' || !VERSION.test(v) || isNewer(version, v);
   const manifests = [
     ['package.json', (p) => [p]],

@@ -1,19 +1,17 @@
 /**
- * The settings screen: topics on the left, the settings of the chosen one with
- * a short explanation each, and a small drawing where it helps. Walked with the
- * arrows, OK and Back, or with the Magic Remote's pointer and wheel. What it
- * shows is in settings-data.js, the look in settings.css, the drawings in
- * settings-pictures.js.
+ * The settings screen: the topics on the left, then the rows of the chosen one,
+ * and a small drawing where it helps. What it shows is in settings-data.js, the
+ * look in settings.css, the drawings in settings-pictures.js.
  *
- * The screen is drawn at 1920 x 1080 and scaled to the TV's. Only what differs
- * is written again at a key press, and the list moves by a transform, not by
- * scrolling: YouTube sets every element that scrolls back to its top.
+ * It is drawn at 1920 x 1080 and scaled to the TV's. A key press writes only
+ * what differs, and the list moves by a transform, not by scrolling: YouTube
+ * sets every element that scrolls back to its top.
  */
 import {
-  configAddChangeListener, configGetDefault, configGetDesc, configGetProfileStatus, configRead, configResetAll,
+  configAddListenerForEvery, configGetDefault, configGetDesc, configGetProfileStatus, configRead, configResetAll,
   configResetCounters, configWrite
 } from './config.js';
-import { COLOURS, TOPICS, choicesOf, colourKeyOf, kindOf, needOf, refusalOf } from './settings-data.js';
+import { COLOURS, choicesOf, colourKeyOf, kindOf, makeTopics, needOf, refusalOf } from './settings-data.js';
 import { escapeText as esc, fillWith } from './markup.js';
 import { picture } from './settings-pictures.js';
 import { aboutRows } from './about.js';
@@ -25,9 +23,7 @@ import { formatTimeSaved } from './sponsorblock-extras.js';
 import { markedParts, onMarkedParts } from './sponsorblock-parts.js';
 import { SIDEBAR_ENTRIES_EVENT, entryName, getSidebarEntries, hiddenIds } from './sidebar.js';
 import { REMOTE_KEYS, SELECTORS, isWatchPage, isPointerOk } from './utils.js';
-import css from './settings.css';
-import font500 from './fonts/barlow-500.woff';
-import font600 from './fonts/barlow-600.woff';
+import { fonts, sheet as css } from './settings-files.cjs';
 
 // ---- colours ----------------------------------------------------------------
 
@@ -51,7 +47,7 @@ const SKIN_OF = { fox: 'fox', 'blue-force-field': 'blue', 'classic-red': 'red' }
 // The font of the screen: through the FontFace API, as a page's policy can refuse a data: address in @font-face.
 function loadFonts() {
   if (typeof FontFace !== 'function' || !document.fonts || !document.fonts.add) return;
-  [[font500, '500'], [font600, '600']].forEach(([url, weight]) => {
+  fonts().forEach(([url, weight]) => {
     try {
       const raw = atob(url.slice(url.indexOf(',') + 1));
       const bytes = new Uint8Array(raw.length);
@@ -99,6 +95,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  * @returns the screen's element, with show(), toDefault() and roll(evt) for ui.js.
  */
 export function createSettingsPanel(app) {
+  const TOPICS = makeTopics();
   const el = document.createElement('div');
   el.className = 'foxtended-ui-container';
   el.style.display = 'none';
@@ -117,8 +114,8 @@ export function createSettingsPanel(app) {
   const atOf = TOPICS.map((t) => (isRow(t.rows[0]) ? 0 : 1));
   let at = atOf[topic];
   let optAt = 0;
-  // The pointer is on this topic (-1: on none): it is the chosen one, and its page opens with a press,
-  // not on the pointer's way to a row.
+  // The topic the pointer is on (-1: none). It is the chosen one, and its page opens with a press, not
+  // on the pointer's way to a row.
   let over = -1;
   // The row chosen before the pointer went over others (-1: it did not), for the Default button.
   let before = -1;
@@ -309,9 +306,9 @@ export function createSettingsPanel(app) {
   const fill = (text) => text.replace(/var\((--[a-z]+)\)/g, (m, name) => vars[name]);
 
   function put(name, html) {
-    if (was[name] === html) return;
-    was[name] = html;
-    fillWith(ref[name], html);
+    const old = was[name];
+    if (old && old.html === html) return;
+    was[name] = { html, list: fillWith(ref[name], html, old && old.list) };
   }
 
   function dress() {
@@ -321,17 +318,18 @@ export function createSettingsPanel(app) {
     if (skin !== name + oled + glass) {
       skin = name + oled + glass;
       vars = Object.assign({}, DARK, SKINS[oled ? 'oled' : name], oled ? OLED_ACCENT[name] : {}, glass ? GLASS : {}, glass ? { '--soft': GLASS_SOFT[name] } : {});
-      sheet.textContent = fill(css);
+      sheet.textContent = fill(css());
       el.classList.toggle('glass', glass);
       was = {};
     }
     look.logo = app.logo();
     put('logo', `<img alt="" src="${look.logo}"/>`);
     // The glass takes its colours from the picture of what is under it, softened once and then still.
+    if (glass && under === null) lookUnder();
     put('mist', glass ? `<div>${under ? `<img alt="" src="https://i.ytimg.com/vi/${under}/mqdefault.jpg"/>` : ''}</div>` : '');
   }
 
-  let under = '';
+  let under = null; // not looked for since the screen was opened
   function lookUnder() {
     const id = /\/vi(?:_webp)?\/([\w-]{11})\//;
     let video = '';
@@ -352,6 +350,8 @@ export function createSettingsPanel(app) {
   let moved = false;
   // The choices on the screen, as last drawn.
   let lines = [];
+  // The topic and the line the last drawing marked.
+  let marked = [];
 
   function rowMarkup(r, i, picture) {
     const need = needOf(r);
@@ -388,18 +388,17 @@ export function createSettingsPanel(app) {
     put('rail', opts ? optionsMarkup(now, lines) : list.map((r, i) => (isRow(r) ? rowMarkup(r, i, withPicture) : `<div class="grp">${esc(r)}</div>`)).join(''));
 
     let words = '';
-    let pic = '';
     if (pictured) {
       const plain = kindOf(now.key) === 'choice' && changed(now.key) && !same(configRead(now.key), configGetDefault(now.key));
       const def = needOf(now) || (plain ? 'Default: ' + (choicesOf(now.key).filter((c) => c.value === configGetDefault(now.key))[0] || { text: '' }).text : '');
-      pic = `<div class="fr"><div class="shot">${fill(picture(now.key, now.scene, look))}</div></div>`;
       words = `<p class="txt">${esc(explain(now))}</p><p class="def">${esc(def)}</p>`;
     }
     put('words', words);
     // Moving down a list: the list glides first and the picture follows, so no frame is lost to drawing it.
+    const drawPicture = () => put('pic', pictured ? `<div class="fr"><div class="shot">${fill(picture(now.key, now.scene, look))}</div></div>` : '');
     clearTimeout(late);
-    if (zone === 'rows' && moved && !CALM.matches) late = setTimeout(() => put('pic', pic), 190);
-    else put('pic', pic);
+    if (zone === 'rows' && moved && !CALM.matches) late = setTimeout(drawPicture, 190);
+    else drawPicture();
     moved = false;
 
     let ok = 'Change';
@@ -416,12 +415,13 @@ export function createSettingsPanel(app) {
       (zone === 'rows' && changed(now.key) ? `<button tabindex="-1" data-do="default">${redCloses ? '' : '<span class="k kr"></span>'}${asked && asked.label === now.key ? 'Again to empty the list' : 'Default'}</button>` : '') +
       (zone !== 'topics' && key ? `<button tabindex="-1" data-do="close"><span class="k" style="background:${key}"></span>Close</button>` : ''));
 
-    Array.prototype.forEach.call(el.querySelectorAll('.focus,.cat.on'), (node) => { node.classList.remove('focus', 'on'); });
+    marked.forEach((node) => { node.classList.remove('focus', 'on'); });
     const mark = ref.cats.children[topic];
     mark.classList.add('on');
     const chosen = ref.rail.querySelector(opts ? `[data-opt="${optAt}"]` : `[data-row="${at}"]`);
     const lit = over !== -1 ? ref.cats.children[over] : zone === 'topics' ? mark : chosen;
     if (lit) lit.classList.add('focus');
+    marked = lit ? [mark, lit] : [mark];
     const all = list.filter(isRow);
     place(chosen, opts ? 'o' + now.key : 't' + topic, opts ? Math.max(0, optAt) / Math.max(1, lines.length - 1) : all.indexOf(now) / Math.max(1, all.length - 1), pointing);
 
@@ -438,8 +438,8 @@ export function createSettingsPanel(app) {
     due = setTimeout(() => { due = 0; draw(); }, 0);
   }
 
-  // The left menu loaded again while its entries are listed: the chosen one stays chosen where it is now,
-  // and with it gone none is (-1), so that OK changes no other one. The next arrow picks again.
+  // The left menu was loaded again while its entries are listed: the chosen one stays chosen in its new
+  // place. With it gone none is (-1), so that OK changes no other one.
   function entriesChanged() {
     const chosen = zone === 'choices' && lines[optAt];
     if (chosen && chosen.id) {
@@ -451,8 +451,8 @@ export function createSettingsPanel(app) {
 
   // ---- the place of the list ----
 
-  // With the arrows the chosen row glides to the middle, and the bar moves the same bit with every press.
-  // After the wheel or a click the list stays where it was put (held), and moves only to keep the chosen row whole.
+  // With the arrows the chosen row glides to the middle. After the wheel or a click the list stays where it
+  // was put (held), and moves only to keep the chosen row whole.
   let view = '';
   let pos = 0;
   let along = 0;
@@ -757,11 +757,15 @@ export function createSettingsPanel(app) {
   window.addEventListener('resize', () => { if (isOpen()) fit(); });
 
   el.show = (visible) => {
+    // Printed here, not by showOptionsPanel (ui.js): for a console line Chromium 79
+    // and newer parse the function around it once more, and in the minified bundle
+    // that one holds this whole screen.
+    console.info(visible ? 'Showing and focusing options panel!' : 'Hiding options panel!');
     document.documentElement.classList.toggle('foxtended-settings-open', visible); // the clock would stick out (watch.css)
     if (visible) {
       el.style.display = 'block';
       fit();
-      lookUnder();
+      under = null;
       draw();
     } else {
       calm();
@@ -773,14 +777,17 @@ export function createSettingsPanel(app) {
     }
   };
 
-  const told = {};
-  const tell = (key) => { if (key && !told[key]) { told[key] = true; configAddChangeListener(key, refresh); } };
-  TOPICS.forEach((t) => {
-    t.rows.filter(isRow).forEach(({ key }) => {
-      if (key.charAt(0) !== '@') { tell(key); tell(colourKeyOf(key)); }
-    });
+  // The settings the screen shows, listed at the first change made while it is open: a listener for each
+  // would slow the first opening.
+  let shown = null;
+  configAddListenerForEvery(({ detail }) => {
+    if (!isOpen()) return;
+    if (!shown) {
+      shown = { sbTimeSaved: true };
+      TOPICS.forEach((t) => { t.rows.filter(isRow).forEach(({ key }) => { shown[key] = shown[colourKeyOf(key)] = true; }); });
+    }
+    if (shown[detail.key]) refresh();
   });
-  tell('sbTimeSaved');
   window.addEventListener('foxtended-profile-change', () => { calm(); refresh(); }); // a Reset half done was for the other account
   window.addEventListener(SIDEBAR_ENTRIES_EVENT, entriesChanged);
   onMarkedParts(refresh);

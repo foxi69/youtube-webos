@@ -1,11 +1,7 @@
 /**
- * Measures the cost of building the options panel, which currently happens
- * synchronously inside the keydown handler that opens it. On the webOS 3
- * capture this showed up as a single 170.4 ms call and an fps drop 60 -> 32.
- *
- * Reports wall time and, more usefully for a slow device, the number of DOM
- * elements made - element creation and the resulting style/layout
- * work is what actually costs on Chromium 38.
+ * Measures what it costs to build the settings panel, inside the keydown
+ * handler that opens it: the wall time and, which says more for a slow TV, the
+ * number of DOM elements made.
  */
 const fs = require('fs');
 const { JSDOM, VirtualConsole } = require('jsdom');

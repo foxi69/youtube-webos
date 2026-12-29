@@ -1,21 +1,21 @@
 /**
- * The webOS version matrix: the bundle loaded with the user agent of each
- * webOS generation it serves, checking the branches that depend on the
- * version (src/webos-utils.js and its callers).
+ * The webOS version matrix: the bundle loaded with the user agent of each webOS generation it serves,
+ * checking the branches that depend on the version (src/webos-utils.js and its callers): the cast block and
+ * its panel option (webOS 25 and newer), the legacy emoji fix and the buffer limit (webOS 4 and older), and
+ * a platform year past the table (2026 -> 26, not the simulator fallback).
  *
  *   node bench/webos-version-test.cjs <bundle> legacy   webOS 3, 4, 5, 6 and the simulator
  *   node bench/webos-version-test.cjs <bundle> modern   webOS 22-26, webOS 25 and 26 by
  *                                                        firmware version, the simulator
  *
- * Almost every other test runs as webOS 3 or webOS 23, so these were not
- * covered: the cast block and its panel option (webOS 25 and newer), the
- * legacy emoji fix and the buffer limit (webOS 4 and older), Fix Black Tile
- * Previews in the panel (webOS 3-6), and a platform year past the table
- * (2026 -> 26, not the simulator fallback).
+ * Also, read from the bundle itself: which console lines its outermost function prints. From Chromium 79 on
+ * (webOS 6) such a line has the whole bundle parsed once more, so only the one for webOS 3 and 4 may stand
+ * there.
  *
- * A legacy run has the Chrome 38 environment, a modern one the Chrome 87 one. Each page gets the user agent
- * of its row in the matrix instead of the harness's own two.
+ * A legacy run has the Chrome 38 environment, a modern one the Chrome 87 one; each page gets the user agent
+ * of its row in the matrix.
  */
+const { parseSync } = require('@babel/core');
 const { createReporter, flavorFromArgs, readBundle, bootPage, wait, stepTime, settingRows } = require('./harness.cjs');
 
 const { flavor } = flavorFromArgs();
@@ -24,13 +24,11 @@ const code = readBundle();
 const ua = (chrome, year) => 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) ' +
   `Chrome/${chrome} Safari/537.36 WebAppManager` + (year ? ` webOS.TV-${year}` : '');
 
-// The Chrome version each generation ships, and the version the platform year
-// maps to (WEBOS_YEAR_MAP in src/webos-utils.js; past 2025, year - 2000).
-// The firmware version (_TV_O18/33.x webOS 25, 43.x webOS 26) wins when it
-// names a newer webOS than the year (a TV upgraded through webOS Re:New).
-// With neither, webos-utils.js falls back to the Chrome version (simulator
-// mode: 132 and up 26, 120 and up 25, 53 and below 4, else 6). In simulator mode the cast block
-// stays off even as webOS 25 (userScript.js), and the panel does not offer it.
+// The Chrome version each generation ships, and the version its platform year maps to
+// (WEBOS_YEAR_MAP in src/webos-utils.js; past 2025, year - 2000). The firmware version
+// (_TV_O18/33.x webOS 25, 43.x webOS 26) wins when it names a newer webOS than the year (a TV
+// upgraded by webOS Re:New). With neither, the Chrome version tells (simulator mode: 132 and up
+// 26, 120 and up 25, 53 and below 4, else 6); the cast block is off then, and not in the panel.
 const MATRIX = {
   legacy: [
     { name: 'webOS 3', ua: ua('38.0.2125.122', 2016), version: 3 },
@@ -76,16 +74,12 @@ function load(entry) {
     webOS: true,
     errorStacks: true,
     console: { info: (...a) => info.push(a.join(' ')) },
-    // The legacy page stays without Element#remove, as before this test
-    // moved to the harness.
+    // The legacy page stays without Element#remove.
     restoreRemove: false,
-    // After the environment is applied:
-    // a fetch that records what reaches it (the cast block cancels before).
+    // A fetch that records what reaches it (the cast block cancels before).
     // jsdom has no Request, which src/hooks/fetch.ts checks every request
-    // against: without it each one fails with a ReferenceError, which would
-    // pass for a block.
-    // Only a modern run relies on the TV's own: a legacy one uses the
-    // fetch polyfill, which a Request here would turn off.
+    // against: without one each request fails, which would pass for a block.
+    // Modern only: in a legacy run a Request would turn the fetch polyfill off.
     beforeEval(win) {
       if (flavor === 'modern') win.Request = Request;
       win.fetch = (resource) => {
@@ -98,7 +92,27 @@ function load(entry) {
   return { win, errors, info, threw, fetched };
 }
 
+// The console calls whose own function is the one around the whole bundle, apart
+// from those in a catch: they only print when something failed.
+function printedAtTopLevel() {
+  const found = [];
+  const walk = (node, around) => {
+    if (Array.isArray(node)) for (const n of node) walk(n, around);
+    if (!node || typeof node.type !== 'string' || node.type === 'CatchClause') return;
+    if (/Function/.test(node.type)) around = node;
+    if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression' && node.callee.object.name === 'console' &&
+      around && around.end - around.start > code.length / 2) found.push(node.arguments[0].value);
+    for (const key in node) if (typeof node[key] === 'object' && key !== 'loc') walk(node[key], around);
+  };
+  walk(parseSync(code, { configFile: false, babelrc: false, sourceType: 'script', compact: true }).program, null);
+  return found;
+}
+
 run(async () => {
+  const printed = JSON.stringify(printedAtTopLevel());
+  t(`${flavor} the only console line at the bundle's top level is the one of webOS 3 and 4`,
+    printed === '["Initiating buffer limit"]', printed);
+
   for (const entry of MATRIX) {
     const v = entry.version;
     const { win, errors, info, threw, fetched } = load(entry);
@@ -117,6 +131,9 @@ run(async () => {
     const blocks = v >= 25 && via !== 'simulator';
     const castBlock = info.some((l) => /Enabling webOS Google Cast Block/.test(l));
     t(n + (blocks ? 'the cast block is on' : 'no cast block'), castBlock === blocks);
+    const castLines = info.filter((l) => /Cast(?: Block|\])/.test(l)).join(' | ');
+    t(n + (blocks ? 'it logs its two lines, in order' : 'it logs nothing'), castLines === (blocks
+      ? '[Main] Enabling webOS Google Cast Block | [Block WebOS Cast] Initialized' : ''), castLines);
 
     // What the cast block does (src/block-webos-cast.ts): YouTube's wake of
     // the webOS cast service is cancelled, unless the app was launched to cast.
@@ -130,8 +147,7 @@ run(async () => {
       (await reaches('/wake_cast_core')) === !blocks);
     t(n + 'any other request let through', await reaches('/youtubei/v1/browse'));
     if (blocks) {
-      // The relaunch also opens the video, a navigation jsdom reports as
-      // "Not implemented"; that report is not an error of the bundle.
+      // The relaunch navigates: jsdom's "Not implemented" is no error of ours.
       const before = errors.length;
       win.document.dispatchEvent(new win.CustomEvent('webOSRelaunch',
         { detail: { contentTarget: 'https://www.youtube.com/tv?dialLaunch=watch&v=x' } }));

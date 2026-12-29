@@ -2,24 +2,17 @@
  * The legacy emoji fix's drawing side (emoji-font.js, webOS 3 and 4): the
  * Chrome of those TVs has no colour emoji font, so adblock.js wraps each emoji
  * of a response in U+200B...U+200C and this module draws the wrapped ones as
- * twemoji images once they are on the page. dependency-test and
- * emoji-loop-test cover the wrapping and the observer settling; this test
- * checks what ends up on screen: the image and its hidden-text twin, the text
- * around them kept in order, several emoji in one title, a title that changes
- * in place, a sequence twemoji draws in parts, a symbol it leaves as text,
- * the elements it stays out of, a title gone before the frame, a page with
- * more emoji than the cache holds, and the fonts it adds. The module is
- * for webOS 3 and 4 only: from webOS 5 on it must do nothing.
+ * twemoji images. Checked is what ends up on screen: the image and its
+ * hidden-text twin, the text around them, titles that change, and the fonts the
+ * module adds. From webOS 5 on it must do nothing.
  *
  *   node bench/emoji-font-test.cjs <bundle> [legacy|modern]
  *
- * Frames are run by the test (requestAnimationFrame is queued), so "before
- * the frame" and "after it" are exact.
+ * The test runs the frames itself (requestAnimationFrame is queued).
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -88,6 +81,13 @@ async function legacyCases() {
     const link = h.doc.querySelector('link[rel=stylesheet][href^="https://fonts.googleapis.com/"]');
     t(n('the Noto fonts are linked in <head>'), !!link && link.parentNode === h.doc.head &&
       /Noto\+Sans\+Arabic/.test(link.href) && /Noto\+Sans\+Math/.test(link.href), link && link.href);
+    // Chromium 38 draws nothing new while a screen sheet a script put in is on its way.
+    t(n('...for print only while the sheet is on its way'), !!link && link.media === 'print', link && link.media);
+    const media = { mediaText: 'print' };
+    Object.defineProperty(link, 'sheet', { configurable: true, value: { media } });
+    link.dispatchEvent(new h.win.Event('load'));
+    t(n('...and for all once it is here, through the sheet: the attribute could ask for the file again'),
+      media.mediaText === 'all' && link.getAttribute('media') === 'print', `${media.mediaText} ${link.getAttribute('media')}`);
     const pre = h.doc.getElementById('pre');
     await h.frame();
     t(n('a title already on the page is drawn on the first frame'), h.shown(pre) === 'Hi [1f600] there', JSON.stringify(h.shown(pre)));
@@ -183,8 +183,8 @@ async function legacyCases() {
     await h.frame();
     t(n('an element emoji are not drawn in is left alone'), own.querySelector('emoji-render') === null);
 
-    // A whole tile added in one go, its title inside an element emoji are
-    // not drawn in: the title is drawn all the same.
+    // A whole tile added at once: emoji are not drawn in the tile element
+    // itself, but they are in the title inside it.
     const tile = h.doc.createElement('ytlr-tile-renderer');
     const inner = h.doc.createElement('span');
     inner.textContent = `Tile ${W(GRIN)}`;
@@ -193,8 +193,7 @@ async function legacyCases() {
     await h.frame();
     t(n('a tile added whole: the title inside it is drawn'), h.shown(inner) === 'Tile [1f600]', JSON.stringify(h.shown(inner)));
 
-    // YouTube puts the drawn tile back (a row scrolled away and back): its
-    // hidden-text twin holds the wrapped emoji again, and must not be drawn.
+    // The tile put back by YouTube: its hidden-text twin must not be drawn.
     for (let i = 0; i < 3; i++) {
       h.app.removeChild(tile);
       h.app.appendChild(tile);

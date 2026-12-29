@@ -75,7 +75,7 @@ assert.strictEqual(published(three, undefined), three);
 assert.strictEqual(published(three, 'v0.1.0'), three);
 
 // The sections of the website fade in only where its script can end that: IntersectionObserver came
-// before isIntersecting (Chrome 51 and 58), and between the two every section stayed invisible.
+// before isIntersecting (Chrome 51 and 58), and between the two a section would stay invisible.
 {
   const { JSDOM } = require('jsdom');
   const html = fs.readFileSync(path.join(__dirname, '..', 'docs', 'index.html'), 'utf8');

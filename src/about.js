@@ -1,39 +1,11 @@
 /**
- * Updates, release notes and the project's pages: the rows about the app itself in
- * the settings (App), and what is shown without opening them:
+ * The app's own rows in the settings (App), and the windows that open by themselves: "Update available" and
+ * "What's New".
  *
- * - Update check: once a day, a while after the app starts or comes back on
- *   the screen, the Homebrew Channel listing of this app's package (repo.json)
- *   is read from GitHub. A newer full release opens an
- *   "Update available" window on a browse page (never over a video), with the
- *   release notes of every version since the installed one, at most once a day
- *   per version: Update and Skip where the app can install it, else OK; the
- *   settings show the result, and their row checks again. Pre-releases are not in the listing, so a tester on
- *   one is never told to "update" to the release before it.
- * - Release notes: the windows below read them from GitHub (CHANGELOG.md on
- *   main) when they open, not bundled: the whole file is over 100 kB.
- * - What's New: the first time the app starts after an update, a window shows
- *   the release notes of the installed version. A first install
- *   shows nothing; an update from a version before this one, which stored no
- *   seen version, counts as an update when there are settings already.
- * - Install: when a newer release is listed, its package (the listing's
- *   ipkUrl and sha256) can be handed to the Homebrew Channel's installer
- *   service, which installs a package from any address (this app is not in
- *   the Homebrew Channel's own list), one at a time, with its progress shown in
- *   the window and in the settings, whichever started it; the app closes
- *   when it is installed. A TV without the Homebrew Channel (an install from
- *   a computer, in Developer Mode) cannot install from the app at all: the
- *   webOS installer takes no requests from an app. There the row says to
- *   install the update from a computer, with the release page's address.
- * - The windows take every key while they are open: Up and Down scroll the
- *   notes, Left and Right pick a button, OK presses it, Back closes. They come
- *   by themselves, so an OK meant for YouTube presses nothing in them: a window
- *   waits until the remote is still, and takes no OK in its first moment.
- * - Support: the Ko-fi page and the project page, opened in the TV's browser
- *   (settings-pictures.js shows their QR codes).
- *
- * The webOS calls (install, launch) go through PalmServiceBridge and are best
- * effort: a firmware that has no bridge or refuses the call gets a toast.
+ * The update check reads the Homebrew Channel listing of this package (repo.json, full releases only) from
+ * GitHub once a day; the windows read the release notes from CHANGELOG.md on main as they open. An update is
+ * installed by the Homebrew Channel's installer service, through PalmServiceBridge. A TV without it cannot
+ * install from the app: the row then says how to do it from a computer.
  */
 import { configRead, configAddChangeListener, CONFIG_KEY } from './config.js';
 import { showNotification } from './notifications.js';
@@ -66,8 +38,8 @@ const STILL_MS = 2000;
 const UNSEEN_MS = 700;
 // A listing read longer ago than this is read again before an install.
 const LISTING_MS = 10 * 60 * 1000;
-// The Homebrew Channel tells how far it is: after two minutes without a word it is taken as stopped. Counted in steps,
-// as the TV can halt the app behind another one: all it slept through is one step.
+// After two minutes without a word from the Homebrew Channel an install is taken as stopped. Counted in
+// steps, so all the time the TV halts the app for is one step.
 const SILENCE_STEP_MS = 10000;
 const SILENCE_STEPS = 12;
 const CHECK_KEY = 'foxtended-update-check';
@@ -139,8 +111,8 @@ function launchApp(id, params, failText) {
 }
 
 /**
- * Whether the Homebrew Channel is installed: 'yes', 'no', or 'unknown' when
- * the TV would not say (the call refused). `cb` gets the answer once.
+ * Tells `cb` once whether the Homebrew Channel is installed: 'yes', 'no',
+ * 'unknown' (the TV refused the call) or 'blocked' (no bridge).
  */
 function detectHomebrew(cb) {
   const ok = lunaCall('luna://com.webos.applicationManager/getAppInfo', { id: HOMEBREW_ID }, (res) => {
@@ -222,14 +194,13 @@ const offeredToday = (version) => {
 let dropOffer = () => { };
 
 /**
- * The "Update available" window for a newer release: at most once a day for
- * the same version, and only on a browse page.
+ * Opens the "Update available" window for a newer release, at most once a day
+ * for the same version and only on a browse page.
  */
 function offerUpdate(latest) {
   if (!isNewer(latest) || offeredToday(latest)) return;
-  // The Homebrew Channel is asked first: asked once the app was idle, its
-  // answer came after a gap in which What's New could open, and the Update
-  // window then opened over it and left it on the page.
+  // Asked before the wait for an idle app: another window could open in the
+  // time the answer takes.
   detectHomebrew((homebrew) => {
     dropOffer();
     dropOffer = whenIdle(OFFER_WAIT_MS, () => {
@@ -280,8 +251,7 @@ function installUpdate() {
 
 /**
  * Hands the new package to the Homebrew Channel's installer service, which
- * downloads it, checks its hash and installs it over this app (which then
- * closes).
+ * checks its hash and installs it over this app; the app then closes.
  */
 function handOver() {
   const { latest, ipk } = updateState;
@@ -470,8 +440,8 @@ function onDialogKey(evt) {
     // Pressed anew, whether its last release was seen or missed.
     if (!evt.repeat) taken[code] = !!dialog;
   }
-  // The key that closed the window is not YouTube's while it is held (a held Back would leave the page too).
-  // One that went down before the window came is YouTube's to see come up.
+  // A key pressed in a window is kept from YouTube until it is let go (a held Back would leave the page
+  // too). For one pressed before the window came, YouTube still gets the keyup.
   if (taken[code] || (dialog && evt.type !== 'keyup')) stopKey(evt);
   if (!dialog || evt.type !== 'keydown' || isPointerOk(evt)) return;
   const reader = dialog.reader;
@@ -490,9 +460,8 @@ function onDialogKey(evt) {
   }
 }
 
-// Registered when this module loads, before ui.js's own window handlers, so
-// an open window gets the keys first (the green key, the shortcuts) and
-// YouTube none of them.
+// Registered as this module loads, before ui.js's own handlers, so an open
+// window gets the keys first.
 if (typeof window !== 'undefined') {
   window.addEventListener('keydown', onDialogKey, true);
   window.addEventListener('keyup', onDialogKey, true);
@@ -518,10 +487,10 @@ function el(tag, className, text) {
 }
 
 /**
- * Opens a window: a title, a subtitle, release notes (a promise of changelog
- * entries) in a box Up and Down scroll, an optional `extra` node, and buttons
- * ([{ text, action, keep }]; a button closes the window unless `keep`).
- * Returns { setSubtitle(text), setStatus(text) }.
+ * Opens a window with a title, release notes (a promise of changelog entries),
+ * an optional `extra` node and buttons ([{ text, action, keep }]: a button
+ * closes the window unless `keep`). Returns { setSubtitle(text),
+ * setStatus(text) }.
  */
 function openDialog({ title, subtitle, notes, extra, buttons, emptyText }) {
   const root = el('div', 'foxtended-dialog-backdrop');
@@ -537,8 +506,8 @@ function openDialog({ title, subtitle, notes, extra, buttons, emptyText }) {
   box.appendChild(status);
   if (extra) box.appendChild(extra);
   const row = el('div', 'foxtended-dialog-buttons');
-  // From its first frame on, and by a timer, not by the clock: a press that waited while a slow TV drew the window is
-  // still an early one.
+  // Counted from the first frame and by a timer, not by the clock: a press that waited while the window was
+  // drawn is still too early.
   let seen = false;
   requestAnimationFrame(() => setTimeout(() => { seen = true; }, UNSEEN_MS));
   const made = buttons.map((spec) => {
@@ -610,8 +579,7 @@ function openUpdateDialog(homebrew) {
     notes: loadChangelog().then((entries) => entries.filter((e) => isNewer(e.version) && compareVersions(e.version, latest) <= 0)),
     emptyText: `No release notes for ${latest} yet.`,
     extra: note,
-    // Update and Skip (until tomorrow's check) where the app can install it;
-    // OK alone where it cannot.
+    // Skip lasts until tomorrow's check.
     buttons: canInstall ? [{ text: 'Update', keep: true, action: installUpdate }, { text: 'Skip' }] : [{ text: 'OK' }]
   });
   dialog.draw = () => {
@@ -634,9 +602,9 @@ function openUpdateDialog(homebrew) {
 // ---- the rows in the settings ---------------------------------------------
 
 /**
- * The rows of the settings screen's App topic that are about the app itself:
- * { name, value(), more(), run() } each (settings-panel.js). `changed` is
- * called when one of them has something new to show.
+ * The rows about the app itself in the settings' App topic, { name, value(),
+ * more(), run() } each (settings-panel.js). `changed` is called when one of
+ * them has something new to show.
  */
 export function aboutRows(changed) {
   // null until the TV answers whether the Homebrew Channel is there.
@@ -660,9 +628,9 @@ export function aboutRows(changed) {
       name: 'App version',
       value: () => (canInstall() ? 'Install ' + updateState.latest : 'Check now'),
       more() {
-        // The computer note waits for the answer: which one is right depends
-        // on it, and a TV with the Homebrew Channel needs none. After a
-        // failed install: the general one until the answer.
+        // The note on installing from a computer depends on whether the
+        // Homebrew Channel is there, so it waits for that answer; after a
+        // failed install the general one shows until then.
         const known = homebrew || (install.failed ? 'unknown' : null);
         const note = newer() && known && (known !== 'yes' || install.failed || !updateState.ipk) ? computerInstallText(updateState.latest, known) : '';
         return [`You have ${VERSION_LABEL}.`, install.text || describeUpdateState(updateState), note].filter(Boolean).join(' ');
@@ -684,9 +652,8 @@ export function aboutRows(changed) {
 // ---- What's New -----------------------------------------------------------
 
 /**
- * On the first start after an update, opens a window with the release notes
- * of the installed version, once the app is on a browse page
- * (not the account picker, a video or a Short).
+ * On the first start after an update, opens a window with the release notes of
+ * the installed version once the app is on a browse page.
  */
 function whatsNewAfterUpdate() {
   if (!INSTALLED) return;
@@ -694,8 +661,8 @@ function whatsNewAfterUpdate() {
   let existingUser;
   try {
     seen = window.localStorage.getItem(SEEN_KEY);
-    // Versions before this one stored no seen version: settings of their own
-    // mean an update from one of them, not a first install.
+    // Older versions stored no seen version: settings already there mean an
+    // update, not a first install.
     existingUser = !!window.localStorage.getItem(CONFIG_KEY);
   } catch { return; }
   const remember = () => {
@@ -708,8 +675,8 @@ function whatsNewAfterUpdate() {
   }
   // The installed version's notes only.
   const since = (e) => e.version === INSTALLED;
-  // Seen only once it opens: a long stay on "Who's watching" outlasts the wait,
-  // and the window then comes on the next start.
+  // Marked as seen only once it opens: when the wait runs out (a long stay on
+  // "Who's watching"), the window comes on the next start.
   setTimeout(() => whenIdle(WHATS_NEW_WAIT_MS, () => {
     remember();
     openDialog({

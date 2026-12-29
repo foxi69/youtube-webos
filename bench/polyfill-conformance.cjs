@@ -1,8 +1,7 @@
 /**
- * Differential test: run each polyfill in src/polyfills.js side by side with
- * the platform-native built-in over a battery of inputs (including the nasty
- * ones: NaN, holes, negative indices, unicode, duplicate query keys) and
- * assert identical results.
+ * Runs each polyfill of src/polyfills.js beside the native built-in over many
+ * inputs (NaN, holes, negative indices, unicode and duplicate query keys among
+ * them): the results must be the same.
  */
 const fs = require('fs');
 const { JSDOM } = require('jsdom');
@@ -157,11 +156,8 @@ diff('URL concat pattern from utils.handleLaunch', (g) => {
 });
 
 /* ---- DOM collections must be iterable (Chrome 51) ---- */
-// This is the gap that broke Settings-panel arrow navigation on webOS 3:
-// `for (const el of container.children)` compiles to Babel's for-of helper,
-// which throws "Invalid attempt to iterate non-iterable instance" when the
-// collection has no Symbol.iterator. jsdom makes them all iterable natively,
-// so chrome38-env.cjs strips it back off first.
+// Babel's for-of helper throws on a collection without Symbol.iterator, as in
+// Chrome 38. jsdom's have it, so chrome38-env.cjs takes it away first.
 {
   const d = win.document;
   const host = d.createElement('div');
@@ -199,6 +195,33 @@ diff('URL concat pattern from utils.handleLaunch', (g) => {
   d.body.removeChild(host);
 }
 
+/* ---- ...and an engine that has it (51 and later) is not asked for them all ---- */
+// Reading a name of `window` makes the engine build that interface.
+{
+  const NAMES = ['HTMLCollection', 'DOMTokenList', 'StyleSheetList', 'SVGPointList'];
+  // `having`: those that are iterable when the script comes.
+  const collections = (having) => {
+    const w = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only' }).window;
+    const asked = [];
+    for (const name of ['NodeList', ...NAMES]) {
+      const Ctor = w[name] || function () { }; // jsdom has no SVGPointList
+      delete Ctor.prototype[w.Symbol.iterator];
+      if (having.includes(name)) Ctor.prototype[w.Symbol.iterator] = w.Array.prototype[w.Symbol.iterator];
+      Object.defineProperty(w, name, { configurable: true, get: () => { asked.push(name); return Ctor; } });
+    }
+    w.eval('(function(module, exports){' + code + '})({exports:{}},{})');
+    const read = asked.filter((name) => name !== 'NodeList'); // asked for its forEach as well
+    return { read, not: ['NodeList', ...NAMES].filter((name) => typeof w[name].prototype[w.Symbol.iterator] !== 'function') };
+  };
+  const none = collections([]);
+  check('none of the collections iterable: all are made so', none.not, []);
+  check('...so each of them is asked for', NAMES.filter((name) => none.read.includes(name)), NAMES);
+  // On webOS 3 YouTube's script, which runs first, makes these two iterable, and no other.
+  check("NodeList and HTMLCollection made so by YouTube's script: the others are too",
+    collections(['NodeList', 'HTMLCollection']).not, []);
+  check('all of them iterable: one is asked for', collections(['NodeList', ...NAMES]).read, ['SVGPointList']);
+}
+
 /* ---- Promise#finally ---- */
 (async () => {
   let order = [];
@@ -210,8 +233,7 @@ diff('URL concat pattern from utils.handleLaunch', (g) => {
   // No callback, or not a function: the result passes on, as the native one.
   for (const cb of [undefined, null, 1, 'x', {}]) {
     const label = cb === undefined ? 'undefined' : JSON.stringify(cb);
-    // How it settles and the value itself, uncoerced: { ok: 7 } is not { ok: '7' }.
-    // One that has not settled in 2 s is { pending: true }, a failure, not a hang.
+    // How it settles and with what; { pending: true } if not within 2 s.
     const settle = (p) => new Promise((resolve) => {
       const timer = setTimeout(() => resolve({ pending: true }), 2000);
       p.then((value) => { clearTimeout(timer); resolve({ ok: value }); },
@@ -220,6 +242,33 @@ diff('URL concat pattern from utils.handleLaunch', (g) => {
     check('Promise#finally(' + label + ') resolve', await settle(win.Promise.resolve(7).finally(cb)), { ok: 7 });
     check('Promise#finally(' + label + ') reject', await settle(win.Promise.reject(8).finally(cb)), { failed: 8 });
   }
+
+  /* ---- What babel.config.js takes for granted ---- */
+  // A loop is compiled without closing its iterator, `?.` without asking for document.all, a template
+  // without asking for a value of its own. Right only as long as the source holds nothing that needs it.
+  const compiled = (text) => babel.transformAsync(text, { cwd: ROOT, filename: ROOT + '/src/x.js', configFile: ROOT + '/babel.config.js' }).then((r) => r.code);
+  check('a loop is compiled without closing its iterator', /\btry\b|\.f\(\)/.test(await compiled('for (const x of list) if (x) break;')), false);
+  check('?. asks for null and undefined at once', /=== ?(?:null|void 0)/.test(await compiled('use(a?.b ?? c);')), false);
+  check('a template is a plain sum, of text', await compiled('use(`${a}${b}`);'), 'use("" + a + b);');
+
+  const needs = (text, file) => {
+    const found = [];
+    const ast = babel.parseSync(text, { configFile: false, babelrc: false, sourceType: 'unambiguous', filename: file, plugins: [require.resolve('@babel/plugin-transform-typescript')] });
+    babel.traverse(ast, {
+      Function(at) { if (at.node.generator) found.push('generator'); },
+      MemberExpression(at) { if (at.get('object').isIdentifier({ name: 'document' }) && at.get('property').isIdentifier({ name: 'all' })) found.push('document.all'); },
+      Identifier(at) { if (['valueOf', 'toPrimitive'].includes(at.node.name)) found.push(at.node.name); },
+      ObjectMember(at) { if (at.get('key').isIdentifier({ name: 'return' })) found.push('return()'); },
+      ClassMethod(at) { if (at.get('key').isIdentifier({ name: 'return' })) found.push('return()'); }
+    });
+    return found;
+  };
+  const sources = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? sources(path.join(dir, f.name)) : /\.[mc]?[jt]s$/.test(f.name) ? [path.join(dir, f.name)] : []));
+  const files = sources(path.join(ROOT, 'src'));
+  check('the source is there to be read', files.length > 80, true);
+  check('...and holds nothing that needs what is left out', files.flatMap((f) => needs(fs.readFileSync(f, 'utf8'), f).map((what) => path.relative(ROOT, f) + ': ' + what)), []);
+  check('...which would be found', needs('function* g() { yield document.all; } use({ return() {}, valueOf() {} }); class A { return() {} [Symbol.toPrimitive]() {} }', 'x.js').sort(),
+    ['document.all', 'generator', 'return()', 'return()', 'toPrimitive', 'valueOf']);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

@@ -1,25 +1,17 @@
 // Prints the coverage of `npm run coverage` as Markdown: the totals over src/,
 // then every src/ file, least covered first. CI appends it to the job summary.
-// The report also lists the bundled node_modules helpers; they are left out
-// here, totals included.
+// The bundled node_modules helpers are left out.
 //
-// A file can be reported twice: once through the bundle's source map
-// ("youtube-webos/src/speed/wsola.js") and once as itself, when a unit test
-// loads it from src/ directly ("src/speed/wsola.js"). Each copy counts only
-// what its own tests ran, so the two disagree (wsola.js: 1.5% and 97.7%).
-// They are joined into one row: a line counts as covered when either run
-// covered it. Functions and branches are placed differently in the two
-// (transpiled vs. source), so for those the row takes the better run. Such
-// rows are marked.
+// A file can be reported twice: through the bundle's source map, and as itself
+// when a unit test loads it from src/. The two are joined into one marked row:
+// a line counts as covered when either run covered it; functions and branches,
+// placed differently in the two, are taken from the better run.
 const fs = require('fs');
 const path = require('path');
 
 const DIR = path.resolve(__dirname, '../coverage');
-// The floor: coverage over src/ (both runs) below this fails the run, so a
-// change cannot take tests away, or add untested code, unnoticed. Raise it
-// as coverage grows; it sits a little under the figures it was set at
-// (2026-11-16: lines 94.1%, functions 92.5%, branches 82.6%, the same in
-// four runs on main in a row).
+// The floor: coverage over src/ (both runs) below this fails the run. Raise it
+// as coverage grows.
 const FLOOR = { lines: 93.5, functions: 92, branches: 82 };
 // Keys look like "youtube-webos/src/ui.js" (the package name, from webpack)
 // or "src/ui.js" (a file a test required itself).

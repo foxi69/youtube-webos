@@ -1,24 +1,19 @@
 /**
- * The update check and the About tab (src/about.js), end to end in the
- * bundle: the release listing read from GitHub, the version compared with the
- * installed one, the "Update available" window (its buttons, keys, release
- * notes and install through the Homebrew Channel), what the About tab says
- * for a newer, the same or no release, and What's New's own notes.
+ * The update check and the About tab (src/about.js), in the bundle: the release
+ * listing from GitHub, the "Update available" window (buttons, keys, release
+ * notes, install through the Homebrew Channel), what the About tab says for a
+ * newer, the same or no release, and What's New's own notes.
  *
  *   node bench/about-test.cjs <bundle> [legacy|modern]
  *
- * whats-new-test covers when What's New opens; until this test nothing read
- * a listing, opened the Update window with notes in it or installed from it.
- * GitHub (XMLHttpRequest) and the webOS services (PalmServiceBridge) are
- * fakes: the installer answers only when the test makes it. The page's timers
- * run 50 times faster, and performance.now() with them, so the 15 s wait after
- * the start is 0.3 s.
+ * GitHub (XMLHttpRequest) and the webOS services (PalmServiceBridge) are fakes:
+ * the installer answers only when the test makes it. The page's timers and
+ * performance.now() run 50 times faster.
  */
 const fs = require('fs');
 const { ROOT, createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait: sleep, stepTime, until: waitFor, setting, settingRows, settingsOpen } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const INSTALLED = JSON.parse(fs.readFileSync(ROOT + '/package.json', 'utf8')).version;
@@ -59,14 +54,12 @@ const CHANGELOG = [
 ].join('\n');
 
 /**
- * The bundle on a page. opts: cfg, storage, bodyClass, listing (the body, or
- * { status }), changelog (likewise), homebrew ('yes', 'no', 'denied', or
- * 'none' for no service bridge at all), throwOn (services whose call throws),
- * holdHomebrew (the Homebrew Channel's app info is answered only when the
- * test calls answerHomebrew()), scale (how many times faster the page's timers
- * run: 1 where a check is about the time itself), full (no room in the storage
- * for what the last check found), holdFrames (nothing is drawn until the test
- * calls draw()).
+ * The bundle on a page. opts: cfg, storage, bodyClass, listing and changelog
+ * (the body, or { status }), homebrew ('yes', 'no', 'denied', or 'none' for no
+ * service bridge), throwOn (services whose call throws), holdHomebrew (the
+ * Homebrew Channel's app info waits for answerHomebrew()), scale (how many
+ * times faster the page's timers run), full (no room in the storage for what
+ * the last check found), holdFrames (nothing is drawn until draw()).
  */
 function boot(opts = {}) {
   const scale = opts.scale || SCALE;
@@ -94,8 +87,7 @@ function boot(opts = {}) {
   const frame = (cb) => realTimeout(() => cb(Date.now()), 0);
   const draw = () => { const due = held; held = null; due.forEach(frame); };
 
-  // The webOS services: every call is kept; the Homebrew Channel's app info
-  // is answered at once, the others when the test calls answer().
+  // The webOS services: HB_INFO is answered at once, the others by answer().
   const calls = [];
   const homebrew = opts.homebrew || 'yes';
   const homebrewAnswer = (kind) => (kind === 'yes' ? { returnValue: true, appInfo: { id: 'org.webosbrew.hbchannel' } }
@@ -188,9 +180,8 @@ function boot(opts = {}) {
   const toasts = () => text('.foxtended-notification-container') || '';
   const stored = () => JSON.parse(win.localStorage.getItem('foxtended-update-check'));
   // The App version row of the settings: its value is what OK does, its text the version, the last answer
-  // and how to install from a computer. The screen asks the TV about the Homebrew Channel as it is made:
-  // async, so the answer is in before the row is read. It is drawn a timer later, which a busy machine runs
-  // after any wait of so many ms: a check that needs the drawing waits for what it shows.
+  // and how to install from a computer. Async: the screen asks the TV about the Homebrew Channel as it is
+  // made. The row is drawn a timer later, so a check of the drawing waits for what it shows.
   const about = async () => {
     // A window left open would take the keys.
     if (dialogs().length) press(KEY.BACK);
@@ -659,10 +650,8 @@ run(async () => {
   }
 
   // ---- The About tab before the TV says whether the Homebrew Channel is there ----
-  // A newer release already known (checked and offered earlier today), so the
-  // tab has the release at once; the app info call is held until the test
-  // answers it. Until then the tab must not tell a TV that has the Homebrew
-  // Channel to install the update without it.
+  // A newer release is known, the app info call waits for the test's answer: until
+  // then the tab must not say how to install without the Homebrew Channel.
   for (const kind of ['yes', 'no']) {
     const now = Date.now();
     const env = boot({
@@ -687,8 +676,7 @@ run(async () => {
   }
 
   {
-    // The install fails before the TV answers: the note the error points to
-    // is there, the general one until the answer.
+    // The install fails before the TV answers: the error has the general note.
     const now = Date.now();
     const env = boot({
       holdHomebrew: true,

@@ -1,19 +1,17 @@
 /**
  * The bundle in a real Chromium (Playwright), for what jsdom cannot show:
- * layout and CSS, real focus and trusted key events, the engine's own fetch
- * and Request. Every other bench test runs in jsdom.
+ * layout and CSS, real focus and trusted key events, the engine's own fetch and
+ * Request.
  *
  *   node bench/chromium-smoke.cjs <bundle> [legacy|modern]
  *
- * The page is youtube.com/tv as far as the bundle can tell: the request for it
- * is answered here with a bare YouTube TV-shaped page, and every other request
- * is answered empty and recorded, so nothing leaves the machine. It runs as
- * webOS 25 (modern) or webOS 3 (legacy) by its user agent; the engine is
- * Playwright's Chromium either way, so this checks behaviour in a browser, not
- * the old engines (chrome38-env.cjs does that in jsdom).
+ * The request for youtube.com/tv is answered here with a bare page of its
+ * shape, every other one empty and recorded, so nothing leaves the machine. The
+ * user agent is webOS 25's (modern) or webOS 3's (legacy); the engine is
+ * Playwright's Chromium either way.
  *
- * Needs the playwright package and its Chromium. Without them it is skipped,
- * except under CI, where that is a failure. The workflow installs both.
+ * Without the playwright package and its Chromium it is skipped, except under
+ * CI, where that is a failure.
  */
 // The functions given to page.evaluate() and addInitScript() run in the page.
 /* global window, document, getComputedStyle, WheelEvent, Image */
@@ -43,8 +41,8 @@ const UA = modern
 const PAGE = `<!doctype html><html><head><title>YouTube on TV</title></head>
 <body class="WEB_PAGE_TYPE_BROWSE" style="margin:0;background:#000">
 <script>
-// YouTube's scroll reset (main.js, 2026-12): every element that scrolls is put
-// back to its top. Registered before the bundle, as on a TV's first start.
+// YouTube's scroll reset: every element that scrolls is put back to its top.
+// Registered before the bundle, as on a TV's first start.
 window.addEventListener('scroll', function (e) {
   if (e.target instanceof Element && (e.target.scrollLeft || e.target.scrollTop)) { e.target.scrollLeft = 0; e.target.scrollTop = 0; }
 }, { capture: true });
@@ -108,8 +106,7 @@ const t = (name, ok, extra) => {
   });
   t(n('the stylesheet is parsed by the engine'), css.found && css.rules > 50, JSON.stringify(css));
 
-  // Video Zoom, Fill (video-zoom.js marks <html>): the engine gives the
-  // player's video object-fit: cover, except on Shorts.
+  // Video Zoom, Fill: the video gets object-fit: cover, except on Shorts.
   const zoom = await page.evaluate(() => {
     const box = document.createElement('div');
     box.className = 'html5-video-player';
@@ -131,8 +128,8 @@ const t = (name, ok, extra) => {
   t(n('Video Zoom: Fill crops the video, not on Shorts'),
     zoom.fit !== 'cover' && zoom.fill === 'cover' && zoom.shorts !== 'cover', JSON.stringify(zoom));
 
-  // Show Remaining Time (time-remaining.js): the engine shows the text of our
-  // attribute on the duration in its ::before, and nothing without it.
+  // Show Remaining Time: the duration's ::before shows the text of our
+  // attribute, and nothing without it.
   const remaining = await page.evaluate(() => {
     const label = document.createElement('div');
     label.setAttribute('idomkey', 'time-label');
@@ -152,8 +149,8 @@ const t = (name, ok, extra) => {
     (remaining.none === 'none' || remaining.none === 'normal') && remaining.shown === '"-41:58 · ends 21:45"',
     JSON.stringify(remaining));
 
-  // Thumbnail Size (tile-size.js): with the class and the scale on <html>,
-  // the engine zooms a browse page's list and widens it to fill the screen.
+  // Thumbnail Size: the class and the scale on <html> zoom a browse page's list
+  // and widen it to fill the screen.
   const tiles = await page.evaluate(() => {
     const root = document.documentElement;
     document.body.classList.add('WEB_PAGE_TYPE_BROWSE');
@@ -166,9 +163,9 @@ const t = (name, ok, extra) => {
       root.classList.add('foxtended-tile-size');
       root.style.setProperty('--foxtended-thumb-scale', '0.6');
       const cs = getComputedStyle(list);
-      // As on a signed-in Home or the Library (webOS 26): the list starts at
-      // the top of the screen and YouTube makes it the screen's height. The
-      // zoomed list must still reach the bottom edge, or the rows below are cut.
+      // As on a signed-in Home or the Library: the list starts at the top of the
+      // screen and is as high as the screen. Zoomed, it must still reach the
+      // bottom edge, or the rows below are cut.
       section.style.cssText = 'position:fixed;top:0;left:0';
       list.style.cssText = 'display:block;overflow:hidden;height:' + window.innerHeight + 'px';
       const bottom = list.getBoundingClientRect().bottom;
@@ -227,8 +224,8 @@ const t = (name, ok, extra) => {
   // At 60% the text (7.125rem and 0.6rem above it) reaches 5.15rem further down.
   t(n('...and the row does not cut its last line, the badges, at 60%'), text.below >= 5.15, JSON.stringify(text));
 
-  // The same on the screen: a shelf, its list and its row as high as a tile at
-  // YouTube's size, all cutting what runs over, and a badge on the last line.
+  // The same on the screen: a shelf, its list and its row, all cut at the
+  // height of a tile at YouTube's size, and a badge on the last line.
   const badge = await page.evaluate(() => {
     const root = document.documentElement;
     const rem = parseFloat(getComputedStyle(root).fontSize);
@@ -262,9 +259,8 @@ const t = (name, ok, extra) => {
   t(n('...the badge on a tile\'s last line is on the screen at 60%'), badge.seen, JSON.stringify(badge));
 
   // Max Thumbnail Quality: until a better picture is found a tile gets YouTube's
-  // plain 4:3 one, the 16:9 picture between black bars. A lockup stretches its
-  // image to its 16:9 box: the bars have to be cropped off, not squeezed in, and
-  // both of them: from the top, cover would leave the upper one on the picture.
+  // 4:3 one, the 16:9 picture between black bars. In a lockup's 16:9 box both
+  // bars must be cropped off, not squeezed in.
   const bars = await page.evaluate(() => {
     const image = document.createElement('yt-lockup-view-model').appendChild(document.createElement('image'));
     const sheet = document.head.appendChild(document.createElement('style'));
@@ -304,8 +300,7 @@ const t = (name, ok, extra) => {
   });
   t(n('Thumbnail Size: a search page without a vertical list is zoomed too'), plain === '0.6', plain);
 
-  // The clock (and its watch time): a see-through dark grey with white text,
-  // as the Stats for nerds panel; OLED-Care keeps the old box.
+  // The clock: see-through dark grey, white text; the faint box with OLED-Care.
   const clock = await page.evaluate(() => {
     const el = document.createElement('div');
     el.className = 'webOs-watch';
@@ -330,8 +325,7 @@ const t = (name, ok, extra) => {
     clock.oled === 'rgba(15, 15, 15, 0.3)' && clock.faint === 'rgba(15, 15, 15, 0.3)', JSON.stringify(clock));
   t(n('on a playlist page the clock sits on the left'), clock.left === '0px' && clock.right !== '0px', JSON.stringify(clock));
 
-  // Show Video Quality's tag under the title: the clock's see-through dark
-  // grey, rounded; OLED-Care keeps the old light grey.
+  // Show Video Quality's tag: dark grey and rounded, light grey with OLED-Care.
   const qtag = await page.evaluate(() => {
     const tray = document.createElement('ytlr-video-title-tray');
     const line = document.createElement('ytlr-video-metadata-line');
@@ -349,9 +343,9 @@ const t = (name, ok, extra) => {
     qtag.normal === 'rgba(40, 40, 40, 0.8) 8px' && qtag.oled.indexOf('rgba(255, 255, 255, 0.2) ') === 0, JSON.stringify(qtag));
 
   // The wheel over the settings panel never reaches YouTube's listener on
-  // document, which turns each notch into an arrow key; elsewhere it does.
-  // The events are cancelable and must stay uncanceled: a preventDefault
-  // would stop the page under the pointer from scrolling.
+  // document, which turns each notch into an arrow key. The events must stay
+  // uncanceled: a preventDefault would stop the page under the pointer from
+  // scrolling.
   const wheel = await page.evaluate(() => {
     const seen = [];
     const listen = (e) => seen.push(e.target.id);
@@ -371,9 +365,9 @@ const t = (name, ok, extra) => {
   t(n('the wheel over the settings panel does not reach YouTube'),
     wheel.seen.length === 1 && wheel.seen[0] === 'outside' && wheel.uncanceled.every(Boolean), JSON.stringify(wheel));
 
-  // Stats for nerds opened from YouTube's gear menu: the panel sits outside
-  // the player, under .iLKnN, with YouTube's near-black box (added after the
-  // bundle, as on the TV). It is grey and rounded too; OLED-Care keeps it black.
+  // Stats for nerds opened from YouTube's gear menu: outside the player, under
+  // .iLKnN, with YouTube's near-black box. It is grey and rounded too; OLED-Care
+  // keeps it black.
   const sfn = await page.evaluate(() => {
     const yt = document.createElement('style');
     yt.textContent = '.iLKnN .html5-video-info-panel { background-color: rgb(3, 3, 3); position: absolute; }';
@@ -396,12 +390,9 @@ const t = (name, ok, extra) => {
   t(n('Stats for nerds from the gear menu: grey and rounded, black with OLED-Care'),
     sfn.bg === 'rgba(40, 40, 40, 0.8)' && sfn.radius !== '0px' && sfn.oled === 'rgb(3, 3, 3)', JSON.stringify(sfn));
 
-  // Remove Black Text Boxes (on by default) takes YouTube's memory saving
-  // class off <body>; the full-screen near-black layer YouTube draws over a
-  // page's background (a playlist page's thumbnail) must stay off, as under
-  // the class; so must the near-black fill of the now-playing overlay on the
-  // playlist row whose preview plays (it hid the row's thumbnail). YouTube's own rules are added after the bundle's stylesheet,
-  // as they load on the TV, and the engine computes the layer.
+  // Remove Black Text Boxes takes YouTube's memory saving class off <body>. The near-black layer over a
+  // page's background must stay off, as under the class, and so must the near-black fill of the playlist row
+  // whose preview plays. YouTube's rules come after the bundle's, as on its page.
   const layer = await page.evaluate(async () => {
     const yt = document.createElement('style');
     yt.textContent = '.Vdm04.YW4uOd::before, .Vdm04.K0BWPd::before { background: rgb(3, 3, 3); position: absolute; content: ""; display: inline-block; height: 100%; width: 100%; }' +
@@ -425,8 +416,7 @@ const t = (name, ok, extra) => {
       classOff: !document.body.classList.contains('app-quality-root'),
       layers: pages.map(bgOf)
     };
-    // Control: without the mark on <html> (the setting off), YouTube's layer
-    // is there, so the rule above is ours and keyed to the mark.
+    // Control: without the mark on <html>, YouTube's layer is there.
     const root = document.documentElement;
     const marked = root.classList.contains('foxtended-quality-stripped');
     root.classList.remove('foxtended-quality-stripped');
@@ -440,12 +430,10 @@ const t = (name, ok, extra) => {
     layer.classOff && layer.layers.every((c) => c === 'rgba(0, 0, 0, 0)') &&
     layer.unmarked.join() === 'rgb(3, 3, 3),rgb(3, 3, 3),rgb(6, 6, 6)', JSON.stringify(layer));
 
-  // The now-playing equalizer (NicholasBly#226): YouTube's keyframes, added
-  // after the bundle as on the TV, run on the bars while the video plays
-  // (WqyNac on ytlr-equalizer) and not while it is paused. The bars' scale
-  // must change between two frames, so a 0 s or stopped animation fails too.
-  // Pausing after playback takes WqyNac off and keeps FKJMbd, so the bars
-  // must stop then: a rule keyed to FKJMbd would keep them moving.
+  // The now-playing equalizer: YouTube's keyframes move the bars while the
+  // video plays (WqyNac on ytlr-equalizer), and not while it is paused. Pausing
+  // takes WqyNac off and keeps FKJMbd, so a rule keyed to FKJMbd would keep
+  // them moving.
   const eq = await page.evaluate(async () => {
     const yt = document.createElement('style');
     yt.textContent = [1, 2, 3].map((i) => '@keyframes yt-equalizer-bar' + i + '-scale { from { transform: scaleY(0.2); } to { transform: scaleY(1); } }').join('');
@@ -460,8 +448,8 @@ const t = (name, ok, extra) => {
     const paused = read();
     host.className = 'WqyNac FKJMbd';
     const playing = read();
-    // Frame by frame, up to 2 s, until every bar's scale has changed: one
-    // timed sample could land on the same phase of the 1 s cycle.
+    // Frame by frame until every bar moved: one sample could hit the same
+    // phase.
     let later = playing;
     const start = performance.now();
     while (performance.now() - start < 2000) {
@@ -481,11 +469,9 @@ const t = (name, ok, extra) => {
     eq.later.every((b, i) => b.transform !== eq.playing[i].transform) &&
     eq.paused.every((b) => b.name === 'none') && eq.stopped.every((b) => b.name === 'none'), JSON.stringify(eq));
 
-  // The bars end on one pixel row (discussion #302). YouTube sizes them in rem
-  // (its rules of 2026-12, below) that fall between pixels at the 24px rem of
-  // a 1080p screen, and the moving, scaled bar is drawn rounded: the middle
-  // one ended a row above the others, on the TV as here. Frame by frame, the
-  // lowest bright row of each bar must be the same.
+  // The bars end on one pixel row in every frame. YouTube sizes them in rem
+  // that fall between pixels on a 1080p screen, and a moving, scaled bar is
+  // drawn rounded, so one would end a row above the others.
   const levelEq = await page.evaluate(() => {
     const root = document.documentElement;
     const oldSize = root.style.fontSize;
@@ -539,8 +525,7 @@ const t = (name, ok, extra) => {
   t(n('the playlist equalizer bars end on one row'),
     eqBottoms.every((b) => b[0] > 0 && b[0] === b[1] && b[1] === b[2]), JSON.stringify(eqBottoms));
 
-  // The settings: opened with the green key, a trusted key press with
-  // the remote's code (404), sent as the browser's own input.
+  // The settings, opened with a trusted press of the green key (404).
   const cdp = await context.newCDPSession(page);
   const remoteKey = async (code, key) => {
     for (const type of ['rawKeyDown', 'keyUp']) {
@@ -568,7 +553,7 @@ const t = (name, ok, extra) => {
     JSON.stringify(panel));
     t(n('the settings have the focus'), panel.focusInside, panel.focusTag);
     // Real arrow key presses: down the topics, then down the rows of a long one. The list moves by
-    // itself (a transform), as YouTube resets the scroll position of what it did not scroll.
+    // a transform, as YouTube resets the scroll position of what it did not scroll.
     const seen = () => page.evaluate(() => {
       const el = document.querySelector('.foxtended-ui-container');
       const list = el.querySelector('[data-ref="list"]').getBoundingClientRect();
@@ -632,6 +617,23 @@ const t = (name, ok, extra) => {
   }
   t(n('a Request object goes through the hook to the network'), other === 'reached 204' &&
     requested.some((u) => /probe=1/.test(u)), other);
+
+  // OLED-Care's rules come into the page when it is first turned on; after that
+  // the class alone switches them.
+  const oledRules = await page.evaluate(() => {
+    const el = document.querySelector('.foxtended-ui-container');
+    const row = () => el.querySelector('.row[data-key="enableOledCareMode"]');
+    for (let i = 0; i < el.querySelectorAll('.cat').length && !row(); i++) el.querySelectorAll('.cat')[i].click();
+    const sheets = () => [...document.querySelectorAll('style')].filter((s) => s.textContent.includes('.oled-theme-active #container')).length;
+    const seen = [sheets()];
+    const turn = () => { if (!row().classList.contains('focus')) row().click(); row().click(); };
+    turn();
+    seen.push(document.documentElement.classList.contains('oled-theme-active'), sheets());
+    turn();
+    seen.push(document.documentElement.classList.contains('oled-theme-active'), sheets());
+    return seen.join(' ');
+  });
+  t(n('OLED-Care brings its rules when it is turned on'), oledRules === '0 true 1 false 1', oledRules);
 
   // Chromium applies the selector specificity that decides which fill wins.
   const previewFill = await page.evaluate(() => {
@@ -702,10 +704,9 @@ const t = (name, ok, extra) => {
   t(n('channel banner has both black gradient layers with OLED-Care on'),
     hasBannerLayers(banner.on, 'rgb(0, 0, 0)'), JSON.stringify(banner.on));
 
-  // Scroll Long Titles (scroll-titles.js), switched on in the settings: 2 s after
-  // a tile is focused, the first line of its cut title, laid out by the
-  // engine, moves up inside its box, while the box and the channel line
-  // below stay where they are.
+  // Scroll Long Titles, switched on in the settings: 2 s after a tile is focused,
+  // the first line of its cut title moves up inside its box, while the box and
+  // the channel line below stay where they are.
   const switched = await page.evaluate(() => {
     const el = document.querySelector('.foxtended-ui-container');
     const row = () => el.querySelector('.row[data-key="scrollLongTitles"]');
@@ -750,10 +751,9 @@ const t = (name, ok, extra) => {
     };
   });
   const atFocus = await titleGeometry();
-  // Polled, not one sample after a fixed wait: the scroll starts 2 s after
-  // the focus, later on a slow runner.
-  // The first sample that moved must lie between the start and the end: a
-  // copy that jumps to its end (born with the transform, no transition) fails.
+  // Polled: the scroll starts 2 s after the focus, later on a slow machine. The
+  // first sample that moved must lie between the start and the end, so a copy
+  // that jumps to its end fails.
   let scrolling = await titleGeometry();
   let firstMove = scrolling.moved < 0 ? scrolling : null;
   for (let i = 0; i < 40 && scrolling.moved >= -20; i++) {
@@ -764,8 +764,8 @@ const t = (name, ok, extra) => {
   const travel = scrolling.fullHeight - scrolling.height;
   t(n('Scroll Long Titles: the first pass moves, not jumps to the end'),
     !!firstMove && firstMove.moved > -travel + 2, JSON.stringify({ firstMove: firstMove && firstMove.moved, travel }));
-  // The title's own text is hidden; a copy in its ::after, laid out by the
-  // engine as tall as the whole title, moves up with a transform.
+  // The title's own text is hidden; a copy in its ::after, as tall as the whole
+  // title, moves up with a transform.
   t(n('Scroll Long Titles: the cut title\'s copy moves up in its box'),
     switched && Math.abs(atFocus.line - atFocus.box) < 10 && scrolling.ownHidden && scrolling.copyVisible && scrolling.copySame &&
     scrolling.moved < -20 && scrolling.copyHeight > 96 && Math.abs(scrolling.copyHeight - scrolling.fullHeight) <= 2,
@@ -788,10 +788,10 @@ const t = (name, ok, extra) => {
   const applied = await small.evaluate(() => document.documentElement.className);
   t(n('Thumbnail Size: applied at start in an engine whose zoom scales rem sizes'), /\bfoxtended-tile-size\b/.test(applied), applied);
 
-  // A channel page starts its rows at 4rem: the first tile is still there on
-  // the screen, not cut. Hit-tested, as engines differ in how they report the
-  // box of a zoomed element. Signed out, the row's track has the 4rem as its
-  // margin instead of the tile's transform.
+  // A channel page starts its rows at 4rem: the first tile must not be cut.
+  // Hit-tested, as engines differ in the box they report for a zoomed element.
+  // Signed out, the 4rem is the margin of the row's track instead of the tile's
+  // transform.
   const firstTile = (trackCss, tileCss) => small.evaluate(async ([trackCss, tileCss]) => {
     const make = (tag, css, parent) => {
       const el = document.createElement(tag);

@@ -24,8 +24,7 @@
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const ORIGIN = 'https://www.youtube.com';
@@ -33,10 +32,7 @@ const ORIGIN = 'https://www.youtube.com';
 const { t, run } = createReporter();
 const b64 = (s) => Buffer.from(s).toString('base64');
 
-/**
- * jsdom's FileReader reads only jsdom's own Blob, and Node's Response hands
- * out Node's: a FileReader that reads that one, as Chrome's reads its own.
- */
+/** A FileReader for the Blob of Node's Response: jsdom's reads only its own. */
 function nodeBlobFileReader(win) {
   return class FileReader {
     constructor() { this.result = null; this.listeners = []; }
@@ -58,8 +54,7 @@ function nodeBlobFileReader(win) {
 function boot({ polyfill }) {
   const debug = [];
   const info = [];
-  // Reflect and a constructible EventTarget as jsdom has them, before the
-  // environment takes them away (a TV with its own fetch has both).
+  // jsdom's Reflect and EventTarget, before the environment takes them away.
   let reflect;
   let eventTarget;
   const page = bootPage({
@@ -82,8 +77,8 @@ function boot({ polyfill }) {
   });
   const { win, errors } = page;
 
-  // Every XMLHttpRequest: the polyfill's fetch goes through it; it answers
-  // `{"path":...}` for any URL. Other modules' requests are recorded too.
+  // Every XMLHttpRequest, the polyfill's fetch and other modules' alike: it
+  // answers `{"path":...}` for any URL.
   const xhrs = [];
   win.XMLHttpRequest = class {
     open(method, url) { this.method = method; this.url = String(url); }
@@ -112,15 +107,11 @@ function boot({ polyfill }) {
     win.EventTarget = function EventTarget() { throw new win.TypeError('Illegal constructor'); };
     win.EventTarget.prototype = Native.prototype;
   } else {
-    // A fetch of the TV's own (Chrome 42 and newer). In a legacy run that
-    // is webOS 5 and 6 (Chrome 68 and 79), which also have Reflect: Babel's
-    // `class extends EventTarget` constructs the real one through it, and
-    // without it fails ("Class constructor EventTarget cannot be invoked
-    // without 'new'"), which no TV does.
+    // A fetch of the TV's own. In a legacy run that is webOS 5 and 6, which
+    // also have Reflect: without it Babel's `class extends EventTarget` fails.
     if (!modern) {
       win.Reflect = reflect;
-      // ...and a constructible EventTarget (Chrome 64 and newer), which the
-      // Chrome 38 environment takes away.
+      // ...and a constructible EventTarget, taken away by the environment.
       win.EventTarget = eventTarget;
     }
     win.Request = Request;
@@ -144,8 +135,14 @@ function boot({ polyfill }) {
       return add.apply(this, arguments);
     };
   }
+  // Blobs made as the bundle is read: from Chrome 67 on each one stops the page
+  // until the browser process answers.
+  const blobs = { made: 0 };
+  const Blob = win.Blob;
+  win.Blob = function (parts, options) { blobs.made++; return new Blob(parts || [], options || {}); };
+  win.Blob.prototype = Blob.prototype;
   page.evaluate();
-  return { win, errors, debug, info, xhrs, fetched, registry: () => registry, threw: page.threw };
+  return { win, errors, debug, info, xhrs, fetched, blobs, blobsAtStart: blobs.made, registry: () => registry, threw: page.threw };
 }
 
 // What a call to window.fetch came to: { res, body } or { error }.
@@ -181,6 +178,10 @@ async function nativeFetchTv() {
   const { win, fetched } = env;
   await wait(300);
   t(n('the bundle loads'), !env.threw, env.threw && String(env.threw.stack || env.threw));
+  t(n('the polyfill is not read: no Blob made at the start'), env.blobsAtStart === 0, env.blobsAtStart);
+  const counted = env.blobs.made;
+  new win.Blob(['x']);
+  t(n('...(one made now is counted)'), env.blobs.made === counted + 1, env.blobs.made);
   const reg = env.registry();
   t(n('window.fetch is the registry\'s, not the TV\'s'), win.fetch.name !== 'fetch');
   t(n('the Tracking Block registers a request listener'), !!reg);
@@ -270,8 +271,7 @@ async function nativeFetchTv() {
   before = fetched.length;
   r = await call(win, '/youtubei/v1/log_event?alt=json', { method: 'POST' });
   t(n('...telemetry then reaches the TV\'s fetch'), !r.error && fetched.length === before + 1, describe(r));
-  // The registry numbers the requests it handled itself; one that went
-  // straight through is not counted. Its number shows in the debug log.
+  // The debug log shows the number of requests the registry handled itself.
   win.__foxtended_debug__ = true;
   await call(win, '/probe1');
   win.__foxtended_debug__ = false;
@@ -294,8 +294,7 @@ async function nativeFetchTv() {
   await call(win, '/youtubei/v1/browse');
   t(n('a response listener alone is still called'), late.length === 1);
   reg.removeEventListener('response', onLate);
-  // Added in both capture modes, removed in one: the browser keeps the other,
-  // and the registry must still dispatch to it.
+  // Added in both capture modes, removed in one: the other is still called.
   const kept = [];
   const onKept = (evt) => kept.push(evt.detail);
   reg.addEventListener('request', onKept);
@@ -413,6 +412,7 @@ async function webos3() {
   t(n('the bundle loads'), !env.threw, env.threw && String(env.threw.stack || env.threw));
   t(n('the polyfill\'s fetch, Request and Response are in'), typeof win.fetch === 'function' &&
     typeof win.Request === 'function' && typeof win.Response === 'function');
+  t(n('...read as the bundle is: its one try of a Blob'), env.blobsAtStart === 1, env.blobsAtStart);
   t(n('the Tracking Block\'s fetch hook went in'), !env.info.concat(env.errors).some((l) => /Fetch hook failed/.test(l)));
 
   const sent = (p) => xhrs.filter((x) => x.url.indexOf(p) !== -1).length;
@@ -421,8 +421,7 @@ async function webos3() {
   t(n('...and no XMLHttpRequest is sent for it'), sent('log_event') === 0);
   r = await call(win, new win.Request(ORIGIN + '/ptracking?x=1'));
   t(n('a telemetry Request object is cancelled too'), isFailedToFetch(win, r) && sent('ptracking') === 0, describe(r));
-  // The polyfill's Request keeps a relative URL as it was given: read against
-  // the page, as the TV's own fetch would.
+  // The polyfill's Request keeps a relative URL: it is read against the page.
   r = await call(win, new win.Request('/api/stats/qoe?docid=y'));
   t(n('a telemetry Request with a relative URL is cancelled too'), isFailedToFetch(win, r) && sent('qoe') === 0, describe(r));
   r = await call(win, new win.Request('/youtubei/v1/guide', { method: 'POST', body: 'g' }));
@@ -439,8 +438,7 @@ async function webos3() {
   t(n('debug: request and response logged'), lastRequestNo(env.debug) >= 0 &&
     env.debug.some((a) => /^Response \d+:$/.test(String(a[0]))), env.debug.map((a) => a[0]).join(' | '));
   t(n('debug: the caller still reads the body'), r.body === '{"path":"/youtubei/v1/next"}', describe(r));
-  // The bodies too, with the polyfill's Request and Response (their names
-  // are minified away).
+  // The bodies too, with the polyfill's minified Request and Response.
   env.debug.length = 0;
   r = await call(win, new win.Request(ORIGIN + '/youtubei/v1/log', { method: 'POST', body: 'hello' }));
   const no = lastRequestNo(env.debug);
