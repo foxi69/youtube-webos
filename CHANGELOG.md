@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + The video queue is kept until you play it or clear it, also when the app is closed. Nothing of it starts by itself: it goes on at the end of the next video, or with the player's next button. With *Settings per account* (*Settings, App*) on, each account has a queue of its own, and a guest's is not kept.
 + **Menus go darker** (*Settings, Appearance*, off by default): when no key is pressed for 15, 30 or 45 seconds, YouTube's pages and the settings go dark, to spare an OLED screen. Any key, a click or a move of the pointer brings the light back, and the key does its work as usual. Never while a video or a preview plays, or while there is a code for your phone on the screen (TV test soon).
 + **Only after a key press** (*Settings, Appearance*, off by default): the clock in the corner goes out 10 seconds after the last key, to spare an OLED screen, and comes back with the next one (TV test soon).
++ *Start page* (*Settings, Browsing*): besides *Home*, *Subscriptions*, *Library* and *History* you can pick any other page of YouTube's left menu: *Music*, *Live*, *Gaming* and so on. If YouTube takes the page out of its menu, the app opens on Home.
++ **On Subscriptions** (*Settings, Home feed*, *Same as elsewhere* by default): Shorts, live, upcoming and members-only videos, Mixes, watched and repeated videos can each be shown or hidden on Subscriptions alone. Shorts can go from Home and the other pages and stay on Subscriptions, for example, or the other way round (TV test soon).
++ *Blocked channels* and *Words in the title* (*Settings, Home feed*) and *Never skip on* (*Settings, SponsorBlock*): OK on the text box opens a keyboard on the screen, with the letters of the language YouTube or the TV is set to. On webOS 26 no letters could be typed there (TV test soon).
 
 ## Changed
 
@@ -47,6 +50,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Fast forward*, *Left and Right jump* and *Wheel seeks* (*Settings, Remote* and *Player*): a jump forward stops 5 seconds before the end of the video, or before the part SponsorBlock skips there. It could take you into the next video. From there the next press goes past the end, as before (TV test soon).
 + With a search result chosen, a number button does the action it is set to, if that works there; until now all numbers were typed into the search. On the search bar, its keyboard and the suggestions, and with no action set, numbers are typed as before (TV test soon).
 + *OLED care* (*Settings, Appearance*): the white frame round a Short goes out 4 seconds after the last key, and the next key brings it back (TV test soon).
++ *Blocked channels* and *Words in the title* (*Settings, Home feed*) and *Never skip on* (*Settings, SponsorBlock*): a name you take out stays in its line, marked, until you leave the list. OK puts it back in its old place.
 
 ## Fixed
 
@@ -129,6 +133,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + What your TV cannot do is greyed out in the settings: a codec it cannot play in *Video codec* (*Settings, Picture and sound*; TV test soon), and *Speed menu* and *Remember the speed* (*Settings, Player*) on webOS 3 (tried in desktop Chromium 38, not on a TV). They could be picked there and did nothing.
 + *Type with a keyboard* (*Settings, Browsing*): with YouTube's on-screen keyboard in Arabic, Greek, Hebrew, Thai, Vietnamese or the Chinese of Taiwan and Hong Kong, Enter now searches. Space types a space in these and in Korean, on TVs where YouTube does not take the keyboard's keys itself.
 + Subtitles are asked for once more, 2 seconds later, if YouTube's server had an error or the network dropped the request. YouTube asks only once and then shows none for the rest of the video. A server error also counted as YouTube refusing to translate, which put the original subtitles on for an hour.
++ *Block this video's channel* (*Settings, Home feed*, *Blocked channels*) blocks the channel it names, also when the next video has started behind the open list.
++ webOS 3: an OK held down on a switch in the settings turns it once. It could turn it back after 2 seconds. Tried in desktop Chromium 38, not on a TV.
++ The settings run from left to right also when YouTube is in Hebrew or Arabic. Their rows and buttons were the wrong way round (TV test soon).
 
 ## [1.0.1] - 2026/12/21
 

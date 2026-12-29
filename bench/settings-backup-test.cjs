@@ -141,7 +141,7 @@ run(async () => {
 
   // ---- The settings stored are copied a little after the start ----
   // Skip AI-Upscaled Qualities on, stated: the click below must be what turns it off in the copy.
-  const first = boot({ config: { minVideoLength: '5', blockedChannels: ['Some Channel'], removeUpscaledFormats: true, foxThemeApplied: true }, data, log });
+  const first = boot({ config: { minVideoLength: '5', blockedChannels: ['Some Channel'], subscriptionsFilters: { removeMixes: true }, removeUpscaledFormats: true, foxThemeApplied: true }, data, log });
   await until(() => data.has(KEY), 5000);
   const copy = data.has(KEY) ? JSON.parse(data.get(KEY)) : null;
   t('the stored settings are copied', !!copy && copy.minVideoLength === '5' && copy.blockedChannels[0] === 'Some Channel' &&
@@ -166,6 +166,8 @@ run(async () => {
     restored && !!back && back.blockedChannels[0] === 'Some Channel' && back.removeUpscaledFormats === false, JSON.stringify(back));
   const length = setting(second.win, 'minVideoLength').value;
   t('...and the restored values are in use at once', length === '5 min', length);
+  t('...also what was picked for Subscriptions', setting(second.win, 'subscriptionsFilters').value === '1 different' && JSON.stringify(back.subscriptionsFilters) === '{"removeMixes":true}',
+    setting(second.win, 'subscriptionsFilters').value);
   t('...and nothing threw', second.errors.length === 0, second.errors[0]);
 
   // ---- Per-account profiles go back too ----

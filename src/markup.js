@@ -53,8 +53,7 @@ function make(item, svg) {
 const CLASS = / class="([^"]*)"/;
 const butClass = (item) => item[1].replace(CLASS, '');
 
-// A text box is always made anew: what was typed in it goes with the drawing.
-const stays = (item, was) => typeof item !== 'string' && typeof was !== 'string' && item[0] === was[0] && item[0] !== 'input' &&
+const stays = (item, was) => typeof item !== 'string' && typeof was !== 'string' && item[0] === was[0] &&
   (item[1] === was[1] || butClass(item) === butClass(was));
 
 /**

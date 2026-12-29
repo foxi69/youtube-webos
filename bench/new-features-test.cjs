@@ -483,8 +483,7 @@ reporter.run(async () => {
     win.close();
   }
   {
-    // The JSON.parse hook stays for the menu alone while an entry is hidden or
-    // none is learnt yet.
+    // The menu is filtered and learnt with nothing else on.
     const bare = { enableAdBlock: false, enableAutoLogin: false };
     const a = boot(Object.assign({ hiddenSidebarEntries: ['FEtopics_music'] }, bare), '',
       { 'foxtended-sidebar-entries': LEARNT });
@@ -513,7 +512,7 @@ reporter.run(async () => {
     const names = () => Array.from(win.document.querySelectorAll('.opt span:not([class])'), (x) => x.textContent).join();
     t('[sidebar] and lists the entries once it has', names() === 'Search,Subscriptions,Music,Gaming', names());
     const chosen = () => (win.document.querySelector('.opt.focus span') || {}).textContent;
-    for (let i = 0; i < 2; i++) win.document.querySelector('.foxtended-ui-container').dispatchEvent(trustedKey(win, 40));
+    for (let i = 0; i < 2; i++) trustedKey(win, 40, win.document.querySelector('.foxtended-ui-container'));
     const was = chosen();
     const turned = sideGuide();
     turned.items[2].guideSectionRenderer.items.reverse();
@@ -524,12 +523,75 @@ reporter.run(async () => {
     turned.items[2].guideSectionRenderer.items.pop();
     win.JSON.parse(win.JSON.stringify(turned));
     await wait(50);
-    const ok = () => win.document.querySelector('.foxtended-ui-container').dispatchEvent(trustedKey(win, 13));
+    const ok = () => trustedKey(win, 13, win.document.querySelector('.foxtended-ui-container'));
     ok();
     t('[sidebar] with the chosen entry gone none is chosen, and OK hides no other one',
       names() === 'Search,Subscriptions,Gaming' && chosen() === undefined, `${names()}; ${chosen()}`);
-    win.document.querySelector('.foxtended-ui-container').dispatchEvent(trustedKey(win, 40));
+    trustedKey(win, 40, win.document.querySelector('.foxtended-ui-container'));
     t('[sidebar] and an arrow in the same list picks one again', chosen() === 'Search' && menu.value === 'All shown', chosen() + '; ' + menu.value);
+    win.close();
+  }
+  // The start page: the four of always, then what the menu has besides them. The settings stay open all through.
+  {
+    const { win, NS } = boot({ enableAdBlock: false }, '', { 'foxtended-sidebar-entries': LEARNT });
+    await wait(300);
+    const guide = (...ids) => {
+      win.JSON.parse(NS({
+        responseContext: { _pad: pad },
+        items: [{ guideSectionRenderer: { items: [navEntry('Search', { searchEndpoint: {} }), navEntry('Home', browseTo('FEtopics'))].concat(ids.map((id) => navEntry(id, browseTo(id)))) } }]
+      }));
+      return wait(50);
+    };
+    const doc = win.document;
+    const textOf = (selector) => (doc.querySelector(selector) || {}).textContent;
+    const press = (code) => trustedKey(win, code, doc.querySelector('.foxtended-ui-container'));
+    const saved = () => JSON.parse(win.localStorage.getItem('foxtended-configuration')).startPage;
+    win.foxtended_showOptionsPanel(true);
+    const start = setting(win, 'startPage');
+    const names = () => start.list().map((e) => e.name).join();
+    // The row's value, whether it is marked as changed, and the line of its list with the tick.
+    const row = () => {
+      const shown = start.value + (doc.querySelector('.row[data-key="startPage"]').classList.contains('mine') ? ', changed' : '');
+      start.open();
+      return `${shown}, tick at ${textOf('.opt.cur span')}, stored ${saved()}`;
+    };
+    t('[startpage] the list: the four of always, then what else the menu has, without the search',
+      names() === 'Home,Subscriptions,Library,History,Music,Gaming', names());
+    await guide('FEsubscriptions', 'FElibrary', 'FEmy_youtube', 'FEhistory', 'FEshorts', 'FEshorts_tv', 'FEtopics_podcasts');
+    const ids = JSON.parse(win.localStorage.getItem('foxtended-sidebar-entries')).map((e) => e.id).join();
+    t('[sidebar] the menu is learnt again with nothing hidden',
+      ids === 'search,FEsubscriptions,FElibrary,FEmy_youtube,FEhistory,FEshorts,FEshorts_tv,FEtopics_podcasts', ids);
+    t('[startpage] the list follows it: nothing twice, and no Shorts', names() === 'Home,Subscriptions,Library,History,Podcasts', names());
+    await guide('FEsubscriptions', 'FEtopics_music', 'FEtopics_gaming');
+    start.pick('Gaming');
+    await wait(300);
+    t('[startpage] a page of the menu is picked by its name and stored as its page', row() === 'Gaming, changed, tick at Gaming, stored FEtopics_gaming', row());
+    t('[startpage] the picture has it chosen in the left menu, after the four', textOf('.shot').indexOf('YouTubeHomeSubscriptionsLibraryHistoryGamingGaming') === 0, textOf('.shot'));
+    await guide('FEsubscriptions', 'FEtopics_music');
+    t('[startpage] gone from the menu: the row says Home, the choice stays stored', row() === 'Home, tick at Home, stored FEtopics_gaming', row());
+    t('[startpage] and the picture has Home chosen', textOf('.shot').indexOf('YouTubeHomeSubscriptionsLibraryHistoryHome') === 0, textOf('.shot'));
+    await guide('FEsubscriptions', 'FEtopics_music', 'FEtopics_gaming');
+    t('[startpage] back in the menu: the choice is as before', row() === 'Gaming, changed, tick at Gaming, stored FEtopics_gaming', row());
+
+    // The menu comes while the list is open.
+    start.value;
+    start.open();
+    const chosen = () => textOf('.opt.focus span');
+    const was = chosen();
+    await guide('FEsubscriptions', 'FEtopics_news', 'FEtopics_music', 'FEtopics_gaming');
+    t('[startpage] the chosen page stays chosen when the menu comes with another before it', was === 'Gaming' && chosen() === 'Gaming', `${was}; ${chosen()}`);
+    press(38);
+    const onMusic = chosen();
+    await guide('FEsubscriptions', 'FEtopics_gaming');
+    t('[startpage] with the chosen page gone none is chosen, and the picture is of the one that is set',
+      onMusic === 'Music' && chosen() === undefined && textOf('.shot').indexOf('YouTubeHomeSubscriptionsLibraryHistoryGamingGaming') === 0, `${onMusic}; ${chosen()}; ${textOf('.shot')}`);
+    press(13);
+    await wait(300);
+    t('[startpage] OK stores nothing then', !!doc.querySelector('.opt') && saved() === 'FEtopics_gaming', saved());
+    press(40);
+    press(13);
+    await wait(300);
+    t('[startpage] and the next arrow picks from the top', saved() === 'home', saved());
     win.close();
   }
 

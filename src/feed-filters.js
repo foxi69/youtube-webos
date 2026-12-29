@@ -497,7 +497,7 @@ export function isOnPageOf(name, handle) {
 }
 
 /** The browse page a response belongs to: the one it names, else the one in the address (`#/browse?c=FE...`). */
-function browseIdOf(data) {
+export function browseIdOf(data) {
   const named = namedPage(data);
   if (named) return named;
   const match = /[?&]c=([^&]+)/.exec(window.location.hash || '');

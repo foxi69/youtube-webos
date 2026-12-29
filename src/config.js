@@ -446,6 +446,9 @@ const configOptions = new Map([
   ['minVideoLength', { default: '0', desc: 'Shorter than' }],
   ['maxVideoAge', { default: '0', desc: 'Older than' }],
   ['hideDuplicateVideos', { default: false, desc: 'Repeated videos' }],
+  // What was picked for Subscriptions alone, by kind (subscriptionsKinds): whether it is hidden there. Never
+  // written into, only replaced: after a reset it is this default itself.
+  ['subscriptionsFilters', { default: {}, desc: 'On Subscriptions' }],
   // Names as YouTube shows them; compared without case.
   ['blockedChannels', { default: [], desc: 'Blocked channels' }],
   ['blockedKeywords', { default: [], desc: 'Words in the title' }],
@@ -1115,6 +1118,16 @@ export function configGetDesc(key) {
 export function configRead(key) {
   if (!configExists(key)) throw new Error('tried to read unknown config key: ' + key);
   return localConfig[key];
+}
+
+/** The kinds of video that Subscriptions can hide, or show, by itself. */
+export const subscriptionsKinds = ['removeGlobalShorts', 'removeLiveVideos', 'removeUpcomingVideos', 'removeMembersOnly',
+  'removeMixes', 'hideWatchedVideos', 'hideDuplicateVideos'];
+
+/** Whether Subscriptions hides a kind: as picked for it alone, else as the other pages do. */
+export function hiddenOnSubscriptions(key) {
+  const own = Object(localConfig.subscriptionsFilters);
+  return !!(key in own ? own[key] : localConfig[key]);
 }
 
 // The log of each write, off: configWrite runs on every step of a colour or

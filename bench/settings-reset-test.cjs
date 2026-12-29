@@ -31,6 +31,7 @@ stepTime();
 const CHANGED = {
   enableAdBlock: false, removeGlobalShorts: true, blockedChannels: ['Some Channel'], blockedKeywords: ['word'],
   logoStyle: 'premium', seekStep: '10', showWhatsNew: false, checkForUpdates: false,
+  subscriptionsFilters: { removeMixes: true },
   foxThemeApplied: true
 };
 
@@ -66,6 +67,18 @@ run(async () => {
     t('the About tab\'s own switches are back on', s.showWhatsNew === true && s.checkForUpdates === true);
     t('the one-time theme flag stays', s.foxThemeApplied === true, String(s.foxThemeApplied));
     t('the settings show the defaults', setting(win, 'showWhatsNew').checked);
+    // The stored value is the default itself now: a pick made next must not write into it.
+    const own = setting(win, 'subscriptionsFilters');
+    const were = own.value;
+    own.pick('Shorts');
+    await sleep(300);
+    const picked = JSON.stringify(stored().subscriptionsFilters);
+    button.click();
+    button.click();
+    await sleep(300);
+    t('what was picked for Subscriptions goes, also what is picked after a reset, by the next one',
+      were === 'Same as elsewhere' && picked === '{"removeGlobalShorts":true}' && own.value === were && JSON.stringify(stored().subscriptionsFilters) === '{}',
+      `${were} ${picked} ${own.value} ${JSON.stringify(stored().subscriptionsFilters)}`);
     t('no page errors', errors.length === 0, errors.join(' | '));
   }
   {

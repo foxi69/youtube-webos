@@ -68,7 +68,7 @@ run(async () => {
   const title = () => panel().querySelector('[data-ref="title"]').textContent;
   const topicOn = () => panel().querySelector('.cat.on').textContent;
   const rowKey = () => lit() && lit().getAttribute('data-key');
-  const choice = () => lit() && lit().classList.contains('opt') ? lit().querySelector('span').textContent : '';
+  const choice = () => lit() && lit().classList.contains('opt') && lit().querySelector('span') ? lit().querySelector('span').textContent : '';
   const inTopics = () => !!lit() && lit().classList.contains('cat');
   const where = () => `${topicOn()} / ${title()} / ${lit() ? lit().textContent.slice(0, 40) : 'nothing'}`;
   const config = () => JSON.parse(win.localStorage.getItem('foxtended-configuration'));
@@ -263,8 +263,99 @@ run(async () => {
   t(n('the same word again is not added, and it says so'), (await stored('blockedKeywords')).length === 1 && said.indexOf('Already in the list: ABC') !== -1, said.join(' | '));
   press(KEY.DOWN);
   t(n('Down goes to the words already there'), choice() === 'abc' && focused() !== box(), where());
+  // A name taken out stays in its line until the list is left: the words that are in, and the lines.
+  const cue = () => panel().querySelector('.keys').textContent.split('Back')[0];
+  const words = async (key = 'blockedKeywords') => (await stored(key)).join() + ' / ' +
+    all('.opt').slice(1).map((x) => x.querySelector('span').textContent + (x.classList.contains('dead') ? '-' : '') + (x.querySelector('.tip') ? ' ' + x.querySelector('.tip').textContent : '')).join();
+  t(n('...where OK is said to take it out'), cue() === 'OKTake out', cue());
   press(KEY.OK);
-  t(n('OK takes the word out'), (await stored('blockedKeywords')).length === 0 && focused() === box(), where());
+  let got = await words();
+  t(n('OK takes the word out: it stays the chosen line, grey, and says so'), got === ' / abc- Taken out' && choice() === 'abc' && focused() === panel() && cue() === 'OKAdd', got + ' ' + cue());
+  press(KEY.OK);
+  got = await words();
+  t(n('OK on it again puts it back'), got === 'abc / abc' && choice() === 'abc' && cue() === 'OKTake out', got + ' ' + cue());
+  press(KEY.OK);
+  press(KEY.UP);
+  t(n('Up goes back to the box'), focused() === box(), where());
+  press(KEY.BACK);
+  press(KEY.OK);
+  got = await words();
+  t(n('the list left and opened again: it is gone'), got === ' / ' && focused() === box(), got);
+  {
+    const type = (word) => { box().value = word; press(KEY.OK); };
+    const on = (word) => { press(KEY.UP, 9); for (let i = 0; i < 9 && choice() !== word; i++) press(KEY.DOWN); };
+    const turn = (word) => { on(word); press(KEY.OK); };
+    const toBox = () => press(KEY.UP, 9);
+    const messages = () => Array.prototype.map.call(d.querySelectorAll('.message'), (m) => m.textContent).filter((m) => /in the list: TWO/.test(m)).length;
+    for (const word of ['one', 'two', 'three']) type(word);
+    got = await words();
+    t(n('precondition: three words'), got === 'one,two,three / one,two,three', got);
+    const steps = [];
+    for (const word of ['one', 'three', 'three', 'one']) { turn(word); steps.push(await words()); }
+    t(n('two out, and back in the same order: each in its old place'), steps.join(' | ') ===
+      'two,three / one- Taken out,two,three | two / one- Taken out,two,three- Taken out | two,three / one- Taken out,two,three | one,two,three / one,two,three', steps.join(' | '));
+    turn('two');
+    turn('three');
+    toBox();
+    type('TWO');
+    got = await words();
+    t(n('typed again while it is out: its line comes back as it was, without a message'), got === 'one,two / one,two,three- Taken out' && messages() === 0 && box().value === '', got + ' ' + messages());
+    type('TWO');
+    got = await words();
+    t(n('...typed once more: it is in the list'), got === 'one,two / one,two,three- Taken out' && messages() === 1, got + ' ' + messages());
+    type('four');
+    got = await words();
+    t(n('a new word while another is out: at the end'), got === 'one,two,four / one,two,three- Taken out,four', got);
+    turn('three');
+    got = await words();
+    t(n('...and the one put back then goes before it'), got === 'one,two,three,four / one,two,three,four', got);
+    // Every way out of the list.
+    const leave = {
+      Left: () => { toBox(); press(KEY.LEFT); }, 'a click on Back': () => panel().querySelector('[data-do="back"]').click(),
+      'a click on a topic': () => all('.cat')[1].click(), 'the settings closed': () => { panel().querySelector('[data-do="close"]').click(); }
+    };
+    for (const [what, go] of Object.entries(leave)) {
+      turn('four');
+      const out = await words();
+      go();
+      await wait(600);
+      const closed = !isOpen();
+      if (closed) press(KEY.GREEN);
+      const chosen = rowKey();
+      await wait(600);
+      if (!(chosen === 'blockedKeywords' || goTo('What is shown', 'blockedKeywords') || goTo(topics[1], 'blockedKeywords'))) break;
+      press(KEY.OK);
+      got = await words();
+      t(n(`${what}: only the words that are in are listed then`), / four-|,four- Taken out/.test(out) && got === 'one,two,three / one,two,three' && focused() === box() && (closed === (what === 'the settings closed')) &&
+        (!closed || chosen === 'blockedKeywords'), out + ' | ' + got + ' ' + chosen);
+      type('four');
+    }
+    // Another account's settings come while the list is open.
+    turn('two');
+    win.dispatchEvent(new win.CustomEvent('foxtended-sidebar-entries'));
+    await wait(50);
+    got = await words();
+    t(n('the list drawn again for another reason: the marked line stays'), got === 'one,three,four / one,two- Taken out,three,four' && choice() === 'two', got);
+    win.dispatchEvent(new win.CustomEvent('foxtended-profile-change', { detail: {} }));
+    await wait(50);
+    got = await words();
+    t(n('...but with another account nothing of this one\'s shows as taken out, and the box is the chosen line'), got === 'one,three,four / one,three,four' && focused() === box(), got + ' ' + where());
+    for (const word of ['one', 'three', 'four']) turn(word);
+    press(KEY.BACK);
+    const whitelist = setting(win, 'sbWhitelistChannels');
+    whitelist.open();
+    for (const name of ['A', 'B']) { box().value = name; press(KEY.OK); }
+    turn('A');
+    got = await words('sbWhitelistChannels');
+    turn('A');
+    got += ' | ' + await words('sbWhitelistChannels');
+    t(n('Never skip on: the same'), got === 'B / A- Taken out,B | A,B / A,B', got);
+    turn('A');
+    turn('B');
+    press(KEY.BACK);
+    t(n('back to the words'), goTo('What is shown', 'blockedKeywords') || goTo(topics[1], 'blockedKeywords'), where());
+    press(KEY.OK);
+  }
   box().setSelectionRange(0, 0);
   press(KEY.LEFT);
   t(n('Left at the start of the box goes back to the row'), rowKey() === 'blockedKeywords', where());
@@ -385,7 +476,7 @@ run(async () => {
   // These work in the background: there is nothing to see.
   const UNSEEN = ['sbReportSkips', 'perAccountSettings', 'enableTrackingBlock', 'blockWebosCast', 'checkForUpdates'];
   // How many drawings the choices share: the same picture is right for some, as Off and Max are both 2160p60 here.
-  const SHARED = { minVideoLength: 4, maxVideoAge: 2, forceQuality: 6, subtitlesAtStart: 2, subtitleTranslateLang: 6, subtitleTextColor: 8, clockHours: 2, dimIdleMenus: 2 };
+  const SHARED = { minVideoLength: 4, maxVideoAge: 2, forceQuality: 6, subtitlesAtStart: 2, subtitleTranslateLang: 6, subtitleTextColor: 8, clockHours: 2, dimIdleMenus: 2, subscriptionsFilters: 5 };
   const bare = [];
   const still = [];
   let walked = 0;
@@ -425,7 +516,7 @@ run(async () => {
         const count = all('.opt').length;
         press(KEY.UP, count); // it opens on the one chosen
         // A menu entry is hidden and shown with OK; any other choice is drawn as it is walked over.
-        const entries = key === 'hiddenSidebarEntries';
+        const entries = key === 'hiddenSidebarEntries' || key === 'subscriptionsFilters';
         for (let i = 0; i < count; i++) {
           const shown = drawing();
           if (entries) press(KEY.OK);
@@ -462,6 +553,47 @@ run(async () => {
     await wait(250);
     t(n(`${key}, greyed out: its drawing still shows what it does`), lit().classList.contains('dead') && seen.test(drawing()), drawing().slice(-300));
     if (main === 'clockMode') other.pick(was); else other.set(/On/.test(was));
+  }
+
+  // On Subscriptions: a list of switches, each as the kind's own row has it until it is turned.
+  {
+    const KINDS = 'Shorts,Live videos,Upcoming videos,Members-only videos,Mixes,Watched videos,Repeated videos';
+    const line = () => `${choice()} ${value()}${lit().classList.contains('mine') ? ', own' : ''}; ${panel().querySelector('.side .def').textContent}`;
+    const kept = async () => JSON.stringify(await stored('subscriptionsFilters'));
+    const shorts = setting(win, 'removeGlobalShorts');
+    // The row's value, and whether it is bold.
+    const row = () => { goTo('Home feed', 'subscriptionsFilters'); return value() + (lit().classList.contains('mine') ? ', bold' : ''); };
+    shorts.set(true);
+    let got = row();
+    t(n('On Subscriptions: as elsewhere, nothing picked'), got === 'Same as elsewhere', got);
+    press(KEY.OK);
+    got = all('.opt').map((x) => x.querySelector('span').textContent).join();
+    t(n('...OK lists the seven kinds'), got === KINDS && line() === 'Shorts Hidden; Elsewhere: Hidden', got + ' ' + line());
+    const short = />Short</;
+    t(n('...with a drawing of Subscriptions: no Short'), !short.test(drawing()));
+    press(KEY.OK);
+    t(n('...OK turns the kind for Subscriptions alone, and a Short is in the drawing'), line() === 'Shorts Shown, own; Elsewhere: Hidden' && short.test(drawing()) && await kept() === '{"removeGlobalShorts":false}',
+      line() + ' ' + config().subscriptionsFilters);
+    press(KEY.DOWN);
+    got = line();
+    press(KEY.OK);
+    t(n('...another one the other way'), got === 'Live videos Shown; Elsewhere: Shown' && line() === 'Live videos Hidden, own; Elsewhere: Shown' && await kept() === '{"removeGlobalShorts":false,"removeLiveVideos":true}', got + ' ' + line());
+    press(KEY.OK);
+    t(n('...OK again: as elsewhere, and nothing of it is kept'), line() === 'Live videos Shown; Elsewhere: Shown' && await kept() === '{"removeGlobalShorts":false}', line());
+    press(KEY.BACK);
+    t(n('...the row counts what is different, in bold'), rowKey() === 'subscriptionsFilters' && row() === '1 different, bold', where());
+    shorts.set(false);
+    got = row() + ' ' + await kept();
+    t(n('the kind\'s own row turned to the same: the pick is kept, and counts again when it is turned back'), got === 'Same as elsewhere, bold {"removeGlobalShorts":false}', got);
+    shorts.set(true);
+    t(n('...so'), row() === '1 different, bold', where());
+    press(KEY.OK);
+    press(KEY.DOWN);
+    for (let i = 1; i < 7; i++) { press(KEY.OK); press(KEY.DOWN); }
+    press(KEY.BACK);
+    t(n('all seven turned: 7 different'), row() === '7 different, bold', where());
+    press(KEY.RED);
+    t(n('Red: as elsewhere again'), row() === 'Same as elsewhere' && await kept() === '{}', where());
   }
 
   // 12 or 24 hours: the time in the drawings, of the clock and of a video's end.

@@ -296,8 +296,8 @@ Feature availability and behavior may differ between legacy webOS (3–6) and mo
 | Setting | What it does | Default |
 | ------- | ------------ | ------- |
 | **Ads** | Takes the ads out of Home, Search and Shorts, and stops them in videos. | Hidden |
-| **Shorts** | Takes out the Shorts rows and every Short, on all pages. One that opens all the same is closed. | Shown |
-| **Live videos** | Takes out streams that are live now, on all pages. | Shown |
+| **Shorts** | Takes out the Shorts rows and every Short. One that opens all the same is closed. | Shown |
+| **Live videos** | Takes out streams that are live now. | Shown |
 | **Upcoming videos** | Takes out premieres and streams that have not started. | Shown |
 | **Members-only videos** | Takes out videos you can only watch as a paying member of the channel. | Shown |
 | **Mixes** | Takes out the playlists YouTube makes itself. Albums and charts stay. | Shown |
@@ -306,6 +306,7 @@ Feature availability and behavior may differ between legacy webOS (3–6) and mo
 | **Videos under the player** | Takes out the rows of recommended videos under a playing video. | Shown |
 | **Watched videos** | Takes out videos you have seen 90% of. They stay in History, Library and playlists. | Shown |
 | **Repeated videos** | Shows a video only the first time it turns up on a page. | Shown |
+| **On Subscriptions** | Pick what Subscriptions shows. A kind you leave alone follows the other pages. | Same as elsewhere |
 | **AI videos** | Videos YouTube itself labels as AI. Marked puts a badge on them. Hidden needs Ads set to Hidden. *Shown, Marked, Hidden* | Shown |
 | **Shorter than** | Takes out videos shorter than this. *1, 2, 3, 5, 10 or 20 minutes* | Off |
 | **Older than** | Takes out videos uploaded longer ago than this. *1 week, 1, 3 or 6 months, 1 or 2 years* | Off |
@@ -315,10 +316,15 @@ Feature availability and behavior may differ between legacy webOS (3–6) and mo
 Everything but *Marked* for AI videos needs **Ads** set to *Hidden*. **AI videos** set to *Hidden* takes a video out from the second time it is
 listed, and not on playlist pages. **Watched videos** stay in History, Library and playlists.
 
-**Blocked channels** and **Words in the title** have a text box: type, then OK; OK on a name in the list takes it out. On webOS 26 letters
-cannot be typed there: the TV's keyboard does not open in the app, and a USB or Bluetooth one's letters do not reach it
-([#115](https://github.com/foxi69/youtube-webos/issues/115)). Channels can still be blocked without typing: with *Block this video's channel* in
-the list while one plays, or with "Block channel" in the long-press menu (*More in the long-press menu*).
+**On Subscriptions** has a switch for Shorts, live, upcoming and members-only videos, Mixes, watched and repeated videos. It counts on that
+page alone and stays when the kind's own row changes: Shorts can go from Home and every other page and stay on Subscriptions, or the other way
+round. A Short you open from Subscriptions is closed only when Shorts are hidden there.
+
+**Blocked channels** and **Words in the title** have a text box: OK on it opens a keyboard, and its *Done* adds what you typed. OK on a name in
+the list takes it out. It stays in its line until you leave the list, and OK puts it back. The keyboard has a-z, the digits, four signs and the
+letters of the language YouTube or the TV is set to. Some languages have only a-z and the digits: Thai, Chinese, Japanese, Korean, Persian, Urdu
+and the languages of India among them. Where the TV's own keyboard opens, that one is used. Channels can also be blocked without typing: with
+*Block this video's channel* in the list while one plays, or with "Block channel" in the long-press menu (*More in the long-press menu*).
 
 **Older than** reads the "2 years ago" on the tile. On webOS 6 and newer it works in any language YouTube is set to; on webOS 3-5 in English,
 Hungarian, German, Spanish, French, Italian, Portuguese, Dutch, Polish, Russian, Ukrainian, Turkish, Chinese, Japanese and Korean. A video as
@@ -333,7 +339,7 @@ library, playlists and search alone.
 
 | Setting | What it does | Default |
 | ------- | ------------ | ------- |
-| **Start page** | The page the app opens on. Applies from the next start. *Home, Subscriptions, Library, History* | Home |
+| **Start page** | The page the app opens on. Applies from the next start. *Home, Subscriptions, Library, History*, and what else YouTube's left menu has: *Music, Live, Gaming* and so on | Home |
 | **Left menu** | Pick what the left menu shows. Home always stays. Applies from the next start. | All shown |
 | **More in the long-press menu** | Adds Add to queue, Not interested, Don't recommend channel and Block channel. | Off |
 | **Fit the page beside the menu** | Shrinks the page when the left menu is open, instead of pushing it off the screen. webOS 5 and newer | Off |
@@ -354,7 +360,7 @@ library, playlists and search alone.
 | **Only with** | Search shows only videos that have this. *Any, 4K, HDR, Live, Subtitles* | Any |
 | **Type with a keyboard** | The letters of a USB or Bluetooth keyboard go into Search. webOS 3 to 24 | On |
 
-**Start page** is not used on a launch into a video. **Left menu** lists the menu's fixed entries, not the subscribed channels or Home, once
+**Start page** is not used on a launch into a video. When YouTube's menu no longer has the page you picked, the app opens on Home. **Left menu** lists the menu's fixed entries, not the subscribed channels or Home, once
 YouTube has loaded the menu.
 
 **Original titles** asks YouTube's own oEmbed (youtube.com) once per video shown, nothing else. With DeArrow on, its title still comes first,

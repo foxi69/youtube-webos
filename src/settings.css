@@ -3,8 +3,10 @@
    before the sheet goes into the page. It has no inset, flex gap or grid
    either. */
 /* Drawn at 1920 x 1080 and scaled to the TV's (settings-panel.js). Above the
-   clock (1199) and the Skip button (1200), below the notifications (10001). */
-.foxtended-ui-container { position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; z-index: 9000; outline: 0; background: rgba(0, 0, 0, .62); color: var(--ink); font: 500 32px/1.2 "foxtended-barlow", "Arial Narrow", sans-serif; text-align: left; }
+   clock (1199) and the Skip button (1200), below the notifications (10001).
+   Its words are English: from the left also when YouTube's page runs from the
+   right (Hebrew, Arabic). */
+.foxtended-ui-container { direction: ltr; position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; z-index: 9000; outline: 0; background: rgba(0, 0, 0, .62); color: var(--ink); font: 500 32px/1.2 "foxtended-barlow", "Arial Narrow", sans-serif; text-align: left; }
 .foxtended-ui-container.glass { background: rgba(0, 0, 0, .22); }
 .foxtended-ui-container * { box-sizing: border-box; min-width: 0; }
 .foxtended-ui-container button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left; outline: 0; }
@@ -37,7 +39,7 @@
 .foxtended-ui-container .row b { display: block; font-size: 33px; font-weight: 600; }
 .foxtended-ui-container .row small { display: block; margin-top: 5px; font-size: 25px; line-height: 1.28; color: var(--soft); }
 .foxtended-ui-container .tip { flex: none; display: flex; align-items: center; color: var(--soft); font-size: 30px; white-space: nowrap; }
-.foxtended-ui-container .row.mine .tip { color: var(--ink); font-weight: 600; }
+.foxtended-ui-container .mine .tip { color: var(--ink); font-weight: 600; }
 .foxtended-ui-container .row.dead .nm,
 .foxtended-ui-container .row.dead .tip { opacity: .5; }
 .foxtended-ui-container .row.focus { border-color: var(--fox); background: var(--foc); }
@@ -86,6 +88,21 @@
 .foxtended-ui-container .opt .dot { margin-right: 18px; flex: none; }
 .foxtended-ui-container .opt > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .foxtended-ui-container .grp.say { font-size: 29px; line-height: 1.35; }
+
+/* the keyboard, under the box and in place of the names. Without ~, whose styles Chromium 38 does not
+   renew when the class comes. */
+.foxtended-ui-container .typing .grp,
+.foxtended-ui-container .typing .opt,
+.foxtended-ui-container .typing .track { display: none; }
+.foxtended-ui-container .typing .opt:first-child { display: flex; }
+.foxtended-ui-container .typing .foxtended-text-input { border-color: var(--fox); }
+.foxtended-ui-container .board { position: absolute; left: 40px; top: 188px; width: 768px; height: 614px; display: flex; flex-direction: column; }
+.foxtended-ui-container .board:empty { display: none; }
+.foxtended-ui-container .board div { display: flex; flex: 1; max-height: 72px; }
+.foxtended-ui-container .board button { width: 10%; text-align: center; border: 3px solid transparent; border-radius: 14px; font-size: 36px; line-height: 1; }
+.foxtended-ui-container .board div:last-child button { width: 30%; font-size: 30px; }
+.foxtended-ui-container .board div:last-child button:first-child { width: 40%; }
+.foxtended-ui-container .board .focus { background: var(--foc); border-color: var(--fox); font-weight: 600; }
 
 /* for the pointer: the remote has Back */
 .foxtended-ui-container .head .x { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; margin-left: 24px; border-radius: 36px; background: var(--row); }
@@ -150,7 +167,8 @@
 .foxtended-ui-container.glass .row.focus,
 .foxtended-ui-container.glass .cat.focus,
 .foxtended-ui-container.glass .opt.focus,
-.foxtended-ui-container.glass .sws .focus { background: linear-gradient(rgba(255, 255, 255, .22), rgba(255, 255, 255, .03) 60%), var(--lit); }
+.foxtended-ui-container.glass .sws .focus,
+.foxtended-ui-container.glass .board .focus { background: linear-gradient(rgba(255, 255, 255, .22), rgba(255, 255, 255, .03) 60%), var(--lit); }
 .foxtended-ui-container.glass .row.focus b,
 .foxtended-ui-container.glass .row.focus small,
 .foxtended-ui-container.glass .row.focus .tip,

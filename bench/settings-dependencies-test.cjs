@@ -15,7 +15,7 @@ stepTime();
 
 // [the setting the others wait for, what they say, some of them]
 const NEEDS = [
-  ['enableAdBlock', 'Set Ads to Hidden first.', ['removeGlobalShorts', 'blockedKeywords', 'hideRecommendedVideos', 'enableTrackingBlock']],
+  ['enableAdBlock', 'Set Ads to Hidden first.', ['removeGlobalShorts', 'subscriptionsFilters', 'blockedKeywords', 'hideRecommendedVideos', 'enableTrackingBlock']],
   ['enableSponsorBlock', 'Turn on SponsorBlock first.', ['sbMode_sponsor', 'sbMode_highlight', 'sbWhitelistChannels', 'sbReportSkips']],
   ['enableDeArrow', 'Turn on DeArrow first.', ['dearrowShowBadge', 'dearrowCrowdTitles', 'dearrowCleanEmojis']],
   ['dearrowCrowdThumbnails', 'Turn on Better pictures first.', ['dearrowThumbnailFallback']],

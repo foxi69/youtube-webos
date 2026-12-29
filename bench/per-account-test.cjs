@@ -131,6 +131,16 @@ run(async () => {
 
     await chooseAccount(win, ACCOUNT_B);
     t('switch: B\'s value is applied live', dislikes(win).checked === false);
+
+    // What was picked for Subscriptions is each account's own too.
+    const own = setting(win, 'subscriptionsFilters');
+    own.pick('Mixes');
+    await wait(300);
+    await chooseAccount(win, ACCOUNT_A);
+    const inA = own.value;
+    await chooseAccount(win, ACCOUNT_B);
+    t('switch: what Subscriptions hides is the account\'s own', inA === 'Same as elsewhere' && own.value === '1 different' &&
+      JSON.stringify(read(win, profileB).subscriptionsFilters) === '{"removeMixes":true}' && !read(win, CONFIG_KEY).subscriptionsFilters?.removeMixes, `${inA} / ${own.value}`);
     t('on: no errors', errors.length === 0, errors.join(' | '));
   }
 

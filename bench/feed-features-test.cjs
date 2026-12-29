@@ -22,6 +22,7 @@ function boot(cfg, opts = {}) {
     // The webOS 23 user agent in both runs.
     userAgent: UA.webos23,
     launchParams: opts.launchParams || '{}',
+    storage: opts.storage,
     raf: 'manual',
     config: Object.assign({
       enableAdBlock: true, enableLegacyEmojiFix: false, enableSponsorBlock: false,
@@ -1579,6 +1580,29 @@ run(async () => {
     b = boot({ startPage: 'home' }, { url: 'https://www.youtube.com/tv#/' });
     await wait(20);
     t('Start Page Home changes nothing', b.win.location.hash === '#/', b.win.location.hash);
+    // Any page of the left menu, as the menu had them last time.
+    const entries = (...ids) => ({ 'foxtended-sidebar-entries': JSON.stringify(ids.map((id) => ({ id, title: id }))) });
+    const LEARNT = entries('search', 'FEshorts', 'FEsubscriptions', 'FEtopics_music', 'FEtopics_gaming');
+    for (const [picked, stored, opened, what] of [
+      ['library', undefined, '#/browse?c=FEmy_youtube', 'the Library'],
+      ['history', undefined, '#/browse?c=FEhistory', 'the History'],
+      ['subscriptions', undefined, '#/browse?c=FEsubscriptions', 'Subscriptions, no menu known'],
+      ['FEtopics_gaming', LEARNT, '#/browse?c=FEtopics_gaming', 'an entry of the menu'],
+      ['FEtopics_gaming', entries('search', 'FEsubscriptions', 'FEtopics_music'), '#/', 'nothing where the menu has lost the entry'],
+      ['FEtopics_gaming', undefined, '#/', 'nothing where no menu is known'],
+      ['FEtopics_gaming', { 'foxtended-sidebar-entries': '{oops' }, '#/', 'nothing where the known menu cannot be read'],
+      ['search', LEARNT, '#/', 'nothing for the search, which has no page'],
+      ['FEshorts', LEARNT, '#/', 'nothing for Shorts, which open a player'],
+      ['constructor', LEARNT, '#/', 'nothing for a value that is no page'],
+      [{ id: 'FEtopics_gaming' }, LEARNT, '#/', 'nothing for a value that is no text']
+    ]) {
+      b = boot({ startPage: picked }, { url: 'https://www.youtube.com/tv#/', storage: stored });
+      await wait(20);
+      t(`Start Page ${JSON.stringify(picked)} opens ${what}`, b.win.location.hash === opened, b.win.location.hash);
+    }
+    b = boot({ startPage: 'FEtopics_gaming' }, { url: 'https://www.youtube.com/tv?v=abcdefghijk#/', storage: LEARNT });
+    await wait(20);
+    t('Start Page leaves a launch into a video alone with an entry of the menu too', b.win.location.hash === '#/', b.win.location.hash);
     // The viewer moves before Home is up, then comes back to it: that is no plain start any more.
     b = boot({ startPage: 'subscriptions' }, { bodyClass: 'WEB_PAGE_TYPE_ACCOUNT_SELECTOR', url: 'https://www.youtube.com/tv#/?env_forceFullAnimation=1' });
     await wait(20);

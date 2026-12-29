@@ -2,10 +2,11 @@
  * The drawings beside the settings: a small TV picture of what the chosen row
  * does. `picture(key, scene, look)` returns markup (markup.js). `look` gives
  * the settings as the screen sees them, a choice only being looked at included:
- * get(key), text(key), colour(key), and the logo's address.
+ * get(key), text(key), colour(key), and the logo's address. `line` is the id of
+ * the chosen line of an open list.
  */
 import { escapeText } from './markup.js';
-import { configGetDesc, otherKeys } from './config.js';
+import { configGetDesc, hiddenOnSubscriptions, otherKeys, subscriptionsKinds } from './config.js';
 import { entryName, getSidebarEntries } from './sidebar.js';
 import { skipKeyName } from './sponsorblock-skip-button.js';
 import { localTimeFormat } from './utils.js';
@@ -329,12 +330,19 @@ const OWN = {
   hideRecommendedVideos: (is) => (is ? watch() : rowsUnder(0.6)),
   startPage: () => {
     const name = look.text('startPage');
-    return page(guide(['Home', 'Subscriptions', 'Library', 'History'], name) + besideGuide(164, `<div style="margin-bottom:10px;font-size:24px;font-weight:600">${escapeText(name)}</div>`));
+    const always = ['Home', 'Subscriptions', 'Library', 'History'];
+    return page(guide(always.indexOf(name) === -1 ? always.concat([name]) : always, name) + besideGuide(164, `<div style="margin-bottom:10px;font-size:24px;font-weight:600">${escapeText(name)}</div>`));
   },
   hiddenSidebarEntries: (is, hidden) => {
     const known = getSidebarEntries();
     const names = known.length ? known.filter((e) => hidden.indexOf(e.id) === -1).map(entryName) : ['Search', 'Subscriptions', 'Library'];
     return page(guide(['Home'].concat(names), 'Home') + besideGuide(164));
+  },
+  // The feed as Subscriptions has it, with the kind of the chosen line in it.
+  subscriptionsFilters: () => {
+    const { get } = look;
+    look = Object.assign({}, look, { get: (key) => (subscriptionsKinds.indexOf(key) === -1 ? get(key) : hiddenOnSubscriptions(key)) });
+    return home(look.line);
   },
   fitPageBesideGuide: (is) => page(guide(['Home', 'Subscriptions', 'Library', 'History'], 'Home') + besideGuide(is ? 116 : 164)),
   extendLongPressMenu: (is) => page(row(0, 3, { w: 164, hit: true }) + row(3, 3, { w: 164 }) + menuBox(['Play', 'Save to playlist'].concat(is ? ['Add to queue', 'Not interested', 'Don\'t recommend channel', 'Block channel'] : []), 2)),

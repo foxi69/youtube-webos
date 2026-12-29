@@ -1,4 +1,4 @@
-import { configRead } from './config.js';
+import { configRead, startPageModes } from './config.js';
 
 /**
  * Hide Left Menu Entries: takes the entries switched off in the settings out of
@@ -100,12 +100,24 @@ export function hiddenIds() {
   return Array.isArray(value) ? value : [];
 }
 
-/**
- * Whether the JSON.parse hook is needed for the left menu: while an entry is
- * hidden, or while the panel has no entries to list yet.
- */
-export function sidebarHookRequired() {
-  return hiddenIds().length > 0 || getSidebarEntries().length === 0;
+// The page of each Start page choice that is there without the menu. Home opens none.
+const PAGE_OF = { home: '', subscriptions: 'FEsubscriptions', library: 'FEmy_youtube', history: 'FEhistory' };
+// Entries of the menu that are no choice: those there already, the search, which has no page, and Shorts,
+// which open a player.
+const NOT_LISTED = ['FEsubscriptions', 'FElibrary', 'FEmy_youtube', 'FEhistory', 'search', 'FEshorts', 'FEshorts_tv'];
+
+/** What the app can open on, [{ value, text, id }]: the four of always, then what else the left menu last had. */
+export function startPages() {
+  return Object.keys(startPageModes).map((value) => ({ value, text: startPageModes[value], id: PAGE_OF[value] }))
+    .concat(getSidebarEntries().filter((entry) => NOT_LISTED.indexOf(entry.id) === -1)
+      .map((entry) => ({ value: entry.id, text: entryName(entry), id: entry.id })));
+}
+
+/** The one the app opens on: Home, when YouTube's menu no longer has the one that was picked. */
+export function startPage() {
+  const pages = startPages();
+  const value = configRead('startPage');
+  return pages.filter((page) => page.value === value)[0] || pages[0];
 }
 
 /**

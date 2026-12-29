@@ -122,13 +122,29 @@ run(async () => {
     player.getVideoData = () => ({ author: 'Next One' });
     win.dispatchEvent(new win.CustomEvent('foxtended-sidebar-entries'));
     await wait(50);
-    t('what was typed goes with a list drawn again', blocks(win.document.querySelectorAll('.opt')) === 'Block this video\'s channel: Next One' && box().value === '' && win.document.activeElement === box(),
+    t('what was typed stays in a list drawn again', blocks(win.document.querySelectorAll('.opt')) === 'Block this video\'s channel: Next One' && box().value === 'half a na' && win.document.activeElement === box(),
       blocks(win.document.querySelectorAll('.opt')) + ' / ' + box().value);
     player.getVideoData = () => ({ author: '' });
     win.dispatchEvent(new win.CustomEvent('foxtended-sidebar-entries'));
     await wait(50);
     channels.pick('Block this video\'s channel: Linus Tech Tips');
     t('OK on it blocks the channel, and it is offered no more', channels.value === '1 channel' && offered() === '', channels.value + ' ' + offered());
+    // Taken out again: its line stays, and the channel is not offered a second time above it.
+    const list = () => Array.from(win.document.querySelectorAll('.opt span')).map((x) => x.textContent).join();
+    const blocked = async () => { await wait(300); return JSON.stringify(JSON.parse(win.localStorage.getItem('foxtended-configuration')).blockedChannels); };
+    channels.open();
+    for (const code of [40, 13]) key(win, code, win.document.activeElement);
+    const out = list() + ' ' + await blocked();
+    key(win, 13, win.document.activeElement);
+    t('the channel of the video taken out: one line, OK puts it back', out === 'Linus Tech Tips,Taken out []' && list() === 'Linus Tech Tips' && await blocked() === '["Linus Tech Tips"]', out + ' ' + list());
+    key(win, 13, win.document.activeElement);
+    t('...left while it is out: it is offered again', offered() === 'Block this video\'s channel: Linus Tech Tips' && await blocked() === '[]', offered());
+    // Another video starts, and the list is not drawn again: OK does what its line says.
+    key(win, 40, win.document.activeElement);
+    player.getVideoData = () => ({ author: 'Next One' });
+    key(win, 13, win.document.activeElement);
+    player.getVideoData = () => ({ author: '' });
+    t('OK on the line of a video just left blocks the channel it names', await blocked() === '["Linus Tech Tips"]', await blocked());
     // The same channel again with other letter case: no duplicate, and it says so.
     win.document.querySelector('.foxtended-text-input').value = 'LINUS tech tips';
     win.document.querySelector('[data-do="add"]').click();

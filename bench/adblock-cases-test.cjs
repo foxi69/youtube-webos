@@ -559,6 +559,110 @@ run(async () => {
     t(n('no page errors ("Top live games")'), games.errors.length === 0, games.errors.join(' | '));
   }
 
+  // ---- On Subscriptions: its own set of kinds ----
+  {
+    const KEYS = { short: 'removeGlobalShorts', live: 'removeLiveVideos', soon: 'removeUpcomingVideos', members: 'removeMembersOnly', mix: 'removeMixes', seen: 'hideWatchedVideos', again: 'hideDuplicateVideos' };
+    const kinds = Object.keys(KEYS);
+    // The seven settings, on for the kinds named.
+    const set = (...on) => kinds.reduce((out, kind) => Object.assign(out, { [KEYS[kind]]: on.includes(kind) }), {});
+    const own = (hidden, ...these) => ({ subscriptionsFilters: these.reduce((out, kind) => Object.assign(out, { [KEYS[kind]]: hidden }), {}) });
+    const overlay = (o) => ({ header: { tileHeaderRenderer: { thumbnailOverlays: [o] } } });
+    const status = (style) => overlay({ thumbnailOverlayTimeStatusRenderer: { style } });
+    const id = (kind) => (kind === 'again' ? 'plain' : kind).padEnd(11, '0');
+    const video = (kind, title) => tile(id(kind), Object.assign({ metadata: { tileMetadataRenderer: { title: { simpleText: title + kind } } } }, {
+      short: { contentType: 'TILE_CONTENT_TYPE_SHORTS', onSelectCommand: { reelWatchEndpoint: { videoId: id(kind) } } },
+      live: status('LIVE'), soon: status('UPCOMING'), mix: { contentType: 'TILE_CONTENT_TYPE_MIX' },
+      members: { metadata: { tileMetadataRenderer: { lines: [{ lineRenderer: { items: [{ lineItemRenderer: { badge: { metadataBadgeRenderer: { style: 'BADGE_STYLE_TYPE_MEMBERS_ONLY' } } } }] } }] } } },
+      seen: overlay({ thumbnailOverlayResumePlaybackRenderer: { percentDurationWatched: 100 } })
+    }[kind]));
+    // One tile of each kind between two plain videos, the last of which is the first again.
+    const ALL = ['plain'].concat(kinds);
+    const row = (title = '') => shelf(ALL.map((kind) => video(kind, title)));
+    const context = (page) => ({ _pad: pad, serviceTrackingParams: page ? [{ service: 'GFEEDBACK', params: [{ key: 'browse_id', value: page }] }] : [] });
+    // The kinds that went from a list; `all` when every one of its tiles stayed.
+    const gone = (items) => {
+      const left = (items || []).map((i) => i.tileRenderer.contentId);
+      const out = ALL.filter((kind) => (kind === 'again' ? left.lastIndexOf(id('plain')) < 1 : !left.includes(id(kind))));
+      return out.length ? out.join() : left.length === ALL.length ? 'none' : 'odd: ' + left.join();
+    };
+    const surface = () => ({ tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents: [row()] } } } });
+    const itemsOf = (s) => (s.tvSurfaceContentRenderer || s).content.sectionListRenderer.contents[0]?.shelfRenderer.content.horizontalListRenderer.items;
+    const page = (env, name) => gone(itemsOf(env.P({ responseContext: context(name), contents: { tvBrowseRenderer: { content: surface() } } }).contents.tvBrowseRenderer.content));
+    const tab = (env, name) => gone(itemsOf(env.P({
+      responseContext: context(name),
+      contents: { tvBrowseRenderer: { content: { tvSecondaryNavRenderer: { sections: [{ tvSecondaryNavSectionRenderer: { tabs: [{ tabRenderer: { selected: true, content: surface() } }] } }] } } } }
+    }).contents.tvBrowseRenderer.content.tvSecondaryNavRenderer.sections[0].tvSecondaryNavSectionRenderer.tabs[0].tabRenderer.content));
+    const channelTab = (env, name) => gone(itemsOf(env.P({ responseContext: context(name), continuationContents: { tvSurfaceContentContinuation: surface().tvSurfaceContentRenderer } }).continuationContents.tvSurfaceContentContinuation));
+    const more = (env, name, title) => gone(env.P({ responseContext: context(name), continuationContents: { sectionListContinuation: { contents: [row(title)] } } })
+      .continuationContents.sectionListContinuation.contents[0]?.shelfRenderer.content.horizontalListRenderer.items);
+    const moreOfRow = (env, name) => gone(env.P({ responseContext: context(name), continuationContents: { horizontalListContinuation: { items: row().shelfRenderer.content.horizontalListRenderer.items } } })
+      .continuationContents.horizontalListContinuation.items);
+    const HERE = 'FEsubscriptions';
+    const everywhere = (env) => ['FEtopics', 'FEtopics_gaming', 'UCsome-channel', 'FElibrary', HERE].map((name) => page(env, name)).join(' / ');
+    const parts = (env, name) => [tab, channelTab, more, moreOfRow].map((of) => of(env, name)).join(' / ');
+    const errors = [];
+    const with_ = (...cfg) => { const env = boot(Object.assign.apply(null, [{}].concat(cfg))); errors.push(env.errors); return env; };
+
+    let got = everywhere(with_(set()));
+    t(n('On Subscriptions, nothing hidden: every kind on every page'), got === 'none / none / none / none / none', got);
+    let env = with_(set('short'));
+    got = everywhere(env) + ' + ' + parts(env, HERE);
+    t(n('...Shorts hidden, nothing picked for Subscriptions: gone there too'), got === 'short / short / short / short / short + short / short / short / short', got);
+    env = with_(set('short'), own(false, 'short'));
+    got = everywhere(env) + ' + ' + parts(env, 'FEtopics');
+    t(n('Shorts hidden, shown on Subscriptions: gone from every page but that one'), got === 'short / short / short / short / none + short / short / short / short', got);
+    got = parts(env, HERE);
+    t(n('...also in its tabs, further down and along a row'), got === 'none / none / none / none', got);
+    // The name in the answer counts, not the address: a part can come once another page is open.
+    env.win.location.hash = '#/browse?c=FEsubscriptions';
+    got = more(env, '') + ' / ' + more(env, 'FEtopics') + ' / ' + more(env, HERE);
+    env.win.location.hash = '#/';
+    got += ' / ' + more(env, HERE);
+    t(n('...whatever the address says: a part that names no page goes as elsewhere'), got === 'short / short / none / none', got);
+    const guide = (e) => e.P({
+      responseContext: context(''), items: [{ guideSectionRenderer: { items: ['FEtopics', 'FEshorts', HERE, 'FEtopics_live'].map((browseId) => ({ guideEntryRenderer: { navigationEndpoint: { browseEndpoint: { browseId } } } })) } }]
+    }).items[0].guideSectionRenderer.items.map((e2) => e2.guideEntryRenderer.navigationEndpoint.browseEndpoint.browseId).join();
+    got = guide(env);
+    t(n('...the left menu has no Shorts then'), got === 'FEtopics,FEsubscriptions,FEtopics_live', got);
+    got = [more(env, HERE, SMILE), more(env, 'FEtopics', SMILE), more(env, HERE), more(env, 'FEtopics')].join(' / ');
+    t(n('...with an emoji in the titles or without (the emoji fix has flags of its own)'), got === 'none / short / none / short', got);
+
+    const smiled = env.P({ responseContext: context(HERE), continuationContents: { sectionListContinuation: { contents: [row(SMILE)] } } })
+      .continuationContents.sectionListContinuation.contents[0].shelfRenderer.content.horizontalListRenderer.items[0].tileRenderer.metadata.tileMetadataRenderer.title;
+    const words = smiled.runs ? smiled.runs.map((run) => run.text).join('') : smiled.simpleText;
+    t(n('...and the emoji there is put right as elsewhere'), words === (modern ? SMILE : OPEN + SMILE + CLOSE) + 'plain', JSON.stringify(smiled));
+
+    env = with_(set(), own(true, 'short'));
+    got = everywhere(env) + ' + ' + parts(env, HERE) + ' + ' + guide(env);
+    t(n('Shorts shown, hidden on Subscriptions: gone from that page alone, and the left menu keeps them'),
+      got === 'none / none / none / none / short + short / short / short / short + FEtopics,FEshorts,FEsubscriptions,FEtopics_live', got);
+    got = more(env, HERE, SMILE) + ' / ' + more(env, 'FEtopics', SMILE);
+    t(n('...with an emoji in the titles too'), got === 'short / none', got);
+
+    // Each kind by itself, both ways.
+    const each = (make) => kinds.map((kind) => { const e = make(kind); return `${page(e, 'FEtopics')} ${page(e, HERE)}`; }).join(' / ');
+    got = each((kind) => with_(set(), own(true, kind)));
+    t(n('each kind hidden on Subscriptions alone: it goes there, and nothing else'), got === kinds.map((kind) => 'none ' + kind).join(' / '), got);
+    got = each((kind) => with_(set(kind), own(false, kind)));
+    t(n('each kind shown on Subscriptions alone: it stays there, and nothing else goes elsewhere'), got === kinds.map((kind) => kind + ' none').join(' / '), got);
+    got = page(with_(set(...kinds), own(false, ...kinds)), HERE) + ' / ' + page(with_(set(...kinds), own(false, ...kinds)), 'FEtopics') + ' / ' + page(with_(set(), own(true, ...kinds)), HERE);
+    t(n('all seven at once'), got === `none / ${kinds.join()} / ${kinds.join()}`, got);
+    // The tiles are gone through all the same for the menu of a held OK.
+    got = everywhere(with_(set(...kinds), own(true, ...kinds), { enableAdBlock: false, extendLongPressMenu: true }));
+    t(n('Ads shown: nothing goes, on Subscriptions neither'), got === 'none / none / none / none / none', got);
+    got = [null, 'Shown', [true], { removeGlobalShorts: null }].map((subscriptionsFilters) => page(with_(set('short'), { subscriptionsFilters }), HERE)).join(' / ');
+    t(n('a stored value that is no list of kinds: as elsewhere'), got === 'short / short / short / none', got);
+    // Changed while the app runs.
+    env = with_(set('short'));
+    const line = (text) => setting(env.win, 'subscriptionsFilters').pick(text);
+    line('Shorts');
+    got = page(env, HERE) + ' / ' + page(env, 'FEtopics');
+    line('Shorts');
+    got += ' / ' + page(env, HERE);
+    t(n('picked in the settings: the next answer goes by it, and by the other pages again once it is turned back'), got === 'none / short / short', got);
+    t(n('no page errors (On Subscriptions)'), !errors.some((list) => list.length), errors.map((list) => list.join()).join(' | '));
+  }
+
   // ---- Whole rows loaded later ----
   {
     const r = P({

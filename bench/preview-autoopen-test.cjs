@@ -22,8 +22,7 @@ const ALL_OFF = {
   subtitlesAtStart: 'youtube', forceOriginalAudio: false, extendLongPressMenu: false,
   enableDeArrow: false, hiddenSidebarEntries: [], videoPreviews: 'default'
 };
-// The left menu's entries are already learnt: until then the left menu itself
-// keeps the hook installed (sidebarHookRequired).
+// The left menu's entries as the app keeps them.
 const LEARNT_SIDEBAR = JSON.stringify([{ id: 'FEtopics_music', title: 'Music' }]);
 
 const pad = 'z'.repeat(600);

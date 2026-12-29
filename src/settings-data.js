@@ -7,7 +7,7 @@ import {
   aiVideoModes, clockBackgroundModes, clockHourModes, clockModes, configGetDefault, configRead, dearrowThumbnailFallbacks,
   dearrowTitleFormats, dimIdleModes, forceQualityModes, logoStyles, maxVideoAgeModes, minVideoLengthModes, outsideActions, sbMinSegmentLengthModes,
   sbModes, sbModesHighlight, searchDurationModes, searchFeatureModes, searchTypeModes, searchUploadDateModes,
-  seekStepModes, shortcutActions, startPageModes, subtitleBackgroundModes, subtitleDelayModes, subtitleOpacityModes,
+  seekStepModes, shortcutActions, subtitleBackgroundModes, subtitleDelayModes, subtitleOpacityModes,
   subtitleOutlineModes, subtitlePositionModes, subtitlesAtStartModes, subtitleTextColorModes, thumbnailQualityModes,
   thumbnailTextModes, tileSizeModes, timeRemainingModes, uiThemes, videoCodecModes, videoPreviewModes,
   videoQualityDisplayModes, videoZoomModes
@@ -16,6 +16,7 @@ import { titleFormatChoices } from './dearrow/index.js';
 import { canForceCodec } from './force-codec.js';
 import { GUIDE_FIT_SUPPORTED } from './guide-fit.js';
 import { speedRuns } from './playback-speed.js';
+import { startPages } from './sidebar.js';
 import { subtitleTranslateLanguages } from './subtitle-translate.js';
 import { tileSizeSupported } from './tile-size.js';
 import { isWebOS25, simulatorMode } from './webos-utils.js';
@@ -32,8 +33,8 @@ const written = () => [
     name: 'Home feed', scene: 'feed', picture: true, rows: [
       'Hide from the feed',
       ['enableAdBlock', 'Takes the ads out of Home, Search and Shorts, and stops them in videos.'],
-      ['removeGlobalShorts', 'Takes out the Shorts rows and every Short, on all pages. One that opens all the same is closed.'],
-      ['removeLiveVideos', 'Takes out streams that are live now, on all pages.'],
+      ['removeGlobalShorts', 'Takes out the Shorts rows and every Short. One that opens all the same is closed.'],
+      ['removeLiveVideos', 'Takes out streams that are live now.'],
       ['removeUpcomingVideos', 'Takes out premieres and streams that have not started.'],
       ['removeMembersOnly', 'Takes out videos you can only watch as a paying member of the channel.'],
       ['removeMixes', 'Takes out the playlists YouTube makes itself. Albums and charts stay.'],
@@ -42,6 +43,7 @@ const written = () => [
       ['hideRecommendedVideos', 'Takes out the rows of recommended videos under a playing video.'],
       ['hideWatchedVideos', 'Takes out videos you have seen 90% of. They stay in History, Library and playlists.'],
       ['hideDuplicateVideos', 'Shows a video only the first time it turns up on a page.'],
+      ['subscriptionsFilters', 'Pick what Subscriptions shows. A kind you leave alone follows the other pages.'],
       ['aiVideos', 'Videos YouTube itself labels as AI. Marked puts a badge on them. Hidden needs Ads set to Hidden.'],
       ['minVideoLength', 'Takes out videos shorter than this.'],
       ['maxVideoAge', 'Takes out videos uploaded longer ago than this.'],
@@ -285,7 +287,7 @@ function offered(key) {
 }
 
 const TABLES = {
-  aiVideos: aiVideoModes, minVideoLength: minVideoLengthModes, maxVideoAge: maxVideoAgeModes, startPage: startPageModes,
+  aiVideos: aiVideoModes, minVideoLength: minVideoLengthModes, maxVideoAge: maxVideoAgeModes,
   thumbnailQuality: thumbnailQualityModes, thumbnailTextSize: thumbnailTextModes, videoPreviews: videoPreviewModes,
   searchUploadDate: searchUploadDateModes, searchDuration: searchDurationModes, searchType: searchTypeModes,
   searchFeature: searchFeatureModes, forceQuality: forceQualityModes, showVideoQuality: videoQualityDisplayModes,
@@ -316,7 +318,8 @@ const made = {};
 
 /** The choices of a setting as [{ value, text }], in the order they are shown. */
 export function choicesOf(key) {
-  return made[key] || (made[key] = makeChoices(key));
+  // The start pages are not kept: YouTube's menu can come with others.
+  return key === 'startPage' ? startPages() : made[key] || (made[key] = makeChoices(key));
 }
 
 function makeChoices(key) {
@@ -341,10 +344,10 @@ export function refusalOf(key, value) {
   return key === 'forceVideoCodec' && !canForceCodec(value) ? 'Not on this TV' : '';
 }
 
-/** What a row is: 'names' (a list to add to and take from), 'menu' (YouTube's left menu), 'do' (an @ row) or 'choice'. */
+/** What a row is: 'names' (a list to add to and take from), 'menu' (a list of switches), 'do' (an @ row) or 'choice'. */
 export function kindOf(key) {
   if (key.charAt(0) === '@') return 'do';
-  if (key === 'hiddenSidebarEntries') return 'menu';
+  if (key === 'hiddenSidebarEntries' || key === 'subscriptionsFilters') return 'menu';
   return Array.isArray(configGetDefault(key)) ? 'names' : 'choice';
 }
 
