@@ -41,9 +41,24 @@ run(async () => {
   const grey = 'rgb(33, 33, 33)';
   t('browse thumbnail stays grey with OLED-Care off', colorOf(thumbnail) === grey, colorOf(thumbnail));
 
+  // YouTube's page of an album song: the page itself, the square in the cover's colour, and the block with the cover and the title.
+  const song = document.body.appendChild(document.createElement('ytlr-audio-player-overlay'));
+  const square = song.appendChild(document.createElement('div'));
+  const cover = song.appendChild(document.createElement('div')).appendChild(document.createElement('ytlr-thumbnail-details'));
+  song.style.backgroundImage = 'linear-gradient(rgb(33, 33, 33), rgb(15, 15, 15))';
+  square.style.backgroundImage = 'linear-gradient(rgb(75, 47, 41), rgb(46, 29, 25))';
+  square.style.backgroundColor = 'rgb(46, 29, 25)';
+  cover.style.backgroundImage = 'url(cover.jpg)';
+  const songLook = () => [song, square].map((el) => `${/gradient/.test(win.getComputedStyle(el).backgroundImage) ? 'gradient' : 'plain'} ${colorOf(el).replace('rgba(0, 0, 0, 0)', 'transparent')}`)
+    .concat(win.getComputedStyle(cover).boxShadow || 'none').join(' / ');
+  const songAsYouTube = songLook();
+  t('the page of an album song keeps the colour of its cover with OLED-Care off', /^gradient \S* \/ gradient rgb\(46, 29, 25\) \/ none$/.test(songAsYouTube), songAsYouTube);
+
   const oled = setting(win, 'enableOledCareMode').set(true);
   t('only the thumbnail with an image URL becomes black when enabled',
     colorOf(thumbnail) === 'rgb(0, 0, 0)' && colorOf(placeholder) === grey, colorOf(thumbnail));
+  t('...the page of an album song is black, its cover dimmed', songLook() ===
+    'plain rgb(0, 0, 0) / plain transparent / inset 0 0 0 12rem rgba(0, 0, 0, .4)' && /cover\.jpg/.test(win.getComputedStyle(cover).backgroundImage), songLook());
   // The picture of a Short lies over its video. YouTube's memory saving (app-quality-root) takes it out while the video plays.
   const page = document.body.appendChild(document.createElement('div'));
   const short = page.appendChild(document.createElement('ytlr-shorts-page')).appendChild(document.createElement('ytlr-thumbnail-details'));
@@ -80,6 +95,7 @@ run(async () => {
 
   oled.set(false);
   t('browse thumbnail returns to grey when OLED-Care is turned off', colorOf(thumbnail) === grey, colorOf(thumbnail));
+  t('...and the page of an album song to the colour of its cover', songLook() === songAsYouTube, songLook());
   oled.set(true);
   t('...black once more when it is turned on again, by the same rules',
     colorOf(thumbnail) === 'rgb(0, 0, 0)' && oledSheets().length === 1 && oledSheets()[0] === style, oledSheets().length);

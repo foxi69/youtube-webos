@@ -2723,7 +2723,6 @@ function oledGradientCss() {
       ]
     ],
     [['.YHA8m', '.hsdF6b', '.RYo6Fb .hsdF6b'], [linear('to left', transparentToBlack)]],
-    [['.IVkfVe'], [linear('to bottom', [['', '#212121'], ['', '#000']])]],
     [['.Cy4KMb'], [linear('to right', [['', 'transparent'], ['50%', '#000'], ['', 'transparent']])]],
     [
       ['.mEwOgb .YagQS.G9vpyc .iBziif', '.mEwOgb .uhVihf .k9yTyc'],
@@ -2829,6 +2828,11 @@ function addOledStyles() {
         html.oled-theme-active ytlr-player-focus-ring { border: 0.375rem solid rgb(200, 200, 200) !important; }
         html.foxtended-frame-out ytlr-player-focus-ring { visibility: hidden !important; }
         html.oled-theme-active ytlr-surface-page { background-image: none !important; background-color: #000 !important; }
+        /* The page YouTube shows in place of the video of an album song. Behind the cover lies a large square in its colour.
+           The cover is dimmed by a shadow over it, as its opacity is YouTube's fade. */
+        html.oled-theme-active ytlr-audio-player-overlay { background-image: none !important; background-color: #000 !important; }
+        html.oled-theme-active ytlr-audio-player-overlay > div { background-image: none !important; background-color: transparent !important; }
+        html.oled-theme-active ytlr-audio-player-overlay ytlr-thumbnail-details { box-shadow: inset 0 0 0 12rem rgba(0, 0, 0, .4) !important; }
         html.oled-theme-active.oled-transparent-shelf .UGcxnc .dxLAmd,
         html.oled-theme-active.oled-transparent-shelf .UGcxnc .Dc2Zic .JkDfAc { background-color: rgba(0, 0, 0, 0) !important; }
 

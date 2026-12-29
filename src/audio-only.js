@@ -6,14 +6,15 @@
  *
  * With Audio-Only Mode Streams Audio Only on, the video is loaded again as
  * sound alone, so no picture is downloaded or decoded; at speeds other than 1x
- * the picture is only hidden (atNormalSpeed).
+ * the picture is only hidden (atNormalSpeed). An album track, which YouTube
+ * itself shows as a page with its cover, comes as sound alone from the start.
  *
  * From jesvijonathan's fork via anikettuli's PR (NicholasBly/youtube-webos
  * #146) and VacuumTube's Music Mode.
  */
 import { configRead } from './config.js';
 import { showNotification } from './notifications.js';
-import { isWatchAddress, openVideoId, playerVideoId, SELECTORS } from './utils.js';
+import { isWatchAddress, isWatchPage, openVideoId, playerVideoId, SELECTORS } from './utils.js';
 import { isSearchedVideoBack, isSearchOverVideo } from './search-over-video.js';
 import { onVideoLeft } from './video-left.js';
 import { captionsToKeep, keepCaptions, noteReload, reloadPlace } from './speed/player-state.js';
@@ -47,16 +48,17 @@ function atNormalSpeed() {
   }
 }
 
-/** Whether the player responses are made audio-only now. */
-export function streamsAudioOnly() {
+/** Whether every player response is made audio-only now. */
+function streamsAudioOnly() {
   return streaming && atNormalSpeed();
 }
 
 const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 
 /**
- * Makes a player response (or the one inside a watch response) audio-only:
- * playAudioOnly, and the music video type. Returns how many it changed.
+ * Makes a player response (or the one inside a watch response) audio-only where
+ * it is to be: playAudioOnly, and the music video type. Returns how many it
+ * changed.
  */
 export function makeAudioOnly(data) {
   let changed = 0;
@@ -65,7 +67,11 @@ export function makeAudioOnly(data) {
     const response = holders[i];
     if (!isObject(response) || !isObject(response.streamingData) || !isObject(response.videoDetails)) continue;
     if (i === 1 && response === data) continue;
-    if (searchedFrom && response.videoDetails.videoId !== searchedFrom) continue;
+    const { videoId, musicVideoType } = response.videoDetails;
+    // YouTube hides the video of an album track on its page. A preview is no such page.
+    const hidden = musicVideoType === AUDIO_ONLY_TYPE && isWatchPage() && configRead('audioOnlyStream') && atNormalSpeed();
+    if (!hidden && !streamsAudioOnly()) continue;
+    if (searchedFrom && videoId !== searchedFrom) continue;
     if (!isObject(response.playerConfig)) response.playerConfig = {};
     if (!isObject(response.playerConfig.audioConfig)) response.playerConfig.audioConfig = {};
     response.playerConfig.audioConfig.playAudioOnly = true;

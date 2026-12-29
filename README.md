@@ -417,6 +417,9 @@ channel page's header buttons play no preview: YouTube opens its video 8 s into 
 **Skip AI-upscaled** leaves out YouTube's "Super resolution" qualities, upscaled from a smaller video by AI. With an *Up to* limit too, the limit
 wins: when only upscaled qualities fit under it, those stay.
 
+**Sound only saves data** counts for songs from an album too: YouTube shows only their cover, and the picture behind it is not downloaded. A song
+that somebody uploaded with a picture of their own keeps it.
+
 **Zoom** does not touch Shorts. Bars inside a 16:9 video stay, bars inside a 4:3 one may be cropped. Tested on webOS 26; an older TV may keep the
 bars.
 </details>

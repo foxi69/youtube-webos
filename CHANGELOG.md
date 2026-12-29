@@ -67,6 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Preview opens the video* (*Settings, Browsing*) is a time to choose: 5, 10, 20, 30 or 40 seconds of the preview. What was *On* is *40 s* now. The video no longer opens behind the settings, and when you come back from it, it does not open again by itself.
 + *Comments at the end* (*Settings, Player*) opens the comments with autoplay on too. Once you close them, the next video starts.
 + The message after a SponsorBlock skip has an edge in the colour of the part on the seek bar, so you see at a glance what was skipped.
++ *Sound only saves data* (*Settings, Picture and sound*) counts for songs from an album too: YouTube shows only their cover, and the picture hidden behind it is no longer downloaded.
 
 ## Fixed
 
@@ -141,7 +142,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Time left* (*Settings, Player*): at normal speed the time played and the time left add up to the video's length. They were often a second out.
 + *Best quality* (*Settings, Picture and sound*): *Up to 480p* no longer leaves out the 480p of some upright videos, nor *Up to 2160p* the 2160p of some 360° ones. They played a step lower.
 + *Original language* (*Settings, Picture and sound*): Shorts play in their own language too. They stayed dubbed.
-+ The memory limit of the player on webOS 3 and 4 no longer loses a piece of the video in two cases. On webOS 4, a piece that waited for a removal and then finds no room goes in once there is some. On webOS 3, played video is no longer removed while only a part of the next piece is in, unless the rest takes longer than about 30 seconds. The picture stopped where the piece was missing. Checked in desktop Chromium 53 (webOS 4) and 38 (webOS 3), not on a TV.
++ The memory limit of the player on webOS 3 and 4 no longer loses a piece of the video in two cases. On webOS 4, a piece that waited for a removal and then finds no room goes in once there is some. On webOS 3, played video is no longer removed while only a part of the next piece is in, unless the rest takes longer than about 30 seconds. The picture stopped where the piece was missing.
 + Links to a video from a phone, another app or home automation (youtu.be, m.youtube.com, vnd.youtube, a Short, a live stream) open the video, with its playlist or its start time. Most of them opened Home. A video or a voice search asked for while the app still waits for the internet opens once the TV is online. It could end on YouTube's error page, or on Home when the app's icon was pressed meanwhile.
 + An update installs the newest version: when the last look is more than ten minutes old, or the last installation failed, the app looks it up again first. It could install an older one, or the same broken package again and again. *App version* (*Settings, App*) and the "Update available" window show the same installation and how far it is; when the Homebrew Channel is silent for two minutes, a message says so and you can try again.
 + "Update available" and What's new: an OK meant for YouTube, pressed or held just as the window comes, no longer starts the update or closes the notes. The window opens once no button was pressed for two seconds.
@@ -155,6 +156,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + With the *Black screen* on, Shorts no longer go back two videos every half hour.
 + *Sleep timer*: when it runs out between two Shorts, the next one is paused too.
 + The red bar of the video you just watched is on the video's tiles as soon as you go back. It took up to 20 minutes, until YouTube loaded the page again.
++ With *OLED care* on (*Settings, Appearance*) the page YouTube shows for a song from an album is black, and its cover dimmed. It was in the colour of the cover.
 
 ## [1.0.1] - 2026/12/21
 

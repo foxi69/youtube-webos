@@ -2,7 +2,8 @@
  * Audio-Only Mode (src/audio-only.js): the action hides the picture; with
  * Audio-Only Mode Streams Audio Only on it also makes the player responses
  * audio-only (playAudioOnly) and loads the video again where it is, on and off.
- * Leaving the video for good ends it.
+ * Leaving the video for good ends it. An album track, which YouTube itself shows
+ * as its cover alone, is loaded as sound alone from the start.
  *
  * Usage: node bench/audio-only-test.cjs [bundle] [legacy|modern]
  */
@@ -290,5 +291,30 @@ run(async () => {
     delete player.cueVideoById;
     await env.press();
     t('paused, no cue in the player: loaded', env.loads.join() === 'aaaaaaaaaaa@42.5', env.loads.join());
+  }
+  // An album track: YouTube hides its video and shows a page with its cover.
+  const track = (type = 'ATV') => {
+    const r = response();
+    r.videoDetails.musicVideoType = 'MUSIC_VIDEO_TYPE_' + type;
+    return r;
+  };
+  const alone = (r) => !!(r.playerConfig && r.playerConfig.audioConfig && r.playerConfig.audioConfig.playAudioOnly);
+  for (const [name, cfg, { speed = 1, page = 'WATCH', type }, want] of [
+    ['is loaded as sound alone, with no key pressed', { audioOnlyStream: true }, {}, true],
+    ['with Ad Blocking off too', { audioOnlyStream: true, enableAdBlock: false }, {}, true],
+    ['not with Sound only saves data off', { audioOnlyStream: false }, {}, false],
+    ['not at 1.5x', { audioOnlyStream: true }, { speed: 1.5 }, false],
+    ['not as a preview on a page', { audioOnlyStream: true }, { page: 'BROWSE' }, false],
+    ['not a music video', { audioOnlyStream: true }, { type: 'OMV' }, false],
+    ['nor a song somebody uploaded', { audioOnlyStream: true }, { type: 'UGC' }, false]
+  ]) {
+    const env = boot(cfg);
+    await wait(100);
+    env.win.foxtendedSpeed = { getSpeed: () => speed };
+    env.win.document.body.className = 'WEB_PAGE_TYPE_' + page;
+    await wait(30);
+    const r = env.parse(track(type));
+    t(`an album track: ${name}`, alone(r) === want && !env.on() && env.loads.length === 0, `${alone(r)} ${env.on()} ${env.loads.join()}`);
+    t('...and the next video has its picture', untouched(env.parse(response())));
   }
 });

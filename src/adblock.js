@@ -1,5 +1,5 @@
 import { configGetAll, configAddChangeListener, forceQualityLines, forceQualityOn, hiddenOnSubscriptions, subscriptionsKinds } from './config';
-import { streamsAudioOnly, makeAudioOnly } from './audio-only.js';
+import { makeAudioOnly } from './audio-only.js';
 import { isShortsPage, isSearchPage } from './utils';
 import { getWebOSVersion } from './webos-utils';
 import { noteFormatsCut } from './speed/player-state.js';
@@ -1007,7 +1007,7 @@ function filterResponse(data, text) {
     (cfgFlags.continuePreviews && (text === null || BLOCK_ADOPTION_RE.test(text))))
     fixPreviewCommands(data, cfgFlags, 0);
   // Audio-Only Mode streaming the sound alone, whatever else is on.
-  if (streamsAudioOnly()) makeAudioOnly(data);
+  makeAudioOnly(data);
   if (!anyResponseFilterEnabled) return;
 
   // A text without an emoji is filtered with the legacy emoji fix left out,
