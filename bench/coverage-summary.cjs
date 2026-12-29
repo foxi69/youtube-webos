@@ -12,7 +12,7 @@ const path = require('path');
 const DIR = path.resolve(__dirname, '../coverage');
 // The floor: coverage over src/ (both runs) below this fails the run. Raise it
 // as coverage grows.
-const FLOOR = { lines: 93.5, functions: 92, branches: 82 };
+const FLOOR = { lines: 96, functions: 95, branches: 88 };
 // Keys look like "youtube-webos/src/ui.js" (the package name, from webpack)
 // or "src/ui.js" (a file a test required itself).
 const srcName = (file) => file.replace(/\\/g, '/').replace(/^[^/]+\/(?=src\/)/, '');
