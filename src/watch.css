@@ -3,27 +3,56 @@
   right: 0;
   top: 0;
   margin: 1rem 2rem;
+  font-size: 0;
+  white-space: nowrap;
+  z-index: 1199;
+}
+
+.webOs-watch > * {
+  display: inline-block;
+  vertical-align: middle;
+}
+.webOs-watch > * + * { margin-left: 0.6rem; }
+
+.foxtended-clock-box {
   background-color: rgba(15, 15, 15, 0.3);
   border-radius: 0.5rem;
-  padding: 0.4rem;
+  padding: 0.333em;
   font-size: 1.2rem;
-  letter-spacing: 0.05rem;
-  z-index: 1199;
+  letter-spacing: 0.042em;
 }
 
 /* A see-through dark grey, as the Stats for nerds panel: the clock also
    shows over the video, where white text on a light box would vanish in a
    bright scene. OLED-Care and Clock Background: Faint keep the box above. */
-html:not(.oled-theme-active) .webOs-watch:not(.foxtended-clock-faint) {
-  padding: 0.4rem 0.75rem;
+html:not(.oled-theme-active) .webOs-watch:not(.foxtended-clock-faint) .foxtended-clock-box {
+  padding: 0.333em 0.625em;
   background-color: rgba(40, 40, 40, 0.8);
   color: #fff;
 }
+
+/* A face drawn in the corner, and the smaller box beside it. */
+.webOs-watch .foxtended-clock-own,
+.webOs-watch .foxtended-clock-own + .foxtended-clock-box,
+.webOs-watch .foxtended-clock-box:not(:last-child) { font-size: 1rem; }
 
 .webOs-watch.foxtended-clock-left {
   right: auto;
   left: 0;
 }
+
+.webOs-watch.foxtended-clock-bottom {
+  top: auto;
+  bottom: 0;
+}
+
+/* Top left they stay above the title of the player, the dial smaller. */
+.foxtended-clock-left:not(.foxtended-clock-bottom) > .foxtended-clock-own,
+.foxtended-clock-left:not(.foxtended-clock-bottom) > .foxtended-clock-own + * {
+  position: relative;
+  top: -0.42rem;
+}
+.foxtended-clock-left:not(.foxtended-clock-bottom) > .foxtended-clock-dial { font-size: 0.643rem; }
 
 /* Half of it would stick out from behind the settings. */
 .foxtended-settings-open .webOs-watch {

@@ -4,7 +4,7 @@
  * needs first. The names are in config.js.
  */
 import {
-  aiVideoModes, clockBackgroundModes, clockHourModes, clockModes, configGetDefault, configRead, dearrowThumbnailFallbacks,
+  aiVideoModes, clockBackgroundModes, clockCorners, clockFaces, clockHourModes, clockModes, configGetDefault, configRead, dearrowThumbnailFallbacks,
   dearrowTitleFormats, dimIdleModes, forceQualityModes, hiddenOnSubscriptions, logoStyles, maxVideoAgeModes, maxVideoLengthModes, minVideoLengthModes, outsideActions,
   sbMinSegmentLengthModes, sbModes, sbModesHighlight, searchDurationModes, searchFeatureModes, searchTypeModes, searchUploadDateModes,
   seekStepModes, shortcutActions, subtitleBackgroundModes, subtitleDelayModes, subtitleOpacityModes,
@@ -227,12 +227,15 @@ const written = () => [
       ['logoStyle', 'The logo at the top of every page.'],
       'Clock',
       ['clockMode', 'Shows the time in the corner.'],
+      ['clockFace', 'How the clock looks. All but Digits show the time only, without the date.'],
+      ['clockCorner', "Top right goes left by itself on a playlist's page. At the bottom the clock is not there while the player's bar is up."],
       ['clockHours', "For the clock, and for the time a video ends. The TV's language decides, unless you pick."],
       ['clockDuringPlayback', 'Keeps the clock on the screen while a video plays.'],
       ['clockHiddenInMenus', 'Hides the clock on Home, Search and the other pages. It shows only with a video.'],
       ['clockOnlyAfterKey', 'The clock goes out 10 seconds after the last key, to spare an OLED screen. Any key brings it back.'],
+      ['clockEndTime', 'Beside the clock, while a video is open. It follows a pause, a jump and the speed.'],
       ['showWatchTime', 'Beside the clock: how long videos have played since the app started.'],
-      ['clockBackground', 'The box behind the clock.']
+      ['clockBackground', 'The box behind the digits. The other clock faces have their own.']
     ]
   },
   {
@@ -305,7 +308,7 @@ const TABLES = {
   subtitleOpacity: subtitleOpacityModes, seekStep: seekStepModes, dimIdleMenus: dimIdleModes, timeRemainingMode: timeRemainingModes,
   sbMinSegmentLength: sbMinSegmentLengthModes, sbMode_highlight: sbModesHighlight,
   dearrowTitleFormatting: titleFormatChoices(dearrowTitleFormats), dearrowThumbnailFallback: dearrowThumbnailFallbacks,
-  uiTheme: uiThemes, logoStyle: logoStyles, clockMode: clockModes, clockHours: clockHourModes,
+  uiTheme: uiThemes, logoStyle: logoStyles, clockMode: clockModes, clockFace: clockFaces, clockCorner: clockCorners, clockHours: clockHourModes,
   clockBackground: clockBackgroundModes
 };
 
@@ -374,7 +377,8 @@ export function needOf(row) {
   if (scene === 'sponsor' && key !== 'enableSponsorBlock' && key.charAt(0) !== '@' && !configRead('enableSponsorBlock')) return 'Turn on SponsorBlock first.';
   if (scene === 'dearrow' && key !== 'enableDeArrow' && !configRead('enableDeArrow')) return 'Turn on DeArrow first.';
   if (key === 'dearrowThumbnailFallback' && !configRead('dearrowCrowdThumbnails')) return 'Turn on Better pictures first.';
-  if (['clockDuringPlayback', 'clockHiddenInMenus', 'clockOnlyAfterKey', 'showWatchTime', 'clockBackground'].indexOf(key) !== -1 && configRead('clockMode') === 'off') return 'Turn on the clock first.';
+  if (['clockFace', 'clockCorner', 'clockDuringPlayback', 'clockHiddenInMenus', 'clockOnlyAfterKey', 'clockEndTime', 'showWatchTime', 'clockBackground'].indexOf(key) !== -1 && configRead('clockMode') === 'off') return 'Turn on the clock first.';
+  if (key === 'clockEndTime' && /^bottom/.test(configRead('clockCorner')) && !configRead('clockDuringPlayback')) return 'Turn on Also during a video first.';
   if (key === 'clockHours' && configRead('clockMode') === 'off' && ['end', 'both'].indexOf(configRead('timeRemainingMode')) === -1) return 'Turn on the clock first, or Ends at under Player.';
   if ((key === 'enablePlaybackSpeed' || key === 'rememberPlaybackSpeed') && !speedRuns()) return 'Not on this TV.';
   if (key === 'rememberPlaybackSpeed' && !configRead('enablePlaybackSpeed')) return 'Turn on the speed menu first.';

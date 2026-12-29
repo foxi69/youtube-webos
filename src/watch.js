@@ -2,6 +2,9 @@ import { configRead, configAddChangeListener, configRemoveChangeListener } from 
 import { debounce, isShortsPage, isWatchPage, localTimeFormat } from './utils';
 import { watchTimeMs, formatWatchTime } from './watch-time.js';
 import { whenLeftAlone } from './viewer-presses.js';
+import { faceAt } from './clock-faces.js';
+import { endsText } from './time-remaining.js';
+import { escapeText, fillWith } from './markup.js';
 import './watch.css';
 
 // In the locale's own order: "Oct 12, 2:05 PM" (datetime), "Mon, Oct 12, 2:05
@@ -12,6 +15,9 @@ const CLOCK_FORMATS = {
   daydatetime: { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' },
   fulldaydatetime: { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' }
 };
+
+// What moves the end of a video.
+const END_MOVES = ['play', 'playing', 'pause', 'seeked', 'ratechange', 'durationchange', 'emptied'];
 
 // Only after a key press: twice as long as YouTube's own controls stay after a key.
 const OUT_AFTER_MS = 10000;
@@ -42,11 +48,15 @@ class Watch {
     window.addEventListener('foxtended-page-update', this.updateVisibility);
     this.refreshText = this.refreshText.bind(this);
     configAddChangeListener('showWatchTime', this.refreshText);
+    configAddChangeListener('clockFace', this.refreshText);
+    configAddChangeListener('clockEndTime', this.refreshText);
     this.setBackground = this.setBackground.bind(this);
     configAddChangeListener('clockBackground', this.setBackground);
     this.setBackground();
     this.placeByPage = this.placeByPage.bind(this);
     window.addEventListener('hashchange', this.placeByPage);
+    configAddChangeListener('clockCorner', this.placeByPage);
+    configAddChangeListener('clockCorner', this.updateVisibility);
     this.placeByPage();
     this.setGoesOut = this.setGoesOut.bind(this);
     configAddChangeListener('clockOnlyAfterKey', this.setGoesOut);
@@ -68,11 +78,17 @@ class Watch {
   }
 
   /**
-   * Top left on a playlist page (#/browse?c=VL..., Watch Later and Liked too):
-   * top right it would cover the titles of the first rows.
+   * In the corner picked. Top right turns into top left on a playlist page
+   * (#/browse?c=VL..., Watch Later and Liked too), where it would cover the
+   * titles of the first rows.
    */
   placeByPage() {
-    this._watch.classList.toggle('foxtended-clock-left', /^#\/browse\?(?:[^#]*&)?c=VL/.test(location.hash));
+    const corner = configRead('clockCorner');
+    this._left = /Left$/.test(corner) || (corner === 'topRight' && /^#\/browse\?(?:[^#]*&)?c=VL/.test(location.hash));
+    this._bottom = /^bottom/.test(corner);
+    this._watch.classList.toggle('foxtended-clock-left', this._left);
+    this._watch.classList.toggle('foxtended-clock-bottom', this._bottom);
+    this.refreshText();
   }
 
   /** Time only, or the date with it; shown at once. */
@@ -81,13 +97,20 @@ class Watch {
     this.refreshText();
   }
 
-  /** The time, and with Show Watch Time the playback of this session after it. */
+  /**
+   * The time, and if they are on, when the video ends and the playback of this session after it: in one box,
+   * or beside a face drawn in the corner. Only what differs from the last time is written.
+   */
   refreshText() {
     if (!this._watch) return;
-    let text = this._format(Date.now());
-    if (configRead('showWatchTime')) text += ` \u00b7 ${formatWatchTime(watchTimeMs())} watched`;
-    // textContent is faster than innerText
-    this._watch.textContent = text;
+    const now = Date.now();
+    const face = faceAt(configRead('clockFace'), now, configRead('clockHours'));
+    const words = face ? [] : [this._format(now)];
+    const ends = configRead('clockEndTime') && endsText();
+    if (ends) words.push(ends);
+    if (configRead('showWatchTime')) words.push(`${formatWatchTime(watchTimeMs())} watched`);
+    const box = words.length ? `<span class="foxtended-clock-box">${escapeText(words.join(' \u00b7 '))}</span>` : '';
+    this._drawn = fillWith(this._watch, this._left ? face + box : box + face, this._drawn);
   }
 
   startClock() {
@@ -111,8 +134,11 @@ class Watch {
     }
 
     // Keep the Clock On During Playback: shown over the video too. The OLED
-    // black overlay and Hide Controls still cover it (ui.css, ui.js).
-    if (configRead('clockDuringPlayback')) {
+    // black overlay and Hide Controls still cover it (ui.css, ui.js). In a lower
+    // corner the player's bar lies there: then only while that is not up.
+    const during = configRead('clockDuringPlayback');
+    const low = this._bottom && isWatchPage();
+    if (during && !low) {
       if (this._watch.style.display !== 'block') this._watch.style.display = 'block';
       return;
     }
@@ -136,7 +162,8 @@ class Watch {
     const isPlayerElementActive = document.activeElement === this._cachedPlayer || document.activeElement === document.body;
     const isOverlayActive = !!this._cachedOverlay;
 
-    const shouldHide = isHybridFocused || isPlayerElementActive || isOverlayActive;
+    const videoAlone = isHybridFocused || isPlayerElementActive;
+    const shouldHide = low ? !during || !videoAlone : videoAlone || isOverlayActive;
 
     const newDisplay = shouldHide ? 'none' : 'block';
 
@@ -164,7 +191,11 @@ class Watch {
   }
 
   setupGlobalListeners() {
+    // Once things are quiet: a held key jumps many times a second.
+    this.followEnd = debounce(() => { if (configRead('clockEndTime')) this.refreshText(); }, 250);
+    window.addEventListener('foxtended-page-update', this.followEnd);
     this.boundStateChange = (e) => {
+      this.followEnd();
       const state = e.detail.state;
       if (state === 1 || state === 2 || state === -1) {
         this.debouncedUpdate();
@@ -179,6 +210,7 @@ class Watch {
 
     // focusin only: every focusout here is followed by one.
     addListener('focusin', this.debouncedUpdate);
+    for (const type of END_MOVES) addListener(type, this.followEnd);
     addListener('visibilitychange', () => { if (!document.hidden) this.startClock(); });
   }
 
@@ -196,8 +228,13 @@ class Watch {
     if (this._endWait) this._endWait();
     window.removeEventListener('foxtended-page-update', this.updateVisibility);
     configRemoveChangeListener('showWatchTime', this.refreshText);
+    configRemoveChangeListener('clockFace', this.refreshText);
+    configRemoveChangeListener('clockEndTime', this.refreshText);
     configRemoveChangeListener('clockBackground', this.setBackground);
     window.removeEventListener('hashchange', this.placeByPage);
+    configRemoveChangeListener('clockCorner', this.placeByPage);
+    configRemoveChangeListener('clockCorner', this.updateVisibility);
+    window.removeEventListener('foxtended-page-update', this.followEnd);
 
     if (this.boundStateChange) {
       window.removeEventListener('yt-player-state-change', this.boundStateChange);

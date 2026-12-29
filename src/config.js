@@ -73,6 +73,22 @@ export const clockHourModes = {
   '24h': '24 hours'
 };
 
+/** How the clock is drawn (clock-faces.js). */
+export const clockFaces = {
+  digits: 'Digits',
+  dial: 'Dial',
+  flip: 'Flip cards',
+  segments: 'Seven segments'
+};
+
+/** Where the clock stands. Top right goes left by itself on a playlist's page (watch.js). */
+export const clockCorners = {
+  topRight: 'Top right',
+  topLeft: 'Top left',
+  bottomRight: 'Bottom right',
+  bottomLeft: 'Bottom left'
+};
+
 /** The clock's box: the see-through dark grey, or the old faint one. */
 export const clockBackgroundModes = {
   glass: 'Glass',
@@ -538,10 +554,14 @@ const configOptions = new Map([
   ['autoSelectAccount', { default: true, desc: 'Sign in by itself' }],
   ['logoStyle', { default: 'default', desc: 'YouTube logo' }],
   ['clockMode', { default: 'off', desc: 'Clock' }],
+  ['clockFace', { default: 'digits', desc: 'Clock face' }],
+  ['clockCorner', { default: 'topRight', desc: 'Clock corner' }],
   ['clockHours', { default: 'tv', desc: '12 or 24 hours' }],
   ['clockDuringPlayback', { default: false, desc: 'Also during a video' }],
   ['clockHiddenInMenus', { default: false, desc: 'Not in the menus' }],
   ['clockOnlyAfterKey', { default: false, desc: 'Only after a key press' }],
+  // The end of the video open, after the time (time-remaining.js).
+  ['clockEndTime', { default: false, desc: 'When the video ends' }],
   // How long videos have played since the app started, after the time (watch-time.js).
   ['showWatchTime', { default: false, desc: 'Time watched' }],
   ['clockBackground', { default: 'glass', desc: 'Clock background' }],

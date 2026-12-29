@@ -1,0 +1,53 @@
+.foxtended-clock-own { white-space: nowrap; line-height: 0; }
+.foxtended-clock-own svg { display: block; }
+
+.foxtended-clock-dial { width: 4.667em; height: 4.667em; }
+.foxtended-clock-dial svg { width: 100%; height: 100%; }
+.foxtended-clock-dial circle:first-child { fill: rgba(30, 30, 32, 0.86); }
+.foxtended-clock-dial .foxtended-clock-ring { fill: none; stroke: rgba(255, 255, 255, 0.28); stroke-width: 1.5; }
+
+/* Two cards, each lighter in its upper half, with the line they turn on. */
+.foxtended-clock-flip b {
+  position: relative;
+  display: inline-block;
+  vertical-align: top;
+  width: 1.288em;
+  height: 1.385em;
+  border-radius: 0.192em;
+  overflow: hidden;
+  background-color: #1b1b1d;
+  box-shadow: 0 0.04em 0.115em rgba(0, 0, 0, 0.45);
+  color: #f4f4f4;
+  font-size: 2.167em;
+  font-weight: 500;
+  line-height: 1.404em;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+.foxtended-clock-flip b + b { margin-left: 0.115em; }
+.foxtended-clock-flip b:before,
+.foxtended-clock-flip b:after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 50%;
+  background: rgba(255, 255, 255, 0.09);
+}
+.foxtended-clock-flip b:after {
+  top: 48.6%;
+  height: 0.04em;
+  background: #050506;
+}
+
+.foxtended-clock-segments {
+  padding: 0.5em 0.583em;
+  border-radius: 0.5em;
+  background-color: rgba(18, 18, 18, 0.86);
+}
+.foxtended-clock-segments svg { width: 6.167em; height: 2.167em; }
+
+html.oled-theme-active .foxtended-clock-dial circle:first-child { fill: #000; }
+html.oled-theme-active .foxtended-clock-flip b,
+html.oled-theme-active .foxtended-clock-segments { background-color: #000; }

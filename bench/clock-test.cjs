@@ -334,6 +334,255 @@ run(async () => {
     t(n('playlist page: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
 
+  // ---- The other faces ----
+  {
+    // The digits of the seven segments, read off where their lit parts lie.
+    const PARTS = { a: [14, 3], b: [24, 14], c: [24, 38], d: [14, 49], e: [4, 38], f: [4, 14], g: [14, 26] };
+    const SEVEN = { '': ' ', abcdef: '0', bc: '1', abdeg: '2', abcdg: '3', bcfg: '4', acdfg: '5', acdefg: '6', abc: '7', abcdefg: '8', abcdfg: '9' };
+    const lit = (path) => (path.getAttribute('d') || '').split('z').filter(Boolean).map((part) => {
+      const at = part.slice(1).split(' ').map((xy) => xy.split(',').map(Number));
+      const mid = [0, 1].map((i) => at.reduce((sum, p) => sum + p[i], 0) / at.length);
+      return Object.keys(PARTS).filter((k) => Math.abs(PARTS[k][0] - mid[0]) < 3 && Math.abs(PARTS[k][1] - mid[1]) < 3).join('');
+    }).sort().join('');
+    const env = boot({ clockMode: 'datetime' }, new Date(2026, 2, 7, 20, 10, 5));
+    await sleep(200);
+    const all = (css) => [...env.el().querySelectorAll(css)];
+    const turned = (css) => all('.foxtended-clock-dial ' + css).map((el) => el.getAttribute('transform')).join();
+    const cards = () => all('.foxtended-clock-flip b').map((el) => el.textContent).join(':');
+    const segments = () => all('.foxtended-clock-segments g').map((g) => {
+      const [on, off] = g.querySelectorAll('path');
+      const both = [lit(on), lit(off)].join('').split('').sort().join('');
+      return both === 'abcdefg' ? SEVEN[lit(on)] : '?';
+    }).join('');
+    const none = () => !all('.foxtended-clock-own').length;
+    const goTo = async (...time) => { env.clock.held = new Date(...time).getTime(); env.release(); env.doc.dispatchEvent(new env.win.Event('visibilitychange')); await sleep(20); };
+    t(n('Clock face as it is: the digits, with nothing drawn'), none() && env.text() === DATETIME.format(env.now()) && setting(env.win, 'clockFace').value === 'Digits', env.text());
+
+    const face = setting(env.win, 'clockFace');
+    face.pick('Dial');
+    t(n('Dial: drawn at once, at 8:10, and no digits, date or box'), turned('.foxtended-clock-hour') === 'rotate(245)' && turned('.foxtended-clock-minute') === 'rotate(60)' &&
+      env.text() === '' && !all('.foxtended-clock-box').length, `${turned('*')} / ${env.text()}`);
+    t(n('...stored'), await waitFor(() => env.stored().clockFace === 'dial', 1000), env.stored().clockFace);
+    await goTo(2026, 2, 7, 11, 59, 58, 500);
+    t(n('...two minutes and more before noon'), turned('.foxtended-clock-hour') === 'rotate(359.5)' && turned('.foxtended-clock-minute') === 'rotate(354)', turned('*'));
+    // Within the minute nothing is written, then the hands alone.
+    const seen = [];
+    const watch = new env.win.MutationObserver((list) => { for (const m of list) for (const el of m.addedNodes) seen.push(el.getAttribute('class')); });
+    watch.observe(env.el(), { childList: true, attributes: true, characterData: true, subtree: true });
+    await sleep(1400);
+    const quiet = seen.length;
+    await sleep(700);
+    watch.disconnect();
+    t(n('...the minute turns: the two hands are drawn anew, nothing before it'), quiet === 0 && seen.join() === 'foxtended-clock-hour,foxtended-clock-minute' &&
+      turned('.foxtended-clock-hour') === 'rotate(0)' && turned('.foxtended-clock-minute') === 'rotate(0)', `${quiet} ${seen} ${turned('*')}`);
+
+    await goTo(2026, 2, 7, 20, 10, 5);
+    face.pick('Flip cards');
+    t(n('Flip cards: the hour and the minute as the TV has them, 12 hours here'), cards() === '8:10' && !turned('*'), cards());
+    setting(env.win, 'clockHours').pick('24 hours');
+    t(n('...24 hours'), cards() === '20:10', cards());
+    await goTo(2026, 2, 7, 8, 5, 5);
+    t(n('...24 hours in the morning: two figures each'), cards() === '08:05', cards());
+    const card = all('.foxtended-clock-flip b')[0];
+    await goTo(2026, 2, 7, 8, 6, 5);
+    t(n('...a minute on: the hour\'s card is not touched'), cards() === '08:06' && all('.foxtended-clock-flip b')[0] === card, cards());
+    setting(env.win, 'clockHours').pick('12 hours');
+    await goTo(2026, 2, 7, 0, 7, 5);
+    t(n('...12 hours past midnight'), cards() === '12:07', cards());
+
+    face.pick('Seven segments');
+    t(n('Seven segments, 12 hours past midnight'), segments() === '1207', segments());
+    await goTo(2026, 2, 7, 15, 48, 5);
+    t(n('...one figure before the colon: the other place is dark'), segments() === ' 348', segments());
+    setting(env.win, 'clockHours').pick('24 hours');
+    await goTo(2026, 2, 7, 19, 56, 5);
+    t(n('...24 hours'), segments() === '1956', segments());
+
+    // Time watched has a box beside the face, on the side of the screen's middle.
+    const order = () => [...env.el().childNodes].map((el) => (el.classList.contains('foxtended-clock-own') ? 'face' : `${el.className} ${el.textContent}`)).join(' | ');
+    env.toggle('showWatchTime');
+    t(n('Time watched: in a box to the left of the face'), /^foxtended-clock-box \S.* watched \| face$/.test(order()) && !/[·:]/.test(order()), order());
+    env.win.location.hash = '#/browse?c=VLWL';
+    await sleep(50);
+    t(n('...to its right at top left, on a playlist page'), /^face \| foxtended-clock-box \S.* watched$/.test(order()), order());
+    env.toggle('showWatchTime');
+    face.pick('Digits');
+    t(n('Digits again: the date and the time'), none() && env.text() === new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).format(env.now()), env.text());
+    t(n('Clock face: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+  }
+  {
+    const env = boot({ clockMode: 'time', clockFace: 'dial' }, MID);
+    await sleep(100);
+    t(n('Dial from the start'), !!env.el().querySelector('.foxtended-clock-dial') && env.text() === '', env.text());
+    const other = boot({ clockMode: 'time', clockFace: 'moon' }, MID);
+    await sleep(100);
+    t(n('a face the app does not have: the digits'), other.text() === TIME.format(other.now()), other.text());
+    // A language with 24 hours.
+    const cards = [];
+    for (const clockHours of ['tv', '12h', '24h']) {
+      const hu = boot({ clockMode: 'time', clockFace: 'flip', clockHours }, MID, false, false, (win) => { Object.defineProperty(win.navigator, 'language', { get: () => 'hu-HU', configurable: true }); });
+      await sleep(100);
+      cards.push([...hu.el().querySelectorAll('b')].map((el) => el.textContent).join(':'));
+    }
+    t(n('flip cards in Hungarian: as the TV, 12 hours, 24 hours'), cards.join() === '15:00,3:00,15:00', cards.join());
+  }
+
+  // ---- The corner picked ----
+  {
+    const env = boot({ clockMode: 'time' }, MID);
+    await sleep(100);
+    const { doc } = env;
+    const at = () => (env.el().classList.contains('foxtended-clock-bottom') ? 'bottom ' : 'top ') + (env.el().classList.contains('foxtended-clock-left') ? 'left' : 'right');
+    const row = setting(env.win, 'clockCorner');
+    t(n('Clock corner: top right to begin with'), row.value === 'Top right' && at() === 'top right', `${row.value} ${at()}`);
+    const seen = [];
+    for (const name of ['Top left', 'Bottom left', 'Bottom right', 'Top right']) {
+      row.pick(name);
+      seen.push(at());
+      env.win.location.hash = '#/browse?c=VLWL';
+      await sleep(50);
+      seen.push(at());
+      env.win.location.hash = '#/';
+      await sleep(50);
+    }
+    t(n('...each corner at once and on a playlist page too; top right goes left there by itself'),
+      seen.join() === 'top left,top left,bottom left,bottom left,bottom right,bottom right,top right,top left', seen.join());
+    row.pick('Bottom left');
+    t(n('...stored'), await waitFor(() => env.stored().clockCorner === 'bottomLeft', 1000), env.stored().clockCorner);
+    t(n('...shown on Home at the bottom too'), env.shown(), env.el().style.display);
+
+    doc.body.className = 'WEB_PAGE_TYPE_WATCH';
+    const player = doc.createElement('ytlr-watch-default');
+    player.tabIndex = -1;
+    const control = doc.createElement('button');
+    player.appendChild(control);
+    doc.querySelector('ytlr-app').appendChild(player);
+    const focused = async (el) => { el.focus(); await sleep(150); return doc.activeElement === el; };
+    await sleep(500);
+    env.win.foxtended_showOptionsPanel(false);
+    // [Also during a video, the corner, seen with the video alone, seen with the player's bar up]
+    for (const [during, corner, alone, bar] of [[false, 'Bottom left', false, false], [false, 'Top left', false, true], [true, 'Top left', true, true], [true, 'Bottom left', true, false], [true, 'Bottom right', true, false]]) {
+      const also = setting(env.win, 'clockDuringPlayback');
+      if (also.checked !== during) also.click();
+      row.pick(corner);
+      await sleep(600);
+      env.win.foxtended_showOptionsPanel(false);
+      const got = [await focused(player) && env.shown(), await focused(control) && env.shown(), await focused(player) && env.shown()].join();
+      t(n(`${corner}, Also during a video ${during ? 'on' : 'off'}: ${alone ? 'seen' : 'not seen'} with the video alone, ${bar ? 'seen' : 'not seen'} with the player's bar`),
+        got === [alone, bar, alone].join(), got);
+    }
+    // The bar up: another corner picked shows the clock at once.
+    await focused(control);
+    const low = env.hidden();
+    row.pick('Top left');
+    t(n('...moved up from there it is seen at once'), low && env.shown(), env.el().style.display);
+    row.pick('Bottom right');
+    doc.body.className = 'WEB_PAGE_TYPE_SHORTS';
+    await sleep(150);
+    t(n('...at the bottom on Shorts, where there is no such bar'), env.shown(), env.el().style.display);
+
+    // The button of the pointer goes under a clock at top right.
+    const under = [];
+    for (const [corner, face] of [['Top right', 'Digits'], ['Top right', 'Dial'], ['Top left', 'Digits'], ['Bottom right', 'Dial']]) {
+      row.pick(corner);
+      setting(env.win, 'clockFace').pick(face);
+      await sleep(600);
+      env.win.foxtended_showOptionsPanel(false);
+      doc.dispatchEvent(new env.win.MouseEvent('mousemove', { clientX: 10 + under.length, clientY: 10, bubbles: true }));
+      const list = doc.getElementById('foxtended-pointer-btn').classList;
+      under.push(list.contains('foxtended-visible') && [list.contains('foxtended-below-clock') ? 'below' : 'up', list.contains('foxtended-below-face') ? 'a face' : ''].join(' ').trim());
+    }
+    t(n('the button of the pointer goes under a clock at top right only'), under.join() === 'below,below a face,up,up a face', under.join());
+    t(n('Clock corner: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+  }
+
+  // ---- When the video ends ----
+  {
+    const env = boot({ clockMode: 'time', clockDuringPlayback: true, clockEndTime: true, clockHours: '24h' }, MID);
+    await sleep(100);
+    const { doc } = env;
+    t(n('When the video ends: nothing on Home'), env.text() === '15:00', env.text());
+    const player = doc.createElement('div');
+    player.id = 'ytlr-player__player-container-player';
+    let live = false;
+    player.getVideoData = () => ({ video_id: 'aaaaaaaaaaa', isLive: live });
+    doc.querySelector('ytlr-app').appendChild(player);
+    videoOf(env, 600);
+    const video = doc.querySelector('video');
+    const has = (what) => { for (const key of Object.keys(what)) Object.defineProperty(video, key, { value: what[key], configurable: true }); };
+    const tell = async (type, wait = 300) => { video.dispatchEvent(new env.win.Event(type)); await sleep(wait); };
+    await sleep(400);
+    t(n('...on the video\'s page beside the time'), env.text() === '15:00 \u00b7 ends 15:10', env.text());
+
+    // Playing on, it stays what it is: nothing is written before the minute turns.
+    const writes = [];
+    const watch = new env.win.MutationObserver((list) => { writes.push(list.length); });
+    watch.observe(env.el(), { childList: true, characterData: true, subtree: true });
+    has({ currentTime: 45 });
+    await sleep(45000);
+    await tell('timeupdate');
+    const quiet = writes.length;
+    has({ currentTime: 50 });
+    await sleep(6000);
+    t(n('...a minute on, still at the same time'), quiet === 0 && env.text() === '15:01 \u00b7 ends 15:10', `${quiet} ${env.text()}`);
+    await tell('pause');
+    await sleep(120000);
+    t(n('...paused for two minutes: later by them'), env.text() === '15:03 \u00b7 ends 15:12', env.text());
+    has({ currentTime: 350 });
+    video.dispatchEvent(new env.win.Event('seeked'));
+    const before = env.text();
+    await sleep(300);
+    t(n('...a jump of five minutes'), before === '15:03 \u00b7 ends 15:12' && env.text() === '15:03 \u00b7 ends 15:07', `${before} ${env.text()}`);
+    has({ playbackRate: 2 });
+    await tell('ratechange');
+    t(n('...at twice the speed'), env.text() === '15:03 \u00b7 ends 15:05', env.text());
+    const toOff = setting(env.win, 'clockEndTime');
+    toOff.click();
+    has({ playbackRate: 1 });
+    await tell('ratechange');
+    const off = env.text();
+    toOff.click();
+    t(n('...switched off: gone at once; on again: back'), off === '15:03' && env.text() === '15:03 \u00b7 ends 15:07', `${off} ${env.text()}`);
+
+    // An ad plays in the same player, and a live stream has no end.
+    player.className = 'html5-video-player ad-showing';
+    await tell('playing');
+    const inAd = env.text();
+    player.className = 'html5-video-player';
+    env.stateChange(1);
+    await sleep(300);
+    t(n('...not in an ad, and there again after it'), inAd === '15:03' && env.text() === '15:03 \u00b7 ends 15:07', `${inAd} ${env.text()}`);
+    live = true;
+    await tell('durationchange');
+    const inLive = env.text();
+    live = false;
+    await tell('durationchange');
+    const after = env.text();
+    has({ duration: NaN });
+    await tell('emptied');
+    const none = env.text();
+    has({ duration: 1200, currentTime: 0 });
+    await tell('durationchange');
+    t(n('...not on a live stream, not between two videos, and the next one\'s own'), inLive === '15:03' && after === '15:03 \u00b7 ends 15:07' && none === '15:03' && env.text() === '15:03 \u00b7 ends 15:23', `${inLive} ${after} ${none} ${env.text()}`);
+
+    setting(env.win, 'clockFace').pick('Dial');
+    const order = () => [...env.el().childNodes].map((el) => (el.classList.contains('foxtended-clock-own') ? 'face' : el.textContent)).join(' | ');
+    t(n('...beside a dial it has the box'), order() === 'ends 15:23 | face', order());
+    env.toggle('showWatchTime');
+    t(n('...with Time watched after it'), /^ends 15:23 \u00b7 \S.* watched \| face$/.test(order()), order());
+    env.toggle('showWatchTime');
+    doc.body.className = 'WEB_PAGE_TYPE_SHORTS';
+    await sleep(300);
+    const shorts = order();
+    doc.body.className = 'WEB_PAGE_TYPE_WATCH';
+    await sleep(300);
+    const again = order();
+    doc.body.className = 'WEB_PAGE_TYPE_BROWSE';
+    await sleep(300);
+    t(n('...not on Shorts and other pages'), shorts === 'face' && again === 'ends 15:23 | face' && order() === 'face', `${shorts}, ${again}, ${order()}`);
+    t(n('When the video ends: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+  }
+
   // ---- Off ----
   {
     const env = boot({}, MID);

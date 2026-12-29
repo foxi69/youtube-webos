@@ -304,15 +304,18 @@ const t = (name, ok, extra) => {
   const clock = await page.evaluate(() => {
     const el = document.createElement('div');
     el.className = 'webOs-watch';
-    el.textContent = '12:00';
+    const box = document.createElement('span');
+    box.className = 'foxtended-clock-box';
+    box.textContent = '12:00';
+    el.appendChild(box);
     document.body.appendChild(el);
-    const cs = getComputedStyle(el);
+    const cs = getComputedStyle(box);
     const out = { bg: cs.backgroundColor, color: cs.color };
     document.documentElement.classList.add('oled-theme-active');
-    out.oled = getComputedStyle(el).backgroundColor;
+    out.oled = getComputedStyle(box).backgroundColor;
     document.documentElement.classList.remove('oled-theme-active');
     el.classList.add('foxtended-clock-faint');
-    out.faint = getComputedStyle(el).backgroundColor;
+    out.faint = getComputedStyle(box).backgroundColor;
     el.classList.remove('foxtended-clock-faint');
     el.classList.add('foxtended-clock-left');
     out.left = getComputedStyle(el).left;

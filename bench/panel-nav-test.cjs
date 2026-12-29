@@ -626,6 +626,48 @@ run(async () => {
     for (const i of [2, 1, 0]) rows[i].pick(was[i]);
   }
 
+  // The clock drawn over a video: its face, its corner and the end time as they are set. At the bottom the player's bar is not up.
+  {
+    const rows = ['clockMode', 'clockHours', 'clockFace', 'clockCorner'].map((key) => setting(win, key));
+    const was = rows.map((row) => row.value);
+    const ends = setting(win, 'clockEndTime');
+    const also = setting(win, 'clockDuringPlayback');
+    // The other rows can be turned only with the clock on.
+    rows[0].pick('Time');
+    const did = also.checked;
+    also.set(true);
+    rows[1].pick('24 hours');
+    const look = async (key) => {
+      goTo('Appearance', key);
+      await wait(250);
+      const text = drawing();
+      const words = [...panel().querySelectorAll('.side .foxtended-clock-own')].map((el) => el.getAttribute('class').replace(/.*foxtended-clock-/, ''));
+      for (const m of text.match(/20:15[^<]*|>ends [^<]*/g) || []) words.push(m.replace('>', ''));
+      const place = /position: ?absolute; ?((?:left|right): ?22px); ?((?:top|bottom): ?18px)/.exec(text);
+      return `${words.join('+')} ${place ? `${place[1]} ${place[2]}`.replace(/: ?/g, ' ') : ''}${/flex-direction: ?row-reverse/.test(text) ? ' reversed' : ''}${/class="bar"/.test(text) ? ' bar' : ''}`;
+    };
+    for (const [mode, face, corner, end, key, want] of [
+      ['Time', 'Digits', 'Top right', false, 'clockCorner', '20:15 right 22px top 18px bar'],
+      ['Off', 'Digits', 'Bottom left', false, 'clockCorner', '20:15 left 22px bottom 18px reversed'],
+      ['Time', 'Dial', 'Top left', false, 'clockFace', 'dial left 22px top 18px reversed bar'],
+      ['Time', 'Flip cards', 'Bottom right', true, 'clockEndTime', 'flip+ends 20:26 right 22px bottom 18px'],
+      ['Time', 'Digits', 'Top right', true, 'clockEndTime', '20:15 \u00b7 ends 20:26 right 22px top 18px bar'],
+      ['Off', 'Seven segments', 'Top right', false, 'clockFace', 'segments right 22px top 18px bar']
+    ]) {
+      if (rows[0].value !== 'Time') rows[0].pick('Time');
+      if (rows[2].value !== face) rows[2].pick(face);
+      if (rows[3].value !== corner) rows[3].pick(corner);
+      ends.set(end);
+      if (mode === 'Off') rows[0].pick('Off');
+      const got = await look(key);
+      t(n(`the drawing of ${key}: ${face}, ${corner}${end ? ', the end time' : ''}`), got === want, got);
+    }
+    rows[0].pick('Time');
+    ends.set(false);
+    also.set(did);
+    for (const i of [3, 2, 1, 0]) if (rows[i].value !== was[i]) rows[i].pick(was[i]);
+  }
+
   {
     const de = setting(win, 'enableDeArrow');
     const spare = setting(win, 'dearrowThumbnailFallback');

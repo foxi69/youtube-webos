@@ -31,6 +31,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + **Show hidden videos**, an action for the buttons (*Settings, Remote*): everything *Home feed* hides is there again, and a search is made without the filters of *Search*, until you press it once more. Ads stay out. It ends too when you change one of these settings or start the app again.
 + **Numbers in playlists** (*Settings, Browsing*, off by default): every video of a playlist shows its place in the list, in the corner of its picture, on the playlist's page and in its row under the player. Where YouTube leaves a video out, its number is left out too.
 + **Whole sentences** (*Settings, Subtitles*, off by default): automatic subtitles come a sentence at a time and stand still, where YouTube lets them roll in word by word. A sentence shows from its first word until the next one begins, or for 2 seconds after its end. A long one comes in parts, cut at a comma or a pause. It works for automatic translations too. Uploaded subtitles and those of live streams stay as they are.
++ **Clock face** (*Settings, Appearance*, *Digits* by default): the clock as a dial with hands, as flip cards or in seven segments. These show the time only, without the date.
++ **Clock corner** (*Settings, Appearance*, *Top right* by default): the clock can stand in any of the four corners. At the bottom it goes away while the player's bar is up.
++ **When the video ends** (*Settings, Appearance*, off by default): beside the clock, for example "ends 21:10". It follows a pause, a jump and the speed. Not on live streams.
 
 ## Changed
 

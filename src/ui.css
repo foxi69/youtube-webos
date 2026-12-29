@@ -108,6 +108,9 @@
 #foxtended-pointer-btn.foxtended-below-clock {
   top: 9vh;
 }
+#foxtended-pointer-btn.foxtended-below-clock.foxtended-below-face {
+  top: 13.5vh;
+}
 
 #foxtended-pointer-btn:hover {
   background: rgba(255, 122, 26, 0.35);

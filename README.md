@@ -190,8 +190,8 @@ in the [settings](#%EF%B8%8F-settings).
 
 **Look**
 - The settings in Fox, Blue or Red; OLED care (true black everywhere) and a black screen on Red; menu brightness, and menus that go darker when no key is pressed.
-- YouTube's Liquid Glass look, for the settings too, a clock with the date and the time watched, and Stats for nerds as a see-through,
-  rounded panel.
+- YouTube's Liquid Glass look, for the settings too, and Stats for nerds as a see-through, rounded panel.
+- A clock with four faces in the corner you pick, with the date, the time the video ends and the time watched.
 - Smaller thumbnails for more in a row, the chosen row kept at its size, long titles that scroll, a shorter left menu,
   a start page and the YouTube logo style.
 - Previews: the black ones fixed on TVs that play them over a black tile, previews in playlists, with or
@@ -585,12 +585,15 @@ The actions are listed under [Remote control](#-remote-control).
 | **Animations** | Off makes the menus feel quicker on an old TV. | On |
 | **YouTube logo** | The logo at the top of every page. *As in YouTube, Premium, Hidden* | As in YouTube |
 | **Clock** | Shows the time in the corner. *Off, Time, Date and time, Short day, date, time, Full day, date, time* | Off |
+| **Clock face** | How the clock looks. All but *Digits* show the time only, without the date. Needs the clock. *Digits, Dial, Flip cards, Seven segments* | Digits |
+| **Clock corner** | *Top right* goes left by itself on a playlist's page; the other corners hold everywhere. At the bottom the clock is not there while the player's bar is up. Needs the clock. *Top right, Top left, Bottom right, Bottom left* | Top right |
 | **12 or 24 hours** | For the clock, and for the time a video ends. The TV's language decides, unless you pick. Needs the clock, or *Ends at* under *Player*. *As the TV, 12 hours, 24 hours* | As the TV |
 | **Also during a video** | Keeps the clock on the screen while a video plays. Needs the clock. | Off |
 | **Not in the menus** | Hides the clock on Home, Search and the other pages. It shows only with a video. Needs the clock. | Off |
 | **Only after a key press** | The clock goes out 10 seconds after the last key, to spare an OLED screen, and comes back with the next one. Needs the clock. | Off |
+| **When the video ends** | Beside the clock, while a video is open: *ends 21:10*. It follows a pause, a jump and the speed. Not on live streams. Needs the clock, and *Also during a video* with the clock at the bottom. | Off |
 | **Time watched** | Beside the clock: how long videos have played since the app started. Needs the clock. | Off |
-| **Clock background** | The box behind the clock. *Glass, Faint* | Glass |
+| **Clock background** | The box behind the digits. The other clock faces have their own. *Glass, Faint* | Glass |
 </details>
 
 <details>

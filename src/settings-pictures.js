@@ -5,6 +5,7 @@
  * get(key), text(key), colour(key), and the logo's address. `line` is the id of
  * the chosen line of an open list.
  */
+import { faceAt } from './clock-faces.js';
 import { escapeText } from './markup.js';
 import { configGetDesc, hiddenOnSubscriptions, otherKeys, subscriptionsKinds } from './config.js';
 import { entryName, getSidebarEntries } from './sidebar.js';
@@ -58,10 +59,21 @@ function gone(key) {
 const CLOCK = { time: '20:15', datetime: '18 Dec, 20:15', daydatetime: 'Fri, 18 Dec, 20:15', fulldaydatetime: 'Friday, 18 December, 20:15' };
 
 // A quarter past eight and later, as the app writes it.
-const evening = (minute) => localTimeFormat({ hour: 'numeric', minute: 'numeric' }, look.get('clockHours'))(new Date(2026, 11, 18, 20, minute).getTime());
+const inEvening = (minute) => new Date(2026, 11, 18, 20, minute).getTime();
+const evening = (minute) => localTimeFormat({ hour: 'numeric', minute: 'numeric' }, look.get('clockHours'))(inEvening(minute));
 
-const clockBox = (mode, goesOut) => (CLOCK[mode] ? `<span style="${goesOut ? 'opacity:.3;' : ''}font-size:18px;font-weight:600;padding:2px 8px;border-radius:5px;background:rgba(255,255,255,${look.get('clockBackground') === 'faint' ? 0.04 : 0.14})">` +
-  `${CLOCK[mode].replace('20:15', evening(15))}${on('showWatchTime') ? ' (1 h 5 min)' : ''}</span>` : '');
+/** The clock, a face of its own at `size`. The large one lies over a video, its box on black. */
+function clockBox(mode, goesOut, size = 9, ends = '') {
+  if (!CLOCK[mode]) return '';
+  const seen = goesOut ? 'opacity:.3;' : '';
+  const face = faceAt(look.get('clockFace'), inEvening(15), look.get('clockHours'));
+  const words = [face ? '' : CLOCK[mode].replace('20:15', evening(15)), ends, on('showWatchTime') ? '1 h 5 min watched' : ''].filter(Boolean).join(' \u00b7 ');
+  const white = `rgba(255,255,255,${look.get('clockBackground') === 'faint' ? 0.04 : 0.14})`;
+  const left = size > 9 && /Left$/.test(look.get('clockCorner'));
+  return `<div style="display:flex;align-items:center${left ? ';flex-direction:row-reverse' : ''}">` +
+    (words ? `<span style="${seen}font-size:18px;font-weight:600;padding:2px 8px;border-radius:5px;background:${size > 9 ? `linear-gradient(${white},${white}),rgba(0,0,0,.5)` : white}">${words}</span>` : '') +
+    (face ? `<div style="${seen}margin-${left ? 'right' : 'left'}:${words ? 6 : 0}px;font-size:${size}px">${face}</div>` : '') + '</div>';
+}
 
 function home(key) {
   // Too short or too long goes whatever its kind, but for the tile this row is about.
@@ -78,7 +90,7 @@ function home(key) {
   const logo = look.get('logoStyle');
   // A row greyed out until something else is on is drawn as with that on: here, and for DeArrow and SponsorBlock.
   const clock = key === 'clockHiddenInMenus' && on(key) ? 'off' :
-    !CLOCK[look.get('clockMode')] && /^(?:clockHours|clockHiddenInMenus|clockOnlyAfterKey|showWatchTime|clockBackground)$/.test(key) ? 'time' : look.get('clockMode');
+    !CLOCK[look.get('clockMode')] && /^(?:clockFace|clockHours|clockHiddenInMenus|clockOnlyAfterKey|showWatchTime|clockBackground)$/.test(key) ? 'time' : look.get('clockMode');
   const tiles = keep.slice(0, 6).map((x) => {
     const [kind, title, badge] = x.tile;
     return `<div class="t${x === hit ? ' hit' : ''}"><div class="p">${art(x.i)}${kind === 'hideWatchedVideos' ? '<span class="wb"></span>' : ''}` +
@@ -314,6 +326,14 @@ const found = (list) => '<div class="vid" style="background:#0f0f0f">' + searchB
   [0, 1, 2].map((n) => { const [badge, text, frame] = list[(from + n) % list.length]; return tile(from + n, text || '', { w: 172, gap: 13, badge, frame, text: 'height:18px' }); }).join(''))).join('') + '</div>';
 
 const watch = (inside) => `<div class="vid">${film(1)}<div class="shade"></div><div class="vt">The lake at sundown</div>${bar('<i class="pl" style="width:42%"></i>')}${times('18:24')}${inside || ''}</div>`;
+/** The clock over the video, in its corner. In a lower one it is seen only without the player's bar. */
+function overVideo(ends) {
+  const corner = look.get('clockCorner');
+  const low = /^bottom/.test(corner);
+  const clock = at(`${/Left$/.test(corner) ? 'left' : 'right'}:22px;${low ? 'bottom' : 'top'}:18px`,
+    clockBox(CLOCK[look.get('clockMode')] ? look.get('clockMode') : 'time', false, 18, ends));
+  return low ? `<div class="vid">${film(1)}${clock}</div>` : watch(clock);
+}
 const rowsUnder = (black) => `<div class="vid">${film(1)}${at(`left:0;right:0;bottom:0;height:142px;background:rgba(0,0,0,${black})`)}${at('left:12px;bottom:22px;display:flex', thumbs([1, 2, 3], 172))}</div>`;
 const overHome = (inside) => home().slice(0, -6) + inside + '</div>';
 
@@ -397,7 +417,10 @@ const OWN = {
   videoShelfOpacity: (is, strength) => rowsUnder(Number(strength) / 100),
   // True is Off here.
   disableAnimations: (off) => page((off ? '' : [[70, 0.25], [35, 0.5]].map(([x, seen]) => at(`left:${58 + x}px;top:40px;opacity:${seen}`, row(0, 3, { w: 164, text: 'visibility:hidden' }))).join('')) + `<div style="position:relative">${row(0, 3, { w: 164 })}${row(3, 3, { w: 164 })}</div>`),
-  clockDuringPlayback: (is) => watch(is ? at('right:22px;top:18px;display:flex;border-radius:5px;background:rgba(0,0,0,.5)', clockBox(CLOCK[look.get('clockMode')] ? look.get('clockMode') : 'time')) : ''),
+  clockFace: () => overVideo(),
+  clockCorner: () => overVideo(),
+  clockEndTime: (is) => overVideo(is ? `ends ${evening(26)}` : ''),
+  clockDuringPlayback: (is) => (is ? overVideo() : watch()),
 
   enableAutoLogin: (is) => (is ? home() : who()),
   autoSelectAccount: (is) => (is ? home() : who()),

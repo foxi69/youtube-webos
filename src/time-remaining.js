@@ -81,6 +81,14 @@ function isLive() {
   }
 }
 
+/** "ends 21:45" for the video of the watch page; '' with none, on a live stream and in an ad. */
+export function endsText() {
+  const video = isWatchPage() && getVideo();
+  const player = document.getElementById(SELECTORS.PLAYER_ID);
+  if (!video || isLive() || (player && player.classList.contains('ad-showing'))) return '';
+  return buildText(video.duration, video.currentTime, video.playbackRate, Date.now(), 'end');
+}
+
 function tick() {
   const el = document.querySelector(DURATION_SELECTOR);
   if (!controlsVisible()) {

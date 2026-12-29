@@ -3142,7 +3142,8 @@ function showPointerButton() {
   // Not over the settings, which have a Close button there.
   if (!configRead('pointerSettingsButton') || !document.body || optionsPanelVisible) return;
   if (!pointerButton) pointerButton = createPointerButton();
-  pointerButton.classList.toggle('foxtended-below-clock', configRead('clockMode') !== 'off');
+  pointerButton.classList.toggle('foxtended-below-clock', configRead('clockMode') !== 'off' && configRead('clockCorner') === 'topRight');
+  pointerButton.classList.toggle('foxtended-below-face', configRead('clockFace') !== 'digits');
   pointerButton.classList.add('foxtended-visible');
   clearTimeout(pointerButtonTimer);
   pointerButtonTimer = setTimeout(hidePointerButton, POINTER_BUTTON_HIDE_MS);
