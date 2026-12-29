@@ -1,0 +1,40 @@
+/*
+ * Live chat (live-chat-look.js sets the classes on <html>). A chat YouTube sizes
+ * itself, with a width in its style, stands beside a smaller video: it keeps its
+ * place and its size.
+ */
+.foxtended-chat-left ytlr-watch-default ytlr-live-chat:not([style*='width']) {
+  left: 1rem;
+  right: auto;
+}
+
+/* The title, the buttons and the rows under them lie on the left too: there the chat only shows
+   while the video has the focus, or the chat itself. */
+.foxtended-chat-left ytlr-watch-default:not(:focus) ytlr-live-chat:not(.zylon-focus):not([style*='width']) {
+  visibility: hidden;
+}
+
+/* Scaled from the corner of the newest message. It is taller by the same factor, so that messages
+   leave at the top of the screen, not in the middle. */
+.foxtended-chat-80 ytlr-watch-default ytlr-live-chat:not([style*='width']) {
+  height: 125%;
+  transform: scale(0.8);
+  transform-origin: calc(100% - 4rem) calc(100% - 1.75rem);
+}
+
+.foxtended-chat-65 ytlr-watch-default ytlr-live-chat:not([style*='width']) {
+  height: 154%;
+  transform: scale(0.65);
+  transform-origin: calc(100% - 4rem) calc(100% - 1.75rem);
+}
+
+.foxtended-chat-left.foxtended-chat-80 ytlr-watch-default ytlr-live-chat:not([style*='width']),
+.foxtended-chat-left.foxtended-chat-65 ytlr-watch-default ytlr-live-chat:not([style*='width']) {
+  transform-origin: 3rem calc(100% - 1.75rem);
+}
+
+/* Paid messages keep their colours. */
+.foxtended-chat-faint ytlr-live-chat ytlr-live-chat-text-message-renderer,
+.foxtended-chat-faint ytlr-live-chat ytlr-live-chat-client-message {
+  background-color: rgba(6, 6, 6, 0.55) !important;
+}

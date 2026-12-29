@@ -479,6 +479,9 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 | **End cards** | The video tiles that cover the picture in the last seconds. | Shown |
 | **Ask, Thanks, Shopping** | Three buttons in the player's row. Applies from the next video. | Shown |
 | **Live chat** | The viewers' messages over a live stream. Hidden, the TV does not load them either. Applies from the next video. | Shown |
+| **Chat side** | *Right, Left*. On the left the chat is not there while the player's bar is up. | Right |
+| **Chat size** | The letters and the pictures get smaller together. *100%, 80%, 65%* | 100% |
+| **Chat background** | *Solid, Faint*: with Faint the video shows through behind the messages. Paid messages keep their colours. | Solid |
 | **Shrink beside menus** | The video gets smaller and plays on next to the comments and menus, not behind them. | Off |
 | **Search over the video** | Yellow opens YouTube's search and the video plays on, darkened, behind it and its results. Yellow again returns to the video. Previews of the results stay off meanwhile, and SponsorBlock goes on skipping. | Off |
 | **Comments at the end** | Opens the comments when the video is over. With autoplay on, the next video starts once you close them. With videos in the queue the next one comes at once, without them. | Off |

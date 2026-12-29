@@ -41,6 +41,7 @@ import './yt-fixes.css';
 import './app-quality-fix.js';
 import './comments-fix.js';
 import './watch.js';
+import './live-chat-look.js';
 import './mute-previews.js';
 import './shorts-leave.js';
 import './preview-countdown.js';

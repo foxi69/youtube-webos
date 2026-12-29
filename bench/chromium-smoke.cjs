@@ -357,6 +357,71 @@ const t = (name, ok, extra) => {
   });
   t(n('the word on the label of an all-ad video has no shadow, the title keeps its own'), labelled.join(' / ') === 'rgb(0, 0, 0) 0px 2px 4px / none', labelled.join(' / '));
 
+  // The live chat, with YouTube's own rules after the bundle's, as on its page: two messages, the newer one last.
+  const chat = await page.evaluate(() => {
+    const root = document.documentElement;
+    const siteStyle = document.head.appendChild(document.createElement('style'));
+    siteStyle.textContent = 'html{font-size:24px}ytlr-watch-default{display:block;position:absolute;top:0;left:0;width:100%;height:100%}' +
+      '.DEPcRc{bottom:0;display:block;height:100%;position:absolute;right:0;width:21.875rem}.MXXtDf{bottom:0;overflow:hidden;position:absolute;top:0;width:100%}' +
+      '.JjIq5d{bottom:-1rem;margin:2.75rem 4rem 2.75rem 3rem;position:absolute;width:14.875rem}.ghHSZe{position:absolute}' +
+      '.SoC2id{display:block;background-color:#060606;height:4rem;width:10rem}.GdyuCd{display:block;background-color:transparent}.app-quality-root .SoC2id{background-color:#0f0f0f}';
+    const watch = document.querySelector('ytlr-app').appendChild(document.createElement('ytlr-watch-default'));
+    watch.tabIndex = -1;
+    watch.innerHTML = '<ytlr-live-chat class="DEPcRc" tabindex="-1"><div class="MXXtDf"><div class="JjIq5d">' +
+      '<ytlr-live-chat-text-message-renderer class="ghHSZe SoC2id" style="transform:translateY(-10rem)"></ytlr-live-chat-text-message-renderer>' +
+      '<ytlr-live-chat-client-message class="ghHSZe SoC2id" style="transform:translateY(-5rem)"></ytlr-live-chat-client-message>' +
+      '<ytlr-live-chat-paid-message-renderer class="ghHSZe GdyuCd"></ytlr-live-chat-paid-message-renderer></div></div></ytlr-live-chat><button>Pause</button>';
+    const list = watch.firstChild, [text, client, paid] = watch.querySelectorAll('.ghHSZe');
+    const held = document.activeElement;
+    const place = () => [list.firstChild, text, client].map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round).join(' '); }).join(' | ');
+    const fills = () => [text, client, paid].map((el) => getComputedStyle(el).backgroundColor).join(' ');
+    const seen = () => getComputedStyle(text).visibility;
+    const withClasses = (names, what) => {
+      const own = root.className;
+      root.className = [own].concat(names.map((c) => 'foxtended-chat-' + c)).join(' ');
+      const got = what();
+      root.className = own;
+      return got;
+    };
+    const got = { own: place(), ownFills: fills() };
+    for (const names of ['left', '80', '65', 'left 80', 'left 65', 'faint']) got[names] = withClasses(names.split(' '), place);
+    got.faintFills = withClasses(['faint'], fills);
+    // Where the focus is: the video, the chat, a button of the player's bar, the video again. YouTube marks what has it.
+    const walk = () => [watch, list, watch.lastChild, watch].map((el) => {
+      list.classList.toggle('zylon-focus', el === list);
+      el.focus();
+      return `${document.activeElement === el ? '' : 'no focus, '}${seen()}`;
+    }).join();
+    got.ownSeen = walk();
+    got.leftSeen = withClasses(['left'], walk);
+    got.smallSeen = withClasses(['80', 'faint'], walk);
+    // Beside a smaller video YouTube gives the chat its size and place.
+    list.style.cssText = 'height:600px;right:40px;width:400px';
+    watch.lastChild.focus();
+    const squeezed = () => place() + ' ' + seen();
+    got.besideOwn = squeezed();
+    got.beside = withClasses(['left', '80'], squeezed);
+    if (held && held.focus) held.focus();
+    watch.remove();
+    siteStyle.remove();
+    return got;
+  });
+  const chatIs = (what, got, want) => t(n('live chat, ' + what), got === want, `${got}, not ${want}`);
+  chatIs('nothing picked: where YouTube puts it', chat.own, '1395 0 1920 1080 | 1467 798 1707 894 | 1467 918 1707 1014');
+  chatIs('Left: as far from the left edge as it was from the right, at the same height', chat.left, '24 0 549 1080 | 96 798 336 894 | 96 918 336 1014');
+  // The list is as high as the screen at every size: the older messages leave at its top.
+  chatIs('80%: smaller towards the lower right corner', chat['80'], '1481 -8 1901 1072 | 1538 846 1730 923 | 1538 942 1730 1019');
+  chatIs('65%: smaller still', chat['65'], '1545 -16 1886 1065 | 1592 882 1748 944 | 1592 960 1748 1022');
+  chatIs('80% on the left: towards the lower left corner', chat['left 80'], '38 -8 458 1072 | 96 846 288 923 | 96 942 288 1019');
+  chatIs('65% on the left', chat['left 65'], '49 -16 390 1065 | 96 882 252 944 | 96 960 252 1022');
+  chatIs('Faint: it stays where it was', chat.faint, chat.own);
+  chatIs('Faint: the boxes let the video through, a paid message keeps its colours', `${chat.ownFills} > ${chat.faintFills}`,
+    'rgb(6, 6, 6) rgb(6, 6, 6) rgba(0, 0, 0, 0) > rgba(6, 6, 6, 0.55) rgba(6, 6, 6, 0.55) rgba(0, 0, 0, 0)');
+  chatIs('Left: gone while a button of the bar has the focus, back with the video', chat.leftSeen, 'visible,visible,hidden,visible');
+  chatIs('on the right it is always there', `${chat.ownSeen} ${chat.smallSeen}`, 'visible,visible,visible,visible visible,visible,visible,visible');
+  chatIs('beside a smaller video: as YouTube draws it, on any choice', chat.beside, '1480 480 1880 1080 | 1552 798 1792 894 | 1552 918 1792 1014 visible');
+  chatIs('...which is what it does without one', chat.besideOwn, chat.beside);
+
   // The wheel over the settings panel never reaches YouTube's listener on
   // document, which turns each notch into an arrow key. The events must stay
   // uncanceled: a preventDefault would stop the page under the pointer from

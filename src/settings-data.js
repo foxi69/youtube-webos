@@ -5,7 +5,8 @@
  */
 import {
   aiVideoModes, clockBackgroundModes, clockCorners, clockFaces, clockHourModes, clockModes, configGetDefault, configRead, dearrowThumbnailFallbacks,
-  dearrowTitleFormats, dimIdleModes, forceQualityModes, hiddenOnSubscriptions, logoStyles, maxVideoAgeModes, maxVideoLengthModes, minVideoLengthModes, outsideActions,
+  dearrowTitleFormats, dimIdleModes, forceQualityModes, hiddenOnSubscriptions, liveChatBackgrounds, liveChatSides, liveChatSizes, logoStyles,
+  maxVideoAgeModes, maxVideoLengthModes, minVideoLengthModes, outsideActions,
   sbMinSegmentLengthModes, sbModes, sbModesHighlight, searchDurationModes, searchFeatureModes, searchTypeModes, searchUploadDateModes,
   seekStepModes, shortcutActions, subtitleBackgroundModes, subtitleDelayModes, subtitleOpacityModes,
   subtitleOutlineModes, subtitlePositionModes, subtitlesAtStartModes, subtitleTextColorModes, thumbnailQualityModes,
@@ -129,6 +130,9 @@ const written = () => [
       ['hideEndcards', 'The video tiles that cover the picture in the last seconds.'],
       ['hidePromoButtons', "Three buttons in the player's row.", 'next video'],
       ['hideLiveChat', "The viewers' messages over a live stream. Hidden, the TV does not load them either.", 'next video'],
+      ['liveChatSide', "On the left the chat is not there while the player's bar is up."],
+      ['liveChatSize', 'The letters and the pictures get smaller together.'],
+      ['liveChatBackground', 'Faint: the video shows through behind the messages.'],
       ['shrinkVideoBesideMenus', 'The video gets smaller and plays on next to the comments and menus, not behind them.'],
       ['searchOverVideo', 'Yellow opens the search and the video plays on behind it. Yellow again returns to the video.'],
       ['openCommentsAtEnd', 'Opens the comments when the video is over. With autoplay on, the next video starts once you close them.'],
@@ -311,7 +315,7 @@ const TABLES = {
   sbMinSegmentLength: sbMinSegmentLengthModes, sbMode_highlight: sbModesHighlight,
   dearrowTitleFormatting: titleFormatChoices(dearrowTitleFormats), dearrowThumbnailFallback: dearrowThumbnailFallbacks,
   uiTheme: uiThemes, logoStyle: logoStyles, clockMode: clockModes, clockFace: clockFaces, clockCorner: clockCorners, clockHours: clockHourModes,
-  clockBackground: clockBackgroundModes
+  clockBackground: clockBackgroundModes, liveChatSide: liveChatSides, liveChatSize: liveChatSizes, liveChatBackground: liveChatBackgrounds
 };
 
 // Switches that take something away say so; the two named "disable..." are shown the right way round.
@@ -344,7 +348,7 @@ function makeChoices(key) {
   if (table) {
     const list = Object.keys(table).map((value) => ({ value, text: table[value] }));
     // An object lists number keys upwards: here 100%, YouTube's own size, comes first.
-    return key === 'thumbnailSize' ? list.reverse() : list;
+    return key === 'thumbnailSize' || key === 'liveChatSize' ? list.reverse() : list;
   }
   const off = { value: false, text: 'Off' };
   const on = { value: true, text: 'On' };
@@ -385,6 +389,7 @@ export function needOf(row) {
   if ((key === 'enablePlaybackSpeed' || key === 'rememberPlaybackSpeed') && !speedRuns()) return 'Not on this TV.';
   if (key === 'quickSpeedChange' && !quickSpeedRuns()) return 'Not on this TV.';
   if ((key === 'rememberPlaybackSpeed' || key === 'quickSpeedChange') && !configRead('enablePlaybackSpeed')) return 'Turn on the speed menu first.';
+  if (/^liveChat/.test(key) && configRead('hideLiveChat')) return 'Set Live chat to Shown first.';
   if (key === 'videoShelfOpacity' && !configRead('enableOledCareMode')) return 'Turn on OLED care first.';
   if (key === 'fixBlackPreviews' && configRead('enableOledCareMode')) return 'Always on with OLED care.';
   if (key === 'thumbnailTextSize' && configRead('thumbnailSize') === '100') return 'Pick a smaller thumbnail size first.';

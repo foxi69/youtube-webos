@@ -196,11 +196,18 @@ function player(key, scene) {
   if (key === 'hideEndcards' && !on(key)) {
     h += `<div style="position:absolute;right:24px;top:40px;display:flex">${thumbs([1, 2], 150)}</div>`;
   }
-  if (key === 'hideLiveChat' && !on(key)) {
-    h += at('right:24px;top:84px;width:226px;padding:10px 14px;border-radius:10px;background:rgba(0,0,0,.6);font-size:17px;line-height:27px;font-weight:500',
-      [['Anna', 'Hello from Oslo'], ['Ben', 'What a view!'], ['Mia', 'Is this live?']].map(([name, says]) => `<div><b style="color:#aaa">${name}</b>&nbsp; ${says}</div>`).join(''));
-  }
+  if (key === 'hideLiveChat' && !on(key)) h += chat('right:24px;top:84px;background:rgba(0,0,0,.6)');
   return h + '</div>';
+}
+
+const chat = (style) => at(`width:226px;padding:10px 14px;border-radius:10px;font-size:17px;line-height:27px;font-weight:500;${style}`,
+  [['Anna', 'Hello from Oslo'], ['Ben', 'What a view!'], ['Mia', 'Is this live?']].map(([name, says]) => `<div><b style="color:#aaa">${name}</b>&nbsp; ${says}</div>`).join(''));
+
+/** The chat over the video alone: its side, its size and its background. */
+function chatLook() {
+  const side = look.get('liveChatSide');
+  return `<div class="vid">${film(1)}` + chat(`${side}:24px;bottom:24px;transform:scale(${look.get('liveChatSize') / 100});transform-origin:${side} bottom;` +
+    `background:rgba(6,6,6,${look.get('liveChatBackground') === 'faint' ? 0.55 : 1})`) + '</div>';
 }
 
 // [the part, where it starts and how long it is in percent, its name in the picture]
@@ -418,6 +425,9 @@ const OWN = {
   videoShelfOpacity: (is, strength) => rowsUnder(Number(strength) / 100),
   // True is Off here.
   disableAnimations: (off) => page((off ? '' : [[70, 0.25], [35, 0.5]].map(([x, seen]) => at(`left:${58 + x}px;top:40px;opacity:${seen}`, row(0, 3, { w: 164, text: 'visibility:hidden' }))).join('')) + `<div style="position:relative">${row(0, 3, { w: 164 })}${row(3, 3, { w: 164 })}</div>`),
+  liveChatSide: chatLook,
+  liveChatSize: chatLook,
+  liveChatBackground: chatLook,
   clockFace: () => overVideo(),
   clockCorner: () => overVideo(),
   clockEndTime: (is) => overVideo(is ? `ends ${evening(26)}` : ''),

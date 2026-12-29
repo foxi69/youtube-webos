@@ -2357,5 +2357,18 @@
   {"id":"quick-watch","file":"src/playback-speed.js","from":"if (idOn(player) === videoId) quickLost(video, new Error('the video stands'));","to":"","why":"a video that stands after a change is left standing"},
   {"id":"quick-gone-kept","file":"src/playback-speed.js","from":"      if (!e.gone) {\n        quickLost(video, e);","to":"      if (e) {\n        quickLost(video, e);","why":"another video during a change is loaded again"},
   {"id":"quick-cap","file":"src/playback-speed.js","from":"    if ((speed > CAP_ABOVE) !== (fromSpeed > CAP_ABOVE)) setRangeForSpeed(player, videoId, fromSpeed);\n","to":"","why":"above 1x YouTube can go to 2160p after a change"},
-  {"id":"quick-menu-told","file":"src/playback-speed.js","from":"      bindRate();\n      tellRate(player);","to":"      bindRate();","why":"YouTube's menu shows the old speed after a change"}
+  {"id":"quick-menu-told","file":"src/playback-speed.js","from":"      bindRate();\n      tellRate(player);","to":"      bindRate();","why":"YouTube's menu shows the old speed after a change"},
+  {"id":"chat-look-kept","file":"src/live-chat-look.js","from":"  apply();\n","to":"","why":"the stored side, size and background are not there after a restart"},
+  {"id":"chat-look-at-once","file":"src/live-chat-look.js","from":"  configAddChangeListener(key, apply);\n","to":"","why":"a choice shows only after a restart"},
+  {"id":"chat-look-one-size","file":"src/live-chat-look.js","from":"configRead(key) === value","to":"configRead(key) in classes","why":"80% and 65% are on together"},
+  {"id":"chat-look-waits","file":"src/settings-data.js","from":"  if (/^liveChat/.test(key) && configRead('hideLiveChat')) return 'Set Live chat to Shown first.';\n","to":"","why":"with the chat hidden its three rows seem to do something"},
+  {"id":"chat-size-order","file":"src/settings-data.js","from":" || key === 'liveChatSize'","to":"","why":"the sizes are listed from the smallest, YouTube's own last"},
+  {"id":"chat-over-bar","file":"src/live-chat-look.css","from":"  visibility: hidden;\n","to":"","why":"on the left the chat lies over the title and the buttons"},
+  {"id":"chat-own-focus","file":"src/live-chat-look.css","from":":not(.zylon-focus)","to":"","why":"on the left the chat is gone when the focus is on it"},
+  {"id":"chat-beside-gone","file":"src/live-chat-look.css","from":":not(.zylon-focus):not([style*='width'])","to":":not(.zylon-focus)","why":"beside a smaller video the chat on the left is gone with the bar"},
+  {"id":"chat-beside-left","file":"src/live-chat-look.css","from":".foxtended-chat-left ytlr-watch-default ytlr-live-chat:not([style*='width']) {","to":".foxtended-chat-left ytlr-watch-default ytlr-live-chat {","why":"beside a smaller video the chat stands over the video"},
+  {"id":"chat-beside-small","file":"src/live-chat-look.css","from":".foxtended-chat-80 ytlr-watch-default ytlr-live-chat:not([style*='width']) {","to":".foxtended-chat-80 ytlr-watch-default ytlr-live-chat {","why":"beside a smaller video the chat is smaller than its place"},
+  {"id":"chat-list-height","file":"src/live-chat-look.css","from":"  height: 154%;\n","to":"","why":"at 65% the messages leave in the middle of the screen"},
+  {"id":"chat-left-corner","file":"src/live-chat-look.css","from":"  transform-origin: 3rem calc(100% - 1.75rem);","to":"  transform-origin: calc(100% - 4rem) calc(100% - 1.75rem);","why":"on the left a smaller chat stands away from the edge"},
+  {"id":"chat-paid-colours","file":"src/live-chat-look.css","from":".foxtended-chat-faint ytlr-live-chat ytlr-live-chat-client-message {","to":".foxtended-chat-faint ytlr-live-chat ytlr-live-chat-client-message,\n.foxtended-chat-faint ytlr-live-chat ytlr-live-chat-paid-message-renderer {","why":"Faint puts a dark box behind a paid message"}
 ]

@@ -95,6 +95,11 @@ export const clockBackgroundModes = {
   faint: 'Faint'
 };
 
+/** The live chat's side of the picture, its size and what is behind its messages (live-chat-look.js). */
+export const liveChatSides = { right: 'Right', left: 'Left' };
+export const liveChatSizes = { 100: '100%', 80: '80%', 65: '65%' };
+export const liveChatBackgrounds = { solid: 'Solid', faint: 'Faint' };
+
 // Show Video Quality: a notice when a video starts, the tag under the title, or both.
 export const videoQualityDisplayModes = {
   off: 'Off',
@@ -516,6 +521,10 @@ const configOptions = new Map([
   ['hidePromoButtons', { default: false, desc: 'Ask, Thanks, Shopping' }],
   // The chat taken out of a live stream's page, so that YouTube never loads it (adblock.js).
   ['hideLiveChat', { default: false, desc: 'Live chat' }],
+  // live-chat-look.js
+  ['liveChatSide', { default: 'right', desc: 'Chat side' }],
+  ['liveChatSize', { default: '100', desc: 'Chat size' }],
+  ['liveChatBackground', { default: 'solid', desc: 'Chat background' }],
   // ui.js: the comments panel at the end of a watched video, autoplay off only.
   ['openCommentsAtEnd', { default: false, desc: 'Comments at the end' }],
   // next-short.js
