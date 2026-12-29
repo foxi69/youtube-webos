@@ -516,6 +516,8 @@ const configOptions = new Map([
   ['shrinkVideoBesideMenus', { default: false, desc: 'Shrink beside menus' }],
   // search-over-video.js
   ['searchOverVideo', { default: false, desc: 'Search over the video' }],
+  // caption-sentences.js: automatic subtitles a sentence at a time.
+  ['subtitleSentences', { default: false, desc: 'Whole sentences' }],
   ['subtitlePosition', { default: 'default', desc: 'Position' }],
   // caption-style.js: the subtitles' times moved (subtitleDelayModes).
   ['subtitleDelay', { default: 'off', desc: 'Delay' }],

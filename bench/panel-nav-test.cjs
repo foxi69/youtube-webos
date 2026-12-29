@@ -544,6 +544,16 @@ run(async () => {
   t(n('every row and choice has a drawing'), walked > 60 && !bare.length && dead.join() === (modern ? '' : 'enablePlaybackSpeed,rememberPlaybackSpeed'),
     `${walked} ${bare.join()} left out: ${dead.join()}`);
   t(n('...and it changes with the choice, but for what works unseen'), !still.length, still.join());
+  const atStart = setting(win, 'subtitlesAtStart');
+  atStart.pick('Off');
+  goTo('Subtitles', 'subtitleSentences');
+  await wait(250);
+  const rolling = drawing();
+  press(KEY.OK);
+  t(n('Whole sentences: its drawing shows the words, or all of them, with no subtitles at the start too'),
+    />Every evening, time</.test(rolling) && />Every evening, time stops here\.</.test(drawing()), rolling.slice(-120));
+  press(KEY.OK);
+  atStart.pick('As in YouTube');
 
   for (const [topic, main, key, seen] of [['Appearance', 'clockMode', 'clockBackground', /8:15 PM/], ['Appearance', 'clockMode', 'clockHours', /8:15 PM/], ['Appearance', 'clockMode', 'clockOnlyAfterKey', /8:15 PM/], ['DeArrow', 'enableDeArrow', 'dearrowCrowdTitles', /With DeArrow/], ['SponsorBlock', 'enableSponsorBlock', 'sbMode_sponsor', /skipped/]]) {
     const other = setting(win, main);

@@ -179,6 +179,7 @@ in the [settings](#%EF%B8%8F-settings).
 **Subtitles and audio**
 - Auto-translated subtitles in 47 languages, and a choice of subtitles at the start of a video.
 - Colour, outline, background, strength, position and delay of the subtitles.
+- Automatic subtitles by whole sentences, in place of words that roll in one by one.
 - The original sound in place of dubbed tracks.
 
 **Remote control**
@@ -431,6 +432,7 @@ bars.
 | **Translate to** | Adds subtitles in this language when the video has none. YouTube translates them. Applies from the next video. *47 languages, see below* | Off |
 | **None if it is spoken** | With Translated: a video already in that language starts without subtitles. Applies from the next video. | Off |
 | **Delay** | For subtitles out of step with the sound. Applies from the next subtitles. *0.25 to 2 s earlier or later* | Off |
+| **Whole sentences** | Automatic subtitles come a sentence at a time, not word by word. Applies from the next subtitles. | Off |
 | **Position** | Lifts the subtitles, for a soundbar that covers the bottom of the picture. *Normal, Higher, Highest* | Normal |
 | **Colour** | The colour of the letters. *As in YouTube, White, Light grey, Grey, Dark grey, Yellow, Orange, Red, Light red* | As in YouTube |
 | **Outline** | The dark edge around the letters. *As in YouTube, Soft, Sharp, Bold* | As in YouTube |
@@ -447,6 +449,10 @@ from the English ones, else from another uploaded one, else from YouTube's speec
 YouTube refuses to translate at times, for hours. The subtitles the translation is made from then show in its place, with a message. With
 *Translated*, videos start with those for an hour after that. A translated track picked by hand is always asked for, and the first one that comes
 ends the hour.
+
+With *Whole sentences*, a sentence shows whole from its first word until the next one begins, or for 2 seconds after its end. One of more than
+100 letters comes in parts, cut at a comma or a pause. YouTube goes on drawing the subtitles, in your style. Uploaded subtitles and those of
+live streams stay as they are.
 
 The subtitle style picked in YouTube's own settings is kept: YouTube gives it an expiry date, and lost it whenever its storage was emptied. A
 choice under *How they look* other than *As in YouTube* overrides that style; set it back to use YouTube's own again.

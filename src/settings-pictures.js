@@ -124,11 +124,14 @@ const EDGES = {
   bold: '3px 0 0 #000,-3px 0 0 #000,0 3px 0 #000,0 -3px 0 #000,2px 2px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000'
 };
 
-function subtitles() {
-  if (look.get('subtitlesAtStart') === 'off') return note('No subtitles at the start');
+function subtitles(key) {
+  if (look.get('subtitlesAtStart') === 'off' && key !== 'subtitleSentences') return note('No subtitles at the start');
+  const line = LINES[look.get('subtitleTranslateLang')] || 'Every evening, time stops here.';
+  // Word by word: the last ones have not come yet.
+  const text = key === 'subtitleSentences' && !on(key) ? line.split(' ').slice(0, -2).join(' ') : line;
   return `<div class="sub" style="bottom:${{ raised: 66, high: 112 }[look.get('subtitlePosition')] || 22}px;color:${LETTERS[look.get('subtitleTextColor')] || '#fff'};` +
     `opacity:${(parseInt(look.text('subtitleOpacity'), 10) || 100) / 100};text-shadow:${EDGES[look.get('subtitleOutline')] || 'none'}">` +
-    `<span style="background:${BEHIND[look.get('subtitleBackground')] || 'rgba(0,0,0,.6)'}">${LINES[look.get('subtitleTranslateLang')] || 'Every evening, time stops here.'}</span></div>` +
+    `<span style="background:${BEHIND[look.get('subtitleBackground')] || 'rgba(0,0,0,.6)'}">${text}</span></div>` +
     (look.get('subtitleDelay') !== 'off' ? note(escapeText(look.text('subtitleDelay'))) : '');
 }
 
@@ -157,7 +160,7 @@ function player(key, scene) {
   // The boxes YouTube's memory saving style puts behind the text.
   const box = key === 'removeLowMemoryStyle' && !on(key) ? 'background:#000;padding:2px 8px' : '';
   let h = '<div class="vid">' + film(narrow && look.get('videoZoom') === 'fill' ? 1.34 : 1, narrow);
-  if (scene === 'subs') return h + subtitles() + '</div>';
+  if (scene === 'subs') return h + subtitles(key) + '</div>';
 
   const shown = look.get('showVideoQuality');
   const about = [];

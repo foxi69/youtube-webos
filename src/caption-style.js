@@ -1,6 +1,6 @@
 /**
- * Keeps YouTube's own caption style, and moves the subtitles (Subtitle
- * Position, Subtitle Delay).
+ * Keeps YouTube's own caption style, and changes the subtitles YouTube's player
+ * reads (Whole Sentences, Subtitle Delay) or draws (Subtitle Position).
  *
  * YouTube keeps the style in localStorage (yt-player-caption-display-settings:
  * { data, expiration, creation }) and loses it when the record runs out or
@@ -13,6 +13,8 @@
  * transform there would make it the box the windows are placed in.
  */
 import { configRead, configWrite, configAddChangeListener, configFlush, subtitleDelayMs, configRestorePending } from './config.js';
+import { bySentences } from './caption-sentences.js';
+import { isLiveStream, SELECTORS } from './utils.js';
 
 const CAPTION_KEYS = ['yt-player-caption-display-settings'];
 const BACKUP_KEY = 'captionStyleBackup';
@@ -144,16 +146,34 @@ function cutAtZero(event, start) {
   event.segs = [];
 }
 
+/** YouTube's own size of the subtitles' letters: 1 is the normal one, 2 the largest. */
+function letterSize() {
+  try {
+    const style = JSON.parse(readRecord(window.localStorage.getItem(CAPTION_KEYS[0])).data);
+    return 1 + Math.max(-2, Math.min(4, Number(style.fontSizeIncrement) || 0)) / 4;
+  } catch { return 1; }
+}
+
+/** The subtitles of a live stream come in pieces that end within a sentence. */
+function isLive() {
+  const video = document.querySelector('video');
+  return !!video && isLiveStream(document.getElementById(SELECTORS.PLAYER_ID), video) === true;
+}
+
 // Kept current: read on every JSON.parse the app makes.
 let delayMs = 0;
+let sentences = false;
 
-function installDelayHook() {
+function installTrackHook() {
   const original = JSON.parse;
   JSON.parse = function (text, reviver) {
     const out = original.call(this, text, reviver);
-    // Moves caption tracks only (shiftCaptions checks wireMagic): everything
-    // else YouTube parses costs a property read.
-    if (delayMs) {
+    // Changes caption tracks only (wireMagic): everything else YouTube parses
+    // costs a property read.
+    if ((sentences || delayMs) && out && out.wireMagic === 'pb3') {
+      try {
+        if (sentences && !isLive()) bySentences(out, letterSize());
+      } catch { /* the track as it came */ }
       try { shiftCaptions(out, delayMs); } catch { /* the track as it came */ }
     }
     return out;
@@ -163,7 +183,9 @@ function installDelayHook() {
 if (typeof window !== 'undefined') {
   delayMs = subtitleDelayMs(configRead('subtitleDelay'));
   configAddChangeListener('subtitleDelay', ({ detail }) => { delayMs = subtitleDelayMs(detail.newValue); });
-  installDelayHook();
+  sentences = configRead('subtitleSentences');
+  configAddChangeListener('subtitleSentences', ({ detail }) => { sentences = detail.newValue; });
+  installTrackHook();
   keepCaptionStyle();
   window.addEventListener('foxtended-page-update', () => {
     if (Date.now() - lastCheck >= MIN_CHECK_GAP_MS) keepCaptionStyle();

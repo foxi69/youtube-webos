@@ -106,6 +106,7 @@ const written = () => [
       ['noSubtitlesSpokenLanguage', 'With Translated: a video already in that language starts without subtitles.', 'next video'],
       ['subtitleDelay', 'For subtitles out of step with the sound.', 'next subtitles'],
       'How they look',
+      ['subtitleSentences', 'Automatic subtitles come a sentence at a time, not word by word.', 'next subtitles'],
       ['subtitlePosition', 'Lifts the subtitles, for a soundbar that covers the bottom of the picture.'],
       ['subtitleTextColor', 'The colour of the letters.'],
       ['subtitleOutline', 'The dark edge around the letters.'],

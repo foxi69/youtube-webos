@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + **Rows on Home** (*Settings, Home feed*): hides whole rows of Home and of its topics, such as Gaming, by their name. "Hide row" in the long-press menu of a video (*More in the long-press menu*) adds the row it is in. A row comes back when you take it off the list.
 + **Show hidden videos**, an action for the buttons (*Settings, Remote*): everything *Home feed* hides is there again, and a search is made without the filters of *Search*, until you press it once more. Ads stay out. It ends too when you change one of these settings or start the app again.
 + **Numbers in playlists** (*Settings, Browsing*, off by default): every video of a playlist shows its place in the list, in the corner of its picture, on the playlist's page and in its row under the player. Where YouTube leaves a video out, its number is left out too.
++ **Whole sentences** (*Settings, Subtitles*, off by default): automatic subtitles come a sentence at a time and stand still, where YouTube lets them roll in word by word. A sentence shows from its first word until the next one begins, or for 2 seconds after its end. A long one comes in parts, cut at a comma or a pause. It works for automatic translations too. Uploaded subtitles and those of live streams stay as they are.
 
 ## Changed
 
