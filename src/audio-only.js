@@ -38,7 +38,8 @@ if (typeof window !== 'undefined') {
 let stopKeepingCaptions = null;
 
 // The TV player plays the sound alone at 1x only: at any other speed it stalls.
-// A speed change loads the video again, so that load decides.
+// A speed change that takes it to or from the sound alone loads the video again,
+// so that load decides.
 function atNormalSpeed() {
   try {
     const speed = typeof window !== 'undefined' && window.foxtendedSpeed;

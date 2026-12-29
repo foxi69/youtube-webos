@@ -541,7 +541,7 @@ run(async () => {
   }
   for (const row of mains) row.set(false);
   for (const back of putBack) back();
-  t(n('every row and choice has a drawing'), walked > 60 && !bare.length && dead.join() === (modern ? '' : 'enablePlaybackSpeed,rememberPlaybackSpeed'),
+  t(n('every row and choice has a drawing'), walked > 60 && !bare.length && dead.join() === (modern ? '' : 'enablePlaybackSpeed,rememberPlaybackSpeed,quickSpeedChange'),
     `${walked} ${bare.join()} left out: ${dead.join()}`);
   t(n('...and it changes with the choice, but for what works unseen'), !still.length, still.join());
   const atStart = setting(win, 'subtitlesAtStart');

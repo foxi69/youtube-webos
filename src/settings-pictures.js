@@ -191,6 +191,7 @@ function player(key, scene) {
   if (key === 'forceQuality' || (key === 'showVideoQuality' && (shown === 'start' || shown === 'both'))) h += note(quality());
   if (key === 'enablePlaybackSpeed' && on(key)) h += note('0.25x to 2x');
   if (key === 'rememberPlaybackSpeed') h += note(on(key) ? 'Starts at 1.5x' : 'Starts at 1x');
+  if (key === 'quickSpeedChange') h += note(on(key) ? 'Goes on at 1.5x' : 'Loads, then 1.5x');
   if (key === 'seekStep') h += note(look.get(key) === '0' ? 'Jumps as YouTube does' : 'Jumps ' + escapeText(look.text(key)));
   if (key === 'hideEndcards' && !on(key)) {
     h += `<div style="position:absolute;right:24px;top:40px;display:flex">${thumbs([1, 2], 150)}</div>`;

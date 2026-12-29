@@ -470,6 +470,7 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 | ------- | ------------ | ------- |
 | **Speed menu** | Adds speeds from 0.25x to 2x to the player. Needs webOS 4 or newer. | On |
 | **Remember the speed** | Starts the app at the speed you last picked, not at 1x. | Off |
+| **Quick speed change** | A new speed starts without loading the video again. Needs webOS 5 or newer. Applies from the next video. | Off |
 | **Left and Right jump** | How far one press jumps while the controls are hidden. *As in YouTube, 5 s, 10 s, 15 s, 30 s, 60 s* | As in YouTube |
 | **Wheel seeks** | The Magic Remote's wheel moves the video when the seek bar is chosen. | Off |
 | **Time left** | Shows how much is left, or when the video will end. *Off, Time left, Ends at, Both* | Off |
@@ -486,6 +487,8 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 
 **Speed menu** unlocks YouTube's Speed menu: 0.25× to 2× with the pitch kept.
 - Every launch starts at 1×. With **Remember the speed** on, it starts at the speed last set; a live stream still plays at 1×.
+- With **Quick speed change** on, the video is still loaded again where YouTube switches its quality with the speed: a 4K video plays at 1080p
+  above 1×. So is one that is loaded as sound alone (**Sound only saves data**), as that plays at 1× only.
 - Off 1×, a video with surround audio plays in stereo.
 - webOS 4-6 and 22 have no WebCodecs, so the audio is decoded the older way, which works with **AAC audio only**: off 1× the video plays its AAC
   track, and a video without one stays at 1×.

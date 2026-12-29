@@ -607,6 +607,8 @@ const configOptions = new Map([
   ['enablePlaybackSpeed', { default: true, desc: 'Speed menu' }],
   // playback-speed.js: the speed of the last run, set again at the start.
   ['rememberPlaybackSpeed', { default: false, desc: 'Remember the speed' }],
+  // The speed of the video that plays changes with no reload (speed/mse-hook.js, changeSpeed).
+  ['quickSpeedChange', { default: false, desc: 'Quick speed change' }],
   // The last speed set, and the last one other than 1x (Toggle Speed). Not shown in the panel.
   ['savedPlaybackSpeed', { default: 1, desc: 'Last playback speed' }],
   ['toggleSpeed', { default: 1.5, desc: 'Speed for Toggle Speed' }],

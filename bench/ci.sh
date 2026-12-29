@@ -169,6 +169,8 @@ run speed-core-test
 run speed-button-test
 run speed-engine-test
 run speed-mse-test
+run speed-quick-test
+run speed-quick-player-test "$B" legacy
 run buffer-limit-test
 run speed-legacy-install-test "$B"
 run speed-preview-test "$B"
@@ -262,6 +264,7 @@ run dearrow-test "$M" modern
 run ai-filter-test "$M" modern
 run quality-reload-test "$M"
 run speed-reload-state-test "$M" modern
+run speed-quick-player-test "$M" modern
 run handover-quality-test "$M"
 
 flush
