@@ -124,6 +124,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Sign in by itself* (*Settings, App*): "Who's watching?" no longer shows for a moment at the start: the app answers it at once. It noticed the question up to a second late (TV test soon).
 + What your TV cannot do is greyed out in the settings: a codec it cannot play in *Video codec* (*Settings, Picture and sound*; TV test soon), and *Speed menu* and *Remember the speed* (*Settings, Player*) on webOS 3 (tried in desktop Chromium 38, not on a TV). They could be picked there and did nothing.
 + *Type with a keyboard* (*Settings, Browsing*): with YouTube's on-screen keyboard in Arabic, Greek, Hebrew, Thai, Vietnamese or the Chinese of Taiwan and Hong Kong, Enter now searches. Space types a space in these and in Korean, on TVs where YouTube does not take the keyboard's keys itself.
++ Subtitles are asked for once more, 2 seconds later, if YouTube's server had an error or the network dropped the request. YouTube asks only once and then shows none for the rest of the video. A server error also counted as YouTube refusing to translate, which put the original subtitles on for an hour.
 
 ## [1.0.1] - 2026/12/21
 

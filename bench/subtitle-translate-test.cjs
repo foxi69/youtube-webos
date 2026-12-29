@@ -14,7 +14,7 @@
  * changes go through video-quality.js, which publishes them to the subtitles.
  * The page's timers run ten times faster.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, dispatchTrusted, trustedKey, routedXHR, wait, stepTime, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, dispatchTrusted, trustedKey, wait, stepTime, setting } = require('./harness.cjs');
 
 // `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
@@ -164,6 +164,44 @@ function manualClock(win) {
   };
 }
 
+/**
+ * An XMLHttpRequest as a browser's, in what the player and the app go by. open() starts it
+ * anew: readyState 1, no status, no headers. An answer: readyState 4, 'readystatechange',
+ * then 'load' and 'loadend' unless a listener has opened it anew. { network: true }: the
+ * same with status 0, then 'error' and 'loadend' in any case. abort() ends one that runs,
+ * and says nothing of one not sent.
+ */
+function browserXHR(answer, delay = 5) {
+  return class {
+    constructor() { Object.assign(this, { listeners: [], readyState: 0, status: 0, response: '', withCredentials: false }); }
+    addEventListener(type, fn) { this.listeners.push([type, fn]); }
+    tell(type) { this.listeners.slice().forEach(([on, fn]) => { if (on === type) fn.call(this, { type, target: this }); }); }
+    open(method, url) { Object.assign(this, { method, url: String(url), headers: {}, readyState: 1, status: 0, response: '' }); }
+    setRequestHeader(name, value) { this.headers[name] = value; }
+    getResponseHeader() { return null; }
+    send() {
+      const a = answer(this);
+      if (!a) return;
+      this.running = setTimeout(() => {
+        Object.assign(this, { running: null, readyState: 4, status: a.network ? 0 : a.status, response: a.body || '' });
+        this.tell('readystatechange');
+        if (a.network) this.tell('error');
+        else if (this.readyState === 4) this.tell('load');
+        if (a.network || this.readyState === 4) this.tell('loadend');
+      }, delay);
+    }
+    abort() {
+      this.aborted = true;
+      if (!this.running) return;
+      clearTimeout(this.running);
+      Object.assign(this, { running: null, readyState: 4, status: 0, response: '' });
+      this.tell('readystatechange');
+      this.tell('loadend');
+      this.readyState = 0;
+    }
+  };
+}
+
 const PICKED = 'yt-player-caption-language-preferences';
 
 /**
@@ -183,23 +221,13 @@ async function bootTv(cfg, server, delay) {
   };
   // on: what shows; asked: every request; read: the answers that reached the player; said: the app's messages.
   const tv = { on: null, asked: [], read: [], said: [], sound: null, picked: null, video: VIDEO };
-  const Request = class extends routedXHR((request) => (/\/api\/timedtext/.test(request.url) ? server(named(request.url)) : undefined), { delay }) {
-    constructor() {
-      super();
-      this.status = 0;
-      this.response = '';
-    }
-    // Every listener is called, in the order they were added.
-    addEventListener(type, fn) {
-      const before = this['on' + type];
-      this['on' + type] = before ? () => { before.call(this); fn.call(this); } : fn;
-    }
-    // Broken off while it runs, it ends without an answer.
-    abort() {
-      super.abort();
-      if (this.readyState !== 4 && this.onloadend) this.onloadend();
-    }
-  };
+  // sent: every subtitle request that goes out and what it carries, also one sent again.
+  tv.sent = [];
+  const Request = browserXHR((sent) => {
+    if (!/\/api\/timedtext/.test(sent.url)) return null;
+    tv.sent.push({ name: named(sent.url), video: new URL(sent.url).searchParams.get('v'), visitor: sent.headers['X-Goog-Visitor-Id'], withCredentials: sent.withCredentials });
+    return server(named(sent.url), tv.sent.length);
+  }, delay);
   const env = await boot(cfg, { xhr: Request, appDecision: () => tv.decide() });
   const { p, win } = env;
   const el = win.document.getElementById(PLAYER_ID);
@@ -211,8 +239,11 @@ async function bootTv(cfg, server, delay) {
     tv.on = t;
     if (!t) return;
     const mine = request = new win.XMLHttpRequest();
-    mine.addEventListener('loadend', () => { if (!mine.aborted) tv.read.push(`${named(mine.url)} ${mine.status}`); });
+    // An answer counts at 'loadend', and only with readyState 4.
+    mine.addEventListener('loadend', () => { if (mine.readyState === 4 && !mine.aborted) tv.read.push(`${named(mine.url)} ${mine.status}`); });
     mine.open('GET', t.url + (t.translationLanguage ? '&tlang=' + t.translationLanguage.languageCode : '') + '&fmt=json3');
+    mine.withCredentials = true;
+    mine.setRequestHeader('X-Goog-Visitor-Id', 'visitor');
     // What comes right after the answer, before any timer of the page.
     mine.addEventListener('loadend', () => { if (tv.next) tv.next(); });
     tv.asked.push(named(mine.url));
@@ -1463,13 +1494,101 @@ run(async () => {
     const before = tv.asked.length;
     const late = new tv.win.XMLHttpRequest();
     late.open('GET', `https://www.youtube.com/api/timedtext?v=${VIDEO}&lang=en&tlang=${tlang}&fmt=json3`);
-    late.status = 429;
-    if (late.onloadend) late.onloadend();
+    Object.assign(late, { readyState: 4, status: 429 });
+    late.tell('loadend');
     await wait(30);
     t(n(`a late refusal, ${label}: ${asked ? 'the original goes on' : 'nothing changes'}, ${said ? 'and both are said' : 'nothing is said'}`),
       (tv.on || {}).vssId === on && tv.asked.slice(before).join() === asked && tv.said.length === said && !tv.errors.length,
       `${(tv.on || {}).vssId} | ${tv.asked} | ${tv.said} | ${tv.errors}`);
     tv.win.close();
+  }
+
+  // ---- A subtitle file that did not come: asked for once more, 2 s later (0.2 s here) ----
+  // By the same request, so that the player hears of the second answer alone.
+  {
+    const enOn = () => ({
+      captionTracks: [track('de'), track('en')], translationLanguages: [tl('en', 'English')],
+      audioTracks: [{ captionTrackIndices: [0, 1], defaultCaptionTrackIndex: 1, captionsInitialState: 'CAPTIONS_INITIAL_STATE_ON_REQUIRED' }]
+    });
+    // The first request that goes out gets the first of these, the last one all after it too. 0: no network.
+    const answers = (...all) => (name, nth) => {
+      const status = all[Math.min(nth, all.length) - 1];
+      return status ? { status, body: status === 200 ? '{"events":[]}' : '' } : { network: true };
+    };
+    const sent = (tv) => tv.sent.map((one) => (one.video === VIDEO ? '' : 'other ') + one.name).join();
+    for (const [label, all, twice, read] of [
+      ['one that comes (control)', [200], false, 'en 200'],
+      ['an error of the server', [503, 200], true, 'en 200'],
+      ['another one', [500, 200], true, 'en 200'],
+      ['no network', [0, 200], true, 'en 200'],
+      ['an error, twice', [503, 503, 200], true, 'en 503'],
+      ['no network, twice', [0, 0, 200], true, 'en 0'],
+      ['an error, then a refusal', [503, 429, 200], true, 'en 429'],
+      ['refused: too many requests', [429, 200], false, 'en 429'],
+      ['refused: not there', [404, 200], false, 'en 404']
+    ]) {
+      const tv = await bootTv({}, answers(...all));
+      tv.load(enOn());
+      await wait(204);
+      const early = sent(tv);
+      await wait(1);
+      const then = sent(tv);
+      await wait(10);
+      const heard = tv.read.join();
+      t(n(`subtitles, ${label}: ${twice ? 'once more after 2 s' : 'asked for once'}`), early === 'en' && then === (twice ? 'en,en' : 'en'), `${early} | ${then}`);
+      t(n('...the player hears one answer, and nothing is said'), heard === read && !tv.said.length, `${heard} | ${tv.said}`);
+      await wait(1000);
+      t(n('...no more in the next 10 s'), sent(tv) === then && tv.read.join() === read && !tv.errors.length, `${sent(tv)} | ${tv.read} | ${tv.errors}`);
+      if (twice) {
+        t(n('...with the same headers'), tv.sent.every((one) => one.visitor === 'visitor' && one.withCredentials), JSON.stringify(tv.sent));
+      }
+      tv.win.close();
+    }
+    for (const [label, at, change, all, read] of [
+      ['nothing changed (control)', 100, () => { }, 'en,en', 'en 200'],
+      ['another track picked', 100, (tv) => tv.pick(tv.listed('.de')), 'en,de', 'de 200'],
+      ['subtitles turned off', 100, (tv) => tv.drop(), 'en', ''],
+      ['another video opened', 100, (tv) => tv.load(enOn(), VIDEO2), 'en,other en', 'en 200'],
+      ['turned off before the first answer', 2, (tv) => tv.drop(), 'en', '']
+    ]) {
+      const tv = await bootTv({}, answers(503, 200));
+      tv.load(enOn());
+      await wait(at);
+      change(tv);
+      await wait(1000);
+      t(n(`subtitles that failed, ${label} within the 2 s`), sent(tv) === all && tv.read.join() === read && !tv.errors.length, `${sent(tv)} | ${tv.read} | ${tv.errors}`);
+      tv.win.close();
+    }
+    // One request used again after its answer: the second file is asked for once more, not the first.
+    {
+      const tv = await bootTv({}, answers(200, 503, 200));
+      const again = new tv.win.XMLHttpRequest();
+      for (const lang of ['de', 'en']) {
+        again.open('GET', `https://www.youtube.com/api/timedtext?v=${VIDEO}&lang=${lang}`);
+        again.send();
+        await wait(100);
+      }
+      await wait(200);
+      t(n('a request used again: the file that failed is asked for once more'), sent(tv) === 'de,en,en' && again.status === 200 && !tv.errors.length, `${sent(tv)} | ${again.status} | ${tv.errors}`);
+      tv.win.close();
+    }
+    // A translation counts as refused only when the second try fails too.
+    for (const [label, all, read, said, next] of [
+      ['an error, then it comes', [503, 200], 'en>hu 200', '', 'en>hu'],
+      ['no network, then it comes', [0, 200], 'en>hu 200', '', 'en>hu'],
+      ['an error, twice', [503, 503, 200], 'en>hu 503,en 200', SAID, 'en'],
+      ['an error, then refused', [503, 429, 200], 'en>hu 429,en 200', SAID, 'en']
+    ]) {
+      const tv = await bootTv(AUTO, answers(...all));
+      tv.load(sounds(track('en')));
+      await tv.start();
+      const first = sent(tv);
+      t(n(`a translation, ${label}: ${said ? 'the original' : 'it stays'}`), tv.read.join() === read && tv.said.join() === said, `${first} | ${tv.read} | ${tv.said}`);
+      tv.load(sounds(track('en')), VIDEO2);
+      await tv.start();
+      t(n(`...the next video starts with ${said ? 'the original' : 'its translation'}`), sent(tv).slice(first.length) === `,other ${next}` && !tv.errors.length, `${sent(tv)} | ${tv.errors}`);
+      tv.win.close();
+    }
   }
 
   // Put on by the app after the start (the setting changed since the answer came), and refused: its own second look leaves the original,
@@ -1524,7 +1643,9 @@ run(async () => {
     let looks = 0;
     el.getOption = (module, name, options) => {
       if (emptyLists === Infinity) { looks++; return null; }
-      return name === 'tracklist' && looks++ < emptyLists ? [null] : list(module, name, options);
+      if (name !== 'tracklist') return list(module, name, options);
+      // An empty entry stays among the tracks.
+      return [null].concat(looks++ < emptyLists ? [] : list(module, name, options));
     };
     await tv.start();
     t(n(`...${asked || 'nothing'} is asked for, nothing more is said`),
