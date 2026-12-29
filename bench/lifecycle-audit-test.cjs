@@ -109,9 +109,22 @@ run(async () => {
     is('not on an error status', await once([['busy', 5], ['answer', 5]], 5000, 10), '503 null, 1 sent');
     is('not on an answer cut short', await once([['cut', 5], ['answer', 5]], 5000, 10), 'Unexpected end of JSON input, 1 sent');
     is('not on a time-out', await once([['none'], ['answer', 5]], 500, 505), 'timeout, 1 sent');
+    is('an answer after the time is up is left out', await once([['answer', 510]], 500, 515), 'timeout, 1 sent');
     is('not once the time is up', await once([['dead', 510], ['answer', 5]], 500, 515), 'timeout, 1 sent');
     is('under the deadline of the first', await once([['dead', 400], ['answer', 200]], 500, 500), 'timeout, 2 sent');
     is('not offline', await once([['dead', 5], ['answer', 5]], 5000, 10, false), 'Failed to fetch, 1 sent');
+    {
+      // Nothing is left behind by those that ran out: the next one is answered, and may be sent twice.
+      const env = server(modern, [['none'], ['answer', 900], ['none'], ['dead', 5], ['answer', 5]]);
+      const asked = [];
+      for (const ms of [500, 500, 500, 10]) {
+        asked.push(env.ask(500));
+        await env.advance(ms);
+      }
+      await env.advance(60000);
+      const all = asked.map((one) => one.text).join();
+      t(`three time-outs in a row, then the answer, ${which}`, all === 'timeout,timeout,timeout,200 {"a":1}' && env.calls === 5 && env.timers.size === 0, `${all} ${env.calls} sent, ${env.timers.size} timers`);
+    }
 
     // The network is gone though the TV does not say so: the callers' own retries are not doubled.
     const env = server(modern, Array.from({ length: 20 }, () => ['dead', 5]));

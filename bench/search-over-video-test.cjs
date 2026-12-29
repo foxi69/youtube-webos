@@ -197,6 +197,39 @@ run(async () => {
     t(n(`...Sound only ${ends ? 'has ended' : 'is still on'}`), audioOnly() === !ends);
   }
 
+  // An album track, which YouTube shows as its cover alone, comes as sound alone: also from the search over
+  // another video, whose previews keep their picture, and after another track.
+  {
+    const env = await boot({ audioOnlyStream: true });
+    const player = env.doc.getElementById('ytlr-player__player-container-player');
+    const alone = (id, type) => {
+      const videoDetails = type ? { videoId: id, musicVideoType: `MUSIC_VIDEO_TYPE_${type}` } : { videoId: id };
+      const text = JSON.stringify({ responseContext: { pad: 'z'.repeat(600) }, streamingData: { adaptiveFormats: [] }, videoDetails });
+      const { playerConfig } = env.win.JSON.parse(text);
+      return !!playerConfig && playerConfig.audioConfig.playAudioOnly === true;
+    };
+    const open = async (id) => {
+      await goTo(env, `#/watch?v=${id}`, 'WATCH');
+      player.getVideoData = () => ({ video_id: id });
+    };
+    await open('trackAAAAAA');
+    const first = alone('trackAAAAAA', 'ATV');
+    await open('trackBBBBBB');
+    t(n('an album track and the next one are sound alone'), first && alone('trackBBBBBB', 'ATV'), String(first));
+    await goTo(env, '#/search', 'SEARCH');
+    t(n('...behind the search too (precondition)'), env.shown());
+    t(n('...a preview of one there has its picture'), !alone('trackCCCCCC', 'ATV'));
+    await goTo(env, '#/watch?v=trackBBBBBB', 'WATCH');
+    t(n('...back from it, loaded again, it is sound alone'), !env.shown() && alone('trackBBBBBB', 'ATV'));
+    await goTo(env, '#/search', 'SEARCH');
+    await goTo(env, '#/watch?v=trackCCCCCC', 'WATCH');
+    t(n('...and so is another one opened from it'), !env.shown() && alone('trackCCCCCC', 'ATV'));
+    await open('videoDDDDDD');
+    t(n('...while a video after them has its picture'), !alone('videoDDDDDD'));
+    await open('trackAAAAAA');
+    t(n('...and a track after that is sound alone again'), alone('trackAAAAAA', 'ATV'));
+  }
+
   // Over, and the next one of its playlist plays at once; or unloaded by YouTube at once: it says no more that it has ended.
   {
     const env = await boot();

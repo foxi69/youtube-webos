@@ -7,7 +7,7 @@
  *
  * Usage: node bench/audio-only-test.cjs [bundle] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait, stepTime } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, wait, stepTime, setting } = require('./harness.cjs');
 
 const { t, run } = createReporter();
 stepTime();
@@ -316,5 +316,32 @@ run(async () => {
     const r = env.parse(track(type));
     t(`an album track: ${name}`, alone(r) === want && !env.on() && env.loads.length === 0, `${alone(r)} ${env.on()} ${env.loads.join()}`);
     t('...and the next video has its picture', untouched(env.parse(response())));
+  }
+  {
+    // While one plays: the speed and the setting count as they are when a response comes.
+    const env = boot({ audioOnlyStream: true });
+    await wait(100);
+    let speed = 1;
+    env.win.foxtendedSpeed = { getSpeed: () => speed };
+    const said = () => (alone(env.parse(track())) ? 'sound' : 'whole');
+    const got = [said(), said()];
+    speed = 1.5;
+    got.push(said());
+    speed = 1;
+    got.push(said());
+    setting(env.win, 'audioOnlyStream').set(false);
+    got.push(said());
+    setting(env.win, 'audioOnlyStream').set(true);
+    got.push(said());
+    t('an album track loaded twice, at 1.5x, at 1x again, with the setting off and on again', got.join() === 'sound,sound,whole,sound,whole,sound', got.join());
+    t('...nothing is loaded again for it', env.loads.length === 0, env.loads.join());
+    // Responses that lack a part: as YouTube sent them, and the next whole one is dealt with.
+    const parts = [{ streamingData: undefined }, { streamingData: null }, { videoDetails: undefined }, { videoDetails: null }, { streamingData: [], videoDetails: 'x' }];
+    const odd = parts.map((part) => JSON.stringify(Object.assign(track(), part)));
+    const back = odd.map((text) => JSON.stringify(env.win.JSON.parse(text)));
+    t('a response without its streams or its details stays as it is', back.length === 5 && back.every((text, i) => text === odd[i]), back.find((text, i) => text !== odd[i]));
+    const wrapped = env.parse({ responseContext: { _pad: pad }, playerResponse: track() });
+    t('...and the next whole one is sound alone, also inside a watch response', said() === 'sound' && alone(wrapped.playerResponse), said());
+    t('...no page error', env.errors.length === 0, String(env.errors[0]));
   }
 });

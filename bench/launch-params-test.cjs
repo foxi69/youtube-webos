@@ -169,9 +169,13 @@ run(async () => {
       ['https://www.youtube.com/v/' + ID, video()],
       ['vnd.youtube:' + ID, video()],
       ['vnd.youtube://' + ID + '?t=5', video('&t=5')],
-      ['vnd.youtube.launch:' + ID, video()]
+      ['vnd.youtube.launch:' + ID, video()],
+      // The first list and time count, and a sign written as a code is no part of a list's name.
+      ['https://www.youtube.com/watch?v=' + ID + '&list=PL1&list=PL2&t=5&t=9', video('&list=PL1&t=5')],
+      ['https://youtu.be/' + ID + '?list=PL1%26x%3D1&t=5', video('&list=PL1&t=5')],
+      ['https://youtu.be/' + ID + '?t=abc&list=', video()]
     ];
-    t(n('a video\'s link from another app opens the video, in its list and at its time'), links.length === 19 && wrong(links).length === 0, wrong(links).join('\n     '));
+    t(n('a video\'s link from another app opens the video, in its list and at its time'), links.length === 22 && wrong(links).length === 0, wrong(links).join('\n     '));
     const own = [
       ['http://www.youtube.com/tv?v=' + ID, `https://www.youtube.com/tv?v=${ID}&${FLAGS}`],
       ['https://youtube.com/tv?v=' + ID + '&t=5', `https://www.youtube.com/tv?v=${ID}&t=5&${FLAGS}`],
@@ -206,9 +210,15 @@ run(async () => {
       // Other sites.
       ['https://example.com/watch?v=' + ID, `https://www.youtube.com/tv?${FLAGS}&https%3A%2F%2Fexample.com%2Fwatch%3Fv=${ID}#/`],
       ['https://notyoutube.com/watch?v=' + ID, `https://www.youtube.com/tv?${FLAGS}&https%3A%2F%2Fnotyoutube.com%2Fwatch%3Fv=${ID}#/`],
-      ['https://youtu.be.example.com/' + ID, `https://www.youtube.com/tv?${FLAGS}&https%3A%2F%2Fyoutu.be.example.com%2F${ID}=#/`]
+      ['https://youtu.be.example.com/' + ID, `https://www.youtube.com/tv?${FLAGS}&https%3A%2F%2Fyoutu.be.example.com%2F${ID}=#/`],
+      ['https://www.youtube.com.example.com/tv?v=' + ID, `https://www.youtube.com/tv?${FLAGS}&https%3A%2F%2Fwww.youtube.com.example.com%2Ftv%3Fv=${ID}#/`],
+      ['https://www.youtube.com@example.com/tv?v=' + ID, `https://www.youtube.com/tv?${FLAGS}&https%3A%2F%2Fwww.youtube.com%40example.com%2Ftv%3Fv=${ID}#/`],
+      // No whole id.
+      ['vnd.youtube:', `https://www.youtube.com/tv?${FLAGS}&vnd.youtube%3A=#/`],
+      ['vnd.youtube://abc', `https://www.youtube.com/tv?${FLAGS}&vnd.youtube%3A%2F%2Fabc=#/`],
+      ['https://www.youtube.com/watch%3Fv%3D' + ID, `https://www.youtube.com/watch%3Fv%3D${ID}?${FLAGS}`]
     ];
-    t(n('what LG, casting and other launches bring opens the very address it did'), kept.length === 25 && wrong(kept).length === 0, wrong(kept).join('\n     '));
+    t(n('what LG, casting and other launches bring opens the very address it did'), kept.length === 30 && wrong(kept).length === 0, wrong(kept).join('\n     '));
   }
   {
     const url = go({ contentTarget: { intent: 'PlayContent', intentParam: 'lofi beats' } });
