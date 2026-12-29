@@ -2454,6 +2454,7 @@ function oledGradientCss() {
 
   // Shorts tile fade and opaque fills under scrolled channel rows and posts.
   rules.push(`${underOledCare(['.bel0Db'])} { background-image: linear-gradient(to bottom,transparent 50%,#000 100%) !important; }`);
+  const picture = 'ytlr-thumbnail-details[style*="url("]:not(.foxtended-pfix-cleared)';
   const fills = [
     '.Vdm04.IFZMkd:before',
     '.Vdm04.KECKYc:before',
@@ -2469,9 +2470,13 @@ function oledGradientCss() {
     '.Vdm04.jxtlY:before',
     '.IF1t9e',
     // Any page with a thumbnail URL. Placeholders and loading skeletons keep their grey.
-    'ytlr-thumbnail-details[style*="url("]:not(.foxtended-pfix-cleared)'
+    picture
   ];
   rules.push(`${underOledCare(fills)} { background-color: #000 !important; }`);
+  // A Short's picture lies over its video. While the video plays YouTube fades it out, but where it saves
+  // memory (app-quality-root) it only takes the picture out of the element: a black fill would then hide
+  // the whole Short.
+  rules.push(`${underOledCare([`.app-quality-root ytlr-shorts-page ${picture}`])} { background-color: transparent !important; }`);
   return rules.join('\n');
 }
 

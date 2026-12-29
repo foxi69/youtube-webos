@@ -67,6 +67,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + Like with a button of the remote, as a guest: the app no longer says "Liked", as YouTube asks you to sign in instead.
 + *Video codec* (*Settings, Picture and sound*): its message says that the codec changes with the next video.
 + The Library: *Shorts*, *Blocked channels* and the other filters that work there (*Settings, Home feed*) take videos out of its first part too, and of each of its tabs. They only did so further down. *Sharper thumbnails* (*Settings, Browsing*) reaches its first part too.
++ With *OLED care* on (*Settings, Appearance*) and *Remove black text boxes* off (*Settings, Player*), a Short was black and only its sound played, on a TV that YouTube puts in memory saving mode. Its picture shows again (TV test soon).
++ *Thumbnail size* (*Settings, Browsing*) below 100%: when an arrow key was pressed while a page loaded, a row could stay a little too wide, and its end went past the right edge of the screen (TV test soon).
++ SponsorBlock: the coloured parts on the seek bar are as tall as the bar while it has the focus. On a video without chapters they covered only its upper half (TV test soon).
 + What's new: the names of settings show in italics, not between asterisks, and its marks have the colours of the chosen theme.
 + DeArrow: after a long time of browsing, a page you go back to keeps its DeArrow titles and thumbnails. On webOS 3 and 4, emoji in a DeArrow title show, and the title no longer stays on another video's tile.
 + *Settings per account* (*Settings, App*): a guest picked again on "Who's watching?" starts from the defaults. The changes of the guest before stayed until the app closed.

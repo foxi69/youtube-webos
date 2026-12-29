@@ -130,9 +130,9 @@ run(async () => {
     const renderer = env.doc.querySelector('ytlr-multi-markers-player-bar-renderer');
     const track = env.doc.querySelector('[idomkey="progress-bar"]');
     t(n('the bar\'s box becomes the overlay\'s positioning context'), host.style.position === 'relative', host.style.cssText);
-    const rect = (top, left) => () => ({ top, left, right: left, bottom: top, width: 0, height: 0 });
-    host.getBoundingClientRect = rect(600, 40);
-    track.getBoundingClientRect = rect(612, 70);
+    const rect = (top, left, width, height) => () => ({ top, left, right: left + width, bottom: top + height, width, height });
+    host.getBoundingClientRect = rect(600, 40, 1300, 60);
+    track.getBoundingClientRect = rect(612, 70, 1200, 8);
     Object.defineProperty(track, 'offsetWidth', { configurable: true, get: () => 1200 });
     Object.defineProperty(track, 'offsetHeight', { configurable: true, get: () => 8 });
     env.win.dispatchEvent(new env.win.Event('resize'));
@@ -141,13 +141,19 @@ run(async () => {
     t(n('the overlay covers the track exactly: 12px down, 30px in, 1200x8'),
       st.top === '12px' && st.left === '30px' && st.width === '1200px' && st.height === '8px' && st.opacity === '1',
       st.cssText);
+    // The bar has the focus: a transform of YouTube's makes a track without chapters twice as tall.
+    track.getBoundingClientRect = rect(608, 70, 1200, 16);
+    env.win.dispatchEvent(new env.win.Event('resize'));
+    await wait(20);
+    t(n('...and all of it while YouTube draws it scaled, from 8px down and 16px tall'),
+      track.offsetHeight === 8 && st.top === '8px' && st.left === '30px' && st.width === '1200px' && st.height === '16px', st.cssText);
     renderer.classList.add('zylon-hidden');
     env.win.dispatchEvent(new env.win.Event('resize'));
     await wait(20);
     t(n('the bar hidden with the player controls: the overlay too'), env.overlay().style.opacity === '0',
       env.overlay().style.cssText);
     renderer.classList.remove('zylon-hidden');
-    track.getBoundingClientRect = rect(650, 70);
+    track.getBoundingClientRect = rect(650, 70, 1200, 8);
     env.win.dispatchEvent(new env.win.Event('resize'));
     await wait(20);
     t(n('...shown again, and moved with the bar'), env.overlay().style.opacity === '1' &&

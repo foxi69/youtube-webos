@@ -334,12 +334,15 @@ class SponsorBlockHandler {
   // Where `el` lies in `ancestor` and how tall it is, so the marks can cover the
   // bar's track exactly.
   _offsetRelativeTo(el, ancestor) {
-    if (!el || !ancestor) return { top: 0, left: 0 };
+    if (!el || !ancestor) return { top: 0, left: 0, height: 0 };
     const rectEl = el.getBoundingClientRect();
     const rectAncestor = ancestor.getBoundingClientRect();
     return {
       top: rectEl.top - rectAncestor.top,
-      left: rectEl.left - rectAncestor.left
+      left: rectEl.left - rectAncestor.left,
+      // As drawn: YouTube makes the focused bar's track taller by a transform,
+      // which offsetHeight does not see.
+      height: rectEl.height
     };
   }
 
@@ -560,11 +563,10 @@ class SponsorBlockHandler {
     const isHidden = ytPB.style.opacity === '0' || (ytPB === trackEl && ytPB.classList.contains('zylon-hidden')) ||
       (!!markers && (markers.classList.contains('zylon-hidden') || markers.style.opacity === '0'));
     const width = trackEl.offsetWidth;
-    const height = trackEl.offsetHeight;
     const pos = this._offsetRelativeTo(trackEl, parent);
 
     // Nothing changed, as in most syncs: no style is written.
-    const sig = (isHidden ? 'h' : 'v') + '_' + pos.top + '_' + pos.left + '_' + width + '_' + height;
+    const sig = (isHidden ? 'h' : 'v') + '_' + pos.top + '_' + pos.left + '_' + width + '_' + pos.height;
     if (sig === this._lastSyncSig) return;
     // A chaptered bar of another width: pieces with a relative width changed
     // with it, so their marks are placed again. Not on a hidden bar (0 px).
@@ -583,7 +585,7 @@ class SponsorBlockHandler {
     st.setProperty('top', pos.top + 'px', 'important');
     st.setProperty('left', pos.left + 'px', 'important');
     st.setProperty('width', width + 'px', 'important');
-    st.setProperty('height', height + 'px', 'important');
+    st.setProperty('height', pos.height + 'px', 'important');
   }
 
   // ==========================================

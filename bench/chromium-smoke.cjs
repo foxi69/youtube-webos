@@ -659,6 +659,28 @@ const t = (name, ok, extra) => {
     previewFill.during === 'rgba(0, 0, 0, 0)' &&
     previewFill.after === 'rgb(0, 0, 0)', JSON.stringify(previewFill));
 
+  // The picture of a Short lies over its video. YouTube's memory saving (app-quality-root) takes it out while the video plays.
+  const shortFill = await page.evaluate(() => {
+    const root = document.documentElement;
+    const added = !root.classList.contains('oled-theme-active');
+    if (added) root.classList.add('oled-theme-active');
+    const holder = document.querySelector('ytlr-app').appendChild(document.createElement('div'));
+    const shorts = holder.appendChild(document.createElement('ytlr-shorts-page'));
+    const picture = shorts.appendChild(document.createElement('ytlr-thumbnail-details'));
+    picture.style.backgroundImage = 'url(short.png)';
+    const fill = () => getComputedStyle(picture).backgroundColor;
+    const shown = fill();
+    holder.className = 'app-quality-root';
+    const saving = fill();
+    holder.appendChild(picture);
+    const elsewhere = fill();
+    holder.remove();
+    if (added) root.classList.remove('oled-theme-active');
+    return { shown, saving, elsewhere };
+  });
+  t(n('OLED-Care puts no black over the video of a Short'),
+    shortFill.saving === 'rgba(0, 0, 0, 0)' && shortFill.shown === 'rgb(0, 0, 0)' && shortFill.elsewhere === 'rgb(0, 0, 0)', JSON.stringify(shortFill));
+
   const banner = await page.evaluate(() => {
     const root = document.documentElement;
     const oledClass = 'oled-theme-active';
