@@ -1,8 +1,7 @@
 /**
- * Behaviour test for the position check after a speed change
- * (src/speed/position-watch.js), with a fake player, video element and timers.
- * The stuck case is what a webOS 25 TV showed: the player buffering at its
- * position while the reloaded <video> waits at 0.
+ * The position check after a speed change (src/speed/position-watch.js), with a
+ * fake player, video element and timers. The stuck case: the player buffers at
+ * its position while the reloaded <video> waits at 0.
  *
  * Usage: node bench/speed-restore-test.cjs
  */
@@ -69,7 +68,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     s.run(2000);
     t('not at once: the player may still seek by itself', s.player.seeks.length === 0, s.player.seeks.join());
     s.run(2000);
-    // Just before: a seek to the position itself left it waiting on a TV.
+    // Just before: a seek to the position itself can leave it waiting.
     t('stuck at 0: seeks to just before the player\'s position', s.player.seeks.join() === '10.7', s.player.seeks.join());
     s.video.currentTime = AT;
     s.player.state = 1;
@@ -295,8 +294,8 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     t('a few times at most', caps === 3, caps);
   }
   {
-    // A next video raised a few seconds in (null: it plays already): the
-    // cap's reload starts it again from 0 (webOS 25), so it is put back.
+    // A next video raised a few seconds in (null: it plays already): the cap's
+    // reload starts it again from 0, so it is put back.
     const s = setup({ state: 1, t: 0.5, vt: 0.5 });
     let caps = 0;
     watchPosition(s.win, s.player, null, () => { }, { isLow: () => caps === 0, setCap: () => { caps++; return true; } });

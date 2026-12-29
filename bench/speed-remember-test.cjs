@@ -130,9 +130,9 @@ run(async () => {
     win.document.body.className = 'WEB_PAGE_TYPE_WATCH';
     t('per account: the video left, the next one plays at the account’s own speed', win.foxtendedSpeed.getSpeed() === 1,
       win.foxtendedSpeed.getSpeed());
-    // Again while a video plays, to the 2x account, and the viewer then sets
-    // 1.25x on that video: leaving it keeps the viewer's speed, not the 2x
-    // that was waiting for the next video.
+    // The account changes again while a video plays, to the 2x one, and the
+    // viewer then sets 1.25x on that video: leaving it keeps the viewer's
+    // speed, not the 2x that was waiting.
     const changesBefore = changes;
     win.localStorage.setItem('yt.leanback.default::last-identity-used', identity('abc'));
     win.dispatchEvent(new win.CustomEvent('foxtended-page-update', { detail: { isAccountSelector: true } }));
@@ -224,8 +224,8 @@ run(async () => {
   // ---- Another account's speed while a reload still waits ----
   {
     // The viewer sets 1.5x (its reload waits 800 ms), another account (1.75x)
-    // is loaded, and the video is left before the reload: the next video
-    // plays at that account's speed, not the 1.5x of the reload left behind.
+    // is loaded and the video is left before the reload: the next video plays
+    // at that account's speed.
     const KEY = 'foxtended-configuration';
     const identity = (id) => JSON.stringify({ data: { accountId: id } });
     const storage = {

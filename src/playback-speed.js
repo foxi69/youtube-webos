@@ -33,8 +33,8 @@ export function enableSpeedButton(response) {
       const button = action.button && action.button.buttonRenderer;
       if (!button || !button.isDisabled) continue;
       button.isDisabled = false;
-      // A disabled button can carry a command of its own, one that only says
-      // the speed is not available: it gets the one that opens the speed menu.
+      // A disabled button can carry a command that only says the speed is not
+      // available: it gets the one that opens the speed menu.
       if (
         !button.command ||
         !button.command.openClientOverlayAction ||
@@ -74,13 +74,11 @@ function installSpeedButtonPatch(win, isOn) {
   };
 }
 
-// The player response of a reload at a speed other than 1x (and of the next
-// video while it lasts) loses the audio the engine cannot stretch
-// (speed/containers.js). At 1x the offer is left as it is: AC-3 stays.
-// Without WebCodecs only AAC LC can be stretched (`stretchable`).
-// `avoidAv1` (webOS 6 and older): above 1x it loses AV1 video too, when a
-// codec the TV can play is left (keepNonAv1Video). Below 1x the decoder shows
-// fewer frames a second, so AV1 stays.
+// At a speed other than 1x, takes the audio the engine cannot stretch out of
+// the player response (speed/containers.js). Without WebCodecs only AAC LC can
+// be stretched (`stretchable`).
+// With `avoidAv1` (webOS 6 and older) AV1 video goes too above 1x, when a codec
+// the TV can play is left (keepNonAv1Video).
 function installAudioOfferFilter(win, getSpeed, stretchable, avoidAv1 = false) {
   const json = win.JSON || JSON;
   const original = json.parse;
@@ -145,8 +143,8 @@ function hookRateAssignments(win, controller, now = () => Date.now()) {
     },
     set(fn) {
       if (Object(this) !== this) return;
-      // hasOwnProperty, not Object.hasOwn (Chromium 93): this runs on every
-      // setPlaybackRate assignment, on webOS 4-6 and 22 too.
+      // hasOwnProperty, not Object.hasOwn (Chromium 93): this runs on webOS 4-6
+      // and 22 too.
       const plain =
         Object.getPrototypeOf(this) === proto &&
         !Object.prototype.hasOwnProperty.call(this, 'constructor');
@@ -167,7 +165,7 @@ function hookRateAssignments(win, controller, now = () => Date.now()) {
   };
 }
 
-function bindPlayerRate(player, controller, now = () => Date.now()) {
+function bindPlayerRate(player, controller) {
   if (
     !player ||
     typeof player.setPlaybackRate !== 'function' ||
@@ -177,7 +175,7 @@ function bindPlayerRate(player, controller, now = () => Date.now()) {
   const original = player.setPlaybackRate;
   player.__foxtendedOriginalSetPlaybackRate = original.__foxtendedUnwrapped || original;
   if (!original.__foxtendedUnwrapped)
-    player.setPlaybackRate = wrapRate(original, controller, now);
+    player.setPlaybackRate = wrapRate(original, controller, () => Date.now());
   player.__foxtendedSpeedBound = true;
   return true;
 }
@@ -186,8 +184,8 @@ function wrapRate(original, controller, now) {
   if (original.__foxtendedUnwrapped) return original;
   const wrapped = function (rate) {
     const r = Number(rate);
-    // YouTube's own rate change on a live stream stalls it the same way: a
-    // speed from the menu is refused there (catch-up rates like 1.03 pass).
+    // A live stream stalls at another speed: one picked in YouTube's menu is
+    // refused there (catch-up rates like 1.03 pass).
     if (r !== 1 && isSupportedSpeed(r) && controller.isLive && controller.isLive()) {
       controller.setSpeed(r);
       return original.call(this, 1);
@@ -218,9 +216,8 @@ const NOTICE_SHOWN_MS = 250;
 
 export const RESUME_AFTER_PAGE_MS = 1000;
 
-// Above this speed the video plays at 1080p at most: the TV cannot decode
-// 2160p fast enough (at 1.5x it dropped 85% of the frames and reached 1.43x; at
-// 1.25x YouTube fell to 480p and it reached 1.17x).
+// Above this speed the video plays at 1080p at most: the TV cannot decode 2160p
+// fast enough.
 const CAP_ABOVE = 1;
 // Below the cap: where YouTube falls by itself at speed.
 const BELOW_1080 = ['hd720', 'large', 'medium', 'small', 'tiny'];
@@ -228,29 +225,28 @@ const LEVELS_DOWN = ['hd1080', ...BELOW_1080];
 const ABOVE_1080 = ['highres', 'hd2880', 'hd2160', 'hd1440'];
 // A change of Force Max Quality applied above 1x this long after the row last moved.
 const LIMIT_APPLY_MS = 600;
-// YouTube can write our quality range asynchronously, at times more than a
-// second later. A record of a level this controller asked for is ours unless
-// the viewer pressed a key between our last call and the record (a pick in
-// the menu); within this long of the call it is ours either way. A different
-// level is always the viewer's choice.
+// YouTube writes its record of our quality range some time after the call, at
+// times more than a second. A record of the level we asked for is ours within
+// this long of the call, and later too unless the viewer pressed a key in
+// between (a pick in the menu).
 const OWN_RECORD_MS = 1000;
-// The level this controller last asked for, kept across runs of the app:
-// { level, from, last } (setRange). A record from an earlier run is that run's
-// own cap when it names that level and was written after the call, within
-// this long of the last one (no key presses are known from then).
+// The level this controller last asked for, kept across runs of the app: {
+// level, from, last } (setRange). A record from an earlier run is that run's
+// own cap when it names this level and was written after the call, within
+// OWN_RECORD_BEFORE_MS of the last one.
 const OWN_RANGE_KEY = 'foxtended-speed-own-range';
 const OWN_RECORD_BEFORE_MS = 10000;
-// The viewer's last key presses remembered for that (installSpeedFeature).
+// How many of the viewer's last key presses are remembered (installSpeedFeature).
 const KEY_TIMES = 16;
 
 /**
- * userKeyAt: a count of the viewer's key presses; keyPressedBetween(from, to):
- * whether the viewer pressed a key after `from` and at or before `to`
- * (Date.now() times). Without it only the time window tells our records.
+ * userKeyAt: how many keys the viewer has pressed; keyPressedBetween(from, to):
+ * whether one was pressed after `from` and at or before `to` (Date.now()
+ * times).
  */
 function createSpeedController({
   win, getPlayer, notify, configRead, codecs, userKeyAt = () => 0, keyPressedBetween = () => true,
-  onSpeed = () => { }
+  onSpeed = () => { }, bindRate = () => { }
 }) {
   let currentSpeed = 1;
   // Another account's speed, loaded while a video played: set once it is left.
@@ -263,29 +259,27 @@ function createSpeedController({
   // The video the position watch is on (stopPositionWatch.running() says if it still is).
   let watchedVideoId = null;
   // The subtitles to put back after a reload: { videoId, captions, landed, keyAt }.
-  // Kept until the reload plays, so a second speed change meanwhile does not
-  // read the subtitles YouTube put on the half-loaded video; dropped when its
-  // position check ends without the video having played.
+  // Kept until the video plays, so that a second speed change meanwhile does not
+  // take over the ones YouTube put on the half-loaded video.
   let keptCaptions = null;
   // Stops the caption checks of the last reload (player-state.js).
   let stopCaptions = () => { };
   // The check that puts YouTube's own speed menu in line after a reload.
   let rateTimer = null;
-  // When this controller asked for each quality level ({ from, last, until }
-  // by level), the level it asked for last, and the viewer's last pick read
-  // from YouTube's record (see viewerPick), with the record it was read from.
+  // When this controller asked for each quality level ({ from, last, until } by
+  // level), the level it asked for last, and the viewer's last pick with the
+  // record it was read from (viewerPick).
   const ownRanges = new Map();
   let ownRangeLevel;
-  // The last range Force Max Quality set (video-quality.js), at any level:
-  // the record YouTube writes for it is no pick of the viewer's either.
+  // The last range Force Max Quality set (video-quality.js): the record YouTube
+  // writes for it is no pick of the viewer's either.
   let forcedRange = null;
   let lastPick = null;
   let lastPickAt = 0;
   let seenRaw;
   let seenRecord = null;
-  // A record older than this controller is from an earlier run of the app:
-  // that run's own cap (a session that ended above 1x) is no pick, any other
-  // is the viewer's, which YouTube keeps playing after a restart.
+  // A quality record older than this is from an earlier run of the app: the
+  // viewer's pick, unless it is that run's own cap (ownBefore).
   const startedAt = Date.now();
   let ownBefore = null;
   try { ownBefore = JSON.parse(win.localStorage.getItem(OWN_RANGE_KEY)); } catch { /* none known */ }
@@ -299,9 +293,8 @@ function createSpeedController({
     return configRead('enablePlaybackSpeed') !== false;
   }
 
-  // A live stream plays at 1x. Faster, it reached the live edge and then
-  // stalled for about 2 s every 5 s (webOS 25); YouTube offers no speed there
-  // either. The speed set is kept for the next video that is not live.
+  // A live stream plays at 1x: faster, it reaches the live edge and stalls. The
+  // speed set is kept for the next video that is not live.
   function isLive() {
     try {
       const data = getPlayer()?.getVideoData?.();
@@ -318,9 +311,8 @@ function createSpeedController({
     liveNoticeAt = Date.now();
   }
 
-  // A tile preview (Home, a channel, a list) plays at 1x: the speed belongs to
-  // the watch page and Shorts, and is kept for the next video opened there.
-  // The page is read now, not from the page-update event, which comes later.
+  // The speed belongs to the watch page and Shorts: a tile preview plays at 1x.
+  // Read from the page itself, as the page-update event comes later.
   function onPlaybackPage() {
     const body = win.document && win.document.body;
     if (!body) return true;
@@ -342,8 +334,8 @@ function createSpeedController({
     return enabled() && isSupported() && !isLive() && onPlaybackPage() ? currentSpeed : 1;
   }
 
-  // A playback set up at 1x that goes on in the watch page: a preview YouTube
-  // carries on there, or a MediaSource made before the page turned. Loaded
+  // A playback set up at 1x that goes on in the watch page (a preview YouTube
+  // carries on there, or a MediaSource made before the page turned) is loaded
   // again at the speed once it plays, at most once per video and visit.
   let resumedVideoId = null;
   function resumeOnPlaybackPage() {
@@ -401,19 +393,19 @@ function createSpeedController({
       run();
       return;
     }
-    // A video still opening: the player says 0 for one the viewer left half-watched too. Loaded
-    // again from there at once, it would start over: it gets the time to say where it goes on.
+    // At 0 the video may still be opening, and one left half-watched would start over: the
+    // player gets the time to say where it goes on.
     const atOnce = afterNotice && !!(p.position || reloadPlace(p.videoId));
     p.timer = win.setTimeout(run, atOnce ? NOTICE_SHOWN_MS : RELOAD_DELAY_MS);
-    // The notice comes up with the second frame (notifications.js). Letting the old playback
-    // go holds the page (up to 1 s on a webOS 4 TV): done before it, the key seems to do nothing.
+    // The notice comes up with the second frame (notifications.js), and the reload waits for it:
+    // letting the old playback go can hold the page for a while.
     if (atOnce) win.requestAnimationFrame(() => win.requestAnimationFrame(() => win.setTimeout(run, 0)));
   }
 
   // The quality the viewer picked in YouTube's menu (player-state.js), or null.
-  // A different level written during the reload is a new manual choice,
-  // even if it arrives within the controller's own-record window. A record is
-  // judged once: read again unchanged, the pick stays what it was.
+  // A record is such a pick unless it comes from this controller's own range or
+  // Force Max Quality's; it is judged once: read again unchanged, the pick
+  // stays what it was.
   function viewerPick() {
     const now = Date.now();
     let raw;
@@ -441,9 +433,8 @@ function createSpeedController({
     const own = ownRanges.get(record.level);
     const ours = !!own && record.at >= own.from &&
       (record.at < own.until || !keyPressedBetween(own.last, record.at));
-    // Force Max Quality's: written after its range with no key pressed since.
-    // A key in between (a pick in YouTube's menu, even within a second) makes
-    // the record the viewer's.
+    // Force Max Quality's: written after its range, with no key pressed in
+    // between (that would be a pick in YouTube's menu).
     const forced = !!forcedRange && record.at >= forcedRange.from && !keyPressedBetween(forcedRange.from, record.at);
     // Force's record replaced whatever was picked before it (on another video, say).
     if (!ours) {
@@ -454,7 +445,7 @@ function createSpeedController({
   }
 
   // The record there now is judged first: the same level asked again writes no
-  // new one, and Force's own, older than the new start, would read as a pick.
+  // new one, and the old one would then read as a pick.
   function noteForcedRange() {
     viewerPick();
     forcedRange = { from: Date.now() };
@@ -465,9 +456,8 @@ function createSpeedController({
     return !!viewerPick() && lastPickAt >= since;
   }
 
-  // Only the video whose speed reload kept this pick suppresses quality forcing,
-  // while it plays: another video, or the same one opened again later, is
-  // forced as any other.
+  // Whether Force Max Quality leaves this video alone: only the one whose speed
+  // reload kept the viewer's pick, while it plays.
   function keepsQuality(watched) {
     if (!lastPick || !qualityPickVideoId || !watched) return false;
     let id;
@@ -482,8 +472,8 @@ function createSpeedController({
     if (underSearch()) return;
     qualityPickVideoId = null;
     if (!onPlaybackPage()) resumedVideoId = null;
-    // Also called with the watch page still there (a page update of the
-    // account selector over it): the video plays on, and so does its speed.
+    // Not with the watch page still there (the account selector over it): the
+    // video plays on, and so does its speed.
     if (deferredSpeed !== null && !onPlaybackPage()) takeDeferredSpeed();
   }
 
@@ -494,8 +484,7 @@ function createSpeedController({
     currentSpeed = next;
   }
 
-  // A reload still waiting once the watch page is gone was for the video left:
-  // it would reload nothing of the next one, and must not keep its speed.
+  // A reload still waiting once the watch page is gone was for the video left.
   function dropStaleReload() {
     if (!pending || onPlaybackPage()) return;
     win.clearTimeout(pending.timer);
@@ -507,17 +496,15 @@ function createSpeedController({
     qualityPickVideoId = null;
   }
 
-  // The same level asked again (the cap, once the reload plays) keeps the
-  // first call's start: its record can still be the newest when the next read
-  // comes, and it is no pick of the viewer's.
+  // Sets the player's quality range and notes it as ours. The same level asked
+  // again keeps the first call's start, whose record can still be the newest.
   function setRange(player, quality) {
     const level = quality === 'highres' || quality === 'auto' ? null : quality;
     const now = Date.now();
     const own = level === ownRangeLevel ? ownRanges.get(level) : null;
     const from = own ? own.from : now;
-    // Ours before the call: the player can report a state while it runs, with
-    // the record written, and that one is judged at once (viewerPick). A call
-    // that throws takes it back: a later record is the viewer's.
+    // Noted before the call: the record can be written, and judged
+    // (viewerPick), while it runs. A call that throws takes the note back.
     const before = ownRanges.get(level);
     const levelBefore = ownRangeLevel;
     ownRanges.set(level, { from, last: now, until: now + OWN_RECORD_MS });
@@ -530,9 +517,8 @@ function createSpeedController({
       ownRangeLevel = levelBefore;
       throw e;
     }
-    // Kept for the next run only when it is a cap of the controller's own: a
-    // retained pick of the viewer's (720p kept at 1.5x) stays theirs after a
-    // restart, or its record would read as the cap and 1080p would replace it.
+    // Kept for the next run only when it is our own cap: a pick of the viewer's
+    // that was kept stays theirs after a restart.
     if (level && level !== lastPick) {
       try { win.localStorage.setItem(OWN_RANGE_KEY, JSON.stringify({ level, from, last: now })); } catch { /* storage denied */ }
     }
@@ -552,8 +538,8 @@ function createSpeedController({
   }
 
   /**
-   * The next video, opened while the reload of the one before still waited. It was made at the
-   * speed set by then: loaded again it only started over, or began at the place in the one left.
+   * The next video, opened while the reload of the one before still waited: it was made at the
+   * speed set by then, so it is not loaded again.
    */
   function leaveNextVideo(player, fromSpeed) {
     // Back from above 1x, the record YouTube goes by still says the cap. Force
@@ -570,7 +556,7 @@ function createSpeedController({
     const videoId = player ? idOn(player) : null;
     const isNext = !!pressedOn && videoId !== pressedOn;
     // A MediaSource made between two keys, while the video was still loading, has the speed of
-    // that moment: it needs the reload, on the next video and back where the burst started too.
+    // that moment: it needs the reload in any case.
     const madeBetween = !!activeSink && activeSink.engine.speed !== currentSpeed;
     if (!force && !madeBetween) {
       if (isNext) {
@@ -578,26 +564,24 @@ function createSpeedController({
         return;
       }
       if (currentSpeed === fromSpeed) {
-        // Back where the burst started: the playing MediaSource is already right, unless
-        // it was made between the keys at 1x, which has no engine to tell.
-        // Not after an engine error (force): that one plays without sound.
+        // Back at the speed the key presses started from: the MediaSource that plays is
+        // right already, unless it was made at 1x in between. Not after an engine error
+        // (force): that one plays without sound.
         resumeOnPlaybackPage();
         return;
       }
     }
-    // A live stream plays at 1x whatever the remembered speed is: going "back"
-    // to 1x there changes nothing, and a reload would only rebuffer it.
+    // A live stream plays at 1x already: a reload would only rebuffer it.
     if (!force && isLive()) return;
-    // Stop any previous Web Audio engine immediately so it doesn't keep playing
-    // while the new MediaSource is being set up.
+    // At once, so that the old sound does not play on while the new MediaSource
+    // is set up.
     releaseAudioSink();
     // On Home the player still has the video that was left: loading it would play it there.
     if (!onPlaybackPage()) return;
     if (!player) return;
-    // From where it plays now: the video went on through the key wait
-    // (RELOAD_DELAY_MS), and from the key press the last 0.8 s (1.2 s at 1.5x)
-    // was heard twice. A player that cannot say: the time at the key press,
-    // which on the next video was another one's.
+    // From where it plays now, as the video went on through the key wait. A
+    // player that cannot say: the time at the key press, or 0 on the next
+    // video, as that time was another one's.
     let at = isNext ? 0 : pressedAt;
     try {
       const now = player.getCurrentTime();
@@ -609,22 +593,22 @@ function createSpeedController({
     // Read before the quality range below, which can reload the <video> too.
     const reused = !!keptCaptions && !keptCaptions.landed && keptCaptions.videoId === videoId && !captionsPicked();
     if (reused) {
-      // The keys pressed since the first reload include this speed change:
-      // only a key after this reload is the viewer's own choice of subtitles.
+      // Only a key after this reload is the viewer's own choice of subtitles:
+      // the ones before it include this speed change.
       keptCaptions.keyAt = userKeyAt();
     } else {
       keptCaptions = { videoId, captions: captionsToKeep(player, videoId), landed: false, keyAt: userKeyAt() };
     }
     qualityPickVideoId = viewerPick() ? videoId : null;
-    // The audio sink is gone already: a player that fails on the quality still
-    // gets the reload below, or the video would go on without sound.
+    // A player that fails on the quality still gets the reload below, or the
+    // video would go on without sound.
     try {
       if (currentSpeed > CAP_ABOVE) {
         const cap = capQuality();
         setRange(player, cap);
       } else if (fromSpeed > CAP_ABOVE) {
-        // A pick in YouTube's menu wins over Force Max Quality, whose level is
-        // its limit's (Up to 1080p: the best up to 1080p), as video-quality.js asks.
+        // A pick in YouTube's menu wins over Force Max Quality, whose level is the
+        // best within its limit.
         const mode = configRead('forceQuality');
         let levels = null;
         try { levels = player.getAvailableQualityLevels(); } catch { /* none listed */ }
@@ -639,8 +623,9 @@ function createSpeedController({
     lastReloadAt = Date.now();
     player.loadVideoById(videoId, at);
     restorePosition(player, at, videoId, keptCaptions);
-    // If YouTube's own menu is bound (enableNativeSpeedMenu), keep what it shows in
-    // line with the real speed once the reloaded video has started.
+    // YouTube's own menu is told the real speed once the reloaded video has
+    // started. A player built again since the key is bound first.
+    bindRate();
     const setRate = player.__foxtendedOriginalSetPlaybackRate;
     if (setRate && typeof player.getPlaybackRate === 'function') {
       if (rateTimer !== null) win.clearTimeout(rateTimer);
@@ -662,11 +647,10 @@ function createSpeedController({
   }
 
   /**
-   * The video playing loaded again where it is, at `quality` (Force Max
-   * Quality raised above the limit its formats were cut at: they have to be
-   * read again). The subtitles and the position come back as after a speed
-   * reload, and above 1x the speed's cap holds. False when there is no
-   * player or video to load.
+   * Loads the video playing again where it is, at `quality`: for Force Max
+   * Quality raised above the limit its formats were cut at. The subtitles and
+   * the position come back as after a speed reload, and above 1x the speed's
+   * cap holds. False when there is no player or video to load.
    */
   function reloadInPlace(quality) {
     const player = getPlayer();
@@ -683,15 +667,15 @@ function createSpeedController({
     at = placeOf(videoId, at);
     releaseAudioSink();
     stopCaptions();
-    // A reload of this video that has not played yet keeps its snapshot: the
-    // player may show a subtitle track of its own until it does (applyReload).
+    // A reload of this video that has not played yet keeps the subtitles it
+    // noted (as in applyReload).
     if (keptCaptions && !keptCaptions.landed && keptCaptions.videoId === videoId && !captionsPicked()) {
       keptCaptions.keyAt = userKeyAt();
     } else {
       keptCaptions = { videoId, captions: captionsToKeep(player, videoId), landed: false, keyAt: userKeyAt() };
     }
-    // The audio sink is gone already: a player that fails on the quality
-    // still gets the reload, or the video would go on without sound.
+    // A player that fails on the quality still gets the reload, or the video
+    // would go on without sound.
     try {
       if (currentSpeed > CAP_ABOVE) {
         setRange(player, capQuality());
@@ -718,14 +702,13 @@ function createSpeedController({
       setRange(player, cap);
       return true;
     };
-    // The load dropped the range asked before it: the video then started at a
-    // level YouTube picked (1440p), and the cap set as it plays loaded it a
-    // second time. Set before the player picks a format, it holds from the
-    // start (webOS 26, 4K to 1.5x: playing on after 4-6 s, not 7-10).
+    // The load drops the range asked before it. Set again before the player
+    // picks a format, the cap holds from the start, and the video is not loaded
+    // a second time for it.
     try { setCap(); } catch { /* set as it plays */ }
     const onPlaying = () => {
-      // A player that fails on the cap still gets its subtitles back: the
-      // watch counts this play as handled and calls no second time.
+      // A player that fails on the cap still gets its subtitles back: this is
+      // called only once.
       let capped = false;
       try { capped = setCap(); } catch { /* the video plays on at the quality it has */ }
       kept.landed = true;
@@ -734,14 +717,13 @@ function createSpeedController({
     };
     watchedVideoId = videoId;
     stopPositionWatch = watchPosition(win, player, at, onPlaying, {
-      // Below the cap or the viewer's lower pick (720p picked, fallen to 480p),
-      // as capNext judges it: a pick at or above what plays is not a fall.
+      // Below the cap, or below the viewer's own lower pick.
       isLow: () => currentSpeed > CAP_ABOVE && belowCap(player),
       setCap,
       keys: userKeyAt
     }, videoId, () => {
-      // Never played (another video opened, or the check gave up): those
-      // subtitles belong to that reload only, not to a later one of the video.
+      // Never played: those subtitles belong to that reload only, not to a
+      // later one of the video.
       if (keptCaptions === kept && !kept.landed) keptCaptions = null;
     });
   }
@@ -763,25 +745,21 @@ function createSpeedController({
   }
 
   function belowCap(player) {
-    // At 1080p or above (or not known) nothing is below a cap: the stored
-    // record (capFor) is read only below 1080p, not on each of the watch's ticks.
+    // At 1080p or above (or not known) nothing is below a cap: so the stored
+    // record (capFor) is not read at each tick of the watch.
     const now = LEVELS_DOWN.indexOf(player.getPlaybackQuality());
     if (now <= 0) return false;
     const target = capFor(player);
     return !!target && now > LEVELS_DOWN.indexOf(target);
   }
 
-  // A next video (autoplay, a tile) playing below the cap above 1x: on webOS
-  // 25 YouTube starts a 60 fps video at 480p30 there, counting the frames a
-  // 60 Hz screen cannot show as dropped, though 1080p60 keeps 1.5x and shows
-  // 60 fps (480p30: 45). Raised as it starts, the <video> stayed at 0 (8 of 8
-  // times); raised once it has played (the watch's 2 s), it did not. A watch
-  // already on this video (its speed reload) is left to do it.
-  // Once a video: its watch raises it up to three times in 25 s, and a fall
-  // after that is the line's (a slow one), not the start's. Watched again at
-  // every later play, it was raised, and so loaded again, over and over.
-  // Once a playback, though, not once an id: another video played in
-  // between (any quality), the same video opened again gets its turn again.
+  // Raises a next video (autoplay, a tile) that YouTube starts below the cap:
+  // above 1x it takes the frames a 60 Hz screen cannot show for dropped ones.
+  // The position watch does it once the video has played for a while: raised as
+  // it starts, the video stays at 0.
+  // Once a playback: a later fall is the connection's, and raised at every
+  // play, the video would load again and again. Another video in between gives
+  // it its turn again.
   let nextCappedVideoId = null;
   let lastPlayedVideoId = null;
   /** Every play, at any speed: a different video ends the last one's once. */
@@ -800,8 +778,8 @@ function createSpeedController({
     // Unnamed, it may be the reload's video: the next play tries again.
     if (!videoId) return;
     if (stopPositionWatch && stopPositionWatch.running() && watchedVideoId === videoId) return;
-    // A stop by hand does not call the watch's onEnd: the subtitles of the
-    // replaced video's reload that never played are dropped here instead.
+    // The subtitles of a reload that never played are dropped here: stopping
+    // its watch by hand does not call onEnd.
     if (keptCaptions && !keptCaptions.landed && keptCaptions.videoId === watchedVideoId && watchedVideoId !== videoId) {
       keptCaptions = null;
     }
@@ -809,9 +787,8 @@ function createSpeedController({
     nextCappedVideoId = videoId;
     if (stopPositionWatch) stopPositionWatch();
     watchedVideoId = videoId;
-    // No position to restore (null): a seek the viewer makes as it starts is
-    // theirs. The raise's own reload starting the video over is undone by the
-    // watch (where the cap was set), unless the viewer pressed a key since.
+    // No position to restore (null): a seek as the video starts is the viewer's
+    // own. When the raise itself starts the video over, the watch undoes that.
     stopPositionWatch = watchPosition(win, player, null, () => { }, {
       isLow: () => currentSpeed > CAP_ABOVE && belowCap(player),
       setCap() {
@@ -832,9 +809,9 @@ function createSpeedController({
     }
     if (!isSupportedSpeed(speed)) return;
     if (speed === currentSpeed) {
-      // The speed it plays at, chosen again (a reset at 1x, say): no reload,
-      // but the viewer's choice still wins over another account's speed
-      // waiting for the next video, and is remembered.
+      // The speed it plays at, chosen again: no reload, but the choice wins
+      // over another account's speed waiting for the next video, and is
+      // remembered.
       if (deferredSpeed !== null) {
         deferredSpeed = null;
         try { onSpeed(speed); } catch { /* the choice still holds */ }
@@ -860,10 +837,9 @@ function createSpeedController({
   }
 
   /**
-   * Remember Playback Speed: the speed of the last run, set as the app starts,
-   * before any video plays, so the first one opens at it with no reload, as
-   * the next video after a speed change does. Nothing is shown; a live stream
-   * or a preview still plays at 1x (getSpeed).
+   * Remember Playback Speed: sets the speed of the last run as the app starts,
+   * before any video plays, so the first one opens at it with no reload.
+   * Nothing is shown.
    */
   function restoreSpeed(speed) {
     if (speed === 1 || currentSpeed !== 1 || !isSupportedSpeed(speed) || !enabled() || !isSupported()) return false;
@@ -872,10 +848,10 @@ function createSpeedController({
   }
 
   /**
-   * Another account's settings loaded (Separate Settings for Each Account):
-   * its remembered speed, or 1x when it remembers none, for the next video it
-   * opens, set with no reload as at the start. Not while a video plays: then once
-   * that video is left (leaveVideo, getSpeed), unless the viewer set a speed meanwhile.
+   * Sets another account's remembered speed (Separate Settings for Each Account), or 1x
+   * when it has none, for the next video, with no reload. While a video plays, it waits
+   * until that one is left (leaveVideo, getSpeed), unless the viewer sets a speed
+   * meanwhile.
    */
   function rememberedSpeed(speed) {
     const next = speed !== 1 && isSupportedSpeed(speed) && enabled() && isSupported() ? speed : 1;
@@ -898,8 +874,8 @@ function createSpeedController({
   }
 
   // A fixed speed key (Playback Speed 1.5x, say): to that speed, or back to 1x
-  // when it already plays at it. Not on a live stream, which plays at 1x
-  // whatever is set: the speed set stays for the next video that is not live.
+  // when the video already plays at it. Not on a live stream: the speed set
+  // stays for the next video.
   function toggleTo(speed) {
     if (isLive()) {
       refuseLive();
@@ -1073,7 +1049,7 @@ export function moveReload(seconds) {
   return speedInstance ? speedInstance.controller.moveReload(seconds) : null;
 }
 
-/** Explicitly enabling Force Max Quality releases the previously retained pick. */
+/** Switching Force Max Quality on releases the viewer's pick kept so far. */
 export function clearSpeedQualityPick() {
   if (speedInstance) speedInstance.controller.clearQualityPick();
 }
@@ -1086,17 +1062,17 @@ export function installSpeedFeature(win, { notify, configRead: cfgRead, getPlaye
   const codecs = typeof win.AudioDecoder === 'undefined' ? legacyAudioCodecs(win) : null;
   if (typeof win.AudioDecoder === 'undefined' && !codecs) return null;
 
-  // The keys the viewer pressed: a change of subtitles by hand after a reload
-  // ends putting the old ones back (player-state.js), and a quality record
-  // written after a key press is a pick in the menu (viewerPick). A Magic
-  // Remote pointer press counts as one (it sends no key). The times are the
-  // last few, newest last.
+  // The viewer's key presses, counted, with the times of the last few (newest
+  // last). They tell a change of subtitles by hand after a reload
+  // (player-state.js) and a pick in the quality menu (viewerPick). A press of
+  // the Magic Remote's pointer counts too, as it sends no key.
   let lastUserKeyAt = 0;
   const keyTimes = [];
-  // The time of the newest key press dropped from keyTimes: up to then the
-  // presses are no longer all known.
+  // The newest press dropped from keyTimes: the presses up to then are not all
+  // known.
   let droppedKeyAt = 0;
   const onKey = (evt) => {
+    bind();
     if (evt.isTrusted === false || evt[SYNTHETIC_KEY_FLAG]) return;
     lastUserKeyAt++;
     keyTimes.push(Date.now());
@@ -1105,9 +1081,9 @@ export function installSpeedFeature(win, { notify, configRead: cfgRead, getPlaye
   win.addEventListener('keydown', onKey, true);
   win.addEventListener('mousedown', onKey, true);
   const ctrl = createSpeedController({
-    win, getPlayer, notify, configRead: cfgRead, codecs, userKeyAt: () => lastUserKeyAt, onSpeed,
+    win, getPlayer, notify, configRead: cfgRead, codecs, userKeyAt: () => lastUserKeyAt, onSpeed, bindRate: () => bind(),
     // A span that reaches into the dropped presses may have had one: a record
-    // there counts as the viewer's, not as ours for want of a known key.
+    // there counts as the viewer's.
     keyPressedBetween: (from, to) => droppedKeyAt > from || keyTimes.some((at) => at > from && at <= to)
   });
   const mseHook = installMseHook(win, {
@@ -1126,16 +1102,27 @@ export function installSpeedFeature(win, { notify, configRead: cfgRead, getPlaye
   const restoreRateHook = hookRateAssignments(win, ctrl);
   const restoreButton = installSpeedButtonPatch(win, isOn);
   const restoreAudioOffer = installAudioOfferFilter(win, ctrl.getSpeed, codecs ? LEGACY_STRETCHABLE_AUDIO_RE : undefined, isLegacyWebOS());
-  const bindTimer =
-    typeof win.setInterval === 'function'
-      ? win.setInterval(() => bindPlayerRate(getPlayer(), ctrl), 1000)
-      : null;
+  // Looked for once a second only until YouTube's player is there. One built again is met as it
+  // plays, at a key or click, or at a reload.
+  let bindTimer = null;
+  const bind = () => {
+    const player = getPlayer();
+    // The keys and plays it is looked for at go on when it cannot be bound (its functions read-only).
+    try { bindPlayerRate(player, ctrl); } catch { /* only YouTube's own menu does not reach us */ }
+    if (bindTimer === null || !player || !player.__foxtendedSpeedBound) return;
+    win.clearInterval(bindTimer);
+    bindTimer = null;
+  };
+  if (typeof win.setInterval === 'function') bindTimer = win.setInterval(bind, 1000);
 
-  // Capture: media events do not bubble. A preview carried on into the watch
-  // page plays on without a new 'playing': the page change, a moment later
-  // (RESUME_AFTER_PAGE_MS), so that a video opened anew has its own
-  // MediaSource at the speed by then.
-  const resume = () => ctrl.resumeOnPlaybackPage();
+  // Called at each 'playing' (captured, as media events do not bubble), and
+  // RESUME_AFTER_PAGE_MS after a page change: a preview carried on into the
+  // watch page has no new 'playing', and a video opened anew has its own
+  // MediaSource by then.
+  const resume = () => {
+    bind();
+    ctrl.resumeOnPlaybackPage();
+  };
   let resumeTimer = null;
   const onPageUpdate = ({ detail }) => {
     if (!detail) return;
@@ -1151,9 +1138,9 @@ export function installSpeedFeature(win, { notify, configRead: cfgRead, getPlaye
     }, RESUME_AFTER_PAGE_MS);
   };
   // Back at 1x, YouTube's player writes the speed it was told before on the
-  // reloaded video, which plays at 1x all the same (webOS 26): Show Remaining
-  // Time counted with it. A speed chosen in YouTube's menu is in getSpeed() by
-  // the time this event comes.
+  // reloaded video, and Show Remaining Time would count with it: it is set to
+  // 1. A speed chosen in YouTube's menu is in getSpeed() by the time this event
+  // comes.
   const onRateChange = ({ target }) => {
     if (isOn() && ctrl.isSupported() && ctrl.getSpeed() === 1 &&
       target.playbackRate !== 1 && isSupportedSpeed(target.playbackRate)) target.playbackRate = 1;
@@ -1164,8 +1151,8 @@ export function installSpeedFeature(win, { notify, configRead: cfgRead, getPlaye
   }
   win.addEventListener('foxtended-page-update', onPageUpdate);
 
-  // The speed keys go through the button mapping
-  // (speed_up / speed_down / speed_reset), so Yellow keeps YouTube's search.
+  // The speed keys are in the button mapping (speed_up, speed_down,
+  // speed_reset).
   return {
     controller: ctrl,
     uninstall() {
@@ -1192,9 +1179,18 @@ export function installSpeedFeature(win, { notify, configRead: cfgRead, getPlaye
 
 export function initPlaybackSpeed() {
   if (speedInstance || typeof window === 'undefined') return speedInstance;
-  // Force Max Quality's mode as it last settled (the panel row stopped for
-  // LIMIT_APPLY_MS): a play meanwhile does not take a step on the way (Up to
-  // 720p while going to Up to 480p) for the limit.
+  // No speed on webOS 3 (legacyAudioCodecs). Checked here, not in startSpeed:
+  // at a first call the engine compiles the whole feature.
+  if (typeof window.AudioDecoder === 'undefined' && typeof Float32Array.prototype.slice !== 'function') {
+    window.foxtendedSpeed = null;
+    return null;
+  }
+  return /* @__NOINLINE__ */ startSpeed();
+}
+
+function startSpeed() {
+  // Force Max Quality's mode once its row in the panel has stood still for
+  // LIMIT_APPLY_MS: a step on the way is not taken for the limit.
   let settledQuality = configRead('forceQuality');
   speedInstance = installSpeedFeature(window, {
     notify: showNotification,
@@ -1208,28 +1204,28 @@ export function initPlaybackSpeed() {
   if (speedInstance) {
     if (configRead('rememberPlaybackSpeed')) speedInstance.controller.restoreSpeed(Number(configRead('savedPlaybackSpeed')));
     // Separate Settings for Each Account: the account picked in Who's watching
-    // brings its own Remember Playback Speed, not the one the app started with.
+    // brings its own remembered speed.
     const remembered = () => (configRead('rememberPlaybackSpeed') ? Number(configRead('savedPlaybackSpeed')) : 1);
     window.addEventListener('foxtended-profile-change', () => speedInstance.controller.rememberedSpeed(remembered()));
-    // The settings back from their copy after the start (localStorage was
-    // emptied, config-backup.js): the speed they remember, as an account's
-    // comes. Only the restore's own change: one in the panel is no new video.
+    // The settings came back from their copy after the start
+    // (config-backup.js), and with them the speed they remember. Not for a
+    // change in the panel.
     const onRestored = ({ detail }) => { if (detail.restored) speedInstance.controller.rememberedSpeed(remembered()); };
     configAddChangeListener('rememberPlaybackSpeed', onRestored);
     configAddChangeListener('savedPlaybackSpeed', onRestored);
     configAddChangeListener('enablePlaybackSpeed', ({ detail }) => {
       if (!detail.newValue) speedInstance.controller.stop();
     });
-    // A new limit in Force Max Quality above 1x, applied to the video playing
-    // once the row stops (as video-quality.js does at 1x): a lower one (Up to
-    // 480p at 1.5x) takes it down; a higher one than its formats were cut at
-    // loads it again where it is.
+    // A new limit in Force Max Quality above 1x is applied to the video playing
+    // once the row stops (at 1x video-quality.js does it): a lower one takes
+    // the quality down, one above what the formats were cut at loads the video
+    // again where it is.
     let limitTimer = null;
-    // A lower limit that could not be applied (a player between two videos):
-    // the next play applies it once, as the change would have.
+    // A limit that could not be applied (a player between two videos): the next
+    // play applies it once.
     let limitMissed = false;
-    // A higher limit chosen while the video was paused (a load would start
-    // it): the video it was for, loaded again when it plays on.
+    // The video that was paused when a higher limit was chosen: loaded again
+    // when it plays on, as a load would start it.
     let raiseOnPlay = null;
     // True when it set a range or loaded the video again (or waits to).
     const applyLimit = () => {
@@ -1247,10 +1243,8 @@ export function initPlaybackSpeed() {
         let videoId = null;
         try { videoId = player.getVideoData().video_id; } catch { /* a player between two videos */ }
         const cut = videoId ? formatsCutAt(videoId) : 0;
-        // The record YouTube wrote for a level at or above the cut was the
-        // old limit's: the formats left offered nothing bigger to pick, even
-        // with a key pressed since (the OK that opened the video). No pick of
-        // the viewer's, so the new limit is the cap.
+        // A record at or above the cut is the old limit's, no pick of the
+        // viewer's: the formats left offered nothing bigger.
         const pick = speedInstance.controller.viewerPick();
         if (cut && pick && (QUALITY_HEIGHTS[pick] || 0) >= cut) speedInstance.controller.clearQualityPick();
         const cap = speedInstance.controller.capQuality();
@@ -1264,12 +1258,13 @@ export function initPlaybackSpeed() {
           limitMissed = true;
           return false;
         }
-        // A higher limit than the one the video's formats were cut at: it is
-        // read again where it is, and the cap then holds (reloadInPlace).
+        // A higher limit than the one the video's formats were cut at: the
+        // video is loaded again where it is, and the cap then holds
+        // (reloadInPlace).
         const video = document.querySelector('video');
         if (cut && cut < QUALITY_HEIGHTS[cap] && now <= cut && video) {
-          // Paused, or the reload could not read where it is (the player
-          // buffering): tried again when the video plays.
+          // Paused, or the player could not say where it is: tried again when
+          // the video plays.
           if (video.paused || !speedInstance.controller.reloadInPlace(cap)) raiseOnPlay = videoId;
           return true;
         }
@@ -1300,9 +1295,9 @@ export function initPlaybackSpeed() {
       raiseOnPlay = null;
       if (id === waited) applyLimit();
     }, true);
-    // The next video (autoplay, a tile) keeps the speed but starts at the
-    // quality YouTube picks: 2160p on a 4K TV, capped once it plays, or one
-    // below the cap (capNext).
+    // The next video keeps the speed but starts at the quality YouTube picks:
+    // above the cap it is taken down as it plays, below the cap raised
+    // (capNext).
     window.addEventListener('yt-player-state-change', ({ detail }) => {
       if (!detail || detail.state !== 1) return;
       const player =
@@ -1312,9 +1307,8 @@ export function initPlaybackSpeed() {
       speedInstance.controller.notePlay(player);
       if (!speedCapsQuality()) { limitMissed = false; return; }
       if (limitMissed) {
-        // The whole limit, as the change would have applied it: a lower one
-        // sets the range, a higher one loads the cut video again. Kept until
-        // it goes through: a player that fails again gets it at its next play.
+        // The whole limit, as at the change. A player that fails again gets it
+        // at its next play.
         limitMissed = false;
         if (applyLimit() || limitMissed) return;
       }

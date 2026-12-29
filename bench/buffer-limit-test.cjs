@@ -1,22 +1,12 @@
 /**
- * The SourceBuffer memory cap (src/hooks/buffer-limit.js), on a fake
- * MediaSource, SourceBuffer and <video>, alone and under the playback speed's
- * MediaSource hook (src/speed/mse-hook.js) as on webOS 4-6.
+ * The SourceBuffer memory cap (src/hooks/buffer-limit.js), on a fake MediaSource,
+ * SourceBuffer and <video>, alone and under the playback speed's MediaSource hook
+ * (src/speed/mse-hook.js) as on webOS 4-6.
  *
- * Played media more than 30 s behind is removed every 5 s, and an append
- * that lands while that remove runs waits for it (a real SourceBuffer would
- * throw InvalidStateError, and playback would stall). With the speed hook,
- * that wait must also cover the first video, and a stand-in audio
- * SourceBuffer added first must not keep the real ones unguarded.
- *
- * An update ends in two steps: `updating` is false first, updateend comes
- * later. A round that falls between the two leaves the buffer alone while
- * calls of the player's still wait there.
- *
- * While the video seeks nothing is removed, for 30 s at most. The time is the
- * test's own (`clock`), and the rounds are run by hand. Nor while only a part of
- * a segment is in (`partial`), as the player sends some in pieces: a browser says
- * so by refusing a new timestampOffset then, as this one does.
+ * Played media more than 30 s behind is removed every 5 s, and what the player
+ * asks for meanwhile waits for that remove. While the video seeks, or only a part
+ * of a segment is in (`partial`), nothing is removed, for 30 s at most. The time
+ * is the test's own (`clock`), and the rounds are run by hand.
  *
  * Usage: node bench/buffer-limit-test.cjs
  */
@@ -39,8 +29,8 @@ const ranges = (list) => ({ length: list.length, start: (i) => list[i][0], end: 
 
 /**
  * Fake MSE in the globals buffer-limit.js reads. A SourceBuffer is updating
- * from remove() until finish() is called, and throws on an append meanwhile,
- * as a real one does.
+ * from remove() to finish() and throws on an append meanwhile, as a real one
+ * does.
  */
 function installGlobals() {
   class SourceBuffer extends EventTarget {
@@ -80,8 +70,7 @@ function installGlobals() {
       this.aborts = (this.aborts || 0) + 1;
       if (this.updating) this.finish();
     }
-    // As in a browser: a listener added while an event is dispatched does not
-    // hear that event (Node's EventTarget calls it).
+    // As in a browser, a listener added mid-dispatch does not hear that event.
     addEventListener(type, fn, options) {
       if (this._dispatching) this._late.push([type, fn, options]);
       else super.addEventListener(type, fn, options);
@@ -94,8 +83,8 @@ function installGlobals() {
       this.settle();
       this.announce();
     }
-    // The two halves of finish(), as a browser does them: `updating` is false
-    // first, and updateend comes in a task of its own. A timer can run between.
+    // The two halves of finish(), as in a browser: `updating` is false first,
+    // updateend comes in a task of its own.
     settle() {
       this.updating = false;
       this._removing = false;
@@ -267,9 +256,8 @@ run(async () => {
     t('seek: ...and in the rounds after that too', sb.removed.length === 3, removes());
     sb.finish();
 
-    // The next seek has 30 s of its own, also when the end of the last one was
-    // seen only in a round that trims nothing (the start of the video, or an
-    // ended stream).
+    // The next seek has 30 s of its own, also when only a round that trims
+    // nothing saw the last one end.
     v.seeking = false;
     v.currentTime = 10;
     g.round();
@@ -298,9 +286,7 @@ run(async () => {
   }
 
   // ---- No trim while only a part of a segment is in ----
-  // On Chromium 38 (webOS 3) the rest of that segment was lost, up to its next
-  // keyframe, and the picture stood at the hole (seen in Chromium 38 itself; 53 and
-  // newer keep it).
+  // Chromium 38 (webOS 3) would lose the rest of it, up to its next keyframe.
   {
     const g = installGlobals();
     const { initBufferLimit } = await loadLimit();
@@ -338,9 +324,8 @@ run(async () => {
     sb.finish();
     t('segment: the stats count the wait', globalThis.__foxtendedBufferStats().buffers[0].segmentWaits === 1);
 
-    // A segment that never ends (a live stream's cluster of unknown length) waits
-    // for 30 s from its own first round, not from an earlier wait's (rounds come a
-    // few ms early).
+    // A segment that never ends (a live stream's cluster of unknown length): the
+    // wait is 30 s from its own first round.
     sb._buf = [[0, 140]];
     sb.partial = true;
     const at = [];
@@ -379,9 +364,8 @@ run(async () => {
       JSON.stringify(sb.removed));
     sb.partial = false;
 
-    // The player ends the stream between the end of its last piece and that
-    // piece's updateend: the source stays ended, as a trim or the look at the
-    // segment would open it again.
+    // The stream ended before the updateend of its last piece: the source stays
+    // ended, where a trim or a look at the segment would open it again.
     sb.partial = true;
     g.round();
     sb.appendBuffer('e2');
@@ -393,8 +377,8 @@ run(async () => {
       `${ms.readyState} ${JSON.stringify(sb.removed)}`);
     ms.readyState = 'open';
 
-    // In 'sequence' mode the segments follow each other, and an offset written back
-    // would put the next one over the last: it is not asked there.
+    // In 'sequence' mode the offset is not asked: written back, it would put the
+    // next segment over the last.
     sb.mode = 'sequence';
     g.round();
     t('segment: in sequence mode the trim runs, and the next segment stays where it goes', sb.removed.length === 4 && sb._groupStart === undefined,
@@ -411,9 +395,8 @@ run(async () => {
     t('segment: a timestampOffset that fails otherwise stops no trim', sb.removed.length === 5, JSON.stringify(sb.removed));
   }
 
-  // A seek that never ends, and every round finds a segment half in. Its end comes in the
-  // seek too: were the wait given up there, the next round would begin it anew, for ever.
-  // A seek is waited for no longer than 30 s, and the first end of a segment after that trims.
+  // A seek that never ends, with a segment half in at every round: after 30 s the trim runs at
+  // the next end of a segment.
   {
     const g = installGlobals();
     const { initBufferLimit } = await loadLimit();
@@ -483,8 +466,7 @@ run(async () => {
     t('seek during a trim: the append for the new place waits for it, then goes in', seen() === '[[0,70]] false 0 new', seen());
     g.round();
 
-    // Each seek ends and the next one starts between two rounds: no round sees
-    // the end, so the 30 s run on from the first one.
+    // Seeks that end between two rounds, unseen: the 30 s run from the first.
     for (let i = 0; i < 4; i++) {
       v.seeking = false;
       v.currentTime += 1;
@@ -614,8 +596,8 @@ run(async () => {
     ms.endOfStream();
     t('trim: endOfStream with no trim running goes straight through', ended === 2, String(ended));
 
-    // Two buffers: the audio one still takes an append when the video one's
-    // trim is done. The held-back endOfStream waits for that one too.
+    // Two buffers: the held-back endOfStream waits for the audio one's append
+    // too, after the video one's trim.
     const audio = ms.addSourceBuffer('audio/mp4');
     audio.appendUpdates = true;
     audio._buf = [[265, 320]]; // too little behind to be trimmed
@@ -629,9 +611,8 @@ run(async () => {
     audio.finish();
     t('trim: ...and ends the stream once that is done', ended === 3, String(ended));
 
-    // A remove asked during the trim, and endOfStream from the player's own
-    // updateend listener (it runs before ours, when the buffer is idle but the
-    // remove still held back): the stream ends after that remove, not before.
+    // A remove asked during the trim, then endOfStream from the player's own
+    // updateend listener, which runs before ours: the remove goes first.
     const endsAfter = () => { sb.removeEventListener('updateend', endsAfter); ms.endOfStream(); };
     sb.addEventListener('updateend', endsAfter);
     sb._buf = [[0, 320]];
@@ -645,8 +626,7 @@ run(async () => {
     sb.finish();
     t('trim: ...and ends the stream once it is done', ended === 4, String(ended));
 
-    // Only a write held back, which starts no update: no updateend follows it,
-    // so the stream is ended as soon as the write is in.
+    // A held-back write starts no update: the stream ends as soon as it is in.
     const endsAfterWrite = () => { sb.removeEventListener('updateend', endsAfterWrite); ms.endOfStream(); };
     sb.addEventListener('updateend', endsAfterWrite);
     sb._buf = [[0, 320]];
@@ -656,8 +636,8 @@ run(async () => {
     t('trim: endOfStream as the trim ends, behind a held-back write only, ends the stream right after it',
       ended === 5 && sb._timestampOffset === 9 && !sb.updating, `${ended} ${sb._timestampOffset} ${sb.updating}`);
 
-    // A timestampOffset and a duration written while the trim runs wait for it
-    // as well, and the offset is in before the append held back after it.
+    // A timestampOffset and a duration written during the trim wait for it too,
+    // and the offset is in before the append held back after it.
     sb._buf = [[0, 320]];
     g.tick();
     let wrote = null;
@@ -674,8 +654,7 @@ run(async () => {
     sb.timestampOffset = 7;
     t('trim: a later write goes straight in', sb._timestampOffset === 7 && sb.timestampOffset === 7);
 
-    // The stream ended while a duration waited: that write is dropped, and
-    // the next one must not read back as the dropped value.
+    // A duration waiting as the stream ends is dropped, and hides no later one.
     sb._buf = [[0, 320]];
     g.tick();
     const durationWas = ms._duration;
@@ -689,8 +668,7 @@ run(async () => {
     t('trim: a duration dropped because the stream ended does not shadow the next write',
       ms._duration === 700 && ms.duration === 700, `${ms._duration} ${ms.duration}`);
 
-    // The source is taken off its video during the trim: no updateend comes,
-    // and the waiting duration must not wait for ever.
+    // The source closed during the trim: what waited is dropped, not kept.
     sb._buf = [[0, 320]];
     g.tick();
     ms.duration = 800;
@@ -704,7 +682,7 @@ run(async () => {
       afterClose !== 800 && ms._duration === 900 && ms.duration === 900, `${afterClose} ${ms._duration} ${ms.duration}`);
 
     // A duration written from the player's own updateend listener, which runs
-    // before ours: it stays behind the one still waiting, and is the last one in.
+    // before ours, goes in after the one still waiting.
     const late = () => { sb.removeEventListener('updateend', late); ms.duration = 200; };
     sb.addEventListener('updateend', late);
     sb._buf = [[0, 320]];
@@ -714,9 +692,9 @@ run(async () => {
     t('trim: a duration written as the trim ends does not go in before the one that waited',
       ms._duration === 200 && ms.duration === 200, `${ms._duration} ${ms.duration}`);
 
-    // In the order they were asked: an offset written between two appends is
-    // in for the second only; append window bounds are set in their order
-    // (start 15 before end 20 would be refused: the window is 0 to 10).
+    // In the order they were asked: an offset written between two appends is in
+    // for the second only, and the window's end 20 goes in before its start 15,
+    // which is refused otherwise.
     sb.appendUpdates = true;
     sb._appendWindowEnd = 10;
     sb._buf = [[0, 320]];
@@ -739,10 +717,9 @@ run(async () => {
     ms.readyState = 'closed';
   }
 
-  // ---- The player's own append comes first when the trim ends ----
-  // Its updateend listener (added before the held-back append's) runs first
-  // and appends its next piece: the held-back one then waits for that append
-  // instead of throwing InvalidStateError and being lost (from #129).
+  // ---- The player's own append as the trim ends ----
+  // Its updateend listener runs first and appends the next piece: that one goes
+  // in behind the held-back append, and neither is lost.
   {
     const g = installGlobals();
     const { initBufferLimit } = await loadLimit();
@@ -765,13 +742,10 @@ run(async () => {
   }
 
   // ---- A round between the end of an update and its updateend ----
-  // The calls held back during a trim go in one by one, each at the updateend
-  // of the one before. `updating` is false a moment earlier: a trim asked for
-  // then went behind the calls still waiting, ran later as if it were the
-  // player's own remove, and the player's next call threw InvalidStateError.
+  // Held-back calls go in one by one, each at the updateend of the one before.
+  // `updating` is false a moment earlier: a round then starts no trim.
   {
-    // One buffer, every native call in `log`, the ones a browser refuses in
-    // `refused`: the queue swallows what throws in there.
+    // One buffer: its native calls in `log`, the refused ones in `refused`.
     const setup = async () => {
       const g = installGlobals();
       const log = [];
@@ -853,8 +827,7 @@ run(async () => {
         r.is(TRIM, 'append A', 'append B', name), `${threw} ${r.seen()}`);
     }
 
-    // The source's calls, made in that moment: not before the append still
-    // held back has ended.
+    // The source's calls in that moment wait for the append still held back.
     {
       const { g, ms, sb, seen, is, ask, between } = await setup();
       between();
@@ -869,8 +842,7 @@ run(async () => {
       t('late updateend: ...then go in, in their order', is(TRIM, 'append A', 'append B', 'duration 500', 'end'), seen());
     }
 
-    // Removes among the appends keep their place, with a round at every such
-    // moment but the last, when nothing waits any more.
+    // Removes and appends go in as asked, with a round at every such moment.
     {
       const { g, sb, seen, is, ask, step } = await setup();
       g.round();
@@ -896,8 +868,8 @@ run(async () => {
       t('late updateend: ...and the next round trims', is(...calls, TRIM), seen());
     }
 
-    // Nothing waits any more, only the updateend is late: the trim starts, and
-    // that updateend, heard during it, is not taken for its end.
+    // Nothing waits, only the updateend is late: the trim starts, and that
+    // updateend is not taken for its end.
     {
       const { g, ms, sb, seen, is, ask, step } = await setup();
       g.round();
@@ -919,8 +891,7 @@ run(async () => {
         is(TRIM, 'append A', TRIM, 'append B', 'append C', 'duration 500') && !sb.updating, seen());
     }
 
-    // A trim worked out before a seek back must not run after it: it would
-    // take out what the video is about to play.
+    // A trim worked out before a seek back must not run after it.
     {
       const { g, v, sb, seen, is, step, between } = await setup();
       between();
@@ -942,9 +913,8 @@ run(async () => {
         is(TRIM, 'append A', 'append B', 'append N', 'remove 0-80'), seen());
     }
 
-    // A player that always has its next piece ready, asked for as the last one
-    // ends: something waits all the time, and no round trims. The first one
-    // after a pause does.
+    // A player that always has its next piece ready: something waits all the
+    // time, and no round trims. The first one after a pause does.
     {
       const { g, sb, seen, is, step } = await setup();
       let left = 20;
@@ -969,12 +939,11 @@ run(async () => {
   }
 
   // ---- The TV's buffer is full when a held-back append goes in ----
-  // The browser refuses it with a QuotaExceededError. The player had been told
-  // that its piece went in: swallowed, the piece was lost and the picture stood
-  // at the hole (seen in Chromium 53 to 159, webOS 4 has 53).
+  // The browser refuses it with a QuotaExceededError, after the player was told
+  // that its piece went in: the piece waits until there is room.
   {
-    // As a real buffer: an append is refused while it is `full`, `tries` counts
-    // them all, and `inside` holds what went in and at which offset.
+    // An append is refused while the buffer is `full`; `tries` counts them all,
+    // and `inside` holds what went in and at which offset.
     const setup = async ({ held = ['K'] } = {}) => {
       const g = installGlobals();
       const inside = [];
@@ -1098,8 +1067,8 @@ run(async () => {
       t('full: ...and what was asked behind it goes in after it', inside.join() === 'K@0,L@0,M@0' && sb.removed.length === 3, seen());
     }
 
-    // A seek or a new start: the player ends what it was sending, and its
-    // next piece begins a segment. The old one may be half of another.
+    // A seek or a new start: abort() drops the pieces that wait, as the next
+    // one begins a segment.
     {
       const { g, sb, inside, ask, seen, protoAbort } = await setup({ held: ['K', 'L', 'M'] });
       const told = [];
@@ -1219,8 +1188,7 @@ run(async () => {
   {
     const g = installGlobals();
     const { initBufferLimit } = await loadLimit();
-    // A globalThis.MediaSource whose first SourceBuffer is not a real one (as the speed
-    // hook's audio stand-in is).
+    // The first SourceBuffer is a stand-in, as the speed hook's audio one is.
     class StandIn extends EventTarget {
       constructor() { super(); this.updating = false; }
       get buffered() { return ranges([]); }
@@ -1324,8 +1292,8 @@ run(async () => {
       sb.appended.length === 3 && native.abort === sb.abort, `${told} ${sb.appended.length}`);
     hook.uninstall();
 
-    // A SourceBuffer without one of the properties the hook converts: left
-    // as it is, not an exception out of addSourceBuffer (no video at all).
+    // A SourceBuffer without one of the properties the hook converts is left as
+    // it is: addSourceBuffer does not throw.
     delete g.SourceBuffer.prototype.appendWindowStart;
     const hook2 = installMseHook(win, {
       getSpeed: () => 1.5,

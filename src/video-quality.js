@@ -11,7 +11,7 @@ const DEBUG = false;
 const IS_WEBOS_25 = isWebOS25();
 const ONE_YEAR_MS = 31536000000; // 365 * 24 * 60 * 60 * 1000
 // The record is rewritten this long before it expires, so Force Max Quality
-// does not quietly stop working a year after it was first switched on.
+// does not quietly stop working.
 const RENEW_BEFORE_MS = 30 * 24 * 60 * 60 * 1000;
 // And once it is this old: five days before YouTube stops counting it.
 const RENEW_AGE_MS = QUALITY_RECORD_MS - 5 * 24 * 60 * 60 * 1000;
@@ -34,8 +34,8 @@ let lastKnownState = null;
 let _isWatchPageCached = false;
 let videoBeingProcessed = null;
 let kickstartInProgress = false;
-// Counts the players let go: a playback enforcer started for one player stops
-// once that player is let go, and never plays the next one.
+// Counts the players let go, so a playback enforcer started for one of them
+// never plays the next.
 let attachGeneration = 0;
 
 const qualitySetForVideo = new Set();
@@ -46,7 +46,7 @@ const pickedVideos = new Set();
 const relockTries = new Map();
 const MAX_RELOCK_TRIES = 2;
 
-// webOS 25 first video fix
+// Whether the app's first video was seen playing (webOS 25, ensurePlaybackStarts()).
 let hasKickstarted = false;
 
 // Player States
@@ -57,11 +57,9 @@ const STATE_PLAYING = 1;
 const STATE_BUFFERING = 3;
 // const STATE_CUED = 5;
 
-// A tile preview the watch page carries on (Open Playing Previews Without
-// Reloading) keeps playing; forcing the top quality on it would load the
-// video again, the very reload the hand-over saves. YouTube raises its quality
-// by itself, without a reload (on a webOS 25 TV: from the preview's 1080p to
-// 2160p about 25 s in). The next video loaded is forced as before.
+// A tile preview that plays on in the watch page (Open Playing Previews Without
+// Reloading): forcing the top quality on it would load the video again, so
+// YouTube is left to raise it by itself. The next video loaded is forced again.
 let previewSrc = '';
 let carriedOver = false;
 document.addEventListener('playing', (evt) => {
@@ -95,8 +93,8 @@ async function ensurePlaybackStarts() {
   // Only the attempts on the watch page count: on a cold start the video can be
   // there long before its page.
   for (let i = 0; i < MAX_ATTEMPTS;) {
-    // Its player let go meanwhile (a player built again, or the page left):
-    // the in-progress flag, reset then, belongs to the next player.
+    // Its player was let go meanwhile: the in-progress flag belongs to the next
+    // one.
     if (generation !== attachGeneration) return;
     if (isDestroyed || !player || hasKickstarted) {
       kickstartInProgress = false;
@@ -173,17 +171,14 @@ function levelNamed(lines) {
   return levelUpTo(names, lines);
 }
 
-// The level to force: for Max the video's best level by name; with Up to the best level the video
-// lists up to that size, else its smallest (no hard limit, as with the
-// formats). A video read before Up to was set lists them all; one read with
-// it lists only those, so its best is that level.
+// The level to force: for Max the video's best level by name; with Up to the best one it lists up
+// to that size, else its smallest.
 function targetLevel() {
   return levelUpTo(player.getAvailableQualityLevels?.() || [], forceQualityLines(configRead('forceQuality')));
 }
 
-// At the level forced already. Max means the best level this video offers
-// (the list is best first), not any named level: a 1440p video playing in
-// 720p still needs the upgrade.
+// Whether the video is at the level to force already. Max means the best level
+// this video offers (the list is best first).
 function isQualityAlreadyMax() {
   if (!player) return false;
   try {
@@ -247,25 +242,24 @@ function setLocalStorageQuality() {
   }
 }
 
-// The record YouTube writes for a range Force Max Quality set (Up to 720p:
-// 720p; Max: 4320, whatever the video's best level, measured on webOS 25) is
-// noted, so switching Force Max Quality off removes it too: left, a later
-// start's speed reload would take it for the viewer's pick. Kept across
-// starts. One written later than this is not ours, nor one written after the
-// viewer's first key press since the range (keyAt): a pick in YouTube's menu,
-// even of the same level.
+// Notes the record YouTube writes for a range Force Max Quality set, so
+// switching the option off removes that too: left, it would pass for the
+// viewer's pick. Kept across starts. A record written more than
+// FORCED_RECORD_MS later is not the app's, nor is one written after the
+// viewer's first key press since the range (keyAt): that is a pick in YouTube's
+// menu.
 const FORCED_RECORD_KEY = 'foxtended-force-record';
 const FORCED_RECORD_MS = 5000;
 // Until when a key press still counts for the note (no storage read per key after that).
 let forcedNoteOpenUntil = 0;
-// When the note was taken before the range call, and when a range last took
-// this session (setAt, the dev monitor's lamp): marking success keeps `at`,
-// so a record the player wrote during the call still counts as ours, and a
-// later attempt keeps setAt.
+// When the note was taken, before the range call (`at`), and when the player
+// last took a range in this session (`setAt`, for the performance monitor's
+// lamp). Marking success keeps `at`, so a record the player wrote during the
+// call still counts as the app's.
 let forcedNoteAt = 0;
 let forcedRangeSet = null;
-// The time of the record already known as ours when the note was taken: the
-// same level asked again writes no new one, and the old one is older than `at`.
+// The time of the app's own record from before the note: the same level asked
+// again writes no new one.
 let forcedRecordAt = null;
 
 function knownForcedRecordAt() {
@@ -341,10 +335,9 @@ function keepViewerPick() {
 }
 
 /**
- * Switching the option off drops the 4320p record this module wrote and the
- * one YouTube wrote for its range, so the app goes back to choosing the
- * quality itself instead of staying pinned.
- * A record the viewer set through YouTube's own menu is left alone.
+ * With the option off, drops the 4320p record this module wrote and the one
+ * YouTube wrote for its range, so YouTube chooses the quality by itself again.
+ * A record of the viewer's own pick is left alone.
  */
 function clearLocalStorageQuality() {
   try {
@@ -366,13 +359,10 @@ function clearLocalStorageQuality() {
 
 // --- webOS 25: playback position after the quality switch ---
 // Changing the quality range makes YouTube reload the <video>. On webOS 25 the
-// reloaded element sometimes does not seek back to the playback position: the
-// player keeps buffering around the position while the element waits at 0, so
-// the video never starts. It happens when playback resumes from a non-zero
-// position (a video opened from its home screen preview, or resumed from the
-// watch history). If the element is still out of step once it has loaded, it
-// is seeked back to the player's position, once. From Bouliw's fork,
-// webosbrew/youtube-webos#493 (fork watch #76).
+// reloaded one sometimes waits at 0 while the player buffers at its position,
+// so the video never starts. If it is still out of step once it has loaded, it
+// is moved to the player's position, once. From Bouliw's fork
+// (webosbrew/youtube-webos#493).
 const RESTORE_WATCH_MS = 15000;
 const RESTORE_TICK_MS = 500;
 let restoreTimer = null;
@@ -510,9 +500,8 @@ function interceptAndUpgradeQuality(videoId) {
 
   const currentState = player.getPlayerState?.();
   const wasPlaying = currentState === STATE_PLAYING;
-  // The frames below belong to this player: one let go meanwhile (a player
-  // built again, or the page left) leaves them nothing to do, and the next
-  // player is never played for this one.
+  // The frames below belong to this player: once it is let go they do nothing,
+  // so the next one is never played for it.
   const owner = player;
 
   try {
@@ -521,14 +510,13 @@ function interceptAndUpgradeQuality(videoId) {
 
   requestAnimationFrame(() => {
     if (player !== owner) return;
-    // The levels gone by now (a list being rebuilt): no range, as an Up to
-    // limit would ask for a level the player may not list and ignore, and the
-    // video would count as done. Playback goes on; the next state event, with
-    // the levels listed, tries again.
+    // No range while the levels are gone (a list being rebuilt): the player may
+    // ignore a level it does not list, and the video would count as done. The
+    // next state event tries again.
     const result = levelsListed() ? setQualityOnPlayer() : { success: false, upgraded: false, rangeSet: false };
 
-    // A range that went through counts too: the video reloads at it, and
-    // setting it again on the next state change would reload it again.
+    // A range that went through counts too: setting it again on the next state
+    // change would reload the video once more.
     if (result.success || result.rangeSet) {
       qualitySetForVideo.add(videoId);
     }
@@ -546,15 +534,11 @@ function interceptAndUpgradeQuality(videoId) {
   });
 }
 
-// A video that started at its best level is left without a range (setting
-// one reloads the video on webOS 25), and the adaptive stream then fell to
-// 1080p for half a minute after a seek; one that got the range fell too
-// once. When the picture gets smaller below the best level, the range is set
-// again, once per video (one that failed before the range was set gets one
-// more try). Not over a level picked by hand in YouTube's menu: the player's
-// preference is then that level, not 'auto' or 'highres'.
-// ponytail: once per video; a stream that falls again stays down, a timed
-// retry would be the next step if that shows up.
+// When the picture gets smaller than the best level (the adaptive stream can
+// fall after a seek), the range is set again, once per video; one that failed
+// before the range was set gets one more try. Not over a level picked by hand
+// in YouTube's menu: the player's preference is then that level, not 'auto' or
+// 'highres'.
 function onVideoResize(evt) {
   if (!evt || !evt.target || evt.target.tagName !== 'VIDEO') return;
   if (!player || isDestroyed || !isForceEnabled() || !isWatchPage() || videoBeingProcessed) return;
@@ -570,18 +554,18 @@ function onVideoResize(evt) {
     relockTries.set(videoId, tries + 1);
     DEBUG && console.info('[VideoQuality] Fell to', player.getPlaybackQuality?.(), '- setting the range again');
     const result = setQualityOnPlayer();
-    // The range set (a later call may still have thrown): no more for this
-    // video, another try would only reload it again. Failed before the range
-    // was set: one more try on a later resize, not one on every resize.
+    // With the range set there are no more tries for this video, as another
+    // would only reload it again. Failed before that: one more try on a later
+    // resize.
     if (result.success || result.rangeSet) relockTries.set(videoId, MAX_RELOCK_TRIES);
     notifyIfUpgraded(result);
   } catch { /* the next resize */ }
 }
 
 // --- Show Video Quality on Start ---
-// A few seconds after a video starts playing, a toast with the quality it
-// plays in (e.g. 1080p60), once per video (NicholasBly/youtube-webos#72). The
-// delay lets the adaptive stream (and Force Max Quality) settle first.
+// A toast with the quality a video plays in (e.g. 1080p60), once per video, a
+// few seconds after it starts: the adaptive stream and Force Max Quality settle
+// first (NicholasBly/youtube-webos#72).
 const QUALITY_TOAST_DELAY_MS = 4000;
 let qualityToastVideoId = null;
 let qualityToastTimer = null;
@@ -648,8 +632,9 @@ function onPlayerStateChange(state) {
 /** Notes the video the player has; true when it is another one than before. */
 function noteVideo(videoId) {
   if (!videoId || videoId === lastVideoId) return false;
-  // Opened again later it is checked again: YouTube starts it at the level
-  // picked on another video by then. One picked on it stays.
+  // The video left is checked again when it is opened again, as YouTube then
+  // starts it at the level picked on another one. One the viewer picked a level
+  // on stays.
   if (viewerPicked()) {
     pickedVideos.add(lastVideoId);
     // Also one nothing was forced on: above 1x, or a preview carried over.
@@ -670,13 +655,11 @@ function handleStateChange(state) {
 
   const actualState = (state && state.data !== undefined) ? state.data : state;
 
-  // Publish FIRST. This event is shared infrastructure: the clock,
-  // SponsorBlock, playback speed, the quality tag, the subtitles, the panel
-  // and the queue all subscribe to it.
-  // It must not be suppressed by an unrelated quality setting.
-  // The video the player has now, read here: lastVideoId is quality forcing's
-  // own and kept only while it is on (and is the previous video's on a new
-  // one's first event), so the video queue never saw the video it opened play.
+  // Sent first, whatever the quality setting: the clock, SponsorBlock, playback
+  // speed, the quality tag, the subtitles, the panel and the queue all listen
+  // to this event. The video is read from the player here, as lastVideoId is
+  // kept only while quality is forced, and is still the previous video's on a
+  // new one's first event.
   let currentVideoId = null;
   try { currentVideoId = player.getVideoData?.()?.video_id || null; } catch { /* none yet */ }
   window.dispatchEvent(new CustomEvent('yt-player-state-change', {
@@ -806,8 +789,8 @@ export function initVideoQuality() {
   _isWatchPageCached = true;
 
   _shouldForce = forceQualityOn(configRead('forceQuality'));
-  // Off at the start: a record of ours left from before (the old on/off
-  // switch, or a run that ended forcing) goes, or YouTube keeps forcing it.
+  // Off at the start: a record of the app's left from before goes, or YouTube
+  // keeps forcing it.
   if (!_shouldForce) clearLocalStorageQuality();
 
   setLocalStorageQuality();
@@ -852,9 +835,8 @@ export function initVideoQuality() {
 
   if (attach()) return;
 
-  // Every 200ms for 10s, then - for a player that mounts late, e.g. after a
-  // slow start or an ad - once a second for another 50s, then it gives up
-  // until the next watch page.
+  // Every 200 ms for 10 s, then once a second for another 50 s, for a player
+  // that comes late. After that it gives up until the next watch page.
   let attempts = 0;
   const poll = () => {
     if (isDestroyed) {
@@ -873,9 +855,9 @@ export function initVideoQuality() {
   poll();
 }
 
-// YouTube can build the player again without leaving the watch page: the old
-// one, out of the page, sends no more state changes. Let it go; the next
-// navigation check attaches to the new one. True when it was let go.
+// Lets go of a player YouTube has built again without leaving the watch page,
+// as the old one sends no more state changes; the next navigation check
+// attaches to the new one. True when it was let go.
 function dropReplacedPlayer() {
   if (!player || player.isConnected) return false;
   DEBUG && console.info('[VideoQuality] Player replaced: attaching again');
@@ -905,8 +887,7 @@ function handleNavigation(event) {
   if (isWatch) dropReplacedPlayer();
 
   // Also when the attach at the start of the app gave up before a player came
-  // (a minute on Home with none): the flag was left set, and the first video
-  // opened after that got no player, so no state events at all.
+  // (a minute on Home with none), which leaves the flag set.
   if (isWatch && (!_isWatchPageCached || (!player && !initTimer))) {
     DEBUG && console.info('[VideoQuality] Navigation: Entering watch page');
     if (!navInitTimer) navInitTimer = setTimeout(() => { navInitTimer = null; initVideoQuality(); }, 0);
@@ -953,9 +934,9 @@ function applyToPlayingVideo() {
     const videoId = player.getVideoData?.()?.video_id;
     // Also a pick made while the change waited.
     if (!videoId || keepViewerPick()) return;
-    // Raised above the limit the video's formats were cut at when it was
-    // read: it has nothing bigger to go to, so it is read again where it is.
-    // A paused video is left (a load would start it) until it plays on.
+    // Raised above the limit the video's formats were cut at: with nothing
+    // bigger to go to, it is loaded again where it is. A paused video, which a
+    // load would start, waits until it plays on.
     const lines = forceQualityLines(configRead('forceQuality'));
     const cut = formatsCutAt(videoId);
     const video = getVideo();
@@ -983,9 +964,9 @@ function applyToPlayingVideo() {
 }
 
 function setupListeners() {
-  // Registered once for the session, not per attach: the option is also
-  // switched off from the home screen, where the module is detached, and the
-  // 4320p record it wrote must go then too.
+  // Registered once for the session, not per attach: the option can also be
+  // switched off on Home, where the module is detached, and the 4320p record it
+  // wrote must go then too.
   configAddChangeListener('forceQuality', (evt) => {
     const wasForcing = _shouldForce;
     _shouldForce = forceQualityOn(evt.detail.newValue);
@@ -1003,10 +984,9 @@ function setupListeners() {
       cachedQualitySettings = null;
       setLocalStorageQuality();
     }
-    // A new level to force (on, or from Max to Up to and between them):
-    // the video playing now gets it at once, once the row stops moving
-    // (Off steps through Max on the way to an Up to), unless the viewer
-    // picked its quality by hand.
+    // The video playing now gets the new level once the row stops moving (Off
+    // steps through Max on the way to an Up to), unless the viewer picked its
+    // quality by hand.
     qualitySetForVideo.clear();
     pickedVideos.clear();
     clearTimeout(applyNowTimer);
@@ -1026,13 +1006,11 @@ function setupListeners() {
   // The picture's size changed (a <video> 'resize', caught on its way down).
   document.addEventListener('resize', onVideoResize, true);
 
-  // YouTube's TV app does not send yt-navigate-finish (none came on a webOS
-  // 25 TV over a video opened and left, 2026-11-28; foxtended-page-update below
-  // is what catches its navigation). The tests send it to drive one.
+  // YouTube's TV app does not send this event, only the bench tests do:
+  // foxtended-page-update below is what catches its navigation.
   window.addEventListener('yt-navigate-finish', handleNavigation);
 
-  // Passed directly: handleNavigation falls back to isWatchPage() when the
-  // event carries no pageType, and foxtended-page-update never does.
+  // This event carries no pageType, so handleNavigation asks isWatchPage().
   window.addEventListener('foxtended-page-update', handleNavigation);
   window.addEventListener('hashchange', catchUpAfterSearch);
 

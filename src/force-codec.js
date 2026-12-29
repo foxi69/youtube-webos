@@ -2,63 +2,28 @@ import { configRead, configAddChangeListener } from './config.js';
 import { showNotification } from './notifications.js';
 
 /**
- * Force Video Codec.
+ * Force Video Codec: pins the video to one codec, for TVs that stall on the
+ * negotiated one or decode it in software.
  *
- * Lets the user pin video playback to a single codec instead of accepting
- * whatever the player and the server negotiate between them.
+ * It narrows what the player takes in three places:
+ * 1. MediaSource.isTypeSupported: the player asks it which formats to request
+ *    from the server.
+ * 2. HTMLMediaElement#canPlayType: the same question asked at the element.
+ * 3. streamingData.adaptiveFormats and .formats: the server's offer.
  *
- * WHY ANYONE WANTS THIS
- *   The negotiated codec is not always the one the set handles best. Some 2021
- *   panels advertise AV1 through MSE and then stall on it 30-60s in (issue
- *   #143); some sets decode VP9 in hardware and AV1 in software, so AV1 costs
- *   frames; some users simply want to compare. None of that is visible from
- *   inside the app, so this is a switch rather than a heuristic.
+ * It only ever narrows: a codec the TV does not offer through MSE (HEVC,
+ * usually) is refused with a message. Audio is left alone, and so is a format
+ * list without the wanted codec, so there is always something to play.
  *
- * HOW IT WORKS
- *   Three levers, all of which only ever *narrow* what the player will accept:
- *
- *     1. MediaSource.isTypeSupported - the capability probe the player runs to
- *        decide which formats to ask the server for. This is the lever that
- *        actually changes the negotiation, because the answer feeds the codec
- *        list sent upstream.
- *     2. HTMLMediaElement#canPlayType - the same question asked at the element,
- *        for the paths that go there instead.
- *     3. streamingData.adaptiveFormats / .formats - the offer that comes back.
- *        Stripped as belt and braces, in case a path trusts the offer over its
- *        own probe.
- *
- *   Narrowing only is deliberate: a forced codec is never reported as supported
- *   when the platform says it is not. The worst this can do is leave the player
- *   with fewer options, never with an option the hardware cannot drive.
- *
- * WHAT IT DELIBERATELY WILL NOT DO
- *   - Touch audio. Audio entries and audio/* MIME types are passed through
- *     untouched; filtering them would silence playback.
- *   - Empty a format list. If the wanted codec has no rendition for a video,
- *     that list is left exactly as it was and the request is treated as
- *     unsatisfiable for that video. A stream the user did not ask for beats no
- *     stream at all.
- *   - Force a codec the platform denies. The choice is probed against the
- *     untouched isTypeSupported before any hook goes in. HEVC in particular is
- *     rarely exposed through MSE on webOS even where the panel decodes it in
- *     hardware, so that selection will usually be refused here with a message
- *     rather than producing a black screen.
- *
- * TAKES EFFECT FROM THE NEXT VIDEO
- *   The video playing keeps its codec. The third lever reads the offer of every
- *   video, so the next one has the new choice with no reload (webOS 26,
- *   2026-12-22), and the change handler says so.
+ * A change takes effect from the next video.
  */
 
 const DEBUG = false;
 
 /**
- * Codec tokens as they appear in MSE MIME strings and adaptiveFormats entries.
- *
- * Both spellings of each are covered: the ISO-BMFF names the player uses
- * (av01, vp09, avc1/avc3, hev1/hvc1) and the shorter names that turn up in
- * hand-written probe strings. Deliberately no VP8 entry - YouTube does not
- * serve it for video any more, and an unrecognised codec is always left alone.
+ * How each codec is written in MSE MIME strings and format entries: the
+ * ISO-BMFF names (av01, vp09, avc1/avc3, hev1/hvc1) and the short ones. A codec
+ * that is not here (VP8) is left alone.
  */
 const CODEC_PATTERNS = {
   av1: /av0?1/i,
@@ -68,8 +33,8 @@ const CODEC_PATTERNS = {
 };
 
 /**
- * Probe strings used to ask the platform whether a codec is real here.
- * Any one of a codec's strings passing counts as supported.
+ * The strings that ask the TV for each codec: it has the codec when it takes
+ * any one of them.
  */
 const CODEC_PROBES = {
   av1: ['video/mp4; codecs="av01.0.08M.08"', 'video/webm; codecs="av01.0.05M.08"'],
@@ -83,10 +48,8 @@ const PINNED_MODES = ['av1', 'vp9', 'avc', 'hevc'];
 
 let mode = 'auto';
 
-// Hooks are installed at most once and then left in place, gated internally on
-// `mode`. Uninstalling would mean writing to JSON.parse / isTypeSupported after
-// other modules (adblock.js in particular) have wrapped them, which would drop
-// their hook on the floor. Cost when idle is one call and one string compare.
+// The hooks go in once and stay, and `mode` switches them. Taking them out
+// would also drop the hooks that other modules (adblock.js) have put over them.
 let installed = false;
 
 let origIsTypeSupported = null;
@@ -94,9 +57,8 @@ let origCanPlayType = null;
 let origParse = null;
 
 /**
- * Set when the current player response carries no rendition in the wanted
- * codec. While set, the capability answers go back to the truth so a player
- * that re-probes is not left with nothing to choose from.
+ * Set while the video has no stream in the wanted codec: the probes then answer
+ * the truth, so the player is not left with nothing to choose from.
  */
 let unsatisfiable = false;
 
@@ -104,8 +66,7 @@ function debugLog(...args) {
   if (DEBUG) console.info('[ForceCodec]', ...args);
 }
 
-// Hoisted: detectCodec runs a few times per format entry, and Object.keys()
-// would allocate on each one.
+// Made once: detectCodec runs a few times per format entry.
 const CODEC_NAMES = Object.keys(CODEC_PATTERNS);
 
 /** The video codec named in a MIME or codec string, or null if not recognised. */
@@ -117,36 +78,27 @@ function detectCodec(str) {
 }
 
 /**
- * Whether a MIME string describes video.
- *
- * This is the guard that keeps audio out of everything below. An audio type
- * names no video codec, so without this check the "does not match the wanted
- * codec" test would decline every audio SourceBuffer and playback would run
- * silent.
+ * Whether a MIME string describes video: audio is never declined, or the video
+ * would play without sound.
  */
 function isVideoMime(type) {
   return /^\s*video\//i.test(type);
 }
 
 /**
- * Whether a probe carries a parameter besides codecs (framerate=30, width=640,
- * eotf=bt709...). At startup the player asks these with an AVC codec to learn
- * which parameters the platform understands; declining them made it drop every
- * 60 fps format, so a pinned AV1 played a 1440p60 video in 480p30. They are
- * answered truthfully; the plain codec probes still narrow.
+ * Whether a probe has a parameter besides codecs (framerate=30, width=640,
+ * eotf=bt709...). The player asks these with an AVC codec to learn which
+ * parameters the TV knows, and drops every 60 fps format when they are
+ * declined: they get the true answer.
  */
 function isFeatureProbe(type) {
   return /;\s*(?!codecs\s*=)[a-z-]+\s*=/i.test(type);
 }
 
 /**
- * Whether the current mode permits a given codec.
- *
- * Deliberately does not consult `unsatisfiable`. That flag relaxes the
- * capability probes, which are global and cannot be answered per video; the
- * format lists have their own per-response guard in filterList(), so letting
- * the flag reach here would mean a response was skipped whenever the previous
- * one happened to lack the codec.
+ * Whether the current mode permits a codec. `unsatisfiable` is not asked here:
+ * it comes from the video before, and the format lists have a guard of their
+ * own (filterList).
  */
 function allowsCodec(codec) {
   if (mode === 'auto') return true;
@@ -169,8 +121,7 @@ function platformSupports(codec) {
     (window.MediaSource && MediaSource.isTypeSupported) ||
     null;
 
-  // No MSE to ask. Assume yes rather than blocking the user on a probe we
-  // cannot run; the never-empty guards below still apply.
+  // No MSE to ask: taken for a yes, as the guards below never empty a list.
   if (typeof test !== 'function') return true;
 
   for (const probe of probes) {
@@ -187,8 +138,8 @@ const answers = {};
 
 /**
  * Whether a value of the setting can take effect on this TV: a pinned codec
- * only where the platform has it. Each codec is asked about once: the settings
- * want to know at every drawing of the list.
+ * only where the TV has it. Each codec is asked about once, as the settings
+ * need it at every drawing of the list.
  */
 export function canForceCodec(wanted) {
   if (PINNED_MODES.indexOf(wanted) === -1) return true;
@@ -206,11 +157,9 @@ function entryCodec(entry) {
 }
 
 /**
- * Strip disallowed video entries from one format list, in place.
- *
- * Returns the number removed, or -1 when the list holds no rendition in the
- * wanted codec. In that case nothing is removed: emptying the list would leave
- * the player with no video at all.
+ * Takes the video entries the mode does not permit out of a format list, in
+ * place. Returns how many, or -1 when none would be left: then the list stays
+ * whole, so the player has something to play.
  */
 function filterList(list) {
   let allowed = 0;
@@ -238,13 +187,8 @@ function filterList(list) {
 }
 
 /**
- * Filter both format lists on a streamingData block.
- *
- * The two lists are judged separately on purpose. `formats` holds the muxed
- * progressive streams, which are AVC in practice and have no AV1 equivalent -
- * judging them together with `adaptiveFormats` would either strip the
- * progressive fallback away entirely or block the adaptive filtering that the
- * user actually asked for.
+ * Filters both format lists of a streamingData block, each on its own:
+ * `formats` holds the muxed progressive streams, which are AVC in practice.
  */
 function filterStreamingData(streaming) {
   if (!streaming) return;
@@ -255,8 +199,8 @@ function filterStreamingData(streaming) {
 
   if (Array.isArray(streaming.formats)) filterList(streaming.formats);
 
-  // adaptiveFormats is the list the MSE player negotiates from, so it alone
-  // decides whether this video can honour the setting.
+  // The MSE player picks from adaptiveFormats, so that list alone decides
+  // whether the video has the codec.
   if (adaptiveResult === -1) {
     if (!unsatisfiable) {
       unsatisfiable = true;
@@ -277,8 +221,7 @@ function installHooks() {
   if (installed) return;
   installed = true;
 
-  // 1. Capability probe. Narrowing only: an allowed codec is still handed to
-  //    the platform to answer, so this can never claim support that is absent.
+  // 1. The capability probe. For an allowed codec the TV itself still answers.
   if (window.MediaSource && typeof MediaSource.isTypeSupported === 'function') {
     origIsTypeSupported = MediaSource.isTypeSupported;
     MediaSource.isTypeSupported = function (type) {
@@ -305,13 +248,11 @@ function installHooks() {
     };
   }
 
-  // 3. The server's offer. Guards are ordered cheapest-first: YouTube parses
-  //    thousands of small blobs and none of them can carry streamingData.
+  // 3. The server's offer.
   origParse = JSON.parse;
   JSON.parse = function (text, reviver) {
-    // A streamingData response is tens of kilobytes, so the small blobs
-    // YouTube parses constantly are dismissed before the result is even looked
-    // at.
+    // YouTube parses small texts all the time, and a response with
+    // streamingData is far longer than this.
     if (mode === 'auto' || typeof text !== 'string' || text.length < 1000) {
       return origParse.call(this, text, reviver);
     }
@@ -333,16 +274,14 @@ function installHooks() {
 /* ---------------------------------------------------------------- wiring --- */
 
 /**
- * Apply the stored setting.
+ * Applies the stored setting.
  *
- * @param {boolean} interactive true when the user just changed it, which is the
- *   only time there is a DOM to put a notification in and the only time a
- *   message about it is worth showing.
+ * @param {boolean} interactive The user has just changed it: only then a notification is shown.
  */
 function applyMode(interactive) {
   let wanted = configRead('forceVideoCodec');
-  // A stored value this build does not know (an older or newer build's
-  // option) would match no codec at all and refuse every video format.
+  // A value this build does not know would match no codec and refuse every
+  // video format.
   if (wanted !== 'no_av1' && PINNED_MODES.indexOf(wanted) === -1) wanted = 'auto';
 
   if (wanted === 'auto') {
@@ -352,8 +291,7 @@ function applyMode(interactive) {
     return;
   }
 
-  // Install first so the probe below goes through the saved original rather
-  // than whatever else may have wrapped isTypeSupported since startup.
+  // The hooks first: canForceCodec() asks through the original they save.
   installHooks();
 
   if (!canForceCodec(wanted)) {
@@ -378,7 +316,7 @@ configAddChangeListener('forceVideoCodec', () => applyMode(true));
 
 applyMode(false);
 
-/** The mode in effect, or null (bench/force-codec-test.cjs reads it). */
+/** The mode in effect, or null. */
 export function forceCodecActive() {
   return narrowing() ? mode : null;
 }

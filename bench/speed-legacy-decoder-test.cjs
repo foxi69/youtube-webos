@@ -1,15 +1,14 @@
 /**
- * Behaviour test for the decoder that stands in for WebCodecs on webOS 4-6
- * and 22 (src/speed/legacy-decoder.js), with a fake decodeAudioData.
+ * The decoder that stands in for WebCodecs on webOS 4-6 and 22
+ * (src/speed/legacy-decoder.js), with a fake decodeAudioData.
  *
- * The fake decodes like the TV's did in the speed probe (#97): each frame's
- * samples are right only with a frame before it and a frame after it in the
- * same file, except at the very start and end of the stream. Frame i carries
- * its number, and its samples are i * 1024 + k, so the joined output must be
- * one unbroken ramp: a click (a piece decoded without its neighbours) shows
- * as -1 or -2, a lost or doubled piece as a jump. The right channel is the
- * left one negated, plus a million times the frame's version (frame()'s second
- * argument), so audio sent again can be told from the old audio of its time.
+ * As on those TVs, a frame's samples are right only with a frame before it and
+ * one after it in the same file, except at the very start and end of the
+ * stream. The samples of frame i are i * 1024 + k, so the joined output must be
+ * one unbroken ramp: a click (a piece decoded without its neighbours) shows as
+ * -1 or -2, a lost or doubled piece as a jump. The right channel is the left
+ * one negated, plus a million times the frame's version (frame()'s second
+ * argument), which tells audio sent again from the old.
  *
  * Usage: node bench/speed-legacy-decoder-test.cjs
  */
@@ -38,9 +37,11 @@ function setup(total, { hold = false } = {}) {
   let id = 0;
   const calls = [];
   const held = [];
+  const contexts = [];
   class FakeOAC {
     constructor(channels, length, rate) {
       this.rate = rate;
+      contexts.push([channels, length, rate].join());
     }
     decodeAudioData(buffer, ok, err) {
       const u8 = new Uint8Array(buffer);
@@ -93,7 +94,7 @@ function setup(total, { hold = false } = {}) {
     });
   };
   const release = () => held.splice(0).forEach((f) => { f(); });
-  return { win, calls, fire, timers, held, release };
+  return { win, calls, contexts, fire, timers, held, release };
 }
 
 const frame = (i, version = 0) => {
@@ -155,7 +156,7 @@ async function engineOn(mod, env) {
   const sources = [];
   let tickFn = null;
   // The audio clock standing: it goes on once a source starts at or before the
-  // time it stands at (speed-engine-test.cjs), if `wakes`.
+  // time it stands at, if `wakes`.
   const clock = { stands: false, wakes: true };
   const ctx = {
     currentTime: 10,
@@ -305,19 +306,52 @@ run(async () => {
     const { dec, out, errors, send } = decoder(mod, env);
     dec.configure(CFG);
     send(0, 130);
-    await settle();
+    // The engine copies what it is given: a second of sound cut out by slice() is copied twice.
+    const { slice } = Float32Array.prototype;
+    let copies = 0;
+    Float32Array.prototype.slice = function (...args) {
+      copies++;
+      return slice.apply(this, args);
+    };
+    try {
+      await settle();
+    } finally {
+      Float32Array.prototype.slice = slice;
+    }
+    t('the sound is handed over as it came, without a copy', out.length === 2 && copies === 0, `${out.length} pieces, ${copies} copies`);
     t('whole pieces go as soon as the frames after them are there', out.length === 2 && env.calls[1][0] === 39 && env.calls[1][env.calls[1].length - 1] === 89,
       JSON.stringify(env.calls.map((c) => [c[0], c[c.length - 1]])));
     env.fire(400);
     await settle();
-    // The last 4 frames wait for frames after them that never come: never
-    // decoded without them, as on a pause they would click.
+    // The last 4 frames wait for ones that never come: alone they would click.
     t('the joined audio is the whole ramp but the last 4 frames, no click, no gap', ramp(out, 0, 126) === true, ramp(out, 0, 126));
     env.fire(60000);
     await settle();
     t('and nothing is ever decoded without its frames after it', ramp(out, 0, 126) === true && env.timers.size === 0, ramp(out, 0, 126));
     t('at the stream rate', out.every((o) => o.rate === RATE));
     t('no error', errors.length === 0, errors[0]);
+  }
+
+  // ---- A decoder for each video ----
+  // Chromium 53 keeps every OfflineAudioContext for good, with two threads of its own.
+  {
+    const env = setup(130);
+    const codecs = mod.legacyAudioCodecs(env.win);
+    const rates = [];
+    const video = async (cfg) => {
+      const dec = new codecs.AudioDecoder({ output: (d) => rates.push(d.sampleRate), error: (e) => rates.push(e) });
+      dec.configure(cfg);
+      for (let i = 0; i < 60; i++) dec.decode(new codecs.EncodedAudioChunk(frame(i)));
+      await settle();
+      dec.close();
+    };
+    await video(CFG);
+    await video(CFG);
+    await video({ ...CFG, sampleRate: 48000, description: new Uint8Array([0x11, 0x90]) });
+    await video(CFG);
+    await video({ ...CFG, numberOfChannels: 1, description: new Uint8Array([0x12, 0x08]) });
+    t('five videos: each decodes, at its own rate', rates.join() === '44100,44100,48000,44100,44100', rates.join());
+    t('five videos: one context for a rate and a channel count, which holds no sound', env.contexts.join(' ') === '2,1,44100 2,1,48000 1,1,44100', env.contexts.join(' '));
   }
 
   // ---- A pause: the engine stops sending, then goes on ----

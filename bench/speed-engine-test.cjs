@@ -1,23 +1,16 @@
 /**
- * The playback speed's audio engine (src/speed/audio-engine.js) on a fake
- * TV: a WebAudio clock moved by hand, a decoder that answers at once, and a
- * <video> whose clock runs `speed` times as fast as the audio's.
+ * The playback speed's audio engine (src/speed/audio-engine.js) on a fake TV: a
+ * WebAudio clock moved by hand, a decoder that answers at once, and a <video>
+ * whose clock runs `speed` times as fast as the audio's.
  *
- * Every decoded sample carries its own content time (the video position it
- * belongs to), and the stretch keeps sample values, so what the engine
- * queued can be checked against the picture: a queued sample played at
- * audio time T must hold the content the video shows at T. The queue must
- * also have no gaps or overlaps, stop at once on a pause, a stall or a seek,
- * start again in step, hold a slowly drifting clock in step, and keep only a
- * few seconds of decoded audio.
+ * Every decoded sample carries its own content time (its position in the video),
+ * which the stretch keeps: a sample played at audio time T must hold the content
+ * the video shows at T. The queue has no gaps or overlaps, stops at once on a
+ * pause, a stall or a seek, starts again in step, and keeps only a few seconds of
+ * decoded audio.
  *
- * The audio clock itself can stand, as it does on TVs once nothing has played for
- * a while (`clock`, below): the engine must notice, queue nothing for a time that
- * does not come, set the clock going again and start in step with the picture.
- *
- * Audio the player removes and sends again must be heard from the new data:
- * there the frames carry a version (push()'s third argument), which their
- * right channel plays, so old and new audio of the same time can be told apart.
+ * Audio sent again carries a version (push()'s third argument) in its right
+ * channel, which tells it from the old.
  *
  * Usage: node bench/speed-engine-test.cjs
  */
@@ -36,10 +29,10 @@ const CFG = { codec: 'mp4a.40.2', sampleRate: RATE, numberOfChannels: 2, descrip
 
 /** A fake TV around one engine. `even`: the first channel holds nothing but 1. */
 function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = [], ctxRate = RATE, pcmRate = RATE, interleaved = false, even = false } = {}) {
-  // The audio clock standing (the end of this file). A 2017 TV's stops 1 to 3 s
-  // after the last sound, and goes on only once a source starts at or before the
-  // time it stands at: one started for later waits for good (`wakes`: whether a
-  // source can do that). `resume` is what the context's resume() does.
+  // The audio clock standing (the end of this file), as a TV's does a little
+  // after the last sound: it goes on only once a source starts at or before the
+  // time it stands at (`wakes`: whether a source can do that). `resume` is what
+  // the context's resume() does.
   const clock = { stands: false, wakes: true, resume: () => Promise.resolve(), resumes: 0 };
   // A gain as the browser's: scheduled changes move it, a ramp from the change before it (with
   // none, it jumps at the ramp's end), and what plays into it is cut once it is disconnected.
@@ -116,12 +109,11 @@ function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = []
     setTimeout: (fn, ms) => timeouts.push({ fn, ms })
   };
 
-  // Decodes at once: frame k of the stream holds its own content time. With
-  // hold.on the outputs wait, in order, for release(), as a real decoder's
-  // come later; reset() and close() drop those still waiting, as WebCodecs does,
-  // but with hold.leaky they come out all the same. The audio's time is Chromium's
-  // too: that of the first frame since configure() or flush(), counted on from there
-  // by samples, whatever time the later frames have.
+  // Decodes at once: frame k holds its own content time. With hold.on the outputs
+  // wait, in order, for release(); reset() and close() drop those still waiting, as
+  // WebCodecs does, unless hold.leaky. As in Chromium, the audio's time is that of
+  // the first frame since configure() or flush(), counted on by samples, whatever
+  // time the later frames have.
   const decoded = [];
   const inputs = [];
   const decoders = [];
@@ -250,9 +242,9 @@ function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = []
   };
 
   /**
-   * Like run(), but currentTime shows the video's position only every few
-   * ticks (`steps`, used in turn), as on webOS 4-6 (#97): in between it stays
-   * on the last value while the picture plays on. Start it on a fresh setup.
+   * Like run(), but currentTime shows the video's position only every few ticks
+   * (`steps`, used in turn), as on webOS 4 to 6: in between it stays on the
+   * last value while the picture plays on. Start it on a fresh setup.
    */
   let trueT = start;
   let sinceShown = 0;
@@ -419,11 +411,11 @@ runTest(async () => {
     env.engine.destroy();
   }
 
-  // ---- Decoded audio at another rate than the AudioContext's (#97) ----
-  // webOS 4-6 decode YouTube's AAC at 44.1 kHz while the context runs at
-  // 48 kHz. Buffers at 44.1 kHz were resampled by the browser one by one, and
-  // every boundary hissed: the engine must hand over buffers at the context's
-  // rate, still back to back and in step with the picture.
+  // ---- Decoded audio at another rate than the AudioContext's ----
+  // webOS 4 to 6 decode YouTube's AAC at 44.1 kHz while the context runs at 48
+  // kHz. The browser would resample the buffers one by one and every boundary
+  // would hiss, so the engine hands them over at the context's rate, back to
+  // back and in step with the picture.
   for (const [pcmRate, ctxRate] of [[44100, 48000], [48000, 44100]]) {
     const env = setup(AudioEngine, { speed: 1.25, pcmRate, ctxRate });
     env.engine.configure({ ...CFG, sampleRate: pcmRate });
@@ -551,8 +543,9 @@ runTest(async () => {
     env.engine.destroy();
   }
 
-  // The picture goes on for a moment after the engine's last tick, then stops ('waiting', 'seeking'): what it moved
-  // since that tick is no start. Taken for one, the sound began over the standing picture and stayed ahead of it.
+  // The picture goes on for a moment after the engine's last tick, then stops ('waiting', 'seeking'): what it
+  // moved since that tick is no start, or the sound would begin over the standing picture and stay ahead of
+  // it.
   for (const [how, moved, type] of [['a short stall', 0.06, 'waiting'], ['a jump of half a second', 0.5, 'seeking']]) {
     const env = setup(AudioEngine);
     env.engine.configure(CFG);
@@ -595,9 +588,9 @@ runTest(async () => {
     env.engine.destroy();
   }
 
-  // ---- A video clock that moves in steps (webOS 4-6, #97) ----
-  // currentTime changes every 4 to 9 ticks (0.2-0.45 s), as photographed on a
-  // webOS 4 TV: that is no stall and no jump, the audio must play on.
+  // ---- A video clock that moves in steps (webOS 4 to 6) ----
+  // currentTime changes every 4 to 9 ticks (0.2 to 0.45 s): that is no stall
+  // and no jump, the audio must play on.
   const STEPS = [4, 7, 5, 9, 6, 8];
   for (const speed of [1.25, 1.5]) {
     const env = setup(AudioEngine, { speed });
@@ -682,7 +675,8 @@ runTest(async () => {
 
   // ---- A sound a little off the picture: made good in its tempo ----
   // Not by a silence (ahead) or a piece left out (behind): each of those is a
-  // click, and one came every few seconds on a TV whose two clocks differ.
+  // click, and on a TV whose two clocks differ one would come every few
+  // seconds.
   /** The queue as it is heard: its breaks (gaps or overlaps), and the largest step of the content between two samples. */
   const heardAs = (ctx, from) => {
     const q = ctx.sources.filter((s) => s.when >= from && s.when < ctx.currentTime);
@@ -743,13 +737,10 @@ runTest(async () => {
     }
   }
 
-  // Off once, by 0.1 s. The mean of 30 readings passes 45 ms at the 14th of them: 70%
-  // of that mean (0.0327 s) is made good, and then 70% of the 0.0673 s left (0.0471 s).
-  // The 0.02 s that stay are not worth a correction, and the tempo is the speed again.
-  // Within 1 ms: a piece begins with up to 23 ms made at the tempo before it, so the first
-  // correction moves the sound a little less or more, and the second makes up for that.
-  // At a quarter speed a piece makes 0.004 s good. 4% of that speed would be 0.001 s, and
-  // the sound 0.4 s off (0.1 s of content) for eight seconds.
+  // Off once, by 0.1 s: once the mean of 30 readings passes 45 ms, 70% of it (0.0327 s) is
+  // made good, then 70% of the 0.0673 s left (0.0471 s); the last 0.02 s are not worth a
+  // correction. Within 1 ms, as a piece begins with up to 23 ms made at the tempo before
+  // it. At a quarter speed a piece makes 0.004 s good: 4% of that speed would be too slow.
   for (const [speed, pieces, how2] of [[1.5, 14, '0.006 s a piece at most: 6 pieces and then 8'], [0.25, 21, '0.004 s a piece at most: 9 pieces and then 12']]) {
     for (const by of [0.1, -0.1]) {
       const how = `${speed}x, ${by > 0 ? 'behind' : 'ahead'}`;
@@ -817,11 +808,10 @@ runTest(async () => {
     env.engine.destroy();
   }
 
-  // What the engine takes the sound to be (`content`: the drift and a resync go by it)
-  // must stay true over many changes of tempo. If each leaves a little behind, the sound
-  // slips off the picture, and no drift shows it. Ten minutes, the two clocks a little apart.
-  // The stretch joins its frames where the first channel fits best, up to 6 ms off: with
-  // that channel even, every place fits, and each frame is taken from the same one.
+  // What the engine takes the sound to be (`content`) must stay true over many changes of
+  // tempo, or the sound slips off the picture with no drift to show it: ten minutes, the two
+  // clocks a little apart. The first channel is even, so the stretch, which joins its frames
+  // where that channel fits best, takes each from the same place.
   for (const [speed, videoRate, often] of [[1.5, 0.999, 20], [1.75, 0.99, 280]]) {
     const how = `${speed}x, the picture ${videoRate === 0.99 ? 1 : 0.1}% slow`;
     const env = setup(AudioEngine, { speed, videoRate, pcmRate: 8000, ctxRate: 8000, even: true });
@@ -850,9 +840,9 @@ runTest(async () => {
     env.engine.destroy();
   }
 
-  // The sound so far ahead that it waits for the picture, for longer than the queue is long
-  // (1 s): nothing is made until then. What the old sound owed goes with it: kept, it reads
-  // as drift until the new one starts, and bends that away from the picture.
+  // The sound so far ahead that it waits for the picture for longer than the queue is long
+  // (1 s): nothing is made until then, and what the old sound owed goes with it, or it
+  // would bend the new one away from the picture.
   {
     const env = setup(AudioEngine, { speed: 0.25, start: 5 });
     env.engine.configure(CFG);
@@ -905,6 +895,114 @@ runTest(async () => {
     t('memory: decoded audio more than 2 s behind is dropped', oldest > env.video.currentTime - 2.2,
       `oldest ${oldest.toFixed(2)} at ${env.video.currentTime.toFixed(2)}`);
     t('memory: and no more than about 3 s ahead is decoded', kept < 6, `${kept.toFixed(2)} s kept`);
+    env.engine.destroy();
+  }
+
+  // ---- A piece is made in the same arrays every time ----
+  // So that it leaves no garbage. Opus comes with its channels mixed and is taken apart
+  // first, in one array for all frames.
+  for (const interleaved of [false, true]) {
+    const env = setup(AudioEngine, { pcmRate: 44100, interleaved });
+    env.engine.configure({ ...CFG, sampleRate: 44100 });
+    await tick();
+    env.push(0, 40);
+    env.run(2);
+    const F32 = global.Float32Array;
+    const { slice } = F32.prototype;
+    const made = {};
+    // The line of src/speed that made one; the stand-ins' own do not count.
+    const count = () => {
+      const by = /src\/speed\/([\w-]+)\.js/.exec(new Error().stack.split('\n')[3]);
+      if (by) made[by[1]] = (made[by[1]] || 0) + 1;
+    };
+    global.Float32Array = new Proxy(F32, {
+      construct(target, args) {
+        count();
+        return new target(...args);
+      }
+    });
+    F32.prototype.slice = function (...args) {
+      count();
+      return slice.apply(this, args);
+    };
+    const pieces = env.ctx.sources.length;
+    const frames = env.inputs.length;
+    try {
+      env.run(5);
+    } finally {
+      global.Float32Array = F32;
+      F32.prototype.slice = slice;
+    }
+    const queued = env.ctx.sources.length - pieces;
+    const own = 2 * (env.inputs.length - frames);
+    t(`${interleaved ? 'interleaved: ' : ''}no array is made for a piece, only those each decoded frame is kept in`, queued === 50 && own > 600 && JSON.stringify(made) === `{"audio-engine":${own}}`,
+      `${queued} pieces, ${JSON.stringify(made)} for ${own}`);
+    env.engine.destroy();
+  }
+
+  // The first Opus frame of a stream is shorter than the rest, by what the encoder says to leave out.
+  {
+    const env = setup(AudioEngine);
+    const opus = (timestamp, n) => ({
+      timestamp, sampleRate: RATE, numberOfFrames: n, numberOfChannels: 2, format: 'f32', close() { },
+      copyTo(buf) {
+        if (buf.length < n * 2) throw new RangeError('destination is not large enough');
+        for (let i = 0; i < n; i++) buf.set([n + i, -n - i], i * 2);
+      }
+    });
+    env.engine.onAudioData(opus(0, 648));
+    env.engine.onAudioData(opus(13500, 960));
+    env.engine.onAudioData(opus(33500, 480));
+    const count = (n) => Array.from({ length: n }, (_, i) => n + i).join();
+    t('interleaved: frames of 648, 960 and 480 samples are each taken apart whole',
+      env.engine.pcm.map((p) => p.n).join() === '648,960,480' && env.engine.pcm.every((p) => p.ch.length === 2 && p.ch[0].join() === count(p.n) && p.ch[1].every((v, i) => v === -p.ch[0][i])),
+      env.engine.pcm.map((p) => `${p.n}: ${p.ch.map((c) => `${c.length} from ${c[0]}`).join()}`).join(' | '));
+    env.engine.destroy();
+  }
+
+  // ---- The decoded audio is held in order of time ----
+  // Sorted only where it is not: there are some 200 blocks of it, and one more many times a second.
+  {
+    const env = setup(AudioEngine);
+    env.engine.configure(CFG);
+    await tick();
+    env.push(0, 40);
+    env.run(2);
+    const { sort } = Array.prototype;
+    const sorts = (fn) => {
+      let n = 0;
+      Array.prototype.sort = function (by) {
+        if (this === env.engine.pcm) n++;
+        return sort.call(this, by);
+      };
+      try {
+        fn();
+      } finally {
+        Array.prototype.sort = sort;
+      }
+      return n;
+    };
+    const inOrder = () => env.engine.pcm.every((p, i, all) => !i || all[i - 1].t <= p.t);
+    const mark = env.inputs.length;
+    const straight = sorts(() => env.run(5));
+    const came = env.inputs.length - mark;
+    t('decoded frame by frame: nothing is sorted', straight === 0 && came === 351 && inOrder(), `${straight} sorts for ${came} frames`);
+    const at = env.video.currentTime + 1;
+    const again = sorts(() => {
+      env.engine.discard(at, at + 0.5);
+      env.push(at, at + 0.5);
+      env.run(0.1);
+    });
+    t('a part sent again: goes where it belongs', again === 24 && inOrder(), `${again} sorts`);
+    // Two blocks half a sample apart, cut in the middle: what is left of the first starts after what is left of the second.
+    const block = (timestamp) => ({ timestamp, sampleRate: RATE, numberOfFrames: FRAME, numberOfChannels: 2, format: 'f32-planar', copyTo() { }, close() { } });
+    env.engine.pcm = [];
+    env.engine.onAudioData(block(101000000));
+    env.engine.onAudioData(block(101000010));
+    env.engine.discard(100, 101.01011);
+    const turned = env.engine.pcm.length === 2 && !inOrder();
+    env.engine.onAudioData(block(101030000));
+    t('what a cut leaves the wrong way round is put right with the next frame', turned && env.engine.pcm.length === 3 && inOrder(), JSON.stringify(env.engine.pcm.map((p) => p.t)));
     env.engine.destroy();
   }
 
@@ -1021,11 +1119,9 @@ runTest(async () => {
   }
 
   // ---- A jump without a seek event ----
-  // The video is somewhere else from one reading to the next, with no
-  // 'seeking' (a reload, a skip YouTube makes itself): one reading beyond
+  // A reload or a skip of YouTube's own sends no 'seeking': one reading beyond
   // 0.5 s, or two in a row beyond 0.25 s on the same side, stops the queue and
-  // starts the audio again at the new position. A soft correction would take
-  // seconds to get there.
+  // starts the audio again at the new position.
   for (const jump of [3, 0.35]) {
     const env = setup(AudioEngine);
     env.engine.configure(CFG);
@@ -1056,9 +1152,9 @@ runTest(async () => {
   }
 
   // ---- A picture slower than the speed for a while ----
-  // After a reload at 1.5x a webOS 25 TV plays the picture at about 1.2x for
-  // its first 2 s: the audio runs ahead of it. Caught up, it must not go back
-  // over what was heard (the words played twice): it waits for the picture.
+  // After a reload a TV can play the picture more slowly for its first 2 s, so
+  // the audio runs ahead of it. It must not go back over what was heard: it
+  // waits for the picture.
   {
     const env = setup(AudioEngine);
     env.engine.configure(CFG);
@@ -1096,10 +1192,9 @@ runTest(async () => {
   }
 
   // ---- A jump back with a silence in the queue ----
-  // The queue can hold a silence (nextWhen on, the content not), as a wait for
-  // the picture leaves one. A jump back while it is still to come must count
-  // only the queued audio as not heard yet, or it goes back over what was
-  // heard by the silence's length.
+  // A wait for the picture leaves a silence in the queue (nextWhen on, the
+  // content not). A jump back while it is still to come counts only the queued
+  // audio as not heard yet, or it would go back over what was heard.
   {
     const env = setup(AudioEngine);
     env.engine.configure(CFG);
@@ -1128,9 +1223,8 @@ runTest(async () => {
 
   // ---- A jump back with content skipped at the end of the queue ----
   // As after a hole in the audio (outContent on, the queued sources as they
-  // were). A jump back 0.52 s while those sources still play is within
-  // MAX_WAIT_S: it must wait, not count the skip as heard (0.66 s, past the
-  // limit) and go back over what was heard.
+  // were). A jump back of 0.52 s is within MAX_WAIT_S: it must wait, not count
+  // the skip as heard (0.66 s, past the limit).
   {
     const env = setup(AudioEngine);
     env.engine.configure(CFG);
@@ -1194,10 +1288,9 @@ runTest(async () => {
   }
 
   // ---- A second resync during the wait ----
-  // A resync that waits for the picture queues its sources from what was
-  // heard plus its 30 ms lead. A second jump before they start (the audio
-  // 0.57 s ahead in all) must count what was heard, not that start 0.045 s
-  // on, which is past MAX_WAIT_S: it would go back over what was heard.
+  // A resync that waits for the picture queues its sources from what was heard
+  // plus its 30 ms lead. A second jump before they start must count what was
+  // heard, not that start, which is past MAX_WAIT_S.
   {
     const env = setup(AudioEngine);
     env.engine.configure(CFG);
@@ -1263,18 +1356,37 @@ runTest(async () => {
     return env;
   };
 
+  /** How often `fn` asks a Set whether it holds something. */
+  const lookups = (fn) => {
+    const { has } = Set.prototype;
+    let n = 0;
+    Set.prototype.has = function (x) {
+      n++;
+      return has.call(this, x);
+    };
+    try {
+      fn();
+    } finally {
+      Set.prototype.has = has;
+    }
+    return n;
+  };
+
   // The controls: no removal, or nothing sent again, or a new decoder state.
   {
     const env = await playing(30);
     t('decode once: every frame up to 3 s ahead is decoded once, in order', sent(env, 0, 1) === frames(0, 188), sent(env, 0, 1));
     t('decode once: each sample is held once', env.pcm(1.2, 6) === '1', env.pcm(1.2, 6));
     env.video.paused = true;
-    env.run(1);
+    const paused = lookups(() => env.run(1));
     t('decode once: ticks on a paused video decode nothing again', env.inputs.length === 188 && env.pcm(1.2, 6) === '1',
       `${env.inputs.length} decoded, ${env.pcm(1.2, 6)}`);
     env.video.paused = false;
-    env.run(1);
+    const playingOn = lookups(() => env.run(1));
     t('decode once: playing on decodes only what comes next', sent(env, 0, 1) === frames(0, 235), sent(env, 188, 1));
+    // Twenty ticks a second walk over the 100 or so frames of the next 3 s: what was sent is told by the frame itself.
+    t('decode once: a tick looks nothing up for a frame already sent, and once for each it sends', paused === 0 && playingOn === 47,
+      `${paused} lookups in a second paused, ${playingOn} in the next one playing`);
     env.engine.destroy();
   }
   {
@@ -1857,8 +1969,8 @@ runTest(async () => {
     env.engine.destroy();
   }
   for (const speed of [0.25, 0.5, 1.25]) {
-    // The next sound is up to 0.1 s on when it is found: it waits for the picture. Started at once it would be that much
-    // early for good, 0.4 s by the clock at a quarter speed.
+    // The next sound is up to 0.1 s on when it is found: it waits for the picture, or it would be that much
+    // early for good.
     const env = setup(AudioEngine, { speed, pcmRate: R, ctxRate: R });
     env.engine.configure(CFG32);
     await tick();
@@ -2343,8 +2455,9 @@ runTest(async () => {
     env.engine.destroy();
   }
   {
-    // A video clock in steps of 0.5 s at 1.5x: with the audio clock standing, a step
-    // was no movement (0.75 s of content in no time), and the sound never came back.
+    // A video clock in steps of 0.5 s at 1.5x: with the audio clock standing a step
+    // must count as movement (0.75 s of content in no time), or the sound never
+    // comes back.
     const env = await standing();
     env.video.fire('seeking');
     env.video.currentTime = 30;

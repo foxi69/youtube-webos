@@ -1,27 +1,24 @@
-// What a speed change must not lose (playback-speed.js): the video is
-// reloaded with loadVideoById, after which YouTube picks the subtitles and the
-// quality again by itself.
-// - The place: YouTube's player says 0 until it has the answer to the load.
-//   Another load in between (Sound only, then a speed) goes on from where the
-//   one before it was to.
-// - Subtitles: the track (or none) in use before the reload is put back once
-//   the reloaded video plays, and again while the captions module settles, so
-//   subtitles turned off stay off and turned on stay on. While a video opens
-//   YouTube has none on yet, whatever the viewer has: that is no "off", unless
-//   the viewer turned them off right then.
+// What a speed change must not lose (playback-speed.js): the video is loaded
+// again with loadVideoById, after which YouTube picks the subtitles and the
+// quality by itself.
+// - The place: YouTube's player says 0 until the load is answered. Another load
+//   in between goes on from where the one before it was to.
+// - Subtitles: the track (or none) from before the reload is put back once the
+//   video plays, and again while the captions module settles. A video that is
+//   just opening has none on yet, whatever the viewer has: that is no "off",
+//   unless the viewer turned them off right then.
 // - Quality: the one the viewer picked in YouTube's menu, which YouTube keeps
 //   in the yt-player-quality record (video-quality.js writes its own there).
 
 import { originalInstead } from '../translated-tracks.js';
 
-// The last load of ours: the video, where it goes on from and whether the
-// viewer moved that since, the subtitles it had, whether it plays, and until
-// when it may (one left before never does).
+// The app's last load: the video, where it goes on from and whether the viewer
+// moved that since, the subtitles it had, whether it has played, and until when
+// it may (a video left before that never does).
 let reload = null;
 const LOADING_MS = 25000;
-// When the video in the player first played; null until it does. YouTube's
-// player puts subtitles on once its captions module is there, its app a second
-// after the start.
+// When the video in the player first played, null until it does: YouTube puts
+// the subtitles on a little after that (CAPTIONS_ON_MS).
 let startedAt = null;
 const CAPTIONS_ON_MS = 2500;
 // The viewer picked subtitles in it: what the player has is theirs, however new it is.
@@ -54,8 +51,8 @@ export function moveReloadPlace(at) {
 
 /**
  * Where a load of the video goes on from: where the player says it is (`told`).
- * While it still loads again that is 0 at first, then the place that load asked
- * for, whatever the viewer jumped to meanwhile.
+ * While the last load still runs that can be 0, or a place the viewer has left
+ * since: then the one noted here.
  */
 export function reloadPlace(videoId, told = 0) {
   const last = reloadOf(videoId);
@@ -77,14 +74,12 @@ export const QUALITY_HEIGHTS = {
 };
 
 /**
- * The level Force Max Quality asks for: with no limit (Max) the best of
- * `levels` by its name, 'highres' while none is named ('highres' alone was
- * not taken on every TV: a webOS 26 OLED stayed below 2160p with it and
- * reached 2160p with Up to 2160p, NicholasBly discussion 220); with Up to
- * `lines`, the best of `levels` (best first, as the player lists them) up to
- * that size, else the smallest (no hard limit, as with the formats). None
- * named yet (only auto, a list being rebuilt): the limit's own level, never
- * highres, which would be Max.
+ * The level Force Max Quality asks for, out of `levels` (best first, as the
+ * player lists them):
+ * - with no limit (Max) the best by its name, as not every TV takes 'highres';
+ *   that only while none is named;
+ * - with Up to `lines` the best up to that size, else the smallest; while none
+ *   is named the limit's own level, never 'highres', which would be Max.
  */
 export function levelUpTo(levels, lines) {
   const named = (levels || []).filter((q) => q !== 'auto');
@@ -96,9 +91,9 @@ export function levelUpTo(levels, lines) {
   return named[named.length - 1] || 'highres';
 }
 
-// The videos whose bigger formats Force Max Quality's limit left out, with
-// that limit (adblock.js notes it): a higher one chosen while such a video
-// plays has nothing above it to pick, so it is loaded again.
+// The videos whose bigger formats Force Max Quality's limit left out, with that
+// limit (adblock.js notes it): one that plays when a higher limit is chosen is
+// loaded again to get them.
 const cutFormats = new Map();
 const CUT_FORMATS_KEPT = 20;
 
@@ -115,8 +110,8 @@ export function formatsCutAt(videoId) {
   return cutFormats.get(videoId) || 0;
 }
 
-// After the reloaded video first plays: the captions module can still drop or
-// change the track on its own within a few seconds.
+// When the subtitles are looked at after the reloaded video first plays: the
+// captions module can still drop or change the track on its own.
 const CAPTION_CHECKS_MS = [1000, 2500, 5000];
 
 /** Whether a captions track is a real one (on), not the empty one (off). */
@@ -137,9 +132,10 @@ export function readCaptions(player) {
 }
 
 /**
- * What a reload of the video has to bring back, as readCaptions gives it. Until
- * YouTube has its own on: what the reload before was to bring back; for a video
- * just opened a track if there is one, else null, YouTube puts them on itself.
+ * The subtitles a reload of the video has to bring back, as readCaptions gives
+ * them. Until YouTube has its own on: those the reload before was to bring
+ * back, and for a video just opened a track if there is one, else null, as
+ * YouTube puts them on itself.
  */
 export function captionsToKeep(player, videoId) {
   const now = readCaptions(player);
@@ -175,9 +171,9 @@ function applyCaptions(player, saved) {
 }
 
 /**
- * Restores this reload's subtitles while the module settles. The input
- * baseline is captured before reloading, not when playback finally resumes.
- * Another video, viewer input or explicit cancellation ends the cycle.
+ * Puts this reload's subtitles back while the captions module settles. Another
+ * video, a key pressed since before the reload (`keyAt`) or a call of the
+ * function it returns ends that.
  */
 export function keepCaptions(win, player, saved, userKeyAt, { videoId, keyAt }) {
   if (!saved || !videoId) return () => { };
@@ -229,12 +225,11 @@ export function keepCaptions(win, player, saved, userKeyAt, { videoId, keyAt }) 
 export const QUALITY_RECORD_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * The yt-player-quality record: `level` the quality it names ('hd720'...),
- * null for 4320 (Force Max Quality's, video-quality.js, or a range of Max) or
- * a height not known; `at` when it was written, `expires` when it stops counting.
- * Null without a valid record, undefined when storage access is denied (the
- * caller keeps its known pick).
- * YouTube writes this for manual picks and quality range calls alike.
+ * The yt-player-quality record, which YouTube writes for manual picks and quality
+ * range calls alike: `level` the quality it names ('hd720'...), null for 4320
+ * (Force Max Quality's) or a height not known; `at` when it was written,
+ * `expires` when it stops counting. Null without a valid record, undefined when
+ * storage access is denied (the caller keeps the pick it knows).
  */
 export function readQualityRecord(storage, now) {
   if (!storage) return null;
