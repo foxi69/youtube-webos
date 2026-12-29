@@ -1,7 +1,6 @@
-/* The DeArrow badge (src/dearrow/sweep.js): YouTube draws it as one of its own
-   metadata badges, the pill "4K" sits in, around a fisheye mark; the mark is
-   hidden and the logo (an inline background image) drawn in its place, one
-   text height tall. */
+/* The DeArrow badge (src/dearrow/sweep.js): YouTube draws it as one of its
+   own metadata badges ("4K" is one) around a fisheye mark; the mark is
+   hidden and the logo, a background image, drawn in its place. */
 .foxtended-dearrow-badge {
   color: transparent !important;
   background-repeat: no-repeat !important;
@@ -9,10 +8,9 @@
   background-size: 1em 1em !important;
 }
 
-/* The same badge for a tile YouTube drew before DeArrow answered (sweep.js):
-   in front of its last line until YouTube draws the tile again with its own.
-   Sized like YouTube's badge pill (24px text: 32 x 33px, 6px corners and gap);
-   the logo URL comes in a rule sweep.js adds. */
+/* The same badge for a tile YouTube drew before DeArrow answered (sweep.js),
+   in front of its last line until YouTube draws the tile again. Sized like
+   YouTube's badges; sweep.js adds the rule with the logo's URL. */
 [data-foxtended-dearrow-badge]::before {
   content: '';
   display: inline-block;
@@ -27,11 +25,9 @@
   background-size: 1em 1em;
 }
 
-/* YouTube's own frames, the fallback of Without a Crowdsourced Thumbnail
-   (hq1 to hq3, lookup.js), are 4:3 with the 16:9 picture between black bars.
-   The lockup (webOS 25 search results and Home, 2026-11) stretches its image
-   to its 16:9 box (100% 100%), which squashed the picture; cover crops the
-   bars off instead. */
+/* YouTube's own frames (hq1 to hq3, lookup.js) are 4:3 with the 16:9 picture
+   between black bars. The lockup stretches its image to a 16:9 box; cover
+   crops the bars off instead. */
 yt-lockup-view-model image[style*="/hq1.jpg"],
 yt-lockup-view-model image[style*="/hq2.jpg"],
 yt-lockup-view-model image[style*="/hq3.jpg"] {

@@ -1,8 +1,7 @@
 /**
- * Functional test for the JSON.parse filtering hook, run against the built
- * bundle. Asserts every filter still does what it did: ad removal, Shorts
- * removal, shelf-title removal, endcard/attestation stripping, trackingParams
- * blanking, emoji wrapping, and the guards that must NOT fire.
+ * The JSON.parse filtering hook, in the bundle: ad, Shorts and shelf-title
+ * removal, endcard and attestation stripping, trackingParams blanking, emoji
+ * wrapping, and the guards that must not fire.
  *
  *   node bench/adblock-test.cjs <bundle> [legacy|modern]
  */
@@ -12,8 +11,7 @@ const legacy = !flavorFromArgs().modern;
 
 // The page's own JSON.stringify, from before the bundle hooks it.
 let nativeStringify;
-// The first home screen YouTube's page fetches and parses before the
-// userScript is injected (early-browse.js); already resolved by then.
+// The first home screen, parsed before the userScript came (early-browse.js).
 let earlyBrowse;
 const { win } = bootPage({
   config: {
@@ -59,10 +57,7 @@ const { win } = bootPage({
       }))
     };
     win.pendingEarlyBrowse = win.Promise.resolve(earlyBrowse);
-  },
-  // The legacy page stays without Element#remove, as before this test moved
-  // to the harness.
-  restoreRemove: false
+  }
 });
 
 const { t, run } = createReporter();
@@ -135,9 +130,8 @@ run(async () => {
   t('browse: trackingParams blanked at root', b.trackingParams === '');
   t('browse: trackingParams blanked nested', inner[0]?.tileRenderer?.trackingParams === '');
 
-  // --- Subscriptions channel tabs: each tab is a small placeholder that a
-  // continuation fills later, matched by their trackingParams, which must
-  // survive. Everything else is still blanked ---
+  // --- Subscriptions channel tabs: placeholders keep the trackingParams a
+  // later continuation is matched by, the rest are blanked ---
   {
     const placeholder = (n) => ({
       tabRenderer: {
@@ -213,6 +207,54 @@ run(async () => {
     t('tab continuation: tile trackingParams blanked', tile.trackingParams === '');
     t('tab continuation: a string holding the key and a brace is left alone', tile.title === 'say "trackingParams" {');
     t('tab continuation: root trackingParams blanked', fill.trackingParams === '');
+
+    const answer = (contents) => nativeStringify({ responseContext: { _pad: pad }, continuationContents: contents });
+    const read = (contents) => P(answer(contents)).continuationContents;
+    // An object with a key to blank and `n` texts, each with a bracket in it.
+    const held = (n) => {
+      const out = { trackingParams: 'tp-held' };
+      for (let i = 0; i < n; i++) out['text' + i] = 'a {';
+      return out;
+    };
+    const RX = win.RegExp.prototype;
+    const exec = RX.exec;
+    const search = (n) => {
+      let steps = 0;
+      RX.exec = function (text) {
+        steps++;
+        return exec.call(this, text);
+      };
+      const tab = read({ tvSurfaceContentContinuation: { content: [held(n)], trackingParams: 'tp-own' } }).tvSurfaceContentContinuation;
+      RX.exec = exec;
+      return { kept: tab.trackingParams + tab.content[0].trackingParams, steps };
+    };
+    const few = search(2);
+    const many = search(40);
+    t('tab continuation: the search for its key does not meet the texts in it one by one',
+      few.kept === 'tp-own' && many.kept === 'tp-own' && few.steps > 0 && many.steps === few.steps, nativeStringify([few, many]));
+
+    const odd = read({ tvSurfaceContentContinuation: { 'a "trackingParams': 'tp-odd', content: [], trackingParams: 'tp-own' } }).tvSurfaceContentContinuation;
+    t('tab continuation: a key that only ends in the name is not its own', odd.trackingParams === 'tp-own' && odd['a "trackingParams'] === '', nativeStringify(odd));
+    const without = read({ tvSurfaceContentContinuation: { content: [] }, next: { trackingParams: 'tp-next' } });
+    t('tab continuation: without a key of its own, the next one after it is blanked', without.next.trackingParams === '', nativeStringify(without));
+
+    // The key is the 64th token of the first and the 65th of the second.
+    const small = (content) => read({ x: { tvSurfaceContentRenderer: { content, trackingParams: 'tp-own' } } }).x.tvSurfaceContentRenderer;
+    const placeholders = [small([held(28)]), small([held(28), 'x'])];
+    t('tab placeholders: every token counts, the page itself is none',
+      placeholders.map((one) => one.trackingParams + '/' + one.content[0].trackingParams).join() === 'tp-own/,/', nativeStringify(placeholders));
+
+    const whole = answer({ tvSurfaceContentContinuation: { content: [held(2), 'say \\"'], trackingParams: 'tp-own' } });
+    const errors = [];
+    for (let end = whole.indexOf('"content"'); end < whole.length; end++) {
+      try {
+        P(whole.slice(0, end));
+        errors.push('none at ' + end);
+      } catch (e) {
+        if (e.name !== 'SyntaxError') errors.push(e.name + ' at ' + end);
+      }
+    }
+    t('tab continuation: cut short anywhere, it is refused as without us', P(whole).continuationContents.tvSurfaceContentContinuation.trackingParams === 'tp-own' && errors.length === 0, errors.slice(0, 3).join());
   }
 
   // --- PLAYER: ads, endcards, attestation, QR overlay ---
@@ -239,12 +281,11 @@ run(async () => {
   t('player: QR timelyActionRenderers removed', p.playerOverlays.playerOverlayRenderer.timelyActionRenderers === undefined);
   t('player: streamingData untouched', p.streamingData.formats[0].itag === 18);
   if (legacy) {
-    // videoDetails.title is a bare string field; the emoji walker only rewrites
-    // simpleText / sectionString / content / runs[].text, so it is left alone.
+    // A bare string field: the emoji walker rewrites only simpleText,
+    // sectionString, content and runs[].text.
     t('player: bare string fields left alone', p.videoDetails.title === 'Hello \uD83D\uDE00 world');
 
-    // Positive case: a runs[] title in a browse shelf must get sentinel-wrapped
-    // so emoji-font.js can find it.
+    // A runs[] title in a shelf gets the sentinels emoji-font.js looks for.
     const emojiShelf = {
       shelfRenderer: {
         title: { runs: [{ text: 'Music \uD83D\uDE00 mix' }] },
@@ -331,10 +372,7 @@ run(async () => {
     P('{"a":1,"b":2}', (k, v) => (typeof v === 'number' ? v * 2 : v)).a === 2);
 
   if (legacy) {
-    // Idempotency: running the emoji rewrite over its own output must be a
-    // no-op. The old splitIntoRuns bailed on already-wrapped text and the
-    // caller then stripped the sentinels, so a single pass was destructive and
-    // only an accidental second walk made it correct.
+    // The emoji rewrite run over its own output changes nothing.
     const mk = () => {
       const sh = {
         shelfRenderer: {
@@ -375,8 +413,7 @@ run(async () => {
       nativeStringify(twice).slice(0, 200));
     t('emoji rewrite is idempotent (3rd pass)', nativeStringify(twice) === nativeStringify(thrice));
 
-    // A title that ships the sentinels verbatim must not be able to forge an
-    // already-wrapped region: the forged chars are stripped before output.
+    // Sentinels in a title are stripped, so they cannot fake a wrapped region.
     const forged = {
       responseContext: { _pad: pad },
       contents: {
@@ -426,8 +463,7 @@ run(async () => {
     t('browse grid: ad and Shorts tile removed', grid.length === 1, 'got ' + grid.length + ' items');
   }
 
-  // The Library: its tabs carry a bare grid too, the first one in the page's
-  // own answer, one opened later in a continuation.
+  // The Library: a bare grid in each tab, the later tabs in a continuation.
   {
     const surface = () => ({
       content: {

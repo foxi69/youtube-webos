@@ -1,7 +1,7 @@
 /**
  * Start Page: opens Subscriptions, the Library or the History instead of Home
- * when the app starts. Only a plain start counts: a launch into a video, a
- * cast, a voice search or a relaunch is left alone. (From MickLesk's fork.)
+ * when the app starts. A launch into a video, a cast or a voice search, and a
+ * relaunch, are left alone. From MickLesk's fork.
  */
 import { configRead } from './config.js';
 import { extractLaunchParams } from './launch.js';
@@ -13,10 +13,9 @@ const BROWSE_IDS = {
   history: 'FEhistory'
 };
 const GIVE_UP_MS = 120000;
-// What the address carries on a launch that goes somewhere (handleLaunch):
-// a video, a playlist, a voice query, a search, a cast.
-// A parameter counts by being there, with a value or without ("?dialLaunch"),
-// as block-webos-cast.ts reads the cast ones.
+// What the address carries on a launch that goes somewhere (handleLaunch): a
+// video, a playlist, a voice query, a search, a cast. A parameter counts with a
+// value or without ("?dialLaunch").
 const LAUNCH_TARGET_RE = /[?&](?:[cv]|list|vq|va|launch|inApp|search_query|pairingCode|dialLaunch|cc2)(?:[=&]|$)/;
 
 /** Whether the address is Home with nothing to open on top of it. */

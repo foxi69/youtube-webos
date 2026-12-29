@@ -1,89 +1,82 @@
 // DeArrow's servers, limits and timings (src/dearrow).
 
-// Branding (titles, thumbnails, the random frame time): by the first four
-// characters of the SHA-256 of a video id, as SponsorBlock is asked, or by the
-// video id when only a random frame needs it (lookup.js). The thumbnail
-// server renders frames.
+// Branding (titles, thumbnails, the random frame's time): asked for by the
+// first four characters of the video id's SHA-256, or by the id when only a
+// random frame needs it (lookup.js). The thumbnail server renders frames.
 export const BRANDING_API = 'https://sponsor.ajay.app/api/branding';
 export const THUMBNAIL_API = 'https://dearrow-thumb.ajay.app/api/v1/getThumbnail';
 // A branding answer that takes longer is dropped (the original stays).
 export const FETCH_TIMEOUT_MS = 8000;
-// How long an answer is believed before the video is asked about again: one
-// with a title or a thumbnail for it, and one with neither (a new video often
-// gets its first within the day).
+// How long an answer is used before the video is asked about again: one with a
+// title or a thumbnail, and one with neither (a new video often gets its first
+// within the day).
 export const BELIEVED_MS = 3 * 24 * 60 * 60 * 1000;
 export const NOTHING_BELIEVED_MS = 12 * 60 * 60 * 1000;
-// Videos whose answer is at hand need no request: so many of a response are
-// decided at once, before YouTube draws it, the others a few at a time, as
-// putting the titles of a whole page in order in one go holds an old TV up.
+// Videos whose answer is at hand need no request: the first of a response are
+// decided at once, before YouTube draws it, the others a few at a time, as a
+// whole page in one go holds an old TV up.
 export const KNOWN_AT_ONCE = 20;
 export const KNOWN_STEP = 5;
 export const KNOWN_STEP_MS = 50;
 // Lookups at a time. The videos with a tile on screen go first and may take
-// them all; the rest of the page is looked up in the background on at most
-// BACKGROUND_SLOTS of them, so the others stay free for what scrolling brings
-// on screen.
+// them all; the rest of the page gets at most BACKGROUND_SLOTS of them.
 export const MAX_CONCURRENT = 4;
 export const BACKGROUND_SLOTS = 2;
-// A video still without an answer this long after its lookup started shows
-// its fallback frame (Start, Middle or End, or the random frame's stand-in)
-// meanwhile; a crowdsourced thumbnail replaces it when the answer brings one.
-// The server took 8 s right after a TV started the app.
+// A video still without an answer this long after its lookup started shows its
+// fallback frame meanwhile; a crowdsourced thumbnail in the answer replaces it.
 export const EARLY_FRAME_MS = 1500;
-// Copies drawn at a time (canvas and its encoding, on the page's own thread):
-// the bound the lookups' slots used to set before thumbnails left them.
+// Copies drawn at a time (canvas and its encoding, on the page's own thread).
 export const MAX_DRAWS = 4;
-// An image that neither loads nor fails by then counts as failed, so a stalled
-// download cannot keep its tile waiting for good.
+// An image that neither loads nor fails by then counts as failed, so its tile
+// does not wait for good.
 export const IMAGE_TIMEOUT_MS = 15000;
 
-// Videos (and thumbnail copies) remembered before everything is dropped and
-// the originals are put back: a session rarely sees this many.
+// Videos (and thumbnail copies) remembered before the originals are put back
+// and the older ones let go.
 export const CACHE_LIMIT = 1000;
+// Videos let go of then, remembered for a cached page gone back to: without a
+// limit, an app left open for days would gather them without end.
+export const FORGOTTEN_LIMIT = 5000;
 // How wide DeArrow's copies of thumbnails are drawn (16:9, never wider than the
-// source), following Max Thumbnail Quality so they match the tiles around
-// them: hqdefault's 480 while it is off, sddefault's 640 in Smooth (SD),
-// maxresdefault's 1280 in Original and Fast, which both reach it.
+// source): by Max Thumbnail Quality, so they match the tiles around them.
 export const COPY_WIDTHS = { off: 480, sd: 640, safe: 1280, eager: 1280 };
-// Where canvas has no toBlob (webOS 3 and 4) the copies are data URLs,
-// strings in the page's own memory: kept at hqdefault's size there.
+// Where canvas has no toBlob (webOS 3) the copies are data URLs in the page's
+// own memory, so they stay small.
 export const DATA_URL_WIDTH = 480;
-// How much the kept copies may weigh before everything starts over: JPEG
-// blobs (a 1280x720 frame is 100 to 200 KB), or data URL text on webOS 3 and
-// 4 (about 40 KB at 480 wide).
+// How much the kept copies may weigh before everything starts over: JPEG blobs,
+// or data URL text on webOS 3.
 export const BLOB_BUDGET = 48 * 1024 * 1024;
 export const DATA_URL_BUDGET = 4 * 1024 * 1024;
 
-// How long after a change the rendered tiles are brought in line, so a burst
-// of answers is one pass over the page.
+// How long after a change the rendered tiles are swept, so a burst of answers
+// is one pass over the page.
 export const SWEEP_DELAY = 300;
-// After an arrow key YouTube slides its rows for 0.3 s. That pass and the
-// drawing of a picture would stall the slide, so both wait until it is over,
-// but this long at most: a held key slides on and on.
+// After an arrow key YouTube slides its rows for 0.3 s. The sweep and the
+// drawing of a picture would stall that, so they wait until it is over, but
+// this long at most: a held key slides on and on.
 export const SLIDE_WAIT_MAX_MS = 1500;
-// The thumbnail server answers 204 until it has rendered a random frame, which
-// takes well over 5 s, and a picture the viewers chose can fail or time out:
-// asked for again after these delays.
+// The thumbnail server answers 204 until it has rendered a random frame, and a
+// crowdsourced picture can fail or time out: asked for again after these
+// delays.
 export const THUMB_RETRIES_MS = [10000, 30000];
-// The tiles of stored responses remembered per video (tiles.js): the last
-// ones; an older cached page may keep a DeArrow title until YouTube asks again.
+// The last tiles of stored responses remembered per video (tiles.js); an older
+// cached page may keep a DeArrow title until YouTube asks again.
 export const TILES_PER_VIDEO = 8;
 // The label of the DeArrow badge in a tile's metadata line: the sweep finds it
-// by this text and draws the logo over it. A fisheye, so even undrawn it
-// looks like the logo.
+// by this text and draws the logo over it. A fisheye, so it looks like the logo
+// until then.
 export const BADGE_MARK = '◉';
 
 // The bounded walk over a response that finds its video tiles.
 export const SCAN_MAX_NODES = 20000;
 export const SCAN_MAX_DEPTH = 24;
 
-// YouTube's own frames from the start, middle and end of every video, by the
-// Without a Crowdsourced Thumbnail value that picks each.
+// YouTube's own frames of every video, by the Without a Crowdsourced Thumbnail
+// value that picks each.
 export const AUTOGENERATED_FRAMES = { start: 'hq1', middle: 'hq2', end: 'hq3' };
-// A data: URL with the video id in it, which is how the sweep finds the tile
-// again (VIDEO_ID_RE). As a parameter of the media type, which every engine
-// skips; a #fragment after the data was part of the data to Chromium before
-// 72, which then could not decode it.
+// A data: URL with the video id in it, by which the sweep finds the tile again
+// (VIDEO_ID_RE). It is a parameter of the media type, which every engine skips:
+// Chromium before 72 takes a #fragment for data.
 export const dataUrlFor = (dataUrl, videoId) => dataUrl.replace(';base64,', ';videoID=' + videoId + ';base64,');
 // A transparent pixel for the Blank fallback.
 export const blankThumb = (videoId) =>
@@ -92,11 +85,10 @@ export const blankThumb = (videoId) =>
 // videoID parameter of DeArrow's own and of our data: URLs.
 export const VIDEO_ID_RE = /(?:\/vi(?:_webp)?\/|[?&;]videoID=)([\w-]{11})/;
 
-// The rendered tiles the sweep brings in line (sweep.js): the older tile, and
-// the lockup of the search results (webOS 25, 2026-11), whose thumbnail is an
-// <image> with the same background-image and whose title is one text node.
-// The badge goes on tileRenderers only (tiles.js), so the metadata and its
-// lines stay the older tile's.
+// The tiles the sweep brings in line (sweep.js): the older tile, and the
+// lockup, whose thumbnail is an <image> with the same background-image and
+// whose title is one text node. The badge goes on older tiles only (tiles.js),
+// so the metadata and its lines are theirs.
 export const SELECTORS = {
   TILE: 'ytlr-tile-renderer, yt-lockup-view-model',
   TILE_METADATA: 'ytlr-tile-metadata-renderer',
@@ -106,7 +98,7 @@ export const SELECTORS = {
 };
 
 // Every setting the feature reads: a change of any decides again what is on
-// screen (index.js; the badge alone only redraws).
+// screen (index.js).
 export const DEARROW_CONFIG_KEYS = [
   'enableDeArrow',
   'dearrowCrowdTitles',

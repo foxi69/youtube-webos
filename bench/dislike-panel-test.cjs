@@ -1,22 +1,19 @@
 /**
- * Return YouTube Dislike (src/return-dislike.js) in the description panel,
- * end to end in the bundle: what the factoid shows for each count, both panel
- * layouts, the cache, a failing server, video changes, YouTube re-rendering
- * or replacing the panel, the rows pushed down below a taller header, and the
- * remote's Up/Down/Enter inside the panel. dislike-timing-test covers the
- * slow first request, a rejected fetch, zero and Hungarian; module-behaviour-
- * test covers finding the panel by focus. This covers the rest.
+ * Return YouTube Dislike (src/return-dislike.js) in the description panel, end
+ * to end in the bundle: what the factoid shows for each count, both panel
+ * layouts, the cache, a failing server, video changes, YouTube re-rendering or
+ * replacing the panel, the rows pushed down below a taller header, and the
+ * remote's Up/Down/Enter inside the panel.
  *
  *   node bench/dislike-panel-test.cjs <bundle> [legacy|modern]
  *
- * The RYD API is faked per video id. jsdom has no IntersectionObserver;
- * Chrome 87 (webOS 22) does, so the modern run gets a stand-in the test
- * drives, and the legacy run (Chrome 38, none) injects without one.
+ * The RYD API is faked per video id. jsdom has no IntersectionObserver: the
+ * modern run (Chrome 87) gets a stand-in the test drives, the legacy one
+ * (Chrome 38, which has none) injects without it.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime, setting } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -27,12 +24,11 @@ const { t, run } = createReporter();
 stepTime();
 
 /**
- * The bundle on a watch page. `answer(id, n)` says what the API does with the
- * n-th request (from 1) for video `id`: a number of dislikes, { status },
- * { body }, or { later: a promise of the response }. Options: hl (YouTube's UI language), noCompact (an
- * Intl without compact notation, as webOS 3-5 have), fastRetry (the 1.2 s
- * retry steps run 10 times faster), visible (what the stand-in
- * IntersectionObserver first reports, modern only).
+ * The bundle on a watch page. `answer(id, n)` says what the API does with the n-th request (from 1) for
+ * video `id`: a number of dislikes, { status }, { body }, or { later: a promise of the response }.
+ * Options: hl (YouTube's UI language), noCompact (no compact notation and no Intl.Locale, as on webOS
+ * 3-5), fastRetry (the retries run 10 times faster), visible (what the stand-in IntersectionObserver
+ * first reports, modern only).
  */
 async function boot(answer, opts = {}) {
   const rydErrors = [];
@@ -52,10 +48,21 @@ async function boot(answer, opts = {}) {
   });
   const scrolled = [];
   win.Element.prototype.scrollIntoView = function () { scrolled.push(this); };
+  // How often the document is asked for the description.
+  let looks = 0;
+  const ask = win.document.querySelector;
+  win.document.querySelector = function (selector) {
+    if (selector === 'ytlr-structured-description-content-renderer') looks++;
+    return ask.call(this, selector);
+  };
   if (opts.hl) win.ytcfg = { get: (k) => (k === 'HL' ? opts.hl : undefined) };
+  // Number formats made for the count.
+  let formats = 0;
   if (opts.noCompact) {
+    win.Intl.Locale = undefined;
     const NF = win.Intl.NumberFormat;
     win.Intl.NumberFormat = function (lang, o) {
+      if (o && o.notation) formats++;
       const nf = new NF(lang, Object.assign({}, o, { notation: undefined }));
       return { format: (n) => nf.format(n), resolvedOptions: () => ({ locale: lang }) };
     };
@@ -101,6 +108,8 @@ async function boot(answer, opts = {}) {
   return {
     win, errors, rydErrors, requests, asked, scrolled, ios,
     setSkew: (ms) => { skew = ms; },
+    looks: () => looks,
+    formats: () => formats,
     ryd: () => win.returnYouTubeDislike
   };
 }
@@ -112,8 +121,8 @@ async function go(win, hash) {
 
 /**
  * A description panel as YouTube builds it: the header row with the stats
- * factoids, then rows of menu items in wrappers, inside a virtual list whose
- * rows carry the height YouTube measured.
+ * factoids, then rows of menu items, in a virtual list whose rows carry the
+ * height YouTube measured.
  */
 function openPanel(win, opts = {}) {
   const d = win.document;
@@ -131,7 +140,7 @@ function openPanel(win, opts = {}) {
       value: 'ytLrVideoDescriptionHeaderRendererValue', label: 'ytLrVideoDescriptionHeaderRendererLabel'
     };
   const panel = el('ytlr-structured-description-content-renderer');
-  const list = el('yt-virtual-list');
+  const list = el('yt-virtual-list', null, opts.listId ? { id: opts.listId } : {});
   const box = el('div');
   const header = el('div');
   header.style.height = opts.rowHeight === undefined ? '100px' : opts.rowHeight;
@@ -172,8 +181,7 @@ function openPanel(win, opts = {}) {
     w.appendChild(item); row.appendChild(w); box.appendChild(row);
     items.push(item);
   }
-  // Chapters: a dynamic list of chapter items; the outer menuitem holds an
-  // inner one and is not an item of its own.
+  // Chapters: a dynamic list; its outer menuitem is not an item of its own.
   const row = el('div');
   row.style.height = '80px';
   const dyn = el('yt-dynamic-virtual-list');
@@ -193,12 +201,29 @@ function openPanel(win, opts = {}) {
 }
 
 const factoidEl = (win) => win.document.getElementById('ryd-dislike-factoid');
+// The stats laid out for a count: the class, and what the bundle's sheet makes of it.
+const laidOut = (win, p) => {
+  const css = win.getComputedStyle(p.container);
+  return p.container.classList.contains('ryd-ready') && css.display === 'flex' && css.justifyContent === 'center' && css.flexWrap === 'wrap';
+};
 const shown = (win, cls) => {
   const f = factoidEl(win);
   const v = f && f.querySelector('.' + (cls || 'ytLrVideoDescriptionHeaderRendererValue'));
   return v ? v.textContent : null;
 };
 const shiftCss = (win) => (win.document.getElementById('ryd-shift-style') || {}).textContent;
+// Whether the shift's rule picks every row but the header, and nothing else in the page.
+const movesTheRest = (win, p) => {
+  const css = shiftCss(win) || 'none {';
+  const moved = [...win.document.querySelectorAll(css.slice(0, css.indexOf('{')))];
+  const rest = [...p.box.children].filter((r) => r !== p.header);
+  return rest.length === 4 && moved.length === 4 && rest.every((r) => moved.indexOf(r) !== -1);
+};
+// The rule is there, and picks nothing in the page.
+const movesNothing = (win) => {
+  const css = shiftCss(win);
+  return css.indexOf('{') > 0 && !win.document.querySelectorAll(css.slice(0, css.indexOf('{'))).length;
+};
 
 function key(win, target, name, code) {
   // false: the press was taken
@@ -224,16 +249,18 @@ run(async () => {
       shown(win) === '4.3K' && fe.querySelector('.ytLrVideoDescriptionHeaderRendererLabel').textContent === 'Dislikes'
       && fe.getAttribute('aria-label') === '4.3K Dislikes' && fe.getAttribute('idomkey') === 'factoid-ryd',
       fe && fe.outerHTML);
-    t(n('stats row gets the ryd-ready layout and the stylesheet is in'),
-      p.container.classList.contains('ryd-ready') && !!win.document.getElementById('ryd-persistent-styles'));
+    t(n('stats row gets the ryd-ready layout'), laidOut(win, p), p.container.className + ' ' + win.getComputedStyle(p.container).display);
     t(n('the one request asks for this video'), b.requests.join() === 'vidAAAAAAAA', b.requests.join());
 
     // The header grew from 100 px to 160 px: every other row moves down 60 px.
     t(n('rows below a taller header are pushed down by the difference'),
       /margin-top: 60px/.test(shiftCss(win)) && p.list.hasAttribute('data-ryd-shift')
       && p.header.hasAttribute('data-ryd-header')
-      && [...p.box.children].filter((r) => r.hasAttribute('data-ryd-header')).length === 1,
+      && [...p.box.children].filter((r) => r.hasAttribute('data-ryd-header')).length === 1
+      && movesTheRest(win, p),
       shiftCss(win));
+    t(n('the rule for them goes by an id on the list: webOS 3 and 4 style the whole page anew for one without'),
+      p.list.id === 'ryd-shift-list' && shiftCss(win).indexOf('yt-virtual-list#ryd-shift-list[') === 0, shiftCss(win));
 
     // YouTube re-renders the stats row, dropping our factoid: it comes back.
     p.container.removeChild(factoidEl(win));
@@ -311,6 +338,9 @@ run(async () => {
     t(n('a reopened panel is found again and gets its own factoid'),
       b.ryd().panelElement === p2.panel && p2.container.contains(factoidEl(win)) && shown(win) === '4.3K',
       String(shown(win)));
+    t(n('the shift and its id go over to the new list'),
+      movesTheRest(win, p2) && p2.list.id === 'ryd-shift-list' && !p.list.hasAttribute('id') && !p.list.hasAttribute('data-ryd-shift'),
+      p.list.id + ' ' + p2.list.id);
     t(n('no RYD errors, no console errors'), !b.errors.length && !b.rydErrors.length,
       b.errors.concat(b.rydErrors).join(' | '));
 
@@ -322,9 +352,9 @@ run(async () => {
 
     // ---- Leaving the watch page ----
     await go(win, '#/browse');
-    t(n('leaving the watch page removes the factoid, the styles and the shift'),
-      !factoidEl(win) && !win.document.getElementById('ryd-persistent-styles')
-      && !shiftCss(win) && !p2.list.hasAttribute('data-ryd-shift') && b.ryd() === null,
+    t(n('leaving the watch page removes the factoid, its layout and the shift'),
+      !factoidEl(win) && !p2.container.classList.contains('ryd-ready') && win.getComputedStyle(p2.container).display !== 'flex'
+      && movesNothing(win) && !p2.list.hasAttribute('data-ryd-shift') && !p2.list.hasAttribute('id') && b.ryd() === null,
       String(shiftCss(win)));
     t(n('after leaving, the panel\'s keys are left alone'), key(win, p2.items[0], 'ArrowDown', 40) === true);
     await go(win, '#/watch?v=vidAAAAAAAA');
@@ -335,8 +365,7 @@ run(async () => {
 
   // ---- What the factoid says for each count (English) ----
   {
-    // As YouTube writes the likes beside it: cut, never rounded, one decimal
-    // below 10 only (49,781,834 views are "49M" in an answer of 2026-12).
+    // As YouTube writes the likes: cut, not rounded, one decimal only below 10.
     const table = [[0, '0'], [999, '999'], [1000, '1K'], [1099, '1K'], [2300, '2.3K'], [4360, '4.3K'], [9999, '9.9K'], [12860, '12K'],
       [999999, '999K'], [1000000, '1M'], [1960000, '1.9M'], [49781834, '49M'], [999999999, '999M'], [1290000000, '1.2B'], [12900000000, '12B']];
     const byId = {};
@@ -512,6 +541,38 @@ run(async () => {
   {
     const b = await boot(() => 12);
     const { win } = b;
+    const p = openPanel(win, { listId: 'theirs' });
+    await wait(700);
+    t(n('a list with an id of YouTube\'s own keeps it, and its rows are moved the same'),
+      p.list.id === 'theirs' && /margin-top: 60px/.test(shiftCss(win)) && movesTheRest(win, p), p.list.id + ' ' + shiftCss(win));
+    await go(win, '#/browse');
+    t(n('it still has it when the shift is gone'),
+      p.list.id === 'theirs' && movesNothing(win) && !p.list.hasAttribute('data-ryd-shift'), p.list.id);
+  }
+  {
+    // The rule of one description stays for the next.
+    const b = await boot(() => 12);
+    const { win } = b;
+    const next = async (opts) => {
+      const p = openPanel(win, opts);
+      p.items[0].focus();
+      await wait(700);
+      return p;
+    };
+    const p = await next();
+    t(n('precondition: rows moved down by 60 px'), /margin-top: 60px/.test(shiftCss(win)) && movesTheRest(win, p), shiftCss(win));
+    p.panel.remove();
+    const p2 = await next({ realHeight: 130 });
+    t(n('a description whose header grew by less: its rows move by that much'),
+      /margin-top: 30px/.test(shiftCss(win)) && movesTheRest(win, p2), shiftCss(win));
+    p2.panel.remove();
+    const p3 = await next({ realHeight: 100 });
+    t(n('one whose header did not grow: its rows stay'),
+      b.ryd().panelElement === p3.panel && p3.container.contains(factoidEl(win)) && shiftCss(win) === '', shiftCss(win));
+  }
+  {
+    const b = await boot(() => 12);
+    const { win } = b;
     const p = openPanel(win, { likesByLabel: true, rowHeight: '0px' });
     await wait(700);
     const fe = factoidEl(win);
@@ -568,8 +629,7 @@ run(async () => {
       && shown(b.win).replace(/\s/g, ' ') === '4,3 k', fe && fe.textContent);
   }
   {
-    // The units are the language's own (ten thousands in Japanese, hundred
-    // thousands in Hindi, none below a million in German), cut the same way.
+    // The units are the language's own, cut the same way.
     const table = [['hu', 9, '9'], ['hu', 4360, '4,3 E'], ['hu', 12860, '12 E'], ['hu', 999999, '999 E'], ['fr', 1960000, '1,9 M'], ['ja', 4360, '4360'],
       ['ja', 12860, '1.2万'], ['ja', 49781834, '4978万'], ['hi', 199999, '1.9 लाख'], ['de', 12860, '12.860'], ['de', 1960000, '1,9 Mio.']];
     const id = (i) => 'lng' + String(i).padStart(8, '0');
@@ -590,7 +650,8 @@ run(async () => {
     const b = await boot(() => 4321, { hl: 'fr', noCompact: true });
     openPanel(b.win);
     await wait(700);
-    t(n('no compact number format (webOS 3-5): 4.3K in French too'), shown(b.win) === '4.3K', String(shown(b.win)));
+    t(n('no compact number format (webOS 3-5): 4.3K in French too, and none made to find that out'),
+      shown(b.win) === '4.3K' && b.formats() === 0, shown(b.win) + ' ' + b.formats());
   }
   {
     const b = await boot(() => 4321, { hl: 'ja' });
@@ -671,5 +732,87 @@ run(async () => {
     key(win, p.items[0], 'ArrowDown', 40);
     t(n('switched off: no request and no factoid'), !b.requests.length && !factoidEl(win), b.requests.join());
     t(n('switched off: Down in the panel still moves the focus'), win.document.activeElement === p.items[1]);
+    t(n('switched off: the stats stand as YouTube put them'), b.ryd().panelElement === p.panel && !p.container.classList.contains('ryd-ready'));
+    p.panel.parentNode.removeChild(p.panel);
+    const p2 = openPanel(win);
+    p2.items[0].focus();
+    await wait(10);
+    key(win, p2.items[0], 'ArrowDown', 40);
+    t(n('switched off: a new panel is found by its focus'), b.ryd().panelElement === p2.panel && win.document.activeElement === p2.items[1]);
+  }
+
+  // ---- A video whose description stays closed ----
+  {
+    const on = await boot(() => 5);
+    await wait(11000);
+    t(n('closed: looked for every 500 ms for 10 s'), on.looks() === 21, on.looks());
+    const off = await boot(() => 5, { config: { enableReturnYouTubeDislike: false } });
+    await wait(11000);
+    t(n('closed, switched off: looked for once'), off.ryd() !== null && off.looks() === 1, off.looks());
+  }
+
+  // ---- No stylesheet comes, goes or changes with a video or a description ----
+  // Each one makes the engine look through all its styles.
+  for (const count of [true, false]) {
+    const b = await boot(() => 5, { config: { enableReturnYouTubeDislike: count } });
+    const { win } = b;
+    const says = count ? '5' : null;
+    // The stylesheets put in (+), taken out (-) and written (=) since the last call.
+    // Not the comments fix's own: with no sheet of YouTube's here it goes on looking.
+    let seen = '';
+    const note = (records) => {
+      for (const r of records) {
+        if (r.target.nodeName === 'STYLE' && r.target.id !== 'foxtended-comments-close-fix') seen += '=' + r.target.id;
+        for (const e of r.addedNodes) if (e.nodeName === 'STYLE') seen += '+' + e.id;
+        for (const e of r.removedNodes) if (e.nodeName === 'STYLE') seen += '-' + e.id;
+      }
+    };
+    const watch = new win.MutationObserver(note);
+    watch.observe(win.document.documentElement, { childList: true, subtree: true });
+    const moved = () => {
+      note(watch.takeRecords());
+      const now = seen;
+      seen = '';
+      return now;
+    };
+    const m = (x) => n(`count ${count ? 'on' : 'off'}: ${x}`);
+    const own = win.document.head.appendChild(win.document.createElement('style'));
+    own.textContent = 'x { top: 0; }';
+    await wait(1);
+    own.remove();
+    const control = moved();
+    t(m('precondition: a stylesheet put in, written and taken out is seen'), control === '+=-', control);
+    await go(win, '#/watch?v=vidBBBBBBBB');
+    const video = moved();
+    t(m('the next video brings and takes no stylesheet'), b.ryd().videoID === 'vidBBBBBBBB' && video === '', video);
+    const p = openPanel(win);
+    p.items[0].focus();
+    await wait(700);
+    // The one that moves the rows under a taller header comes with the first count.
+    const first = moved();
+    t(m('its description brings none for the stats'), shown(win) === says && laidOut(win, p) === count && first === (count ? '+ryd-shift-style=ryd-shift-style' : ''), first);
+    p.panel.parentNode.removeChild(p.panel);
+    await go(win, '#/watch?v=vidCCCCCCCC');
+    const p2 = openPanel(win);
+    p2.items[0].focus();
+    await wait(700);
+    const next = moved();
+    t(m('nor does the video after it, nor its description'),
+      b.ryd().panelElement === p2.panel && shown(win) === says && laidOut(win, p2) === count && (!count || movesTheRest(win, p2)) && next === '', next);
+    await go(win, '#/browse');
+    const left = moved();
+    t(m('nor does leaving the watch page'), b.ryd() === null && left === '', left);
+  }
+
+  // ---- Switched off with the description open ----
+  {
+    const b = await boot(() => 5);
+    const p = openPanel(b.win);
+    await wait(700);
+    t(n('precondition: the count is in the open panel'), shown(b.win) === '5');
+    setting(b.win, 'enableReturnYouTubeDislike').set(false);
+    t(n('switched off in the open panel: the factoid goes, the layout of the stats stays'),
+      !factoidEl(b.win) && laidOut(b.win, p) && b.ryd().enableDislikes === false);
+    t(n('...and its rows are back'), movesNothing(b.win));
   }
 });

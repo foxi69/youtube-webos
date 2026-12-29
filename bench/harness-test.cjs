@@ -21,15 +21,12 @@ function child(body) {
 }
 
 run(async () => {
-  // The environment: the Chrome 38 one takes fetch and Reflect away, the
-  // Chrome 87 one Array#at; `environment: false` leaves jsdom's own.
+  // The environment of each run, and jsdom's own with `environment: false`.
   const legacy = page({});
   t('legacy: the Chrome 38 environment has no Reflect', typeof legacy.win.Reflect === 'undefined',
     typeof legacy.win.Reflect);
   t('legacy: what was removed is listed', legacy.removed.length > 0, legacy.removed.length);
-  t('legacy: Element#remove is put back', typeof legacy.win.Element.prototype.remove === 'function');
-  const bare = page({ restoreRemove: false });
-  t('restoreRemove: false leaves Element#remove away', typeof bare.win.Element.prototype.remove !== 'function');
+  t('legacy: Element#remove stays, as every TV has it', typeof legacy.win.Element.prototype.remove === 'function');
   const modern = page({ modern: true });
   t('modern: the Chrome 87 environment has no Array#at', typeof modern.win.Array.prototype.at === 'undefined');
   t('modern: Reflect stays', typeof modern.win.Reflect === 'object');

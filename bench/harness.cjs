@@ -1,6 +1,6 @@
 /**
- * What the bench tests share: the PASS/FAIL reporter, the jsdom page the
- * bundle runs in, fake XMLHttpRequests, a key press and the waits.
+ * What the bench tests share: the PASS/FAIL reporter, the jsdom page the bundle runs in,
+ * fake XMLHttpRequests, a key press and the waits.
  *
  * HOW TO WRITE A NEW TEST
  *
@@ -21,29 +21,21 @@
  *     t('no errors', errors.length === 0, errors[0]);
  *   });
  *
- * - t(name, ok, extra) prints `PASS name` or `FAIL name` with `extra` on the
- *   line under it; run() prints "N passed, M failed" at the end and exits 1
- *   on a failure (or when the test itself throws). bench/ci.sh shows a test's
- *   last line, and on a failure its FAIL lines with the line under each: so
- *   keep these formats, and put what was seen instead in `extra`.
- * - bootPage() reads the bundle and the kind of TV from the command line
- *   (<bundle> [legacy|modern]) unless `code` and `modern` are given. It is
- *   the same bundle in both: a legacy run has a webOS 3 user agent and the
- *   Chrome 38 environment of chrome38-env.cjs, a modern one webOS 23 and
- *   the Chrome 87 environment.
- *   What the page needs before the bundle runs goes in `setup` (before the
- *   environment takes the newer APIs away) or `beforeEval` (after it, e.g. a
- *   fetch of the test's own in a legacy run).
- * - A setting is worked through setting(win, key) (below), by its key in
- *   config.js, so a test does not depend on the words on the screen.
- * - Nothing here is required: a test with a setup of its own can use only
- *   the reporter, or only the pieces (silentXHR, trustedKey, wait, until).
- * - Add the test to bench/ci.sh: `run my-feature-test "$B" legacy`, and its
- *   name to the list run in a modern run.
+ * - t(name, ok, extra) prints `PASS name` or `FAIL name` with `extra` on the line under it;
+ *   run() prints "N passed, M failed" at the end and exits 1 on a failure. bench/ci.sh reads
+ *   these lines: keep their format, and put what was seen instead in `extra`.
+ * - bootPage() reads the bundle and the kind of TV from the command line (<bundle>
+ *   [legacy|modern]) unless `code` and `modern` are given: legacy is webOS 3 in Chrome 38,
+ *   modern webOS 23 in Chrome 87. What the page needs before the bundle runs goes in `setup`
+ *   (before the environment takes the newer APIs away) or `beforeEval` (after it).
+ * - setting(win, key) works a setting by its key in config.js, so a test does not depend on
+ *   the words on the screen.
+ * - Add the test to bench/ci.sh: `run my-feature-test "$B" legacy`, and its name to the list
+ *   run in a modern run.
  *
- * The bundle is read with fs.readFileSync, which the coverage run patches
- * (bench/coverage-preload.cjs), and the page is jsdom's JSDOM as it is when
- * bootPage() is called, which bench/late-injection-preload.cjs replaces.
+ * The bundle is read with fs.readFileSync, which bench/coverage-preload.cjs patches, and the
+ * page is jsdom's JSDOM as it is when bootPage() is called, which
+ * bench/late-injection-preload.cjs replaces.
  */
 const fs = require('fs');
 const path = require('path');
@@ -69,19 +61,14 @@ const DEFAULT_URL = 'https://www.youtube.com/tv';
  *   done();                   // "\nN passed, M failed", exit code 1 on a failure
  *
  * opts.prefix: put before every name ("legacy: name").
- * opts.summary(pass, fail): the last line, for a test whose summary reads
- * otherwise ("all 9 cases passed"); "N passed, M failed" by default.
- * `extra` is printed for a failure unless it is undefined, null, false or ''
- * (so `threw && threw.message` prints nothing when nothing threw, and a
- * count of 0 is printed).
+ * opts.summary(pass, fail): the last line; "N passed, M failed" by default.
+ * `extra` is printed for a failure unless it is undefined, null, false or ''.
  *
- * run(main) awaits main(), then done(); a throw or rejection is reported as
- * "FAIL harness: <stack>" with exit code 1.
- * counts() gives { pass, fail }.
+ * run(main) awaits main(), then done(); a throw or rejection is reported as "FAIL
+ * harness: <stack>" with exit code 1. counts() gives { pass, fail }.
  *
- * A test that ends without done() fails: a promise it awaits that never
- * settles leaves node with nothing to do, and it would exit with 0, the
- * checks after it never run.
+ * A test that ends without done() fails: at a promise that never settles node
+ * would exit with 0.
  */
 function createReporter(opts = {}) {
   const prefix = opts.prefix ? opts.prefix + ': ' : '';
@@ -126,9 +113,8 @@ function createReporter(opts = {}) {
 /* ------------------------------------------------------------------ */
 
 /**
- * `node bench/x-test.cjs <bundle> [legacy|modern]` as bench/ci.sh runs the
- * tests: { bundlePath, modern, flavor } with flavor 'legacy' or 'modern'.
- * Without a path, the bundle of the last build.
+ * { bundlePath, modern, flavor } of a test's command line (bench/ci.sh), flavor
+ * 'legacy' or 'modern'. Without a path, the last build's bundle.
  */
 function flavorFromArgs(argv = process.argv) {
   const modern = argv[3] === 'modern';
@@ -251,21 +237,12 @@ function manualFrames(time) {
 /**
  * The user agent and the environment of a build: webOS 23 in Chrome 87
  * (modern) or webOS 3 in Chrome 38 (legacy), as chrome38-env.cjs makes them.
- * opts.userAgent: another user agent; opts.restoreRemove (true by default):
- * put Element#remove back, which Chrome 23 has and the Chrome 38 environment
- * takes away all the same. Returns the names of what the legacy environment
- * removed.
+ * opts.userAgent: another user agent. Returns the names of what the legacy
+ * environment removed.
  */
 function applyEnvironment(win, modern, opts = {}) {
   if (opts.userAgent !== false) setUserAgent(win, opts.userAgent || (modern ? UA.webos23 : UA.webos3));
-  const removed = modern ? (applyChrome87Downgrade(win), []) : applyChrome38Downgrade(win);
-  if (opts.restoreRemove !== false) restoreRemove(win);
-  return removed;
-}
-
-/** Element#remove, as Chrome 23 and newer have it. */
-function restoreRemove(win) {
-  win.Element.prototype.remove = function remove() { if (this.parentNode) this.parentNode.removeChild(this); };
+  return modern ? (applyChrome87Downgrade(win), []) : applyChrome38Downgrade(win);
 }
 
 /**
@@ -292,11 +269,10 @@ function restoreRemove(win) {
  *  4. localStorage: `config` as 'foxtended-configuration' (JSON), `storage`
  *     ({ key: string }) as it is.
  *  5. `setup(win)`: anything else before the environment is applied.
- *  6. the environment of the run (applyEnvironment; `restoreRemove`).
+ *  6. the environment of the run (applyEnvironment).
  *     In a legacy run this takes fetch, Reflect, Proxy and more away.
- *     `environment: false` leaves jsdom as it is (no API taken away, and
- *     Element#remove untouched), for a test of something the environment
- *     would remove.
+ *     `environment: false` leaves jsdom as it is (no API taken away), for a
+ *     test of something the environment would remove.
  *  7. `fetch`: 'pending' (never answers) or a function, set after the
  *     environment, so it is the TV's own fetch in both runs. Left out,
  *     a legacy run uses the polyfill over XMLHttpRequest.
@@ -381,7 +357,7 @@ function bootPage(opts = {}) {
 
   // 6. the environment
   const removed = opts.environment === false ? [] :
-    applyEnvironment(win, modern, { userAgent: false, restoreRemove: opts.restoreRemove });
+    applyEnvironment(win, modern, { userAgent: false });
 
   // 7. fetch
   if (opts.fetch === 'pending') win.fetch = () => new Promise(() => { });
@@ -408,14 +384,14 @@ function bootPage(opts = {}) {
 
 /**
  * A key of the remote, as a trusted event (the app ignores untrusted ones):
- * `code` is the keyCode (404 green, 461 back, 13 OK, 37-40 the arrows).
- * target: document.body by default; type: 'keydown' by default; init: more
- * for the KeyboardEvent ({ repeat: true, key: 'a', ctrlKey: true }),
- * init.props, own properties set on the event before it is sent
- * ({ __foxtendedSynthetic: true } for a key the app made itself), and
- * init.isTrusted, another value for the flag (undefined: a press on Chrome 38,
- * which has none). Returns the event: its defaultPrevented says whether the
- * app took the press.
+ * `code` is the keyCode (404 green, 461 back, 13 OK, 37-40 the arrows),
+ * `target` document.body by default. Returns the event: its defaultPrevented
+ * says whether the app took the press.
+ * init: more for the KeyboardEvent ({ repeat: true, key: 'a', ctrlKey: true }).
+ * init.props: own properties set on the event ({ __foxtendedSynthetic: true }
+ * for a key the app made itself).
+ * init.isTrusted: another value for the flag (undefined: a press on Chrome 38,
+ * which has none).
  */
 function trustedKey(win, code, target, type = 'keydown', init) {
   const options = Object.assign({ bubbles: true, cancelable: true }, init);
@@ -429,8 +405,7 @@ function trustedKey(win, code, target, type = 'keydown', init) {
   if (props) {
     for (const name of Object.keys(props)) Object.defineProperty(event, name, { value: props[name], configurable: true });
   }
-  // No target given: the page's body. A target that was looked for and is
-  // missing (null) throws, so a test does not carry on with a press nothing took.
+  // No target: the page's body. One looked for and missing (null) throws.
   const where = target === undefined ? win.document.body : target;
   if (hasTrusted) dispatchTrusted(where, event, trusted);
   else dispatchTrusted(where, event);
@@ -440,10 +415,8 @@ function trustedKey(win, code, target, type = 'keydown', init) {
 let stepped = false;
 
 /**
- * From here on time moves only in wait() and until(), for the test and every
- * page booted after: no wait takes real time, and a slow machine changes
- * nothing. Call it once, before the first bootPage(). `now`: the time it starts
- * at, for a test that counts days.
+ * From here on time moves only in wait() and until(), for the test and later
+ * pages. Call it once, before the first bootPage(). `now`: the start time.
  */
 function stepTime(now = Date.now()) {
   stepped = true;
@@ -465,10 +438,7 @@ async function step(ms) {
 /** Resolves after `ms` (node's timer, not the page's; with stepTime(), once the clock has moved that far). */
 const wait = (ms) => (stepped ? step(ms) : new Promise((resolve) => setTimeout(resolve, ms)));
 
-/**
- * Polls cond() every `step` ms: resolves true as soon as it is truthy, false
- * after `timeout` ms.
- */
+/** Polls cond() every `step` ms: resolves true, or false after `timeout` ms. */
 function until(cond, timeout = 3000, step = 10) {
   const end = Date.now() + timeout;
   const poll = () => (cond() ? Promise.resolve(true) :
@@ -640,7 +610,6 @@ module.exports = {
   routedXHR,
   manualFrames,
   applyEnvironment,
-  restoreRemove,
   bootPage,
   trustedKey,
   stepTime,

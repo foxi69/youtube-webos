@@ -28,9 +28,9 @@ const cachedWebOSVersion = getWebOSVersion();
 
 // --- CONSTANTS & CONFIGURATION ---
 
-// TELEMETRY_REGEX is derived from this list. '/api/stats/watchtime' and
-// '/api/stats/playback' are deliberately absent: they register the view against
-// the creator and leak nothing the player has not already sent.
+// The request paths that are blocked (TELEMETRY_REGEX). '/api/stats/watchtime'
+// and '/api/stats/playback' are left out on purpose: they count the view for
+// the creator.
 const BLOCKED_TELEMETRY_PATHS = [
   '/youtubei/v1/log_event',
   '/ptracking',
@@ -48,11 +48,10 @@ const UI_STRINGS = {
   SHORTS_TITLE: 'Shorts'
 };
 
-// The shelves removed by their title, on any page. The TV sends the title in
-// the account's language (NicholasBly/youtube-webos#101); English and Hungarian
-// are confirmed. Compared trimmed and lower-cased. In any language, the Most
-// relevant one is told by its place on Subscriptions (leadShelfOf), the live
-// games by their tiles on Home and Gaming (isLiveGamesShelf).
+// The shelves removed by their title, compared trimmed and lower-cased; the TV
+// sends it in the account's language. In any language, Most relevant is told by
+// its place on Subscriptions (leadShelfOf) and the live games by their tiles on
+// Home and Gaming (isLiveGamesShelf).
 const SHELF_TITLES = {
   TOP_LIVE_GAMES: new Set(['top live games', 'népszerű élő játékok']),
   MOST_RELEVANT: new Set(['most relevant', 'legrelevánsabb'])
@@ -116,8 +115,8 @@ const CONFIG_KEYS = {
 // A video counts as watched from this much of its red progress bar.
 const WATCHED_PERCENT = 90;
 
-// Search, Uploaded: how many days old a video is too old for the choice. One is
-// "1 hour ago" until it is 2 hours old, "7 days ago" until 8.
+// Search, Uploaded: the age in days that is too old for the choice ("1 hour
+// ago" lasts until 2 hours, "7 days ago" until 8 days).
 const SEARCH_TOO_OLD = new Map([['hour', 2 / 24], ['today', 1], ['week', 8], ['month', 30], ['year', 365]]);
 
 // One emoji character: the symbols below in the BMP, or any astral character
@@ -127,96 +126,94 @@ const EMOJI_CHAR_RE = /[©®‼⁉™ℹ↔-↙↩↪⌚⌛⌨⏏⏩-⏳⏸-⏺�
 // character (the subdivision flags).
 const EMOJI_MODIFIER = '(?:\\uFE0F|\\uD83C[\\uDFFB-\\uDFFF]|\\uDB40[\\uDC20-\\uDC7F])';
 const EMOJI_CHAR = `(?:${EMOJI_CHAR_RE.source})`;
-// One emoji as twemoji draws it, the unit that is wrapped: a flag (two
-// regional indicators), a keycap, or a character with its modifiers and the
-// characters zero-width-joined to it. Wrapped one code point at a time, a
-// thumbs-up and its skin tone, or a family, came apart into several images,
-// and a keycap (#️⃣) was not wrapped at all. (From mirijanristic's fork.)
+// One emoji as twemoji draws it, wrapped as a whole: a flag (two regional
+// indicators), a keycap, or a character with its modifiers and the characters
+// zero-width-joined to it. From mirijanristic's fork.
 const EMOJI_RE = new RegExp(
   '\\uD83C[\\uDDE6-\\uDDFF]\\uD83C[\\uDDE6-\\uDDFF]|[#*0-9]\\uFE0F?\\u20E3|' +
   `${EMOJI_CHAR}${EMOJI_MODIFIER}*(?:\\u200D${EMOJI_CHAR}${EMOJI_MODIFIER}*)*`
 );
 const EMOJI_RE_CAP = new RegExp(`(${EMOJI_RE.source})`, 'g');
 const EMOJI_RE_GLOBAL = new RegExp(EMOJI_RE.source, 'g');
-// Includes our own sentinels: a title that ships \u200B/\u200C verbatim could
-// otherwise forge an "already wrapped" region that emoji-font.js then treats
-// as its own output. Stripping first also makes processEmojiString idempotent.
+// Stripped from a text first. \u200B and \u200C are the app's own marks around
+// an emoji: a title that comes with them would look wrapped to emoji-font.js.
 const CLEAN_TEXT_RE = /[\u200B\u200C\u2060\uFEFF]/g;
-// Single-scan gate for "does this string need any emoji work at all" - most
-// YouTube titles are plain text and reject here. Every emoji holds an emoji
-// character or the keycap mark.
-// The class and the surrogate pair of EMOJI_CHAR_RE, then the rest: built
-// from its source, so the alternatives cannot be one class.
+// Whether a text needs any emoji work, in one scan: most titles are plain text.
+// Built from the source of EMOJI_CHAR_RE, so the alternatives cannot be one
+// class.
 // eslint-disable-next-line regexp/prefer-character-class
 const NEEDS_TEXT_WORK_RE = new RegExp(EMOJI_CHAR_RE.source + '|\\u20E3|[\\u200B\\u200C\\u2060\\uFEFF]');
 // A sentinel to strip or an emoji to wrap, in one scan (wrapAttributedContent).
 const ATTRIBUTED_WORK_RE = new RegExp(`[\\u200B\\u200C\\u2060\\uFEFF]|(${EMOJI_RE.source})`, 'g');
-// An emoji or a sentinel written as a JSON escape (😀): the code
-// points of EMOJI_CHAR_RE and CLEAN_TEXT_RE and the keycap mark (U+00A9,
-// U+00AE, U+2000 to U+32FF, the surrogates, U+FEFF), loosely. An escaped
-// ASCII character (& in a URL) does not match.
+// An emoji or a sentinel written as a JSON escape (\ud83d\ude00), in loose
+// ranges. An escaped ASCII character (\u0026 in a URL) does not match.
 const ESCAPED_EMOJI_RE = /\\u(?:00[aA][9eE]|2[0-9a-fA-F]{3}|3[0-2][0-9a-fA-F]{2}|[dD][89abAB][0-9a-fA-F]{2}|[fF][eE][fF][fF])/;
 
-// Asked of a whole response before NEEDS_TEXT_WORK_RE, a quarter of its time:
-// (c), (R) and all from U+2000 on, but for the dashes, quotes, bullet and
-// ellipsis that most responses hold.
-const MAYBE_EMOJI_RE = /[\u00A9\u00AE\u2000-\u2012\u2015-\u2017\u201A\u201B\u201E-\u2021\u2023-\u2025\u2027-\uFFFF]/;
+// A quick look for the first emoji of a response, before NEEDS_TEXT_WORK_RE: all that
+// one can begin with, in few ranges, but none of the characters responses are full of
+// (quotes, dashes, the euro sign, YouTube's marks around a name, the letters of China,
+// Japan and Korea).
+const MAYBE_EMOJI_RE = /[\u20E3\u00A9\u00AE\u200B\u200C\u203C-\u2060\u2122-\u2B55\u3030\u303D\u3297\u3299\uD83C-\uDBFF\uFEFF]/;
 
 /**
- * Whether the JSON text can hold anything the emoji walk would change: one
- * native scan of the text, so the walk over every item of a response (the
- * most expensive pass on webOS 3 and 4) is skipped for the ones without.
+ * Whether the JSON text can hold anything the emoji walk would change: one scan
+ * of the text saves the walk over every item of a response.
  */
 function mayNeedEmojiWork(text) {
-  return (MAYBE_EMOJI_RE.test(text) && NEEDS_TEXT_WORK_RE.test(text)) ||
+  const first = text.search(MAYBE_EMOJI_RE);
+  return (first !== -1 && NEEDS_TEXT_WORK_RE.test(text.slice(first))) ||
     (text.indexOf('\\u') !== -1 && ESCAPED_EMOJI_RE.test(text));
 }
 
-// A trackingParams value is an opaque token without quotes or escapes; one
-// with a backslash in it is not matched and stays as sent. The leading quote
-// keeps clickTrackingParams out of it: stripping that breaks clicking endcards.
-// A key inside a string value cannot match: its quotes are escaped there.
+// The leading quote keeps clickTrackingParams out: stripping that breaks
+// clicking endcards. A key inside a string value cannot match, as its quotes
+// are escaped there.
 const TRACKING_PARAMS_KEY = '"trackingParams"';
 const TRACKING_PARAMS_RE = /"trackingParams"\s*:\s*"[^"\\]*"/g;
 const TRACKING_PARAMS_EMPTY = '"trackingParams":""';
 
-// Each Subscriptions channel tab arrives as a small tvSurfaceContentRenderer
-// placeholder (a reload continuation and its trackingParams), and the
-// tvSurfaceContentContinuation that later fills it carries the same
-// trackingParams: that is how the TV matches the answer to its tab. Blanked,
-// every tab shares '', so an answer arriving after the focus moved on lands in
-// the focused tab, which keeps the wrong channel's videos until a restart.
-// These two keep their own value; whatever is nested in them is blanked as
-// before. (anilkusaksiz's fix, NicholasBly/youtube-webos PR #196, fork watch
-// #51.)
+// YouTube matches a Subscriptions channel tab (a small tvSurfaceContentRenderer
+// placeholder) and the tvSurfaceContentContinuation that later fills it by
+// their trackingParams. These two keep their own value: blanked, the answer
+// would land in whichever tab has the focus. What is nested in them is blanked.
+// From anilkusaksiz's fix (NicholasBly/youtube-webos PR #196).
 const KEEP_TRACKING_HINT = '"tvSurfaceContent';
 const KEEP_TRACKING_RE = /"tvSurfaceContent(Renderer|Continuation)"\s*:\s*\{/g;
-// A JSON string (escapes included) or a bracket, so the scan below counts
-// depth with native regex steps instead of a loop over every character.
+// A JSON string (escapes included) or a bracket: the steps in which the scan
+// below counts the depth.
 const JSON_TOKEN_RE = /"[^"\\]*(?:\\.[^"\\]*)*"|[[\]{}]/g;
-// A placeholder is a handful of tokens. The page's own tvSurfaceContentRenderer
-// holds the whole page and is no placeholder, so the scan gives up on it
-// after these instead of walking a home screen on every browse response.
+// ...or all up to the next bracket, the strings on the way included. It always
+// matches, if only nothing, so a text cut short is not tried again from each of
+// its characters.
+const UP_TO_BRACKET_RE = /[^"[\]{}]*(?:"[^"\\]*(?:\\.[^"\\]*)*"[^"[\]{}]*)*/g;
+// The scan gives up after this many tokens: a placeholder has a handful, while
+// the page's own tvSurfaceContentRenderer holds the whole page.
 const PLACEHOLDER_TOKENS = 64;
 
 /**
- * Where the "trackingParams" key of the object whose body starts at `from`
- * sits, at that object's own level (not in what it holds), or -1: also when
- * it is not found within `maxTokens` tokens.
+ * Where the object whose body starts at `from` has its own "trackingParams" key
+ * (not one in what it holds), or -1 if there is none within `maxTokens` tokens.
+ * Without a limit, what the object holds is passed from bracket to bracket, as
+ * it can be a whole page.
  */
 function ownTrackingParamsAt(text, from, maxTokens) {
-  JSON_TOKEN_RE.lastIndex = from;
   let depth = 1;
-  let left = maxTokens;
-  let m;
-  while (left-- > 0 && (m = JSON_TOKEN_RE.exec(text)) !== null) {
-    const tok = m[0];
-    if (tok.length > 1) {
-      if (depth === 1 && tok === TRACKING_PARAMS_KEY) return m.index;
-    } else if (tok === '{' || tok === '[') {
+  let at = from;
+  for (let left = maxTokens; left > 0; left--) {
+    const skip = depth > 1 && maxTokens === Infinity;
+    const re = skip ? UP_TO_BRACKET_RE : JSON_TOKEN_RE;
+    re.lastIndex = at;
+    if (!re.test(text)) return -1;
+    at = skip ? re.lastIndex + 1 : re.lastIndex;
+    const last = text.charAt(at - 1);
+    if (last === '{' || last === '[') {
       depth++;
-    } else if (--depth === 0) {
-      return -1;
+    } else if (last === '}' || last === ']') {
+      if (--depth === 0) return -1;
+    } else if (depth === 1) {
+      const start = at - TRACKING_PARAMS_KEY.length;
+      // After a backslash it is the end of a longer string.
+      if (text.slice(start, at) === TRACKING_PARAMS_KEY && text.charAt(start - 1) !== '\\') return start;
     }
   }
   return -1;
@@ -228,7 +225,7 @@ function keptTrackingParams(text) {
   let m;
   KEEP_TRACKING_RE.lastIndex = 0;
   while ((m = KEEP_TRACKING_RE.exec(text)) !== null) {
-    // The continuation fills one tab, so it is scanned whole.
+    // The continuation fills one tab, so it is searched to its end.
     const maxTokens = m[1] === 'Renderer' ? PLACEHOLDER_TOKENS : Infinity;
     const at = ownTrackingParamsAt(text, KEEP_TRACKING_RE.lastIndex, maxTokens);
     if (at !== -1) (keep || (keep = {}))[at] = true;
@@ -237,11 +234,8 @@ function keptTrackingParams(text) {
 }
 
 /**
- * The JSON text with every string trackingParams blanked, at any depth: one
- * native pass over the text before the parse, where the walk of the parsed
- * tree stopped at depth 15 and cost more than the parse itself on a browse
- * response. The same string comes back when the key does not occur. (From
- * mirijanristic's fork.) The Subscriptions tab keys above are kept.
+ * The JSON text with every string trackingParams blanked, at any depth, but for
+ * the Subscriptions tab keys above. From mirijanristic's fork.
  */
 function stripTrackingParams(text) {
   if (text.indexOf(TRACKING_PARAMS_KEY) === -1) return text;
@@ -261,17 +255,17 @@ const BADGE_MEMBERS = 4;
 
 // configGetAll() returns the live reference, so this binds once at load.
 const cfgSnapshot = configGetAll();
-// The filters that need a setting on; the rows ahead, the left menu and the
-// preview fix run before them.
+// Whether a filter is on. The rows ahead, the left menu and the preview fix run
+// before this is asked.
 let anyResponseFilterEnabled = false;
-// The filters the fallback walk of an unrecognized response serves: all but
-// the player-format ones (dropUpscaled, maxVideoLines) and the live chat's,
-// which act on the player's and the watch page's response only.
+// Whether a filter is on that the fallback walk of an unrecognized response
+// serves: all but the player formats' (dropUpscaled, maxVideoLines) and the
+// live chat's.
 let fallbackFiltersEnabled = false;
 let cfgEmojiFixEffective = false;
 
-// Singleton passed to the filters, refreshed by recomputeFilterFlags() rather
-// than re-allocated on every JSON.parse.
+// The flags passed to the filters: one object, refreshed by
+// recomputeFilterFlags().
 const cfgFlags = {
   enableAdBlock: false,
   enableTrackingBlock: false,
@@ -326,36 +320,38 @@ const cfgFlags = {
   keepRowSize: false
 };
 
-// Set per response by filterResponse(): the pages that list videos because
-// they were watched keep them (keepsWatchedVideos).
+// Set per response by filterResponse(); each ...Here variable below is per
+// response too. Watched videos go, but not from the pages that list them
+// because they were watched (keepsWatchedVideos).
 let hideWatchedHere = false;
-// Set per response too: the playlist the video under the player plays from,
-// whose row the filters leave whole (processSectionListOptimized).
+// The playlist the video under the player plays from: the filters leave its row
+// whole (processSectionListOptimized).
 let playlistHere = null;
-// Also per response: the age and repeat filters leave those pages and search
-// alone.
+// The age and repeat filters act here: not on the pages that keep watched
+// videos (keepsWatchedVideos), nor in a search.
 let listsFilterHere = false;
-// And per response: the first list of the Subscriptions page is still to come (leadShelfOf).
+// The first list of the Subscriptions page is still to come (leadShelfOf).
 let leadShelfHere = false;
-// And per response: the channel whose own page it is of, if any. Blocked Channels leaves that one's videos there.
+// The channel whose own page it is, if any. Blocked Channels leaves that one's videos there.
 let ownChannelHere;
-// And per response: whether its videos are a playlist's own, on its page (in both its layouts) or in
-// its row under the player. Blocked Channels leaves those.
+// Whether its videos are a playlist's own: on its page, or in its row under the player. Blocked
+// Channels leaves those.
 let inPlaylistHere = false;
-// And per response: its row of live games is to go (isLiveGamesShelf).
+// Its row of live games is to go (isLiveGamesShelf).
 let liveGamesHere = false;
-// The repeats are counted within one answer, on Home and its topics over every
-// part the page comes in: its further rows are answers of their own, also when
-// YouTube shows it again from its own store (webOS 26, 2026-12-22). Another page
-// can hold more than one list (Subscriptions one for each channel, a video the
-// playlist it plays from), and a part does not say whose it is.
+// The rows under the player, whose texts the filters see to: the emoji walk of the watch page
+// leaves them out.
+let rowsSeenHere = null;
+// Repeats are counted within one answer, but on Home and its topics over every
+// part the page comes in, as its further rows are answers of their own. Another
+// page can hold more than one list, and a part does not say whose it is.
 const HOME_PAGES = /^FE(?:topics|what_to_watch)/;
 // Page -> its videos and parts, each with the number of the answer that brought it.
 const seenOn = new Map();
 let seenVideos = new Map(); // those before this answer, and its own
 let answerNo = 0;
 const firstItems = new WeakSet(); // the items that showed a video first
-// Per response as well: the results of a search sent with an upload date.
+// The results of a search sent with an upload date.
 let searchDateHere = false;
 
 function lowerCasedList(value) {
@@ -368,11 +364,11 @@ function lowerCasedList(value) {
   return out;
 }
 
-// cfgFlags with the legacy emoji fix off: what the filters get for a response
-// whose text holds nothing the fix would change (hookedParse).
+// cfgFlags with the legacy emoji fix off: for a response whose text holds
+// nothing the fix would change.
 const cfgFlagsNoEmoji = Object.assign({}, cfgFlags);
-// Every filter off and only the legacy emoji fix left: for the responses the
-// Shorts player must get unfiltered, whose text still needs its emoji wrapped.
+// Only the legacy emoji fix on: for the responses the Shorts player must get
+// unfiltered.
 const cfgFlagsEmojiOnly = Object.assign({}, cfgFlags);
 
 function recomputeFilterFlags() {
@@ -380,9 +376,8 @@ function recomputeFilterFlags() {
 
   const adBlock = !!cfgSnapshot[CONFIG_KEYS.ADBLOCK];
   cfgFlags.enableAdBlock = adBlock;
-  // Tracking Block, the Shorts, Live, Top live games and Most relevant filters
-  // and the guest-prompt filter are Ad Blocking's own: the panel greys them out
-  // while Ad Blocking is off, so they must genuinely do nothing then.
+  // These are Ad Blocking's own: the panel greys them out while it is off, so
+  // they must do nothing then.
   cfgFlags.enableTrackingBlock = adBlock && !!cfgSnapshot[CONFIG_KEYS.TRACKING];
   cfgFlags.removeGlobalShorts = adBlock && !!cfgSnapshot[CONFIG_KEYS.SHORTS];
   cfgFlags.removeLiveVideos = adBlock && !!cfgSnapshot[CONFIG_KEYS.LIVE];
@@ -403,10 +398,8 @@ function recomputeFilterFlags() {
   cfgFlags.hideLiveChat = !!cfgSnapshot[CONFIG_KEYS.LIVE_CHAT];
   cfgFlags.upgradeThumbnails = (cfgSnapshot[CONFIG_KEYS.THUMBNAILS] || 'off') !== 'off';
   cfgFlags.removeYouThere = !!cfgSnapshot[CONFIG_KEYS.NAG_SCREENS];
-  // Translated as well: only the translated subtitles, never YouTube's own
-  // first. Not without a language to translate to: that would leave none.
-  // Off. Translated is subtitle-translate.js's: it gives the opened video
-  // its own default track.
+  // Off only: with Translated, subtitle-translate.js gives the opened video its
+  // own default track.
   cfgFlags.disableAutoCaptions = cfgSnapshot[CONFIG_KEYS.AUTO_CAPTIONS] === 'off';
   cfgFlags.forceOriginalAudio = !!cfgSnapshot[CONFIG_KEYS.ORIGINAL_AUDIO];
   cfgFlags.dropUpscaled = !!cfgSnapshot[CONFIG_KEYS.UPSCALED];
@@ -545,9 +538,9 @@ export function emojiText(text) {
   return cfgFlags.enableLegacyEmojiFix ? processEmojiString(text) : text;
 }
 
-// Idempotent by construction: the sentinels are stripped first, then re-wrapped
-// from the cleaned text. That also stops a title shipping \u200B/\u200C verbatim
-// from forging an "already wrapped" region.
+// The text as runs, each emoji in one of its own between the sentinels, or null
+// when it has none. Sentinels already there are stripped first, so a text can be
+// split twice.
 function splitIntoRuns(text, originalRun = {}) {
   if (!NEEDS_TEXT_WORK_RE.test(text)) return null;
 
@@ -577,11 +570,10 @@ function hasOffsetRuns(obj) {
 }
 
 /**
- * An attributed string's `content` wrapped, and the offsets of its runs
- * (UTF-16 units of `content`) moved with the characters they name: a run
- * starting at an emoji starts at its opening sentinel, one ending with it
- * ends after the closing one. Without this a mention, link or timestamp after
- * an emoji pointed two characters early per emoji. (From mirijanristic's fork.)
+ * Wraps the emoji in an attributed string's `content` and moves the offsets of
+ * its runs (UTF-16 units of `content`) along: a run starting at an emoji starts
+ * at its opening sentinel, one ending with it ends after the closing one. From
+ * mirijanristic's fork.
  */
 function wrapAttributedContent(obj) {
   const src = obj.content;
@@ -598,6 +590,9 @@ function wrapAttributedContent(obj) {
       out += '\u200B' + m[1] + '\u200C';
       edits.push(m.index, m.index + m[1].length, 1);
     } else {
+      // An emoji this mark had split is whole only now. Under the player the walk that
+      // follows wraps it.
+      rowsSeenHere = null;
       edits.push(m.index, m.index + 1, -1);
     }
     last = m.index + m[0].length;
@@ -635,11 +630,11 @@ function wrapAttributedContent(obj) {
   obj.content = out;
 }
 
-// Non-recursive: the emoji/text fields of a single node, in place.
-// walkAndProcess guarantees obj is a non-null object.
+// Wraps the emoji in the text fields of one node, in place. walkAndProcess
+// guarantees that obj is an object.
 function processTextFieldsInPlace(obj) {
-  // Set when the runs array below came from simpleText in this same call;
-  // re-splitting it would be work for an identical result.
+  // The runs below came from simpleText in this same call, so they are split
+  // already.
   let justBuiltRuns = false;
 
   if (typeof obj.simpleText === 'string' && NEEDS_TEXT_WORK_RE.test(obj.simpleText)) {
@@ -664,8 +659,7 @@ function processTextFieldsInPlace(obj) {
 
   if (!justBuiltRuns && Array.isArray(obj.runs)) {
     const src = obj.runs;
-    // Lazily allocated: a runs array only needs rebuilding if a run actually
-    // splits, which is rare.
+    // Made only when a run splits, which is rare.
     let newRuns = null;
     for (let i = 0, len = src.length; i < len; i++) {
       const run = src[i];
@@ -690,29 +684,38 @@ function processTextFieldsInPlace(obj) {
   }
 }
 
-// Depth-limited walk doing the emoji text processing. trackingParams go in
-// the text, before the parse (stripTrackingParams).
-function walkAndProcess(obj, maxDepth, currentDepth = 0) {
-  if (!obj || typeof obj !== 'object' || currentDepth > maxDepth) return;
-
-  processTextFieldsInPlace(obj);
-
-  const nextDepth = currentDepth + 1;
-
+/**
+ * Walks `depth` levels down and wraps the emoji in the texts it meets among the
+ * keys of an object. The types are ruled out one by one for speed (see
+ * fixPreviewCommands).
+ */
+function walkAndProcess(obj, depth) {
+  if (depth < 0) return;
   if (Array.isArray(obj)) {
+    if (obj === rowsSeenHere) return;
     for (let i = 0, len = obj.length; i < len; i++) {
-      const v = obj[i];
-      if (v && typeof v === 'object') walkAndProcess(v, maxDepth, nextDepth);
+      if (typeof obj[i] !== 'string') walkAndProcess(obj[i], depth - 1);
     }
-  } else {
-    // for-in, not Object.keys(): identical visited set for JSON.parse output,
-    // without allocating an array at every node of the response tree.
-    for (const k in obj) {
-      const v = obj[k];
-      // A list of pictures holds addresses and sizes only.
-      if (v && typeof v === 'object' && k !== 'thumbnails') walkAndProcess(v, maxDepth, nextDepth);
+    return;
+  }
+  let hasWork = false;
+  // for-in, not Object.keys(), which would make an array for every node of the
+  // response.
+  for (const k in obj) {
+    const val = obj[k];
+    if (typeof val === 'string') {
+      if ((k === 'simpleText' || k === 'content' || k === 'sectionString') && NEEDS_TEXT_WORK_RE.test(val)) hasWork = true;
+    } else if (k === 'runs') {
+      hasWork = true;
+    } else if (typeof val !== 'number' && typeof val !== 'boolean' && k !== 'thumbnails') {
+      // (A list of pictures holds addresses and sizes only.)
+      walkAndProcess(val, depth - 1);
     }
   }
+  if (!hasWork) return;
+  // Not in the loop: it takes and adds keys. The runs it leaves may be new ones.
+  processTextFieldsInPlace(obj);
+  walkAndProcess(obj.runs, depth - 1);
 }
 
 // Per-item entry point for the filter functions.
@@ -722,8 +725,8 @@ function findAndProcessText(obj, maxDepth = 20) {
 
 const telemetryFetchHandler = (evt) => {
   const { url } = evt.detail;
-  // .pathname avoids the .href getter rebuilding the whole URL string, and all
-  // BLOCKED_TELEMETRY_PATHS are path-only.
+  // All BLOCKED_TELEMETRY_PATHS are path-only, and .pathname is cheaper than
+  // .href.
   if (TELEMETRY_REGEX.test(url.pathname)) {
     if (DEBUG) console.info('[AdBlock] Blocked telemetry Fetch request:', url.pathname);
     evt.preventDefault();
@@ -751,8 +754,8 @@ export function initTrackingBlock() {
     window.XMLHttpRequest.prototype.open = function (method, url) {
       // Fallback for older engines that might not support optional chaining properly
       const urlStr = typeof url === 'string' ? url : (url && url.toString ? url.toString() : '');
-      // The path alone, as the fetch side tests it: a blocked path named in a
-      // query parameter (a redirect or a next= URL) must not block the request.
+      // The path alone: a blocked path named in a query parameter (a redirect
+      // or a next= URL) must not block the request.
       const query = urlStr.indexOf('?');
       const path = query === -1 ? urlStr : urlStr.slice(0, query);
       this.__adblockBlocked = !!path && TELEMETRY_REGEX.test(path);
@@ -831,19 +834,15 @@ function logSchemaMiss(data, textLength) {
   }
 }
 
-// Four functions on purpose. hookedParse runs on every JSON.parse the app
-// makes and holds only the cheap guards; the try/catch sits alone in
-// filterSafely, since the engine of webOS 3 (V8 3.28) does not optimise a
-// function that contains one; filterResponse is the work itself. (From
-// mirijanristic's fork.)
+// Four functions on purpose: hookedParse runs on every JSON.parse of the page
+// and holds only the cheap guards, and the try/catch sits alone in
+// filterSafely, as the engine of webOS 3 does not optimise a function that
+// contains one. From mirijanristic's fork.
 
 function hookedParse(text, reviver) {
-  // Guards ordered cheapest-first. YouTube parses thousands of small blobs
-  // (localStorage reads, config, per-tile metadata) and none of them can be a
-  // filterable response, so those calls must cost as close to nothing as
-  // possible on top of the native parse. The limit is this low because answers
-  // come without indents (player-animation.js): the one that says a video
-  // cannot play is only a few hundred characters long.
+  // YouTube parses thousands of small texts, none of them a response to filter.
+  // The limit is this low because the answer that says a video cannot play is
+  // only a few hundred characters long.
   if (typeof text !== 'string' || text.length < 200) {
     return origParse.call(this, text, reviver);
   }
@@ -882,8 +881,8 @@ function filterSafely(data, text) {
 }
 
 /**
- * The Queue row, first under the player in a watch-next response, after the
- * filters (Hide Recommended Videos leaves it), whatever is on.
+ * Puts the Queue row first under the player in a watch-next response, after the
+ * filters, so Hide Recommended Videos leaves it.
  */
 function addQueueShelf(data) {
   const rows = data.contents && data.contents.singleColumnWatchNextResults &&
@@ -898,17 +897,16 @@ function addQueueShelf(data) {
 }
 
 /**
- * Filters an InnerTube response that was parsed before the hook was in place,
- * in place, as if it had come through JSON.parse (early-browse.js). Only the
- * trackingParams blanking is left out: that is done on the text, before the
- * parse. Returns whether the response was filtered.
+ * Filters, in place, a response that was parsed before the hook was there
+ * (early-browse.js). Its trackingParams stay, as those are blanked in the text.
+ * Returns whether the response was filtered.
  */
 export function filterParsedResponse(data) {
   if (!isHooked || !data || typeof data !== 'object') return false;
   if (data.responseContext === undefined && data.continuationContents === undefined) return false;
   if (data.botguardData) return false;
-  // Its text is gone. Making it again takes several times what the checks on it
-  // save, and that while the page starts: they take null for "can be".
+  // Its text is gone, and making it again costs more than the checks on it
+  // save: they take null for "can be".
   filterSafely(data, null);
   return true;
 }
@@ -924,27 +922,25 @@ function filterResponse(data, text) {
     noteLiveStart(data);
   }
   const responseType = detectResponseType(data);
-  // Before the Shorts guard below: a browse response parsed while a Short
-  // plays still wants its rows ahead. Always on: the same rows, asked for sooner.
+  // Before the Shorts guard below: a browse response parsed while a Short plays
+  // still wants its rows ahead.
   raiseRowsAhead(data, responseType);
   // The left menu, whatever else is on.
   if (cfgFlags.sidebar) applySidebar(data);
-  // One native search of the text per switch that wants the walk: only a
-  // response with previews, or with rows that grow, has these. A playlist page is walked whatever its
-  // preview commands hold.
+  // The walk is only for a text that holds what a switch in use looks for: previews, a playlist's
+  // page, or rows that grow.
   if ((cfgFlags.stopSeamless && canHold(text, AUTOTRANSITION_KEY)) ||
     (cfgFlags.stopAutoOpen && canHold(text, INLINE_PLAYBACK_KEY)) ||
     (cfgFlags.dropPlaylistPreviews && canHold(text, PLAYLIST_LIST_KEY)) ||
     (cfgFlags.keepRowSize && canHold(text, ENLARGE_KEY)) ||
     (cfgFlags.continuePreviews && (text === null || BLOCK_ADOPTION_RE.test(text))))
-    fixPreviewCommands(data, cfgFlags);
+    fixPreviewCommands(data, cfgFlags, 0);
   // Audio-Only Mode streaming the sound alone, whatever else is on.
   if (streamsAudioOnly()) makeAudioOnly(data);
   if (!anyResponseFilterEnabled) return;
 
-  // The legacy emoji fix walks every item it filters; a text without an
-  // emoji in it is filtered with the fix left out (one native scan of the
-  // text instead). (From mirijanristic's fork.)
+  // A text without an emoji is filtered with the legacy emoji fix left out,
+  // which would walk every item. From mirijanristic's fork.
   const flags = cfgFlags.enableLegacyEmojiFix && text !== null && !mayNeedEmojiWork(text) ? cfgFlagsNoEmoji : cfgFlags;
   hideWatchedHere = flags.hideWatched && !keepsWatchedVideos(data);
   listsFilterHere = (flags.maxAgeDays || flags.hideDuplicates) && responseType !== 'SEARCH' &&
@@ -954,8 +950,8 @@ function filterResponse(data, text) {
   // Whatever is blocked: a channel can be blocked later, on its page.
   ownChannelHere = pageChannel(data);
   inPlaylistHere = namedPage(data).indexOf('VL') === 0;
-  // A long playlist's row comes in parts (seen as a guest, 2026-12-28): 20 videos
-  // around the one playing, the others as the viewer goes along it.
+  // A long playlist's row comes in parts: 20 videos around the one playing, the
+  // others as the viewer goes along it.
   if (playlistHere !== null && playsFrom(data.continuationContents?.horizontalListContinuation?.items, playlistHere)) leavePlaylistWhole();
   liveGamesHere = flags.removeTopLiveGames && LIVE_GAMES_PAGES.test(namedPage(data));
   // A part that names a page is a late one of the page before the search.
@@ -964,14 +960,14 @@ function filterResponse(data, text) {
   if (flags.hideDuplicates && listsFilterHere) countRepeatsIn(data, text);
 
   if (isShortsPage() && responseType && IGNORE_ON_SHORTS.has(responseType)) {
-    // The Shorts player gets these unfiltered. A dubbed Short still plays in
-    // the language of its own where that is asked for.
+    // The Shorts player gets these unfiltered, but a dubbed Short still plays
+    // in its own language where that is asked for.
     if (flags.forceOriginalAudio && responseType === 'PLAYER') {
       keepOriginalAudio(data);
       keepOriginalAudio(data.playerResponse);
     }
     // Their titles, comments and descriptions still need the emoji wrapped on
-    // webOS 3 and 4, or they render as boxes there (NicholasBly/youtube-webos#74).
+    // webOS 3 and 4, which draw them as boxes otherwise.
     if (flags.enableLegacyEmojiFix) {
       applySchemaFilters(data, responseType, cfgFlagsEmojiOnly);
       if (data.frameworkUpdates) walkAndProcess(data.frameworkUpdates, 20);
@@ -989,19 +985,15 @@ function filterResponse(data, text) {
     if (DEBUG) logSchemaMiss(data, text === null ? 'unknown' : text.length);
     applyFallbackFilters(data, flags);
   } else if ((flags.removeGlobalShorts || flags.removeLiveVideos) && !Array.isArray(data)) {
-    // The guide arrives in its own small response, which matches no content
-    // schema and can be under the fallback's size threshold - so without this
-    // it was never looked at. removeBlockedNavEntries() early-returns when the
-    // settings are off, and its search is depth-bounded.
+    // The left menu arrives in a small response of its own, which matches no
+    // schema and can be too short for the fallback.
     removeBlockedNavEntries(data, flags.removeGlobalShorts, flags.removeLiveVideos);
   }
 
-  // Thumbnail rewriting runs after filtering, so shelves and ad slots that
-  // were just removed are never rewritten, and it reuses the responseType
-  // already resolved above instead of detecting the shape a second time.
+  // After the filters, so what they removed is not rewritten.
   if (cfgFlags.upgradeThumbnails) upgradeResponseThumbnails(data, responseType);
-  // After the thumbnail upgrade, so a DeArrow thumbnail is the one that sticks;
-  // and after the filters, so only the tiles that stay are looked up.
+  // After the thumbnail upgrade, so a DeArrow thumbnail is the one that stays;
+  // after the filters, so only the tiles that stay are looked up.
   if (cfgFlags.deArrow) applyDeArrow(data, responseType);
 
   // Emoji on frameworkUpdates as a small targeted walk at depth 20.
@@ -1024,23 +1016,22 @@ function detectResponseType(data) {
 }
 
 function applySchemaFilters(data, responseType, config) {
-  // Only a page has tabs, and the left menu comes in an answer of its own: of no
-  // type (filterResponse), or an ACTION should it bring actions, as any can. The
-  // search would go through all others for nothing.
+  // Only these can hold tabs or the left menu, which has no type of its own
+  // (filterResponse) unless it brings actions.
   if (responseType === 'BROWSE_TABS' || responseType === 'HOME_BROWSE' || responseType === 'ACTION') {
     removeBlockedNavEntries(data, config.removeGlobalShorts, config.removeLiveVideos);
   }
   const schema = SCHEMA_REGISTRY.paths[responseType];
   switch (responseType) {
     case 'SHORTS_SEQUENCE':
-      // Not gated on Ad Blocking: filterItemsOptimized checks each of its
-      // settings itself, and the emoji fix needs these entries too.
+      // Without Ad Blocking too: filterItemsOptimized checks each setting
+      // itself, and the emoji fix needs these entries.
       if (schema?.listPath) {
         const entries = getByPath(data, schema.listPath);
         if (Array.isArray(entries)) {
           const oldLen = entries.length;
-          // The player goes on to a Short it has, and asks for more after
-          // that: where all of them would go, the first stays.
+          // The player needs a Short to go on to before it asks for more: where
+          // all of them would go, the first stays.
           const first = entries.find((entry) => entry?.command && !isReelAd(entry));
           filterItemsOptimized(entries, config);
           if (first && entries.length === 0) {
@@ -1107,8 +1098,8 @@ function applySchemaFilters(data, responseType, config) {
       if (config.enableAdBlock) {
         if (responseType === 'PLAYER') removePlayerAdsOptimized(data);
         let overlay = getByPath(data, schema?.overlayPath);
-        // Only the watch page's answer has one, and videos beside the player: a
-        // player answer is searched for neither.
+        // Only the watch page's answer has one, so a player answer is not
+        // searched.
         if (!overlay && responseType === 'NEXT') {
           overlay = findObjects(data, ['playerOverlayRenderer'], 8).playerOverlayRenderer;
           if (DEBUG && overlay) debugLog(`${responseType}: Path failed, found overlay via fallback`);
@@ -1135,11 +1126,8 @@ function applySchemaFilters(data, responseType, config) {
         filterVideoFormats(data.playerResponse, config.dropUpscaled, config.maxVideoLines);
       }
       if (config.hideRecommended && responseType === 'NEXT') hideRecommendedVideos(data, schema);
-      // The videos beside and under the player go through the item filters
-      // and rewrites too: every filter shouldDropItem() applies, each on its
-      // own (AI Videos: Remove, Remove Shorts and the Live / Upcoming /
-      // Members-only badges were missing, so they did nothing there unless a
-      // feed filter was on as well).
+      // The videos beside and under the player go through the item filters and
+      // rewrites too, with any filter of shouldDropItem() on.
       if (responseType === 'NEXT' && (config.enableAdBlock || config.feedFilters || config.decorateItems ||
         config.removeAiVideos || config.removeGlobalShorts || config.removeMixes || config.badgeMask)) {
         let pivotContents = getByPath(data, schema?.pivotPath);
@@ -1147,7 +1135,10 @@ function applySchemaFilters(data, responseType, config) {
           pivotContents = findObjects(data, ['pivot'], 8).pivot?.sectionListRenderer?.contents;
           if (DEBUG && pivotContents) debugLog(`${responseType}: Found pivot via fallback search`);
         }
-        if (Array.isArray(pivotContents)) processSectionListOptimized(pivotContents, config, `${responseType} (Pivot)`);
+        if (Array.isArray(pivotContents)) {
+          rowsSeenHere = pivotContents;
+          processSectionListOptimized(pivotContents, config, `${responseType} (Pivot)`);
+        }
       }
       if (config.enableLegacyEmojiFix) {
         if (responseType === 'NEXT') {
@@ -1158,13 +1149,12 @@ function applySchemaFilters(data, responseType, config) {
           findAndProcessText(getByPath(data, ['videoDetails']));
         }
       }
+      rowsSeenHere = null;
       break;
   }
 
   // A response is typed by its main content, but can carry a continuation or
-  // received actions beside it (a browse or watch-next page with its first
-  // continuation inlined); those get their filters too, or their ads and
-  // Shorts got through.
+  // received actions beside it: those get their filters too.
   if (responseType !== 'CONTINUATION' && data.continuationContents) {
     filterContinuation(data, config);
   }
@@ -1182,8 +1172,8 @@ function filterListLogged(items, config, label, skipEmoji) {
 
 function filterContinuation(data, config) {
   const schema = SCHEMA_REGISTRY.paths.CONTINUATION;
-  // The whole continuation is walked for emoji at the end, once, so the
-  // filters below skip their own per-item walk.
+  // The whole continuation is walked for emoji once, at the end, so the filters
+  // below skip that.
   const walksAfter = !!config.enableLegacyEmojiFix;
   const rows = getByPath(data, schema.sectionPath);
   // More of a search's row comes as a section list with that one shelf in it.
@@ -1195,10 +1185,9 @@ function filterContinuation(data, config) {
   filterListLogged(getByPath(data, schema.tvSurfaceGridPath), config, 'CONTINUATION (TV Surface Grid)', walksAfter);
   filterListLogged(getByPath(data, schema.gridPath), config, 'CONTINUATION (Grid)', walksAfter);
   filterListLogged(getByPath(data, schema.horizontalPath), config, 'CONTINUATION (Horizontal)', walksAfter);
-  // YouTube takes a part with no item for the end of its row and asks for no
-  // more (build of 2026-12). One the filters emptied gets an item of YouTube's
-  // own that draws nothing and takes no focus: the row then asks for the next
-  // part, three times running at most.
+  // YouTube takes a part with no item for the end of its row. One the filters
+  // emptied gets an item of YouTube's own that draws nothing and takes no
+  // focus, so the row asks for the next part (three times running at most).
   if (had && !row.items.length && row.continuations?.some((c) => c?.nextContinuationData)) {
     row.items.push({ counterfactualRenderer: {} });
     if (searchRow) rows[0] = searchRow;
@@ -1212,8 +1201,7 @@ function decoratePlaylistRows(list, config) {
   for (let i = 0; i < list.contents.length; i++) decorateItem(list.contents[i], config);
 }
 
-// The received actions and the received endpoints: a body can carry both, and
-// only the first of the two used to be looked at.
+// The received actions and the received endpoints: a body can carry both.
 function filterActions(data, config) {
   const walksAfter = !!config.enableLegacyEmojiFix;
   const lists = [data.onResponseReceivedActions, data.onResponseReceivedEndpoints];
@@ -1225,10 +1213,9 @@ function filterActions(data, config) {
 }
 
 /**
- * Remove blocked entries (Shorts, Live) from the left-hand guide.
- *
- * Identified by endpoint first - browseId FEshorts / a reelWatchEndpoint for Shorts,
- * or FEtopics_live for Live - and only then by title text.
+ * Whether an entry of the left menu is a blocked one (Shorts, Live): by its endpoint
+ * (browseId FEshorts or a reelWatchEndpoint for Shorts, FEtopics_live for Live), and
+ * Shorts by its title too.
  */
 function isNavEntryBlocked(entry, removeGlobalShorts, removeLiveVideos) {
   if (!entry || typeof entry !== 'object') return false;
@@ -1381,25 +1368,11 @@ function leadShelfOf(contents) {
 }
 
 /**
- * Does this item carry one of the wanted badges (BADGE_* bits): a live stream,
- * an upcoming stream or premiere, a members-only video?
- *
- * The live badge lives at, from an item in a shelf's item list:
- *   lockupViewModel.contentImage.thumbnailViewModel
- *     .overlays[].thumbnailBottomOverlayViewModel
- *     .badges[].thumbnailBadgeViewModel.badgeStyle
- *
- * Both arrays are searched rather than indexed at [0]: a thumbnail carries
- * several overlays (duration, progress, badges) and their order is not
- * guaranteed, so hardcoding the first entry would miss the badge whenever
- * anything else is attached to the thumbnail.
- *
- * The older tileRenderer shape is kept as a fallback so this keeps working if
- * the viewModel schema is swapped out again: its time-status overlay says
- * LIVE or UPCOMING, and its metadata lines carry the badges (members only,
- * upcoming) as metadataBadgeRenderer styles. Only the style enums are read,
- * never the badge text, so this works in every language, and a video without
- * one of them is never touched.
+ * Whether an item carries one of the wanted badges (BADGE_* bits): live,
+ * upcoming or members only. A lockup has them on its thumbnail, an older tile
+ * in its time status and its metadata lines. Every overlay is searched, as
+ * their order is not fixed. Only the styles are read, never the text, so this
+ * works in every language.
  */
 function hasWantedBadge(item, want) {
   if (!want || !item) return false;
@@ -1520,10 +1493,9 @@ function isShortsPageTile(item) {
 }
 
 /**
- * Whether an item (a tile, a lockup, a nudge) goes under the flags: the one
- * rule for items in a shelf, in a grid or continuation, and bare in a section
- * list. Before it was shared, a bare Shorts tile or live lockup in search
- * results was only checked for ad renderers and got through.
+ * Whether an item (a tile, a lockup, a nudge) goes under the flags: one rule
+ * for items in a shelf, in a grid or a continuation, and bare in a section
+ * list.
  */
 function shouldDropItem(item, config) {
   if (!item || typeof item !== 'object') return false;
@@ -1564,8 +1536,8 @@ function countRepeatsIn(data, text) {
   if (!items || !seenOn.has(page)) return;
   seenVideos = seenOn.get(page);
   answerNo++;
-  // On a page it kept, YouTube asks for some parts again. What such a part
-  // brought before is not on the page now, and would all go as seen.
+  // YouTube asks for some parts of a page it kept again: what such a part
+  // brought before is not on the page now, so it does not count as seen.
   const part = 'part ' + items.map((item) => extractAiVideoId(item)).join();
   const again = seenVideos.get(part);
   if (again) seenVideos.forEach((no, key) => { if (no === again) seenVideos.delete(key); });
@@ -1573,8 +1545,8 @@ function countRepeatsIn(data, text) {
 }
 
 /**
- * Hide Repeated Videos: whether a video already showed on this page, in
- * another item. The same item asked twice is not a repeat.
+ * Hide Repeated Videos: whether another item on the page already showed this
+ * video.
  */
 function isRepeat(item) {
   const videoId = extractAiVideoId(item);
@@ -1595,9 +1567,8 @@ function containsAny(text, needles) {
 }
 
 /**
- * Hide Watched Videos, Hide Videos Shorter Than, Blocked Channels and Hide
- * Videos Whose Title Contains (feed-filters.js reads the fields). A field the
- * item does not have never drops it.
+ * Whether one of the feed filters drops an item (feed-filters.js reads its
+ * fields). A field the item does not have never drops it.
  */
 function dropsByFeedFilters(item, config) {
   if (config.blockedKeywords && containsAny(shownTitle(item), config.blockedKeywords)) return true;
@@ -1626,9 +1597,9 @@ function decorateItem(item, config) {
 
 /**
  * A search result's row of a channel's videos (a cluster shelf) holds its
- * videos twice, by cluster and as plain contents; each copy gets the rewrites.
- * ponytail: rewrites only. The feed filters do not drop videos from it: an
- * emptied cluster is not known to go away cleanly.
+ * videos twice, by cluster and as plain contents: each copy gets the rewrites.
+ * The feed filters drop nothing from it, as an emptied cluster is not known to
+ * go away cleanly.
  */
 function decorateClusterShelf(shelf, config) {
   const lists = [];
@@ -1660,9 +1631,9 @@ function isPlaylistRow(entry, playlistId) {
 }
 
 /**
- * The row of the playlist being played is the playlist: the age, repeat, watched
- * and channel filters leave it whole, as the playlist's own page does (the others
- * still apply). A Mix is YouTube's own pick: a blocked channel goes from its row.
+ * The age, repeat, watched and channel filters leave the row of the playlist
+ * being played whole. A Mix is YouTube's own pick: a blocked channel goes from
+ * its row.
  */
 function leavePlaylistWhole() {
   listsFilterHere = hideWatchedHere = false;
@@ -1678,12 +1649,10 @@ function playsFrom(items, playlistId) {
 }
 
 /**
- * Hide Recommended Videos Under the Player (NicholasBly/youtube-webos#207):
- * the rows under a playing video go. The row of the playlist the video plays
- * from stays, as does autoplay (its own part of the response). Rows are
- * dropped, never emptied (an empty shelf is drawn as grey tiles forever), with
- * the continuation that would load more of them; with no row left the whole
- * section goes.
+ * Hide Recommended Videos Under the Player: drops the rows under a playing
+ * video, but for the row of the playlist it plays from, and the continuation
+ * that would load more of them. Rows are dropped, never emptied: an empty shelf
+ * is drawn as grey tiles. With no row left the whole section goes.
  */
 function hideRecommendedVideos(data, schema) {
   const results = getByPath(data, ['contents', 'singleColumnWatchNextResults']);
@@ -1703,9 +1672,8 @@ function hideRecommendedVideos(data, schema) {
 }
 
 /**
- * The row of live games on Home and Gaming, whatever its language: every tile
- * is one. A game's own page has a row of its maker's other games. That page is
- * left alone, and most of those games nobody streams.
+ * The row of live games on Home and Gaming, in any language: every tile is one.
+ * A game's own page is left alone, as it has a row of its maker's other games.
  */
 function isLiveGamesShelf(shelf) {
   const items = shelf.content?.horizontalListRenderer?.items;
@@ -1727,16 +1695,15 @@ function shouldDropShelf(shelf, config) {
     (removeMostRelevant && SHELF_TITLES.MOST_RELEVANT.has(key));
 }
 
-// Counts carried through one section's item lists: the items they had and the
-// items left once filtered. Reused across calls rather than allocated per shelf.
+// The items one section's lists had and those left once filtered: one object for
+// all calls.
 const listTally = { had: 0, left: 0 };
 
 /**
- * Filters every item list of a section in place and returns how many lists it
- * had: a shelf's horizontal list, grid and expanded list
- * (expandedShelfContentsRenderer, never filtered before), or the grid or
- * horizontal list a section list carries bare (search results). The emoji
- * walk is left to the caller, which walks the whole section.
+ * Filters every item list of a section in place and returns how many it had: a
+ * shelf's horizontal list, grid and expanded list, or a grid or horizontal list
+ * with no shelf around it (search results). The emoji are left to the caller,
+ * which walks the whole section.
  */
 function filterSectionItemLists(section, config) {
   listTally.had = 0;
@@ -1768,17 +1735,15 @@ function filterTalliedList(items, config) {
 function processSectionListOptimized(contents, config, contextName = '', skipEmoji = false) {
   if (!Array.isArray(contents) || contents.length === 0) return;
   const enableLegacyEmojiFix = skipEmoji ? false : config.enableLegacyEmojiFix;
-  // With nothing to check and no emoji to wrap the pass would walk every
-  // shelf only to keep everything.
+  // Nothing to check and no emoji to wrap: everything stays.
   if (!enableLegacyEmojiFix && !anyItemCheck(config)) return;
   const initialCount = contents.length;
   let writeIdx = 0;
   const leadShelf = leadShelfHere ? leadShelfOf(contents) : null;
   leadShelfHere = false;
 
-  // Hide Repeated Videos: the playlist's row stays whole, but its videos are
-  // on the page first, wherever the row sits, so a recommendation of one of
-  // them is the repeat.
+  // Hide Repeated Videos: the playlist's row counts first, wherever it sits, so
+  // a recommendation of one of its videos is the repeat.
   if (config.hideDuplicates && listsFilterHere && playlistHere !== null) {
     for (let i = 0; i < contents.length; i++) {
       if (!isPlaylistRow(contents[i], playlistHere) || shouldDropShelf(contents[i].shelfRenderer, config)) continue;
@@ -1801,13 +1766,9 @@ function processSectionListOptimized(contents, config, contextName = '', skipEmo
       const inPlaylist = inPlaylistHere;
       if (wholeRow) leavePlaylistWhole();
       if (shelf === leadShelf || shouldDropShelf(shelf, config)) keepItem = false;
-      // A shelf we emptied has to go with its items. Left in place it still
-      // has a title and a content box, so the app renders the header plus a
-      // <ytlr-ghost-surface> of skeleton tiles and waits forever for content
-      // that was already removed - the "Live now" row of grey boxes.
-      // Only a shelf the filter emptied: one whose content uses some other
-      // renderer was never filtered here, and one that arrived with an empty
-      // list (filled later by its own continuation) was not emptied here.
+      // A shelf the filters emptied goes too: YouTube would draw its title over
+      // grey tiles that wait for their content forever. One that came empty
+      // stays, as its own continuation fills it later.
       else if (filterSectionItemLists(item, config) > 0 && listTally.had > 0 && listTally.left === 0) {
         keepItem = false;
         if (DEBUG) debugLog(`${contextName ? contextName + ': ' : ''}Dropped emptied shelf "${getShelfTitleOptimized(shelf)}"`);
@@ -1836,17 +1797,14 @@ function processSectionListOptimized(contents, config, contextName = '', skipEmo
   }
 }
 
-// Whether any per-item or per-shelf check or rewrite is on at all. Every
-// check but the search's upload date counts only with Ad Blocking on
-// (recomputeFilterFlags); the rewrites have switches of their own.
+// Whether any check or rewrite of items is on. Every check but the search's
+// upload date needs Ad Blocking (recomputeFilterFlags).
 function anyItemCheck(config) {
   return config.enableAdBlock || config.decorateItems || config.searchTooOldDays;
 }
 
-// skipEmoji: set when the caller is about to run its own findAndProcessText
-// over an ancestor of these items. Without it every tile in a shelf was walked
-// twice - once here and once again as part of the shelf's own walk - which on a
-// 150 KB browse response meant ~10k redundant node visits per parse.
+// skipEmoji: the caller walks what holds these items for emoji itself, so they
+// are not walked twice.
 function filterItemsOptimized(items, config, skipEmoji) {
   if (!Array.isArray(items) || items.length === 0) return items;
   const enableLegacyEmojiFix = skipEmoji ? false : config.enableLegacyEmojiFix;
@@ -1881,7 +1839,7 @@ function clearArrayIfExists(obj, key) {
   return 0;
 }
 
-// YOUCHAT is the Ask button. All three seen in YouTube's TV responses (2026-12-15).
+// YOUCHAT is the Ask button.
 const PROMO_BUTTON_RE = /^TRANSPORT_CONTROLS_BUTTON_TYPE_(?:YOUCHAT_BUTTON|SUPER_THANKS|SHOPPING)$/;
 
 /** Takes the buttons whose type matches out of the player's button row. */
@@ -1899,9 +1857,9 @@ const CHAT_BUTTON_RE = /^TRANSPORT_CONTROLS_BUTTON_TYPE_LIVE_CHAT_BUTTON$/;
 const chatHiddenOn = new Set();
 
 /**
- * Live chat, Hidden: a live stream's page as YouTube sends it for one whose
- * owner has the chat off, with neither the chat nor its button. YouTube then
- * does not ask for the messages, which it does every few seconds otherwise.
+ * Live chat, Hidden: takes the chat and its button out of a live stream's page,
+ * as YouTube sends it where the owner has the chat off. YouTube then does not
+ * ask for the messages.
  */
 function removeLiveChat(data) {
   const page = data.contents.singleColumnWatchNextResults;
@@ -1954,10 +1912,9 @@ function removePlayerAdsOptimized(data) {
 }
 
 /**
- * "Are you still watching?": the player and watch-next responses carry it as a
- * youThereRenderer in their messages, and the app pauses the video to show it
- * after a while without key presses. Without the message it never asks.
- * (From MickLesk's fork; webosbrew/youtube-webos#86, #250.)
+ * "Are you still watching?": takes the youThereRenderer out of a response's
+ * messages, without which YouTube never pauses the video to ask. From
+ * MickLesk's fork.
  */
 function dropYouThereMessages(holder) {
   const messages = holder && holder.messages;
@@ -1973,10 +1930,9 @@ function removeYouThere(data) {
 }
 
 /**
- * The "Includes paid promotion" banner over the start of a video, which YouTube
- * takes from the player's answer or from the overlay in the watch page's. The
- * shopping and merch QR codes are timelyActionRenderers, removed with the overlay
- * above. (From MickLesk's fork; webosbrew/youtube-webos#340.)
+ * Removes the "Includes paid promotion" banner over the start of a video, from
+ * the player's answer and from the overlay in the watch page's. From MickLesk's
+ * fork.
  */
 function removePaidPromotion(data, overlay) {
   if (data.paidContentOverlay) delete data.paidContentOverlay;
@@ -1990,12 +1946,9 @@ function removePaidPromotion(data, overlay) {
 }
 
 /**
- * Subtitles that start on by themselves: the player response names a default
- * track and an initial state per audio track. Without the default and with the
- * state set to off, a video starts without subtitles; turning them on by hand
- * still works. Used by Subtitles When a Video Starts: Off (Translated sets its
- * own default in subtitle-translate.js).
- * (From MickLesk's fork; webosbrew/youtube-webos#57.)
+ * Subtitles When a Video Starts: Off. Takes each audio track's default
+ * subtitles out of the player response and sets their initial state to off;
+ * they can still be turned on by hand. From MickLesk's fork.
  */
 function captionsOff(holder) {
   const renderer = holder && holder.captions && holder.captions.playerCaptionsTracklistRenderer;
@@ -2034,10 +1987,10 @@ function decodeBase64Url(value) {
 }
 
 /**
- * The audio track Prefer Original Audio over Dubbed leaves to play, by the rule
- * keepOriginalAudio below follows: the one the xtags call original, else the
- * one marked audioIsDefault. Null when no format names its track (one sound).
- * Also right on formats keepOriginalAudio has already filtered.
+ * The id of the audio track Prefer Original Audio over Dubbed leaves to play:
+ * the one the xtags call original, else the one marked audioIsDefault, or null
+ * when no format names its track. Also right on formats keepOriginalAudio has
+ * already filtered.
  */
 export function originalAudioTrackId(holder) {
   const formats = holder && holder.streamingData && holder.streamingData.adaptiveFormats;
@@ -2052,12 +2005,11 @@ export function originalAudioTrackId(holder) {
 }
 
 /**
- * Prefer Original Audio over Dubbed: a video with dubbed tracks (uploaded or
- * auto-dubbed) lists the formats of every track in adaptiveFormats, each with
- * its audioTrack. Only the original track's are kept, so the player has
- * nothing else to pick. The original is the track the xtags call original;
- * where no format says, the one marked audioIsDefault. With neither, or with a
- * single track, nothing changes. (From MickLesk's fork.)
+ * Prefer Original Audio over Dubbed: keeps only the original track's formats in
+ * adaptiveFormats, so the player has nothing else to pick. The original is the
+ * track the xtags call original or, where no format says, the one marked
+ * audioIsDefault. With neither, or with a single track, nothing changes. From
+ * MickLesk's fork.
  */
 function keepOriginalAudio(holder) {
   const formats = holder && holder.streamingData && holder.streamingData.adaptiveFormats;
@@ -2102,11 +2054,10 @@ function keepOriginalAudio(holder) {
 }
 
 /**
- * Whether a format is one of YouTube's AI-upscaled ("Super resolution")
- * renditions: its xtags, a base64url protobuf of key/value pairs, hold the
- * pair sr=1 (field 1 "sr", field 2 "1"). VacuumTube compares the whole string
- * (CgcKAnNyEgEx); the pair is looked for instead, so other tags beside it do
- * not hide it.
+ * Whether a format is one YouTube upscaled with AI ("Super resolution"): its
+ * xtags, a base64url protobuf of key/value pairs, hold the pair sr=1 (field 1
+ * "sr", field 2 "1"). As in VacuumTube, but other tags may stand beside the
+ * pair.
  */
 const SUPER_RESOLUTION_PAIR = '\n\x02sr\x12\x011';
 function isUpscaledFormat(format) {
@@ -2114,13 +2065,10 @@ function isUpscaledFormat(format) {
 }
 
 /**
- * A video format's size in lines, or 0: the number in YouTube's own label for
- * it ("1080p60", a 360° video's "2160s"), which need not be a side of the
- * picture: an upright 608x1080 is 480p. One without a label goes by its size: a
- * landscape one by its 16:9 height (a 21:9 2560x1072 is 1440p, a 4:3 1440x1080
- * is 1080p), a vertical one by its short side (1080x1920 and 1080x2400 are
- * 1080p). A label or size of another shape counts as not known (0), not an error
- * that would stop the response's other filters.
+ * A video format's size in lines, or 0 when it is not known: the number in
+ * YouTube's label for it ("1080p60", a 360° video's "2160s"). Without a label it
+ * goes by the size: a landscape picture by its 16:9 height (2560x1072 is 1440p),
+ * an upright one by its short side (1080x1920 is 1080p).
  */
 const sizeOf = (v) => (typeof v === 'number' || typeof v === 'string' ? Number(v) || 0 : 0);
 function formatLines(format) {
@@ -2135,15 +2083,11 @@ function formatLines(format) {
 const isVideoFormat = (format) => !!format && typeof format.mimeType === 'string' && format.mimeType.indexOf('video/') === 0;
 
 /**
- * Skip AI-Upscaled Qualities and Max Video Quality, on a player response's
- * adaptiveFormats: the video formats YouTube upscaled with AI, and those above
- * the chosen number of lines, are dropped, so neither the adaptive stream nor
- * Force Max Quality (which asks for the best level left) can pick them. Audio
- * formats are left alone. A video with nothing the TV can play left after a
- * step keeps its formats for that step: a picture the setting did not want
- * beats no picture. Both on, the limit wins: when the only formats that fit
- * it are upscaled ones, they stay (and the bigger native ones go); with none
- * that fits, the upscaled ones go as before.
+ * Skip AI-Upscaled Qualities and Max Video Quality: drops the video formats
+ * YouTube upscaled with AI, and those above the chosen number of lines, from a
+ * player response's adaptiveFormats. A step that would leave nothing the TV can
+ * play drops nothing. With both on the limit wins: when the only formats that
+ * fit it are upscaled ones, they stay.
  */
 function filterVideoFormats(holder, dropUpscaled, maxLines) {
   const formats = holder && holder.streamingData && holder.streamingData.adaptiveFormats;
@@ -2160,9 +2104,9 @@ function filterVideoFormats(holder, dropUpscaled, maxLines) {
 }
 
 /**
- * Whether the TV can play a format, by MSE's own probe (as the player asks it,
- * so narrowed by Force Video Codec too). No probe to ask: assumed yes; a probe
- * that throws: no, so the formats are kept.
+ * Whether the TV can play a format: MSE is asked, as the player asks it, so
+ * Force Video Codec counts too. With nothing to ask it is yes; when asking
+ * throws it is no, so the formats are kept.
  */
 function canPlayFormat(format) {
   const ms = typeof window !== 'undefined' ? window.MediaSource : null;
@@ -2171,10 +2115,9 @@ function canPlayFormat(format) {
   catch { return false; }
 }
 
-// A step drops its formats only when one the TV can play is left: an AV1
-// format kept on a TV without AV1 is no picture either. `fits`: which of
-// the formats left count as that one (all of them by default). True when it
-// dropped any.
+// Drops the formats `shouldDrop` picks, but only when one the TV can play is
+// left. `fits`: which of the formats left count as that one (all of them by
+// default). Returns whether it dropped any.
 function dropFormats(formats, shouldDrop, fits) {
   let kept = 0;
   let dropped = 0;
@@ -2196,63 +2139,27 @@ function dropFormats(formats, shouldDrop, fits) {
   return true;
 }
 
-// Previews Open the Video, off by default. Each preview's command
-// (startInlinePlaybackCommand) carries autotransitionDelayMs, 39000 on a webOS
-// 25 TV: that long after the tile is focused YouTube opens the video, and
-// forceSeamlessAutotransition lets the preview carry on as it. Off, the delay
-// becomes -1, YouTube's own "no timer", and the preview fades out and stops at
-// its durationMs (40 s). On, the timer stays; with Force Max Quality on the
-// seamless flag still goes. A preview carried on keeps its quality, as Force
-// Max Quality leaves it alone (video-quality.js), and YouTube raises it only
-// about 25 s in (NicholasBly#236). Without the flag YouTube's code takes the
-// TV's blockAdoption as it is (a snapshot of 2026-11-14: Orb returns
-// blockAdoption unless the open is the timer's and the flag is set), so the
-// timer opens the video by loading it again, which Force Max Quality forces.
-// Not with Open Playing Previews Without Reloading on: blockAdoption is
-// cleared then, and the preview is carried on all the same.
-// On a webOS 26 TV (2026-12-06) 4 of 5 opens without the flag loaded the
-// video again and played 2160p within 13 s; 2 of 2 with it carried the
-// preview on at its 1080p or 1440p.
-// Without the flag YouTube also fades the preview out over the last 6 s before
-// its durationMs (0.7 times the volume every 0.5 s), which ends after the
-// timer: the sound dropped from 0.45 to 0.07 in the last 5 s before the open
-// and came back with the video (webOS 26 TV, 2026-12-10; NicholasBly#220). The
-// fade takes fadeoutDurationMs when the command has one, so 1 ms leaves one
-// step at the very end, after the open; a preview that is not opened stops
-// there without the fade.
-// Searched by name through the whole response: where it sits is not in any
-// schema here.
-//
-// Open Playing Previews Without Reloading. YouTube can hand a tile preview
-// that is playing over to the watch page: the same playback carries on, full
-// screen ("adoption"). It does so only where the preview's data does not say
-// blockAdoption, and the server says it to TVs, so OK on a playing preview
-// stops it and loads the video again. The flag is cleared wherever the
-// response has it, however deep, but in a long-press menu: where it sits is
-// not in any schema here.
-// (From Zucchiniii's fork, fork watch #139.)
-//
-// Previews on Playlist Rows, off by default. A playlist page (Watch Later and
-// every other VL... list) gets a preview command on each of its rows too. On
-// a webOS 25 TV the app does not put the player on the row there: it plays
-// full screen behind the page, unseen, while the row's time counts down
-// (heard, with Video Previews With sound). A webOS 26 TV shows it
-// (NicholasBly#220, #226). Off, the rows' preview command is dropped, and
-// their focus command with it when that was all it held (as on a webOS 25
-// TV, 2026-11-19).
+// What the preview settings change in a response. The names are searched for in
+// all of it, as where they sit is in no schema here.
+// - Previews Open the Video, off: autotransitionDelayMs, after which YouTube
+//   opens the video, becomes -1, its own "no timer".
+// - The same on, with Force Max Quality: forceSeamlessAutotransition goes, so
+//   YouTube loads the video again (unless the next setting is on) and does not
+//   carry on at the preview's quality. fadeoutDurationMs: 1 keeps the sound
+//   from fading out before that.
+// - Open Playing Previews Without Reloading: blockAdoption is cleared, so a
+//   playing preview carries on as the video. From Zucchiniii's fork.
+// - Previews on Playlist Rows, off: the rows lose their preview command, which
+//   some TVs play unseen behind the page.
 const AUTOTRANSITION_KEY = '"autotransitionDelayMs"';
-// Previews Open the Video, off: a button's focus preview (a channel page's
-// header, its focused Play button) opens its video 8 s in, whatever the
-// command says: YouTube's button renderer gives its preview a fixed 8000 ms
-// (ytlr-button-renderer, uz: 8E3, webOS 26 TV, 2026-12-06), and the command
-// has no autotransitionDelayMs. Off, such a button gets no preview; pressed,
-// it does what it did.
+// Previews Open the Video, off: a button's focus preview (a channel page's Play
+// button) opens its video after 8 s, whatever its command says, so such a
+// button gets no preview.
 const INLINE_PLAYBACK_KEY = '"startInlinePlaybackCommand"';
 // playlistVideoListRenderer and playlistVideoListContinuation.
 const PLAYLIST_LIST_KEY = '"playlistVideoList';
 // Keep the Focused Row's Size, on: YouTube draws the focused row of Home bigger
-// (720x405 tiles instead of 528x297 at 1080p) when the row's shelf asks for it,
-// in tvhtml5Style.effects.enlarge (webOS 26 TV, 2026-12-09).
+// when its shelf asks for it in tvhtml5Style.effects.enlarge.
 const ENLARGE_KEY = '"enlarge"';
 const BLOCK_ADOPTION_RE = /"blockAdoption"\s*:\s*true/;
 const PREVIEW_MAX_DEPTH = 40;
@@ -2267,41 +2174,51 @@ function dropFocusPreview(renderer) {
   if (Object.keys(focus).every((k) => COMMAND_LOGGING.indexOf(k) !== -1)) delete renderer.onFocusCommand;
 }
 
-function fixPreviewCommands(data, flags) {
-  // A flat stack, [obj, depth, obj, depth, ...]. An object still comes before
-  // what is in it, so a command dropped from a renderer is not gone through.
-  const stack = [data, 0];
-  while (stack.length) {
-    const depth = stack.pop();
-    const obj = stack.pop();
-    const playlist = flags.dropPlaylistPreviews && (obj.playlistVideoListRenderer || obj.playlistVideoListContinuation);
-    if (playlist && Array.isArray(playlist.contents)) {
-      for (const row of playlist.contents) dropFocusPreview(row && row.tileRenderer);
+/**
+ * What the switches ask of an object that has one of the names fixPreviewCommands()
+ * looks for. Done twice, for an object with two of them, it changes nothing more.
+ */
+function fixPreview(obj, flags) {
+  const playlist = flags.dropPlaylistPreviews && (obj.playlistVideoListRenderer || obj.playlistVideoListContinuation);
+  if (playlist && Array.isArray(playlist.contents)) {
+    for (const row of playlist.contents) dropFocusPreview(row && row.tileRenderer);
+  }
+  if (flags.stopAutoOpen && obj.buttonRenderer) dropFocusPreview(obj.buttonRenderer);
+  if (flags.continuePreviews && obj.blockAdoption === true) obj.blockAdoption = false;
+  if (flags.keepRowSize && obj.tvhtml5Style?.effects?.enlarge) obj.tvhtml5Style.effects.enlarge = false;
+  if (obj.autotransitionDelayMs !== undefined) {
+    if (flags.stopAutoOpen) obj.autotransitionDelayMs = -1;
+    if (flags.stopSeamless && obj.forceSeamlessAutotransition) {
+      obj.forceSeamlessAutotransition = false;
+      if (!flags.stopAutoOpen && obj.autotransitionDelayMs > 0) obj.fadeoutDurationMs = 1;
     }
-    if (flags.stopAutoOpen && obj.buttonRenderer) dropFocusPreview(obj.buttonRenderer);
-    if (flags.continuePreviews && obj.blockAdoption === true) obj.blockAdoption = false;
-    if (flags.keepRowSize && obj.tvhtml5Style?.effects?.enlarge) obj.tvhtml5Style.effects.enlarge = false;
-    if (obj.autotransitionDelayMs !== undefined) {
-      if (flags.stopAutoOpen) obj.autotransitionDelayMs = -1;
-      if (flags.stopSeamless && obj.forceSeamlessAutotransition) {
-        obj.forceSeamlessAutotransition = false;
-        if (!flags.stopAutoOpen && obj.autotransitionDelayMs > 0) obj.fadeoutDurationMs = 1;
-      }
+  }
+}
+
+/**
+ * Goes through everything in a response, so it is written for speed: the names are met
+ * among an object's own keys, not asked of each object, it calls itself rather than keep
+ * a stack, and the types are ruled out one by one (Babel makes a call of `typeof x ===
+ * 'object'`).
+ */
+function fixPreviewCommands(obj, flags, depth) {
+  if (depth > PREVIEW_MAX_DEPTH) return;
+  // for...in on a list is several times slower in new engines.
+  if (Array.isArray(obj)) {
+    for (let i = 0; i < obj.length; i++) {
+      if (typeof obj[i] !== 'string') fixPreviewCommands(obj[i], flags, depth + 1);
     }
-    if (depth >= PREVIEW_MAX_DEPTH) continue;
-    // for...in on a list is several times slower in new engines.
-    if (Array.isArray(obj)) {
-      for (let i = 0; i < obj.length; i++) {
-        if (obj[i] && typeof obj[i] === 'object') stack.push(obj[i], depth + 1);
-      }
-      continue;
-    }
-    for (const k in obj) {
-      const val = obj[k];
-      // A long-press menu (a tile's, a lockup's) holds no preview, and the menus
-      // of a search's answer hold nearly half of its objects.
-      if (val && typeof val === 'object' && k !== 'onLongPressCommand' && k !== 'onLongPress') stack.push(val, depth + 1);
-    }
+    return;
+  }
+  for (const k in obj) {
+    const val = obj[k];
+    // Most values are texts, and of those only a delay counts.
+    if (typeof val === 'string' && k !== 'autotransitionDelayMs') continue;
+    if (k === 'autotransitionDelayMs' || k === 'blockAdoption' || k === 'buttonRenderer' || k === 'tvhtml5Style' ||
+      k === 'playlistVideoListRenderer' || k === 'playlistVideoListContinuation') fixPreview(obj, flags);
+    // A long-press menu holds no preview, but many of a response's objects.
+    if (typeof val !== 'string' && typeof val !== 'number' && typeof val !== 'boolean' &&
+      k !== 'onLongPressCommand' && k !== 'onLongPress') fixPreviewCommands(val, flags, depth + 1);
   }
 }
 
@@ -2324,10 +2241,9 @@ function findObjects(haystack, needlesArray, maxDepth = 10) {
 
     for (let i = 0; i < targetCount; i++) {
       const needle = needlesArray[i];
-      // The first value that is there is kept, and counted once: a null is
-      // passed over, so it neither ends the search early nor hides a real
-      // value met further down (a flat guide `items` after an `items: null`).
-      // Own properties only: a list's inherited entries() is no `entries`.
+      // The first value counts, and a null is passed over, so it does not hide
+      // a real one further down. Own properties only: a list's inherited
+      // entries() is no `entries`.
       if (results[needle] === undefined && currentObj[needle] != null && hasOwn.call(currentObj, needle)) {
         results[needle] = currentObj[needle];
         foundCount++;
@@ -2348,17 +2264,15 @@ function findObjects(haystack, needlesArray, maxDepth = 10) {
 
 /**
  * Installs the JSON.parse hook, once, when the module loads. It stays in for
- * good: besides the filters it keeps tile previews from opening by
- * themselves (fixPreviewCommands), whose switches are off by default, and
- * every setting it reads is looked up on each response (cfgFlags).
+ * good, as the settings are looked up on each response (cfgFlags).
  */
 function initAdblock() {
   if (DEBUG) console.info('[AdBlock] Initializing hybrid hook (Debug Mode: ' + DEBUG + ')');
 
   isHooked = true;
   origParse = JSON.parse;
-  // Assigned directly rather than wrapped in a forwarding closure: that
-  // wrapper added a call frame to every JSON.parse in the app.
+  // Assigned directly: a wrapper would add a call to every JSON.parse of the
+  // page.
   JSON.parse = hookedParse;
 }
 

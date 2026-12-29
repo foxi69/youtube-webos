@@ -1,23 +1,19 @@
 /**
  * The JSON.parse filter (adblock.js) on the response shapes and settings the
- * other tests leave out: the Shorts player's own sequence of ads, responses
- * on the Shorts page (left whole), a large response of no known shape (the
- * fallback search), a watch-next page with a continuation and actions beside
- * it, the badges of the older video renderers, a player response wrapped
- * around another, Prefer Original Audio by the formats' xtags, the legacy
- * emoji fix on attributed text (the run offsets moved with it), a tab
- * placeholder without trackingParams of its own, the telemetry XHR block,
- * and Ad Blocking and Tracking Block switched off and on in the panel.
+ * other tests leave out: the Shorts player's own ads, the fallback search in a
+ * large response of no known shape, watch-next pages, older video renderers,
+ * Prefer Original Audio by the formats' xtags, the legacy emoji fix on
+ * attributed text, the telemetry XHR block, and Ad Blocking and Tracking Block
+ * switched off and on in the panel.
  *
  *   node bench/adblock-cases-test.cjs <bundle> [legacy|modern]
  *
- * Legacy runs as webOS 3, where the emoji fix is on; modern as webOS 23,
- * where it must change nothing.
+ * Legacy runs as webOS 3, where the emoji fix is on; modern as webOS 23, where
+ * it must change nothing.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -184,8 +180,7 @@ run(async () => {
     t(n('fallback: a nested entries list filtered'), ids(r.wrapper.inner.entries) === 'fbentry0001', ids(r.wrapper.inner.entries));
   }
   {
-    // ...with a list met first, higher up: a list's own entries() method,
-    // inherited from Array.prototype, is no entries list.
+    // ...with a list higher up: a list's own entries() is no entries list.
     const r = P({
       responseContext: { _pad: 'b'.repeat(11000) }, list: [1, 2],
       wrapper: { inner: { entries: [ad(), tile('fbentry0002')] } }
@@ -201,9 +196,9 @@ run(async () => {
 
   // ---- Answers without their indents, and with them ----
   {
-    // YouTube's own form has two spaces a level; the app asks for them
-    // without (player-animation.js), down to 40 % of the length. The limits
-    // on the length must let the same answers through.
+    // YouTube sends its answers indented; the app asks for them without the
+    // indents (player-animation.js). The limits on the length must let the same
+    // answers through.
     const unknown = () => ({
       responseContext: { visitorData: 'Cgt2aXNpdG9y' },
       wrapper: { inner: { inner: { gridRenderer: { items: [ad()].concat(Array.from({ length: 30 }, (_, i) => tile('compact' + (1000 + i)))) } } } }
@@ -333,7 +328,7 @@ run(async () => {
     onTv.transportControls = playerOverlays.playerOverlayRenderer.transportControls;
     const tv = on.P(onTv).transportControls.transportControlsRenderer.engagementActions.map((x) => x.type.slice(TYPE.length)).join();
     t(n('promo buttons, the row at the top of the response: the same'), tv === 'LIKE_BUTTON,COMMENTS', tv);
-    // Signed out, the whole row comes in one list, `buttons` (2026-12-15).
+    // Signed out, the whole row comes in one list, `buttons`.
     const { engagementActions } = playerOverlays.playerOverlayRenderer.transportControls.transportControlsRenderer;
     const one = on.P({ ...onTv, transportControls: { transportControlsRenderer: { buttons: engagementActions } } })
       .transportControls.transportControlsRenderer.buttons.map((x) => x.type.slice(TYPE.length)).join();
@@ -351,8 +346,8 @@ run(async () => {
 
   // ---- Live chat: Hidden ----
   {
-    // A live stream's watch page as the TV gets it (2026-12-28): the chat in a field of its own, its button between
-    // Like and Save. One whose owner has the chat off comes without the two.
+    // A live stream's watch page: the chat in a field of its own, its button between Like and Save. One whose
+    // owner has the chat off comes without the two.
     const TYPE = 'TRANSPORT_CONTROLS_BUTTON_TYPE_';
     const stream = (list = ['LIKE_BUTTON', 'LIVE_CHAT_BUTTON', 'ADD_TO_PLAYLIST'], holder = 'engagementActions') => ({
       responseContext: { _pad: pad },
@@ -404,7 +399,7 @@ run(async () => {
 
   // ---- The tiles at the foot of a channel, each a page of its own ----
   {
-    // As a TV got it (2026-12-27): only the icon tells them apart in every language.
+    // Only the icon tells these tiles apart in every language.
     const pageTile = (title, iconType, params, lines = [{ lineRenderer: { items: [{ lineItemRenderer: { icon: { iconType } } }] } }]) => ({ tileRenderer: {
       style: 'TILE_STYLE_YTLR_WORMHOLE_RECTANGULAR', contentType: 'TILE_CONTENT_TYPE_CHANNEL', contentId: 'UCchannel',
       header: { tileHeaderRenderer: { thumbnailOverlays: [{ tileMetadataRenderer: { title: { simpleText: title }, lines } }] } },
@@ -515,7 +510,7 @@ run(async () => {
     t(n('no page errors ("Most relevant")'), on.errors.length + known.errors.length === 0, on.errors.concat(known.errors).join(' | '));
 
     // ---- The row of live games, by its tiles ----
-    // As YouTube sends them (2026-12-28), in every language: a game's tile opens the game's page, and says how many watch it when it is streamed.
+    // In every language a game's tile opens the game's page, and says how many watch it when it is streamed.
     const game = (id, watching = '81.265', extra) => ({
       tileRenderer: Object.assign({
         style: 'TILE_STYLE_YTLR_GAME', contentType: 'TILE_CONTENT_TYPE_CHANNEL', contentId: id, onSelectCommand: { browseEndpoint: { browseId: 'UC' + id } },
@@ -644,8 +639,8 @@ run(async () => {
   // drop YouTube's default track ----
   for (const [mode, lang, drops] of [['youtube', 'hu', false], ['off', 'off', true], ['translated', 'hu', true], ['translated', 'off', false]]) {
     const { P } = boot({ subtitlesAtStart: mode, subtitleTranslateLang: lang });
-    // streamingData: a player response. Over 1000 bytes: Translated is
-    // subtitle-translate.js's, which skips smaller blobs.
+    // streamingData makes it a player response. Over 1000 bytes, as
+    // subtitle-translate.js skips smaller blobs.
     const r = P({
       responseContext: { _pad: pad + pad }, streamingData: { adaptiveFormats: [] },
       captions: { playerCaptionsTracklistRenderer: { audioTracks: [{ defaultCaptionTrackIndex: 0, captionsInitialState: 'CAPTIONS_INITIAL_STATE_ON_REQUIRED' }] } }
@@ -727,7 +722,7 @@ run(async () => {
     const answer = (nodes) => ({ responseContext: { _pad: pad }, frameworkUpdates: { entityBatchUpdate: { nodes } } });
     const read = (titles) => P(answer(titles.map((simpleText) => ({ simpleText })))).frameworkUpdates.entityBatchUpdate.nodes.map((x) => JSON.stringify(x));
     // Each UTF-16 unit and every 997th character beyond them in a title of its
-    // own, all in one response, which is gone through for any one of them.
+    // own, all in one response.
     const titles = ['a1\uFE0F\u20E3b', 'a#\u20E3b', 'a' + SMILE + 'b'];
     for (let c = 0x80; c < 0x110000; c += c < 0x10000 ? 1 : 997) titles.push('a' + String.fromCodePoint(c) + 'b');
     const together = new Map(read(titles).map((x, i) => [titles[i], x]));
@@ -747,33 +742,108 @@ run(async () => {
       t(n('...and written as a JSON escape'), wrongEscaped.length === 0, wrongEscaped.length + ' of ' + changed.length + ': ' + wrongEscaped.slice(0, 5).map(escape).join(' '));
     }
 
-    // Two long patterns say whether a response needs the walk. Neither goes
-    // through the whole text where a short question answers.
+    // Two long patterns say whether a response needs the walk. Neither may run
+    // where a short question answers, and the one for emoji starts at the first
+    // character that can be one.
     const RX = win.RegExp.prototype;
     const test = RX.test;
-    let full = 0, escapes = 0;
+    let read1 = [], escapes = 0;
     RX.test = function (s) {
-      if (String(s).length > 500 && this.source.indexOf('\\u20E3') !== -1) full++;
-      if (String(s).length > 500 && this.source.indexOf('00[aA][9eE]') !== -1) escapes++;
+      // (The text of a response, not one of its titles.)
+      if (String(s).slice(-1) === '}' && this.source.indexOf('\\u20E3') !== -1) read1.push(String(s).length);
+      if (String(s).slice(-1) === '}' && this.source.indexOf('00[aA][9eE]') !== -1) escapes++;
       return test.call(this, s);
     };
-    const scans = (parse) => { full = escapes = 0; parse(); return full + ',' + escapes; };
+    const scans = (parse) => { read1 = []; escapes = 0; parse(); return read1.join('+') + ',' + escapes; };
+    const from = (title, at) => { const text = JSON.stringify(answer([{ simpleText: title }])); return text.length - text.indexOf(at); };
     const looks = {
       plain: scans(() => read(['It\u2019s \u201C4K\u201D \u2013 \u00E1rv\u00EDz \u2014 \u0416 \u2022 1\u2026'])),
-      japanese: scans(() => read(['\u666E\u901A'])),
+      eastAsian: scans(() => read(['\u666E\u901A \u30C6\u30B9\u30C8 \uD55C\uAD6D\uC5B4'])),
+      european: scans(() => read(['\u201EHallo\u201C \u201Aja\u2018 5\u202F\u20AC \u2116 1 \u2039\u2068A\u2069\u203A'])),
+      arrow: scans(() => read(['A \u2192 B'])),
       emoji: scans(() => read(['A ' + SMILE])),
       escape: scans(() => escaped('\u00E9'))
     };
     RX.test = test;
-    t(n('a response of usual characters: neither long pattern goes through its text'), looks.plain === '0,0', JSON.stringify(looks));
-    t(n('...with others in it: the one that is asked for'), JSON.stringify([looks.japanese, looks.emoji, looks.escape]) ===
-      JSON.stringify(modern ? ['0,0', '0,0', '0,0'] : ['1,0', '1,0', '0,1']), JSON.stringify(looks));
+    t(n('a response of usual characters, East Asian letters or European signs: neither long pattern goes through its text'),
+      looks.plain === ',0' && looks.eastAsian === ',0' && looks.european === ',0', JSON.stringify(looks));
+    t(n('...with others in it: the one that is asked for, from the first of them on'), JSON.stringify([looks.arrow, looks.emoji, looks.escape]) ===
+      JSON.stringify(modern ? [',0', ',0', ',0'] : [from('A \u2192 B', '\u2192') + ',0', from('A ' + SMILE, SMILE) + ',0', ',1']), JSON.stringify(looks));
 
     // A list of pictures has no text; one made up here shows whether it is gone through.
     const node = P(answer([{ thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/a/hq720.jpg', width: 1280, height: 720, simpleText: SMILE }] }, title: { simpleText: SMILE } }]))
       .frameworkUpdates.entityBatchUpdate.nodes[0];
     t(n('the picture lists are not gone through, what is beside them is'), node.thumbnail.thumbnails[0].simpleText === SMILE &&
       (modern ? node.title.simpleText === SMILE : node.title.runs[0].text === OPEN + SMILE + CLOSE), JSON.stringify(node));
+
+    // How deep the walk goes (20 levels; the nodes here are on the third), and what it asks of the objects on
+    // its way: a name an object does not have is looked for in what it inherits, and counted here.
+    const nested = (levels) => {
+      let inner = { simpleText: SMILE };
+      for (let i = 0; i < levels; i++) inner = { inner, list: ['text', 1, null, false, [{}]], beside: { url: 'text' } };
+      return inner;
+    };
+    const asked = {};
+    const names = ['simpleText', 'sectionString', 'content', 'runs'];
+    for (const name of names) {
+      Object.defineProperty(win.Object.prototype, name, {
+        configurable: true,
+        get() { asked[name] = (asked[name] || 0) + 1; return undefined; },
+        set(value) { Object.defineProperty(this, name, { value, configurable: true, enumerable: true, writable: true }); }
+      });
+    }
+    const both = P(answer([nested(17), nested(18)])).frameworkUpdates.entityBatchUpdate.nodes;
+    for (const name of names) delete win.Object.prototype[name];
+    const inARun = P(answer([{ runs: [{ text: 'plain', more: { simpleText: SMILE } }] }])).frameworkUpdates.entityBatchUpdate.nodes[0].runs[0];
+    const innermost = both.map((x) => { while (x.inner) x = x.inner; return JSON.stringify(x); });
+    const wrapped = JSON.stringify({ runs: [{ text: OPEN + SMILE + CLOSE }] });
+    const asSent = JSON.stringify({ simpleText: SMILE });
+    t(n('the texts 20 levels down are seen to, those below are not'), innermost.join() === (modern ? [asSent, asSent] : [wrapped, asSent]).join(), innermost.join());
+    t(n('...and so is what a run holds beside its text'), JSON.stringify(inARun) === '{"text":"plain","more":' + (modern ? asSent : wrapped) + '}', JSON.stringify(inARun));
+    t(n('only an object with a text to change is asked for its other texts'), JSON.stringify(asked) === (modern ? '{}' : '{"sectionString":1,"content":1}'), JSON.stringify(asked));
+
+    // The filter goes through the texts of each row that stays under the player, 20 levels down from
+    // it; the walk through the rest of the page then leaves them out. A text in runs is asked for its
+    // simpleText each time it is seen to: counted here by its name.
+    const seen = [];
+    Object.defineProperty(win.Object.prototype, 'simpleText', {
+      configurable: true,
+      get() { if (this.name) seen.push(this.name); return undefined; },
+      set(value) { Object.defineProperty(this, 'simpleText', { value, configurable: true, enumerable: true, writable: true }); }
+    });
+    const named = (name) => ({ name, runs: [{ text: SMILE }] });
+    const watch = P({
+      responseContext: { _pad: pad },
+      contents: {
+        singleColumnWatchNextResults: {
+          results: { text: named('page') },
+          pivot: {
+            sectionListRenderer: {
+              header: { text: named('header') },
+              contents: [Object.assign(shelf([ad(), tile('undervideo1', { menu: { text: named('row') } })]), { deep: nested(19), below: nested(20) })]
+            }
+          }
+        }
+      }
+    }).contents.singleColumnWatchNextResults;
+    delete win.Object.prototype.simpleText;
+    const under = watch.pivot.sectionListRenderer;
+    const row = under.contents[0];
+    const leftOf = (x) => { while (x.inner) x = x.inner; return JSON.stringify(x); };
+    const got = [watch.results.text, under.header.text, row.shelfRenderer.content.horizontalListRenderer.items[0].tileRenderer.menu.text].map((x) => x.runs[0].text).join();
+    t(n('the texts under the player are seen to once, as are those beside them'), seen.join() === (modern ? '' : 'row,page,header'), seen.join());
+    t(n('...and all of them show their emoji'), got === Array(3).fill(modern ? SMILE : OPEN + SMILE + CLOSE).join(), got);
+    t(n('...20 levels down from the row, no further'), leftOf(row.deep) + leftOf(row.below) === (modern ? asSent : wrapped) + asSent, leftOf(row.deep) + leftOf(row.below));
+
+    // The first walk takes YouTube's own invisible marks out of a text. One inside an emoji hides
+    // the emoji from it, so such rows are gone through again with the page.
+    const cutText = { content: '3\u200B\uFE0F\u20E3 tips', styleRuns: [{ startIndex: 0, length: 9 }] };
+    const cut = P({
+      responseContext: { _pad: pad },
+      contents: { singleColumnWatchNextResults: { pivot: { sectionListRenderer: { contents: [shelf([tile('undervideo2', { menu: { text: cutText } })])] } } } }
+    }).contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents[0].shelfRenderer.content.horizontalListRenderer.items[0].tileRenderer.menu.text;
+    t(n('...but again where a mark was cut out of one: the emoji it had split is wrapped'), JSON.stringify(cut) === JSON.stringify(modern ? cutText :
+      { content: OPEN + '3\uFE0F\u20E3' + CLOSE + ' tips', styleRuns: [{ startIndex: 0, length: 10 }] }), JSON.stringify(cut));
   }
 
   // ---- Which answers are searched for the left menu, for the player's overlay and for the videos beside it ----

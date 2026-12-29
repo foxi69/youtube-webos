@@ -2,21 +2,18 @@
  * screensaver-fix.js beyond the frozen-picture nudge (bench/screensaver-test):
  * the screensaver request it registers with the TV's power service, the
  * full-screen size it keeps on the watch page's <video>, and the Shorts
- * keep-alive. Until this test nothing answered a screensaver the TV was about
- * to start (isVideoPlaying), and nothing resized the player (isPlayerHidden).
+ * keep-alive, here every 0.3 s instead of 30 s.
  *
  *   node bench/screensaver-cases-test.cjs <bundle> [legacy|modern]
  *
- * PalmServiceBridge (the webOS service bridge) is a stand-in that records
- * each luna call; the test answers the subscription as the TV would, with a
- * timestamp for each screensaver it is about to start, and reads the ack the
- * bundle sends back (ack: false holds the screensaver off). The 30 s Shorts
- * keep-alive runs every 0.3 s here.
+ * PalmServiceBridge (the webOS service bridge) is a stand-in that records each
+ * luna call. The test answers the subscription as the TV would, with a
+ * timestamp for each screensaver about to start, and reads the ack the bundle
+ * sends back (ack: false holds the screensaver off).
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime, until } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -29,11 +26,10 @@ const { t, run } = createReporter();
 stepTime();
 
 /**
- * The bundle on the browse page, the player mounted. `bridge: false` leaves
- * PalmServiceBridge out, as on a firmware without it. `tv`: a Set of names,
- * the clients the TV knows from the app's starts so far; it answers a
- * registration itself, and refuses a name it knows. `clock`: the page's
- * Date.now is clock.now, set by the test (held, it does not move on its own).
+ * The bundle on the browse page, the player mounted. `bridge: false`: no
+ * PalmServiceBridge, as on a firmware without it. `tv`: a Set of the clients
+ * the TV knows already; it answers a registration itself, and refuses a name it
+ * knows. `clock`: the page's Date.now is clock.now, which only the test moves.
  */
 function boot(opts = {}) {
   const { win, doc, errors, evaluate } = bootPage({
@@ -277,9 +273,8 @@ run(async () => {
     t(n('live soon: no page errors'), env.errors.length === 0, env.errors.join(' | '));
     env.win.close();
   }
-  // The search opened over a playing video (Search over the video): the video
-  // plays on behind it, so both guards go on. With the option off the search
-  // is a page like any other.
+  // With Search over the video the video plays on behind the search, so both
+  // guards go on; with it off the search is a page like any other.
   for (const over of [true, false]) {
     const m = (s) => n(`search ${over ? 'over the video' : 'with the option off'}: ${s}`);
     const env = boot({ config: { searchOverVideo: over } });
@@ -308,9 +303,8 @@ run(async () => {
     env.win.close();
   }
   {
-    // The TV ends the app (for its memory, say): no beforeunload, so the
-    // client stays registered. The next start is another client for the TV,
-    // and its answers carry its own name.
+    // The TV ends the app with no beforeunload, so the client stays registered:
+    // the next start is another client, and its answers carry its own name.
     const tv = new Set();
     for (const start of ['first', 'next']) {
       const env = boot({ tv });
@@ -430,11 +424,10 @@ run(async () => {
 
   // ---- YouTube's echo of the keep-alive's Yellow is no press ----
   {
-    // YouTube TV sends each Yellow the mod dispatches back a moment later,
-    // unflagged, as keycode 170 (measured on webOS 25: 1-24 ms later). Here
-    // the echo has no isTrusted, as on Chrome 38, so only the mod's own
-    // record of what it sent can tell it from a press.
-    // The clock held: however late the timers run, the key comes inside the echo window.
+    // YouTube sends each Yellow the app dispatches back a moment later, without its
+    // mark, as keycode 170. The echo has no isTrusted here, as on Chrome 38, so only the
+    // app's own record of what it sent tells it from a press. The clock is held, so the
+    // key comes inside the echo window.
     const clock = {};
     const env = boot({ config: { shortcut_key_yellow: 'config_menu' }, clock });
     const echoes = [];
@@ -458,16 +451,15 @@ run(async () => {
     t(n('echo: precondition: both keep-alive keys were echoed'), echoed && echoes[0] === YELLOW && echoes[1] === YELLOW_ALT,
       echoes.join(','));
     t(n('echo: the echoed Yellow does not run the Yellow binding'), !panelOpen());
-    // Away from the keep-alive (paused: it sends nothing). Chrome 38: a press
-    // has no isTrusted either; once the echo window is over it is a press again.
+    // Paused, the keep-alive sends nothing. A press on Chrome 38 has no
+    // isTrusted either: once the echo window is over it counts as one again.
     env.state.playerState = 2;
     await wait(400);
     clock.now += 1000;
     trustedKey(env.win, YELLOW, env.doc.body, 'keydown', { isTrusted: undefined });
     trustedKey(env.win, YELLOW, env.doc.body, 'keyup', { isTrusted: undefined });
     t(n('echo: with no isTrusted, after the window, a Yellow runs its binding'), await until(panelOpen, 1000));
-    // Closed again as the other panel tests do, past its guard against a
-    // close right after it opened (600 ms of real time).
+    // Closed again, past its guard against a close right after it opened.
     await wait(700);
     clock.now += 1000;
     env.win.foxtended_showOptionsPanel(false);
@@ -482,9 +474,8 @@ run(async () => {
 
   // ---- A real Yellow just after the keep-alive's is a press ----
   {
-    // A Chrome with isTrusted marks the remote's press trusted: one that
-    // comes inside the echo's window still runs its binding.
-    // The clock held: however late the timers run, the key comes inside the echo window.
+    // A Chrome with isTrusted marks the remote's press trusted: it runs its binding also
+    // inside the echo window, where the held clock keeps it.
     const env = boot({ config: { shortcut_key_yellow: 'config_menu' }, clock: {} });
     let pressed = false;
     env.doc.addEventListener('keydown', (e) => {

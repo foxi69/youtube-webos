@@ -3,11 +3,8 @@ import { debounce, isShortsPage, isWatchPage, localTimeFormat } from './utils';
 import { watchTimeMs, formatWatchTime } from './watch-time.js';
 import './watch.css';
 
-// The date is the locale's short form ("Oct 12, 2:05 PM", "okt. 12. 14:05"),
-// with the weekday added in daydatetime ("Mon, Oct 12, 2:05 PM") and written
-// out in fulldaydatetime ("Monday, Oct 12, 2:05 PM"), in the locale's order:
-// Hungarian puts it after the date ("okt. 12., H 14:05"; a short weekday is one
-// letter in some languages).
+// In the locale's own order: "Oct 12, 2:05 PM" (datetime), "Mon, Oct 12, 2:05
+// PM" (daydatetime), "Monday, Oct 12, 2:05 PM" (fulldaydatetime).
 const CLOCK_FORMATS = {
   time: { hour: 'numeric', minute: 'numeric' },
   datetime: { month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' },
@@ -18,24 +15,19 @@ const CLOCK_FORMATS = {
 class Watch {
   constructor(mode) {
     this._format = null;
-    // Standard properties
     this._watch = null;
     this._timer = null;
     this._globalListeners = [];
 
-    // Constants
     this._PLAYER_SELECTOR = 'ytlr-watch-default';
     this._DEBOUNCE_DELAY = 50;
     this._cachedPlayer = null;
     this._cachedOverlay = null;
 
-    // Bind methods
     this.updateVisibility = this.updateVisibility.bind(this);
 
-    // Use shared debounce
     this.debouncedUpdate = debounce(this.updateVisibility, this._DEBOUNCE_DELAY);
 
-    // Initialize
     this.createElement();
     this.setMode(mode);
     this.startClock();
@@ -53,14 +45,12 @@ class Watch {
     window.addEventListener('hashchange', this.placeByPage);
     this.placeByPage();
 
-    // Initial check
     this.updateVisibility();
   }
 
   createElement() {
     this._watch = document.createElement('div');
     this._watch.className = 'webOs-watch';
-    // Accessibility helper
     this._watch.setAttribute('aria-hidden', 'true');
     document.body.appendChild(this._watch);
   }
@@ -71,9 +61,8 @@ class Watch {
   }
 
   /**
-   * Top left on a playlist page (#/browse?c=VL..., Watch Later and Liked
-   * too): top right it covered the titles of the list's first rows
-   * (NicholasBly discussion 220).
+   * Top left on a playlist page (#/browse?c=VL..., Watch Later and Liked too):
+   * top right it would cover the titles of the first rows.
    */
   placeByPage() {
     this._watch.classList.toggle('foxtended-clock-left', /^#\/browse\?(?:[^#]*&)?c=VL/.test(location.hash));
@@ -163,10 +152,7 @@ class Watch {
       this._globalListeners.push({ type, fn: handler });
     };
 
-    // focusin only: a focusout is followed by a focusin in every practical
-    // case on this platform, and the callback is debounced at 50ms, so the
-    // focusout invocation was always coalesced away. Halves the clock's share
-    // of the per-keypress focus traffic.
+    // focusin only: every focusout here is followed by one.
     addListener('focusin', this.debouncedUpdate);
     addListener('visibilitychange', () => { if (!document.hidden) this.startClock(); });
   }

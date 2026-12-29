@@ -1,13 +1,6 @@
 /**
- * Loads the bundle in a webOS 23-shaped window and asserts it survives
- * evaluation and the settings panel opens.
- *
- * This exists because the suite only ever smoke-tested it as webOS 3, and a
- * modern-only crash shipped once ("Cannot add property trackFocus, object is
- * not extensible", from the spatial-navigation shim that 0.8.6 removed).
- *
- * No Chromium 38 downgrade here - the point is to exercise the code paths that
- * ONLY run on a modern engine (no polyfills, emoji font or buffer limit). It runs in a Chrome 87 environment, webOS 22's engine.
+ * Loads the bundle as on webOS 23, in a Chrome 87 environment, for the code that runs only on a modern
+ * engine: it must load without an error, and the settings panel must open.
  */
 const { createReporter, readBundle, bootPage, trustedKey, settingsOpen } = require('./harness.cjs');
 
@@ -17,7 +10,6 @@ const { win, errors, threw } = bootPage({
   inner: '\n     <div id="ytlr-player__player-container"><video></video></div>\n   ',
   errorStacks: true,
   webOS: true,
-  restoreRemove: false,
   catchThrow: true
 });
 

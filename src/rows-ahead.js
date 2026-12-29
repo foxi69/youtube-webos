@@ -1,20 +1,13 @@
-// Rows loaded ahead (From mirijanristic's fork). The app asks for the next
-// rows of a vertical list (the home feed, a browse tab, search results) once
-// fewer rows than a threshold are left below the focused one: the response's
-// own nextContinuationData.autoloadThresholdItemsFromEnd when above 0, else
-// the section_list_continuation_threshold flag, else 3. YouTube sends the flag
-// as 1, so the next rows are asked for only on the last row, and a quick run
-// down the home screen reaches rows that have not arrived. The response's
-// value outranks the flag, so the parse hook (adblock.js) raises it on every
-// section list a response carries. A list filled on visibility
-// (autoloadEnabled with autoloadOnVisible) does not read the threshold, and a
-// reloadContinuationData is left as sent.
+// Rows loaded ahead. YouTube asks for the next rows of a vertical list (home, a
+// browse tab, search results) once fewer rows than a threshold are left below
+// the focused one: the response's autoloadThresholdItemsFromEnd, else a flag of
+// its app, which is 1. So the parse hook (adblock.js) raises the response's
+// value on every section list. From mirijanristic's fork.
 
 /** Rows left below the focused one when the app asks for the next ones. */
 const ROWS_AHEAD = 4;
 
-// The section lists themselves (their `continuations` sit beside `contents`),
-// per response type as adblock.js detects it.
+// Where the section lists are, per response type as adblock.js detects it.
 const SECTION_LISTS = {
   HOME_BROWSE: [['contents', 'tvBrowseRenderer', 'content', 'tvSurfaceContentRenderer', 'content', 'sectionListRenderer']],
   SEARCH: [['contents', 'sectionListRenderer']],

@@ -1,21 +1,12 @@
 /**
- * The Skip button of a segment set to Manual Skip: bottom right, above the
- * player's controls, where YouTube puts the Skip button of an ad, while the
- * playhead is in the segment. It says which key skips it (Blue by default,
- * whatever key Manual Skip / Jump to Highlight is set to), and the Magic
- * Remote pointer can click it, for remotes with no colour buttons. It never
- * takes the remote's focus.
+ * The Skip button of a segment set to Manual Skip, shown while the playhead is
+ * in the segment: bottom right, above the player's controls, where YouTube puts
+ * the Skip button of an ad. It names the key that skips, and the Magic Remote
+ * pointer can click it; it never takes the remote's focus.
  *
- * It took the place of the "Press Blue to skip" notification in the top
- * right corner, where a viewer does not look for a skip.
- *
- * It follows the player, not the screen: a player made smaller (a side panel
- * open beside it) keeps the button in its own bottom right, a fifth of its
- * height up; one that is not on screen, or behind the search, hides it (the
- * key works on the video's page only). Looked at twice a second
- * while the button is shown (only during a Manual Skip segment); its style is
- * written only when its place changed, so a player that holds still costs
- * reads only.
+ * It follows the player, which a side panel can make smaller, and hides when
+ * the player is not on screen or lies behind the search. Looked at twice a
+ * second while it is shown; its style is written only when its place changed.
  */
 import { configRead, otherKeys } from './config.js';
 import { isSearchOverVideo } from './search-over-video.js';
@@ -28,9 +19,9 @@ const FOLLOW_MS = 500;
 const RIGHT_OF_WIDTH = 0.025;
 const UP_OF_HEIGHT = 0.2;
 
-// On the TV (webOS 25) the player's own element is 0 px high: YouTube's
-// <ytlr-player> around it and the <video> have its size. The first one with a
-// size places the button; with none, the first found (the button hides).
+// The first one with a size places the button: the player's own element can be
+// 0 px high, while <ytlr-player> around it and the <video> have its size. With
+// none, the first found, and the button hides.
 const PLAYER_SELECTORS = ['#ytlr-player__player-container-player', '.html5-video-player', 'ytlr-player', 'video'];
 
 function findPlayer() {
@@ -57,8 +48,8 @@ function place(button) {
     place = `${Math.max(0, viewW - rect.right + rect.width * RIGHT_OF_WIDTH)}px ` +
       `${Math.max(0, viewH - rect.bottom + rect.height * UP_OF_HEIGHT)}px`;
   }
-  // Unchanged since the last look: nothing written.
-  // (Kept on the element, not in an attribute, which would restyle it too.)
+  // Unchanged since the last look: nothing written. Kept as a property, as an
+  // attribute would restyle it too.
   if (button.foxtendedPlace === place) return;
   button.foxtendedPlace = place;
   if (place === 'none') {

@@ -1,8 +1,7 @@
 /**
- * SponsorBlock's core, end to end in the bundle: segments from the (faked)
- * API, picked by the settings, and what playback does at each one. Until this
- * test nothing ran the skip itself (handleTimeUpdate, the start chain, the
- * manual skip, muting, the highlight, "skip to previous").
+ * SponsorBlock's core, end to end in the bundle: segments from the (faked) API,
+ * picked by the settings, and what playback does at each one (the skip, the
+ * start chain, the manual skip, muting, the highlight, "skip to previous").
  *
  *   node bench/sponsorblock-skip-test.cjs <bundle> [legacy|modern]
  *
@@ -12,8 +11,7 @@
 const { createReporter, flavorFromArgs, wait, stepTime, setting, trustedKey, dispatchTrusted } = require('./harness.cjs');
 const { VIDEO_ID, OTHER_ID, PRIMARY, FALLBACK, BAR_OLD, seg, bootSponsorBlock } = require('./sponsorblock-fixtures.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 
 const { t, run } = createReporter();
@@ -97,7 +95,7 @@ run(async () => {
     t(n('...which skips it to its end'), handled === true && env.state.seeks.join() === '20', env.state.seeks.join(','));
   }
 
-  // ---- The start chain when the segments come before the video's metadata (common on a TV) ----
+  // ---- The start chain when the segments come before the video's metadata ----
   {
     const env = await boot({}, [seg('intro', 0, 15), seg('sponsor', 15.1, 40)], { readyState: 0 });
     t(n('segments before the metadata: no jump yet'), env.state.time === 0 && env.state.seeks.length === 0,
@@ -147,6 +145,20 @@ run(async () => {
     const handled = env.sb().handleBlueButton();
     await wait(40);
     t(n('...which skips it to its end'), handled === true && env.state.time === 60, String(env.state.time));
+  }
+  // Its setting changed while the button is up: the button and the key follow it at once.
+  for (const [choice, stays] of [['Show in seek bar', false], ['Off', false], ['Ask first', true]]) {
+    const env = await boot({ sbMode_sponsor: 'manual_skip' }, [seg('sponsor', 30, 60)]);
+    const skipButtons = () => env.win.document.querySelectorAll('.foxtended-sb-skip-button').length;
+    await env.playTo(30.2);
+    t(n(`"${choice}" picked while the Skip button is up: it is up`), skipButtons() === 1, String(skipButtons()));
+    t(n(`..."${choice}" is taken`), setting(env.win, 'sbMode_sponsor').pick(choice) === choice);
+    await env.playTo(31);
+    t(n(`...the Skip button ${stays ? 'stays' : 'is gone'}`), skipButtons() === (stays ? 1 : 0), String(skipButtons()));
+    const handled = env.sb().handleBlueButton();
+    await wait(40);
+    t(n(`...and the blue key ${stays ? 'skips' : 'skips nothing'}`), handled === stays && env.state.time === (stays ? 60 : 31),
+      `${handled} ${env.state.time}`);
   }
 
   // ---- Mute segments ----
@@ -363,7 +375,7 @@ run(async () => {
   }
   {
     // A video YouTube cannot play ("This video isn't available"): the <video>
-    // is left with no source, readyState 0 and no duration (webOS 25).
+    // is left with no source, readyState 0 and no duration.
     const env = await boot({ sbMode_highlight: 'auto_skip' }, [seg('poi_highlight', 120, 120, 'poi')],
       { readyState: 0, duration: NaN });
     await wait(60);
@@ -403,7 +415,7 @@ run(async () => {
       !/Jumped to Highlight/.test(env.toasts()), `${mode} | ${env.state.seeks.join(',')} ${env.toasts()}`);
   }
 
-  // ---- A TV that comes out before the place of a jump, inside the segment again (#358) ----
+  // ---- A TV that comes out before the place of a jump, inside the segment again ----
   const jumps = (env) => env.state.seeks.join(',');
   const said = (env) => (env.toasts().match(/Skipped/g) || []).length;
   const counted = async (env) => {
@@ -470,6 +482,17 @@ run(async () => {
     await playOn(env, 6);
     t(n('the start chain that comes out at 0:00 again: made once more, then the segment plays'),
       jumps(env) === '3,3.02' && env.state.time >= 6, `${jumps(env)} at ${env.state.time}`);
+    const total = await counted(env);
+    t(n('...said and counted once'), said(env) === 1 && total === '1 skips, 3 s', `${env.toasts()} | ${total}`);
+  }
+  {
+    // Paused, nothing but 'seeked' looks at the time: the start chain makes the second jump itself.
+    const env = await boot({}, [seg('intro', 0, 3)], { land: keyframe, seeking: true });
+    env.video.pause();
+    env.state.seeking = false;
+    await happens(env, 'seeked');
+    t(n('the start chain that comes out at 0:00 again while paused: made once more'), jumps(env) === '3,3.02' &&
+      env.state.time === 0, `${jumps(env)} at ${env.state.time}`);
     const total = await counted(env);
     t(n('...said and counted once'), said(env) === 1 && total === '1 skips, 3 s', `${env.toasts()} | ${total}`);
   }
@@ -890,7 +913,7 @@ run(async () => {
       `${jumps(env)} ${env.toasts()}`);
   }
   {
-    // The seek's 'seeked' is lost, as on the TV.
+    // The seek's 'seeked' is lost.
     const env = await boot({ sbMode_highlight: 'auto_skip' }, [seg('poi_highlight', 120, 120, 'poi')], { seeking: true });
     t(n("highlight, a seek of YouTube's own without its 'seeked': no jump yet"), jumps(env) === '', jumps(env));
     env.state.seeking = false;

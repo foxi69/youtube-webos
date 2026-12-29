@@ -2,33 +2,19 @@ import { configRead } from './config.js';
 import { isSearchPage, COLOR_CODE_MAP, SYNTHETIC_KEY_FLAG } from './utils.js';
 
 /**
- * Type in Search with a Keyboard.
+ * Type in Search with a Keyboard: puts what a USB or Bluetooth keyboard types
+ * into the search query by pressing the keys of YouTube's on-screen keyboard,
+ * as there is no text field to write into.
  *
- * On the search page, a USB or Bluetooth keyboard's printable keys go into the
- * search query. YouTube TV holds the query behind its on-screen keyboard, with
- * no text field to write into, so typing is done by pressing that keyboard's
- * keys for the viewer: the key whose label is the character typed, and the
- * space, backspace and search keys for Space, Backspace and Enter.
+ * Some builds of the TV app take typed keys themselves, so the first character
+ * goes to YouTube untouched: if the query changes, this module stays out of the
+ * way for the session. If not, each way of pressing an on-screen key is tried
+ * until one changes it; if none does, typing is left alone until the next visit
+ * to the search page.
  *
- * Some builds of the TV app already take printable keys natively. Which one
- * this TV runs is not known up front, so the first character is a probe: it
- * goes to YouTube untouched, and if the query changed, the app types by itself
- * and this module stays out of the way for the rest of the session. If it did
- * not, that character (and any typed while waiting) is typed on the on-screen
- * keyboard, and each way of pressing a key is tried until the query changes.
- * If none changes it, typing is left alone until the next search page visit.
- *
- * What counts as typing, so the remote keeps working as before:
- *   - letters, space and punctuation are text on the search page;
- *   - digits only within a few seconds of another typed character: on their
- *     own, the remote's number keys are shortcuts;
- *   - Enter submits only right after typing (the remote's OK is the same key
- *     code), Backspace deletes only what was typed here;
- *   - arrows, OK, Back, the colour keys and anything with Ctrl/Alt/Meta are
- *     never touched, nor are keys aimed at a text field or the settings panel.
- *
- * Every lookup fails safe: no on-screen key, no change - the key goes to
- * YouTube exactly as before.
+ * The remote keeps working: digits count only right after another typed
+ * character, Enter only right after typing (the remote's OK has the same key
+ * code), and Backspace deletes only what was typed here.
  */
 
 const LOG_PREFIX = '[KeyboardSearch]';
@@ -36,18 +22,17 @@ const DEBUG = false;
 
 // A digit or an Enter counts as keyboard input this long after a typed key.
 const TYPING_WINDOW_MS = 3000;
-// How long the query gets to show a character before it counts as untouched.
-// Generous: a slow TV that types natively but late would otherwise be typed
-// for twice.
+// How long the query gets to show a character. Long, or a slow TV that types by
+// itself but late would be typed for twice.
 const SETTLE_MS = 400;
 
 const KEY_SELECTOR = 'yt-keyboard-key, ytlr-keyboard-key';
 const KEY_CLASS_SELECTOR = '[class*="ytKeyboardKey"], [class*="ytLrKeyboardKey"]';
 const QUERY_SELECTORS = ['ytlr-search-text-box', 'ytlr-search-bar'];
 
-// The on-screen keyboard's labels are in its own language and in capitals,
-// which from Chromium 68 on have no accents in Greek. The icon class names are
-// the same in every language, so they are the fallback.
+// The on-screen keyboard's labels, in its own language and in capitals (from
+// Chromium 68 on without accents in Greek). The icons' class names are the same
+// in every language, so they are the fallback.
 const SPACE_LABEL = /^(?:space|space ?bar|espace|espacio|espaço|leerzeichen|spazio|spatie|spacja|mezera|medzera|szóköz|spațiu|razmak|presledek|пробел|пробіл|интервал|boşluk|mellanslag|mellemrum|välilyönti|mellomrom|dấu cách|(?:κεν[όο] )?δι[άα]στημα|רווח|ช่องว่าง|مسافة|スペース|공백|스페이스|空格|空白鍵)$/i;
 const BACKSPACE_LABEL = /^(?:backspace|delete|del|⌫)$/i;
 const SEARCH_LABEL = /^(?:search|suchen|rechercher|buscar|pesquisar|cerca|zoeken|szukaj|hledat|hľadať|keresés|căutare|traži|pretraži|ara|sök|søg|haku|søk|tìm kiếm|поиск|пошук|търсене|αναζ[ήη]τηση|חיפוש|ค้นหา|بحث|検索|검색|搜索|搜尋)$/i;
@@ -219,17 +204,15 @@ function typeOnScreen(chars) {
 }
 
 /**
- * The first character went to YouTube. If the query changed, YouTube types by
- * itself. If not, find a way of pressing on-screen keys that changes it, then
- * type everything that came in meanwhile.
+ * The first character went to YouTube: if the query changed, YouTube types by
+ * itself. If not, finds a way of pressing on-screen keys that changes it, then
+ * types what came in meanwhile.
  */
 function settleProbe() {
   const p = probe;
   p.timer = null;
   const now = queryText();
-  // The query box went away meanwhile: nothing to tell from, and a mode
-  // settled on that would hold for the rest of the session. The next
-  // character decides.
+  // The query box went away meanwhile: the next character decides.
   if (now === null) {
     probe = null;
     return;
@@ -249,8 +232,8 @@ function tryStrategy(p, strategy) {
   if (!isSearchPage()) { probe = null; return; }
   const key = findKey(p.chars[0]);
   if (!key) {
-    // No key to press for it (keyboard not shown, another layout or script):
-    // drop that character and decide on the next one.
+    // No key for this character (keyboard not shown, another layout or script):
+    // the next one decides.
     p.chars.shift();
     if (p.chars.length === 0) { probe = null; return; }
     tryStrategy(p, strategy);
@@ -305,23 +288,22 @@ function onKeyDown(evt) {
     return;
   }
 
-  // An arrow moved the focus: the next Enter is OK on what it went to, not
-  // a submit of the typed text.
+  // An arrow moved the focus: the next Enter is OK on what it went to.
   if (code >= 37 && code <= 40) {
     lastTypedAt = 0;
     return;
   }
 
   if (code === KEY_ENTER) {
-    // The remote's OK sends the same code: Enter submits only right after
-    // keyboard typing. In native mode too: YouTube types by itself there but
-    // takes Enter as OK on the focused on-screen key (webOS 25).
+    // The remote's OK sends the same code, so Enter submits only right after
+    // typing. In native mode too: YouTube takes Enter as OK on the focused
+    // on-screen key.
     if ((mode !== 'osk' && mode !== 'native') || !typing || typedCount === 0) return;
     const key = findSpecialKey(onScreenKeys(), SEARCH_LABEL, SEARCH_ICON);
     if (!key) return;
     swallow(evt);
-    // ponytail: native mode never probed a press; the pointer press is the one
-    // that works on webOS 25 (click() does not). Probe here if another build differs.
+    // Native mode has not tried the ways of pressing: the pointer press works there,
+    // click() does not.
     press(key, mode === 'osk' ? pressStrategy : 1);
     lastTypedAt = 0;
     typedCount = 0;

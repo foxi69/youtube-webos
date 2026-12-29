@@ -6,16 +6,11 @@ import './quality-tag.css';
 
 /**
  * Show Video Quality (Under Title, Both): the quality the video plays in
- * ("1080p60", "2160p60 HDR") as a small tag after the metadata line under
- * the title in the player (channel · views · date). Asked for in
- * NicholasBly/youtube-webos#204 (fork watch #51).
- *
- * Like the SponsorBlock readouts (sponsorblock-labels.js), it is a
- * pseudo-element whose content this module writes into one <style>: a node
- * added to YouTube's player chrome would be deleted by incremental-dom, and
- * the rule applies by itself whenever the title tray is rebuilt. The text is
- * rewritten when the player changes state or the picture changes size (the
- * adaptive stream switching quality), so it costs nothing per frame.
+ * ("1080p60", "2160p60 HDR") as a small tag after the metadata line under the
+ * title in the player. It is a pseudo-element whose content this module writes
+ * into one <style>, as incremental-dom would delete a node added to YouTube's
+ * player. The text is rewritten when the player changes state or the picture
+ * changes size. Idea from NicholasBly/youtube-webos#204.
  */
 
 const TAG_SELECTOR =
@@ -56,8 +51,8 @@ function onResize(evt) {
 
 window.addEventListener('yt-player-state-change', update);
 window.addEventListener('foxtended-page-update', update);
-// A <video> fires 'resize' when its picture size changes; media events do
-// not bubble, so it is caught on the way down.
+// A <video> fires 'resize' when its picture changes size. Capture: media events
+// do not bubble.
 document.addEventListener('resize', onResize, true);
 configAddChangeListener('showVideoQuality', update);
 update();

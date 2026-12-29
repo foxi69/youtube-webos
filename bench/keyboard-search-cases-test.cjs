@@ -1,26 +1,23 @@
 /**
  * Type in Search with a Keyboard (src/keyboard-search.js), case by case in the
- * bundle: the first character probes whether YouTube types by itself; if not,
+ * bundle: the first character shows whether YouTube types by itself; if not,
  * each way of pressing an on-screen key (click, pointer events, the key's own
- * onSelect) is tried until one changes the query, and the rest is typed with
- * it. Then Space, Backspace, Enter and digits, the keys that must stay the
- * remote's, a TV on which nothing works, and a visit that starts over.
- * keyboard-search-test covers a query box that goes away during the probe.
+ * onSelect) is tried until one changes the query. Then Space, Backspace, Enter
+ * and digits, the keys that must stay the remote's, a TV on which nothing
+ * works, and a visit that starts over.
  *
  *   node bench/keyboard-search-cases-test.cjs <bundle> [legacy|modern]
  *
  * The page is a stand-in for YouTube's search page: a query box and an
- * on-screen keyboard whose keys type into it only when pressed the way the
- * case says. Key presses are dispatched as trusted, as the remote's are.
+ * on-screen keyboard whose keys type only when pressed the way the case says.
+ * Key presses are dispatched as trusted, as the remote's are.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
-// Each decision takes 400 ms or more of the page's timers; poll for its
-// outcome rather than count on exact timing.
+// Polls for the outcome: a decision takes 400 ms or more of the page's timers.
 const until = async (fn, max = 4000) => {
   for (const end = Date.now() + max; !fn() && Date.now() < end;) await wait(20);
 };
@@ -29,8 +26,8 @@ const { t, run } = createReporter();
 stepTime();
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789,'.split('');
-// What stands on three keys of YouTube's keyboards, from the TV app's own code: in capitals, which
-// the engine makes. From Chromium 68 on (webOS 5) Greek ones have no accents.
+// What stands on three keys of YouTube's keyboards, in capitals, which the engine makes. From
+// webOS 5 on Greek ones have no accents.
 const KEY_WORDS = [
   { language: 'ar', space: 'مسافة', clear: 'محو', search: 'بحث' },
   { language: 'da', space: 'MELLEMRUM', clear: 'RYD', search: 'SØG' },
@@ -61,10 +58,10 @@ const KEY_WORDS = [
 ];
 
 /**
- * The bundle on the search page. `yt.press` is how an on-screen key reacts:
- * 'click', 'pointer' (mousedown only), 'instance' (the key's __instance.
- * onSelect), or 'none'. `yt.native`: YouTube types a keyboard's keys itself.
- * `yt.classKeys`: keys are plain divs named by class, the query an <input>.
+ * The bundle on the search page. `yt.press`: what an on-screen key reacts to,
+ * 'click', 'pointer' (mousedown only), 'instance' (its __instance.onSelect) or
+ * 'none'. `yt.native`: YouTube types a keyboard's keys itself. `yt.classKeys`:
+ * the keys are plain divs named by class, the query an <input>.
  */
 // Every boot's errors, checked once at the end.
 const allErrors = [];
@@ -168,8 +165,7 @@ async function boot(yt = {}, cfg = {}) {
   evaluate();
   await wait(300);
 
-  // A key press from a keyboard: keydown, then keyup. Returns false when the
-  // keydown was taken (default prevented).
+  // A key press: keydown, then keyup. Returns false when the keydown was taken.
   const press = (k, o = {}) => {
     const name = o.noKey ? '' : k;
     const kc = o.keyCode !== undefined ? o.keyCode
@@ -211,8 +207,7 @@ run(async () => {
     b.press('i');
     t(n('the first characters go to YouTube while it is probed'), first === true && state.ytSaw.join() === 'h,i',
       state.ytSaw.join());
-    // 400 ms to see YouTube did nothing, then 400 ms to see click() work;
-    // only then is the queued 'i' typed.
+    // The queued 'i' comes after 400 ms for YouTube and 400 ms for click().
     await until(() => state.presses.length >= 2);
     t(n('YouTube did not type them: they are typed on the on-screen keys'), b.query() === 'hi', JSON.stringify(b.query()));
     t(n('with click(), the first way tried'), state.presses.join() === 'h:click,i:click', state.presses.join());

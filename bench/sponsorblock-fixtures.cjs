@@ -33,7 +33,7 @@ const seg = (category, start, end, actionType = 'skip') =>
  * A <video> whose time, play state, duration and readiness the test sets.
  * playTo: playback reaching a time (a 'timeupdate' there); seekTo: a seek, as
  * the remote makes one ('seeking', then 'seeked'); setDuration: a new length.
- * state.dropSeeked: that many next seeks send no 'seeked' (lost, as on the TV).
+ * state.dropSeeked: that many next seeks send no 'seeked'.
  * state.land: (target) => where a seek comes out, for a TV that comes out
  * before the target; the time reads the target until then.
  * state.seeking: a seek is under way; set by the test, one of YouTube's own.
@@ -160,8 +160,7 @@ async function bootSponsorBlock(cfg, segments, opts = {}) {
     return Promise.resolve({ ok: status === 200, status, json: () => Promise.resolve(body) });
   };
   const player = doc.getElementById('ytlr-player__player-container-player');
-  // Only with a channel to give: a player with getVideoData() is read by
-  // other parts of the app too.
+  // Only with a channel: other parts of the app read getVideoData() too.
   if ('author' in opts) {
     player.getVideoData = () => ({ video_id: 'videoId' in opts ? opts.videoId : VIDEO_ID, author: opts.author });
   }
@@ -184,8 +183,7 @@ async function bootSponsorBlock(cfg, segments, opts = {}) {
   if (opts.copy) win.indexedDB = fakeIndexedDB(opts.copy, [], opts.idb || {});
   if (opts.beforeEval) opts.beforeEval(win);
   evaluate();
-  // The handler starts a moment after the page (about 0.8 s): wait for its
-  // request, then for the answer to be applied.
+  // The handler starts after the page: wait for its request, then its answer.
   for (let i = 0; i < 100 && !net.asked.length; i++) await wait(50);
   // None in 5 s: the test would check a page that never got its segments.
   if (!net.asked.length) throw new Error('SponsorBlock fixture: the segments were never asked for');

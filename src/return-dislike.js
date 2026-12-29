@@ -1,6 +1,7 @@
 import { configRead, configAddChangeListener } from './config.js';
 import { isWatchAddress, openVideoId, SYNTHETIC_KEY_FLAG, uiLang, videoIdOf } from './utils.js';
 import { fetchJsonWithTimeout } from './fetch-timeout.js';
+import { addStyle } from './styles.js';
 
 // Global cache for API responses
 const dislikeCache = new Map();
@@ -10,11 +11,8 @@ const CACHE_DURATION = 300000; // 5 minutes
 const HAS_ABORT_CONTROLLER = typeof AbortController !== 'undefined';
 const HAS_INTERSECTION_OBSERVER = typeof IntersectionObserver !== 'undefined';
 
-// closest() runs the selector engine at every level of the ancestor chain.
-// handleFocusIn calls it on EVERY focus change in the whole app while a watch
-// page is open - measured at 19 matches() invocations per keypress. Both
-// selectors we search for are trivial (one tag name, one attribute), so a hand
-// -rolled walk gives the identical answer without touching the engine.
+// Walked by hand: closest() runs the selector engine at every level, and
+// handleFocusIn asks on every focus change.
 const PANEL_TAG = 'YTLR-STRUCTURED-DESCRIPTION-CONTENT-RENDERER';
 
 function closestPanel(el) {
@@ -31,13 +29,11 @@ function closestMenuItem(el) {
   return null;
 }
 
-// Shown while the count is still unknown, so the factoid can be laid out
-// immediately instead of appearing late.
+// Shown while the count is unknown, so its place is laid out at once.
 const DISLIKE_PLACEHOLDER = '\u2014'; // em dash
 
-// The label beside the count, next to YouTube's own "Likes" factoid. YouTube
-// ships no such word on the TV, so the common UI languages are listed here;
-// any other language keeps the English label.
+// The label beside the count: YouTube has no such word on the TV. Any other
+// language gets the English one.
 const DISLIKE_LABELS = {
   hu: 'Diszl\u00e1jkok', de: 'Mag ich nicht', fr: 'Je n\u2019aime pas', es: 'No me gusta',
   it: 'Non mi piace', pt: 'N\u00e3o gostei', nl: 'Niet leuk', pl: 'Nie podoba mi si\u0119',
@@ -49,18 +45,19 @@ function dislikeLabel() {
   return DISLIKE_LABELS[lang] || DISLIKE_LABELS[lang.split(/[-_]/)[0]] || 'Dislikes';
 }
 
-// "4,3 E" in Hungarian, as YouTube writes its like count: cut, not rounded
-// (formatNumber). Only where the browser has compact number formatting (webOS 6
-// and newer) and not in English, which keeps the "4.3K" form below.
+// "4,3 E" in Hungarian, as YouTube writes its like count. Null in English,
+// which has the "4.3K" form of formatNumber, and where the browser has no
+// compact number formatting (before webOS 6). Intl.Locale tells that first, as
+// making a number format is slow there.
 function compactFormat(num) {
   const lang = uiLang();
-  if (lang.indexOf('en') === 0 || typeof Intl === 'undefined' || !Intl.NumberFormat) return null;
+  if (lang.indexOf('en') === 0 || typeof Intl === 'undefined' || !Intl.Locale) return null;
   try {
     const nf = new Intl.NumberFormat(lang, { notation: 'compact' });
     if (nf.resolvedOptions().notation !== 'compact') return null;
-    // The digits before the unit's word say where to cut. The units differ (ten
-    // thousands in Japanese), so they are counted on the power of ten below num,
-    // which has as many and is not rounded up to one more.
+    // How many digits stand before the unit's word says where to cut (the units
+    // differ: ten thousands in Japanese). Counted on the power of ten below num,
+    // which is not rounded up to one more.
     const digits = String(num).length;
     const whole = nf.formatToParts(10 ** (digits - 1)).reduce((sum, part) => sum + (part.type === 'integer' ? part.value.length : 0), 0);
     const step = 10 ** (digits - Math.max(2, whole));
@@ -69,6 +66,8 @@ function compactFormat(num) {
     return null;
   }
 }
+// On the description's list while its rows are moved down (compensateHeaderGrowth).
+const SHIFT_LIST_ID = 'ryd-shift-list';
 const FETCH_MAX_RETRIES = 3;
 const FETCH_RETRY_BASE_MS = 1200;
 
@@ -90,14 +89,26 @@ const SELECTORS = {
   parentWrappers: 'ytlr-video-owner-renderer, ytlr-expandable-video-description-body-renderer, ytlr-comments-entry-point-renderer, ytlr-chapter-renderer'
 };
 
+// How the stats stand with a count among them. In the app's one sheet from the
+// start, as a sheet that comes and goes has the engine look through all its
+// styles each time.
+addStyle(`
+  ${SELECTORS.panel} ${SELECTORS.standardContainer}.ryd-ready, ${SELECTORS.panel} ${SELECTORS.compactContainer}.ryd-ready {
+    display: flex !important; flex-wrap: wrap !important; justify-content: center !important; gap: 1.0rem !important; height: auto !important; overflow: visible !important;
+  }
+  ${SELECTORS.panel} .ryd-ready div[idomkey="factoid-2"] { margin-top: 0 !important; }
+  ${SELECTORS.panel} .ryd-ready div[idomkey="factoid-2"] ${SELECTORS.stdValue}, ${SELECTORS.panel} .ryd-ready div[idomkey="factoid-2"] ${SELECTORS.cptValue} { display: inline-block !important; margin-right: 0.2rem !important; }
+  ${SELECTORS.panel} .ryd-ready div[idomkey="factoid-2"] ${SELECTORS.stdLabel}, ${SELECTORS.panel} .ryd-ready div[idomkey="factoid-2"] ${SELECTORS.cptLabel} { display: inline-block !important; }
+  #ryd-dislike-factoid { flex: 0 0 auto !important; }
+`);
+
 class ReturnYouTubeDislike {
   constructor(videoID, enableDislikes = true) {
     this.videoID = videoID;
     this.enableDislikes = enableDislikes;
     this.active = true;
     this.dislikesCount = 0;
-    // null until a fetch succeeds, so "the API said zero" stays distinct from
-    // "the request failed".
+    // null until a fetch succeeds: zero is a count too.
     this.dislikesValue = null;
     this.dislikeValueElement = null;
     this.dislikeFactoidElement = null;
@@ -110,9 +121,9 @@ class ReturnYouTubeDislike {
     this.panelElement = null;
 
     this.menuItemsCache = [];
-    this.menuItemsMap = new Map(); // O(1) lookup
+    this.menuItemsMap = new Map();
     this.focusedIndex = -1;
-    this.lastFocusedElement = null; // Track active element
+    this.lastFocusedElement = null;
     this.cachedMode = null;
 
     // PERF: Boolean flag to avoid DOM checks on every keypress
@@ -169,19 +180,16 @@ class ReturnYouTubeDislike {
   async init() {
     this.log('info', 'Initializing...');
     try {
-      this.injectPersistentStyles();
       this.setupNavigation();
 
-      // Panel detection must not sit behind the network: a cold first request
-      // to the RYD API can take seconds, up to the 8s race timeout.
+      // The panel is looked for before the request, which can take seconds.
       this.observeBodyForPanel();
 
       if (this.enableDislikes) {
         await this.fetchVideoData();
         if (!this.active) return;
         this.dataReady = true;
-        // The panel may already have been set up while the fetch was in
-        // flight; inject now that we actually have a number.
+        // The panel may have been set up while the request was out.
         if (this.panelElement) this.checkAndInjectDislike(this.panelElement);
       }
     } catch (error) {
@@ -204,12 +212,12 @@ class ReturnYouTubeDislike {
       if (this.abortController) this.abortController.abort();
       this.abortController = new AbortController();
     }
-    // This request's own controller and video: a newer request replaces
-    // this.abortController and this.videoID while this one is still running.
+    // This request's own: a newer one replaces this.abortController and
+    // this.videoID meanwhile.
     const controller = HAS_ABORT_CONTROLLER ? this.abortController : null;
     const videoID = this.videoID;
-    // Without AbortController (webOS 3/4) an older request is never cancelled,
-    // so its late answer must not land on the video shown now.
+    // webOS 3 and 4 have no AbortController, so an older request's late answer
+    // must not land on the video shown now.
     const isStale = () => !this.active || this.videoID !== videoID;
 
     try {
@@ -240,8 +248,7 @@ class ReturnYouTubeDislike {
       this.dislikesCount = 0;
       this.dislikesValue = null; // unknown, NOT zero - never cached
 
-      // A cold DNS + TLS handshake on real TV hardware is much slower than on
-      // the simulator, so back off and retry rather than failing for good.
+      // The first connection can be slow on a TV: tried again, later each time.
       if (this.active && error.name !== 'AbortError' && ++this.fetchAttempts <= FETCH_MAX_RETRIES) {
         const delay = FETCH_RETRY_BASE_MS * this.fetchAttempts;
         this.log('info', `Retrying dislike fetch in ${delay}ms (attempt ${this.fetchAttempts})`);
@@ -250,16 +257,15 @@ class ReturnYouTubeDislike {
         }, delay, 'rydRetry');
       }
     } finally {
-      // Only drop our own controller: clearing a newer request's one would
-      // leave destroy() unable to cancel it.
+      // Only this request's own controller: destroy() needs a newer one's to
+      // cancel it.
       if (controller && this.abortController === controller) this.abortController = null;
     }
   }
 
   /**
-   * Rewrite the already-injected factoid in place. Injection does not wait for
-   * the network, so this turns the placeholder into the real number whenever
-   * the fetch lands - first try or third.
+   * Writes the count into the factoid that is already there, in place of the
+   * placeholder.
    */
   updateDislikeDisplay() {
     const valueElement = this.dislikeValueElement;
@@ -275,15 +281,14 @@ class ReturnYouTubeDislike {
     }
   }
 
-  // YouTube measures each description row once, in the same task that renders
-  // it - before we can inject the dislike factoid and re-flow the stats with
-  // the .ryd-ready styles. The header row then grows, but YouTube keeps
-  // positioning every row below it with the old height, so they cover the
-  // Views/Date line. Push those rows down by the difference.
+  // YouTube measures each description row once, before the dislike count makes
+  // the header row taller, so the rows below it would cover the Views/Date
+  // line: they are pushed down by the difference. The rows are absolutely
+  // positioned, so margin-top moves them without touching YouTube's inline
+  // styles, and a rule keyed on attributes outlives a re-render.
   //
-  // Rows are absolutely positioned, so margin-top moves them without touching
-  // YouTube's inline height/transform. The value lives in our own stylesheet,
-  // keyed on attributes, so a YouTube re-render can't wipe it.
+  // The list gets an id while it has none: for a rule without an id or a class
+  // webOS 3 and 4 style the whole page anew.
   compensateHeaderGrowth(container) {
     try {
       const list = container && container.closest('yt-virtual-list');
@@ -296,8 +301,8 @@ class ReturnYouTubeDislike {
 
       const inline = row.style.height || '';
       const ytHeight = parseFloat(inline);
-      // 0 / unset = YouTube never measured this row (the #188 zero-height
-      // state); shifting against a bogus height would make things worse.
+      // 0 or unset: YouTube never measured this row, so there is nothing to go
+      // by.
       if (!ytHeight) return;
       const unit = inline.indexOf('rem') !== -1
         ? (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)
@@ -307,6 +312,7 @@ class ReturnYouTubeDislike {
       if (this.shiftedList && this.shiftedList !== list) this.clearHeaderShift();
       this.shiftedList = list;
       list.setAttribute('data-ryd-shift', '');
+      if (!list.id) list.id = SHIFT_LIST_ID;
       const rows = box.children;
       for (let i = 0; i < rows.length; i++) {
         if (rows[i] === row) rows[i].setAttribute('data-ryd-header', '');
@@ -319,8 +325,9 @@ class ReturnYouTubeDislike {
         style.id = 'ryd-shift-style';
         document.head.appendChild(style);
       }
+      const id = list.id === SHIFT_LIST_ID ? '#' + SHIFT_LIST_ID : '';
       const css = delta > 1
-        ? `yt-virtual-list[data-ryd-shift] > div > div:not([data-ryd-header]) { margin-top: ${delta}px !important; }`
+        ? `yt-virtual-list${id}[data-ryd-shift] > div > div:not([data-ryd-header]) { margin-top: ${delta}px !important; }`
         : '';
       if (style.textContent !== css) style.textContent = css;
     } catch (error) {
@@ -328,22 +335,21 @@ class ReturnYouTubeDislike {
     }
   }
 
+  // The rule itself stays: with no list marked it moves nothing, and the next
+  // description mostly needs the same one.
   clearHeaderShift() {
     const list = this.shiftedList;
     this.shiftedList = null;
-    if (list) {
-      list.removeAttribute('data-ryd-shift');
-      const hdr = list.querySelector('[data-ryd-header]');
-      if (hdr) hdr.removeAttribute('data-ryd-header');
-    }
-    const style = document.getElementById('ryd-shift-style');
-    if (style) style.textContent = '';
+    if (!list) return;
+    list.removeAttribute('data-ryd-shift');
+    if (list.id === SHIFT_LIST_ID) list.removeAttribute('id');
+    const hdr = list.querySelector('[data-ryd-header]');
+    if (hdr) hdr.removeAttribute('data-ryd-header');
   }
 
   // --- Observer Logic ---
 
-  // Shared reset for a panel that has gone away. Was duplicated verbatim
-  // between the poll body and handleFocusIn.
+  // Forgets a panel that has gone away.
   resetPanelState() {
     this.dislikeValueElement = null;
     this.dislikeFactoidElement = null;
@@ -363,11 +369,9 @@ class ReturnYouTubeDislike {
     }
   }
 
-  // BOUNDED poll, and only a safety net: the panel is also detected by handleFocusIn
-  // (focus is the only reliable signal for the role="dialog" description
-  // panel) and by ui.js calling observeBodyForPanel() after the description
-  // shortcut fires. So we give it ~10s per arm and then go idle until
-  // something re-arms it.
+  // Looks for the panel for about 10 s, then stops until it is called again. Only a
+  // safety net: handleFocusIn finds the panel by the focus, and ui.js calls this
+  // after the description shortcut.
   observeBodyForPanel() {
     if (!this.active) return;
 
@@ -380,6 +384,9 @@ class ReturnYouTubeDislike {
       this.setupPanel(existingPanel);
       return;
     }
+    // Without the count only the keys in the panel matter, and they come after
+    // the focus, which handleFocusIn sees.
+    if (!this.enableDislikes) return;
 
     let attempts = 0;
     this.bodyPollInterval = setInterval(() => {
@@ -389,7 +396,7 @@ class ReturnYouTubeDislike {
       }
 
       if (this.panelElement) {
-        if (this.panelElement.isConnected) return; // Panel is active and connected
+        if (this.panelElement.isConnected) return;
         this.resetPanelState();
       }
 
@@ -421,7 +428,7 @@ class ReturnYouTubeDislike {
       this.isPanelFocused = false;
     }
     this.attachContentObserver(panel);
-    this.setupNavigation(); // Global listeners
+    this.setupNavigation();
 
     if (HAS_INTERSECTION_OBSERVER) {
       this.setupIntersectionObserver(panel);
@@ -468,18 +475,15 @@ class ReturnYouTubeDislike {
 
   refreshMenuCache() {
     if (!this.panelElement) return;
-    // PERF: Only query once
     let rawItems = [].slice.call(this.panelElement.querySelectorAll(SELECTORS.menuItem));
     // Filter nested items
     this.menuItemsCache = rawItems.filter(item => !item.querySelector(SELECTORS.menuItem));
 
-    // Optimization: Build Map for O(1) lookup
     this.menuItemsMap.clear();
     this.menuItemsCache.forEach((item, index) => { this.menuItemsMap.set(item, index); });
 
-    // The item highlighted last, else the first item YouTube marked: the
-    // focus class is on the item's wrapper and on the list as well, ahead of
-    // the item in document order.
+    // The item highlighted last, else the first one YouTube marked. The focus
+    // class is on the item's wrapper and on the list too.
     this.focusedIndex = this.lastFocusedElement ? (this.menuItemsMap.get(this.lastFocusedElement) ?? -1) : -1;
     if (this.focusedIndex !== -1) return;
     const marked = this.panelElement.querySelectorAll('.' + SELECTORS.focusState);
@@ -494,8 +498,7 @@ class ReturnYouTubeDislike {
     this.menuItemsCache = [];
     this.menuItemsMap.clear();
     this.focusedIndex = -1;
-    // lastFocusedElement is kept: the cache refresh takes the index from it
-    // when the item is still in the panel.
+    // lastFocusedElement is kept: refreshMenuCache() takes the index from it.
 
     this.setTimeout(() => {
       if (!this.active || !this.panelElement) return;
@@ -519,21 +522,14 @@ class ReturnYouTubeDislike {
   handleFocusIn(e) {
     if (!this.active || this.isProgrammaticFocus) return;
 
-    // Defensive: if our cached panel is somehow stale (the bodyObserver
-    // normally clears panelElement on disconnect, but timing races can
-    // leave it stranded), drop the reference so the focusin fallback
-    // below can rebind to whatever's actually in the DOM now.
+    // The panel has left the page: it is forgotten, and a new one looked for.
     if (this.panelElement && !this.panelElement.isConnected) {
       this.resetPanelState();
-      // Re-arm the bounded poll: the panel we were tracking is gone, so a
-      // replacement may be mounting right now.
       this.observeBodyForPanel();
     }
 
-    // Primary panel detection path: focus crossed into something matching
-    // the panel selector, so wire it up. The description dialog has
-    // role="dialog" and is appended to a sibling overlay container — focus
-    // is the only reliable signal we get for it on webOS.
+    // The main way a panel is found: focus is the only reliable sign of the
+    // description dialog.
     if (!this.panelElement) {
       const found = closestPanel(e.target);
       if (!found) return;
@@ -541,7 +537,6 @@ class ReturnYouTubeDislike {
       if (!this.panelElement) return; // setup bailed for some reason
     }
 
-    // PERF: fast DOM check only on focus change
     if (this.panelElement.contains(e.target)) {
       this.isPanelFocused = true;
 
@@ -575,7 +570,6 @@ class ReturnYouTubeDislike {
   updateVisualState(targetItem) {
     if (this.menuItemsCache.length === 0) this.refreshMenuCache();
 
-    // Optimization: O(1) Map lookup
     if (!this.menuItemsMap.has(targetItem)) return;
 
     const newIndex = this.menuItemsMap.get(targetItem);
@@ -611,7 +605,6 @@ class ReturnYouTubeDislike {
 
     const newItem = items[newIndex];
 
-    // Use efficient state update
     this.updateVisualState(newItem);
 
     newItem.scrollIntoView({ behavior: 'auto', block: 'center' });
@@ -632,27 +625,21 @@ class ReturnYouTubeDislike {
   clearAllHighlights() {
     if (!this.panelElement) return;
 
-    // Optimization: Try to clear known element first (O(1))
     if (this.lastFocusedElement) {
       this.lastFocusedElement.classList.remove(SELECTORS.focusState, SELECTORS.legacyHighlight);
       this.toggleParentFocus(this.lastFocusedElement, false);
       this.lastFocusedElement = null;
     }
 
-    // Fallback: Only if state is possibly desynced (rare), do the expensive query
-    // but strictly speaking, if logic is correct, the above is enough.
-    // Keeping a safe cleanup for dynamic list container.
+    // The list has the focus class too (updateVisualState).
     const dynList = this.panelElement.querySelector(SELECTORS.dynamicList);
     if (dynList) dynList.classList.remove(SELECTORS.focusState);
   }
 
   handleNavigation(e) {
     if (this.dispatching) return;
-    // isTrusted alone is not enough: on Chromium 38 an event built with
-    // document.createEvent('KeyboardEvent') can report it as undefined, and
-    // `undefined === false` is false - so the mod's own synthetic UP/ENTER
-    // presses (ui.js OLED keep-alive, video-quality's control dismiss) would
-    // move focus inside this panel. utils.sendKey stamps every key it makes.
+    // The app's own key presses (utils.sendKey) must not move the focus here.
+    // isTrusted alone does not tell them on webOS 3, where it can be undefined.
     if (e[SYNTHETIC_KEY_FLAG] || e.isTrusted === false) return;
     if (!this.active || !this.panelElement) return;
 
@@ -672,13 +659,10 @@ class ReturnYouTubeDislike {
     }
 
     if (isEnter) {
-      // The item that has the focus, not the cached index: after YouTube
-      // changed the panel the index can point at another item.
+      // The item that has the focus: the cached index can be out of date.
       const current = document.activeElement;
-      // Only intercept Enter when the menuitem container is *itself* the
-      // active element. With focus on a focusable descendant the real Enter
-      // must reach YouTube: a synthetic keydown on the parent targets the
-      // wrong node and is rejected anyway for isTrusted=false.
+      // Enter is taken over only when the item itself has the focus: on
+      // something inside it the real key must reach YouTube.
       if (current && this.menuItemsMap.has(current)) {
         e.preventDefault();
         e.stopPropagation();
@@ -687,7 +671,7 @@ class ReturnYouTubeDislike {
 
         // Cleanup visuals after click
         setTimeout(() => {
-          this.clearAllHighlights(); // Use optimized clear
+          this.clearAllHighlights();
         }, 100);
       }
       return;
@@ -698,16 +682,15 @@ class ReturnYouTubeDislike {
 
     // Sync index if drift occurred
     if (this.focusedIndex === -1 || (this.menuItemsCache[this.focusedIndex] !== this.lastFocusedElement)) {
-      // Fallback to finding index if state drifted
-      // (a kept lastFocusedElement YouTube has since removed misses).
+      // From the item highlighted last, or from the focus when YouTube has
+      // removed that.
       this.focusedIndex = this.lastFocusedElement ? (this.menuItemsMap.get(this.lastFocusedElement) ?? -1) : -1;
       if (this.focusedIndex === -1 && document.activeElement) {
         this.focusedIndex = this.menuItemsMap.get(document.activeElement) ?? -1;
       }
     }
 
-    // From no item (the focus on something else in the panel): Down goes
-    // to the first item, Up to the last.
+    // From no item: Down goes to the first one, Up to the last.
     const count = this.menuItemsCache.length;
     const nextIndex = this.focusedIndex === -1
       ? (isDown ? 0 : count - 1)
@@ -738,11 +721,8 @@ class ReturnYouTubeDislike {
 
   checkAndInjectDislike(panelElement) {
     if (!this.active || !this.enableDislikes) return;
-    // Deliberately NOT gated on the fetch. Waiting for the network meant that
-    // on a slow first request the panel finished rendering with no dislike
-    // factoid at all, and it only appeared later when some unrelated mutation
-    // or focus change happened to re-run this - the "it shows up a couple of
-    // seconds late" symptom. Inject now, fill in the number when it arrives.
+    // Does not wait for the count: updateDislikeDisplay() fills it in when it
+    // arrives.
     const existing = document.getElementById('ryd-dislike-factoid');
     if (existing) {
       // Rows can be re-rendered while the panel is open; keep the shift in sync.
@@ -804,7 +784,7 @@ class ReturnYouTubeDislike {
   }
 
   // As YouTube writes the likes beside it: one decimal below 10, none above,
-  // and cut, never rounded (49,781,834 views are "49M" in its answer).
+  // and cut, never rounded.
   formatNumber(num) {
     const compact = compactFormat(num);
     if (compact) return compact;
@@ -812,24 +792,6 @@ class ReturnYouTubeDislike {
       if (num >= unit) return (num < unit * 10 ? Math.floor(num * 10 / unit) / 10 : Math.floor(num / unit)) + letter;
     }
     return num.toString();
-  }
-
-  // Called once per instance, from init(). There is never one already in:
-  // an instance is only made after cleanup() has destroyed the one before,
-  // and destroy() takes the current instance's styles out.
-  injectPersistentStyles() {
-    const styleElement = document.createElement('style');
-    styleElement.id = 'ryd-persistent-styles';
-    styleElement.textContent = `
-      ${SELECTORS.panel} ${SELECTORS.standardContainer}.ryd-ready, ${SELECTORS.panel} ${SELECTORS.compactContainer}.ryd-ready {
-        display: flex !important; flex-wrap: wrap !important; justify-content: center !important; gap: 1.0rem !important; height: auto !important; overflow: visible !important;
-      }
-      ${SELECTORS.panel} .ryd-ready div[idomkey="factoid-2"] { margin-top: 0 !important; }
-      ${SELECTORS.panel} .ryd-ready div[idomkey="factoid-2"] ${SELECTORS.stdValue}, ${SELECTORS.panel} .ryd-ready div[idomkey="factoid-2"] ${SELECTORS.cptValue} { display: inline-block !important; margin-right: 0.2rem !important; }
-      ${SELECTORS.panel} .ryd-ready div[idomkey="factoid-2"] ${SELECTORS.stdLabel}, ${SELECTORS.panel} .ryd-ready div[idomkey="factoid-2"] ${SELECTORS.cptLabel} { display: inline-block !important; }
-      #ryd-dislike-factoid { flex: 0 0 auto !important; }
-    `;
-    document.head.appendChild(styleElement);
   }
 
   destroy() {
@@ -853,12 +815,7 @@ class ReturnYouTubeDislike {
     const el = document.getElementById('ryd-dislike-factoid');
     if (el) el.remove();
     this.clearHeaderShift();
-    if (window.returnYouTubeDislike === this) {
-      const styles = document.getElementById('ryd-persistent-styles');
-      if (styles) styles.remove();
-    }
 
-    // Cleanup references
     this.menuItemsCache = [];
     this.menuItemsMap.clear();
     this.lastFocusedElement = null;
@@ -880,7 +837,13 @@ if (typeof window !== 'undefined') {
 
   const handleHashChange = () => {
     const videoID = isWatchAddress(location.hash) ? openVideoId() : null;
-    if (!videoID) { cleanup(); return; }
+    if (!videoID) {
+      cleanup();
+      // In a description on its way out the stats stand as YouTube put them again.
+      const stats = document.querySelectorAll('.ryd-ready');
+      for (let i = 0; i < stats.length; i++) stats[i].classList.remove('ryd-ready');
+      return;
+    }
 
     if (!window.returnYouTubeDislike || window.returnYouTubeDislike.videoID !== videoID) {
       cleanup();

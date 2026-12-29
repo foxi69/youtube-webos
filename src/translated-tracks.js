@@ -1,7 +1,7 @@
 /**
  * Subtitles translated by YouTube: which track one is made from, and what goes
- * on instead while YouTube refuses to translate (429 for hours: webOS 26,
- * 2026-12-22). Kept in memory only: after a restart of the app it asks again.
+ * on instead while YouTube refuses to translate (HTTP 429, for hours). Kept in
+ * memory only: after a restart of the app it asks again.
  */
 
 // After a refusal the app turns on no translation itself for this long.
@@ -20,9 +20,9 @@ export function noteTranslation(came) {
 }
 
 /**
- * The vss id of the track that `track` is a translation of, null when it is
- * none. One of YouTube's own keeps that track's id; the one subtitle-translate.js
- * adds has it in its own (t.en.hu: .en in Hungarian).
+ * The vss id of the track that `track` is a translation of, or null. One of
+ * YouTube's own keeps that track's id; the one subtitle-translate.js adds has it
+ * in its own (t.en.hu: .en in Hungarian).
  */
 export function translatedFrom(track) {
   if (!track) return null;
@@ -40,8 +40,9 @@ export function listedTrack(player, id) {
 }
 
 /**
- * What the app puts on for `track`: while YouTube refuses translations, for one
- * of them the track it is made from (null when the player does not list it).
+ * What the app puts on for `track`: the track itself, or, for a translation
+ * while YouTube refuses them, the one it is made from (null when the player
+ * does not list it).
  */
 export function originalInstead(player, track) {
   const id = translationsRefused() ? translatedFrom(track) : null;

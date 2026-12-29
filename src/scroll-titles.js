@@ -1,26 +1,18 @@
 /**
- * Scroll Long Titles (UI Tweaks > Browsing, off by default): when a tile
- * stays focused for 2 seconds and YouTube has cut its title to two lines,
- * the title scrolls up inside its box, line by line, then starts again.
+ * Scroll Long Titles: when a tile stays focused for 2 seconds and YouTube has
+ * cut its title to two lines, the title scrolls up inside its box, line by
+ * line, then starts again.
  *
  * Only the focused tile's title box is touched: it loses YouTube's line clamp
  * but keeps its height, its own text is hidden, and an ::after with the same
- * text, font and width moves up with a transform. A transform runs on the
- * TV's compositor, so the scroll stays smooth while YouTube keeps the page's
- * main thread busy (a margin did not, and stuttered). YouTube resets the
- * scrollTop of anything that scrolls, so the box is never scrolled; and the
- * channel and views lines below it stay where they are. The ::after takes
- * its text from a data attribute, as the lockup titles are bare text that
- * YouTube's renderer owns. Our class, attribute and inline height go when
- * the focus moves.
+ * text (from a data attribute) moves up with a transform, which stays smooth
+ * while the page's main thread is busy. The box is never scrolled, as YouTube
+ * resets the scrollTop of anything that scrolls.
  *
- * Two cases keep the live text, moved by an empty ::before with a negative
- * margin as before (smooth only while the main thread is free): a title in
- * which the legacy emoji fix (emoji-font.js, webOS 3-4) has put emoji
- * images, which a text copy would show as the bare characters that fix is
- * there to replace. And a title whose text changes while it scrolls (a
- * DeArrow title arriving late, say) starts again from the top with the new
- * text, so the copy is never stale.
+ * A title with emoji images in it (emoji-font.js, webOS 3-4) is moved itself,
+ * by an empty ::before with a negative margin, as a copy of its text would lose
+ * the images. A title whose text changes while it scrolls starts again with the
+ * new text.
  */
 import { configRead, configAddChangeListener } from './config.js';
 
@@ -84,8 +76,8 @@ function start(tile) {
   if (copy) {
     el.setAttribute(ATTR, el.textContent.trim());
     el.classList.add(COPY);
-    // The copy must be laid out at its start before the transform is set, or
-    // it is born at the end and the first pass jumps there.
+    // Lays the copy out at its start before the transform is set, or the first
+    // pass jumps to the end.
     void el.offsetHeight;
   }
   if (watch) watch.observe(el, { childList: true, characterData: true, subtree: true });

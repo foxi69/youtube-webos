@@ -1,24 +1,17 @@
 /**
- * The AI badge on cards (ai-content-filter.js) as the page changes under it,
- * the cases ai-filter-test leaves out: a card YouTube recycles in place for
- * another video (its attributes or its text change, nothing is added), also
- * while arrow keys hold the lookups back, a playlist row wrapping a tile, or
- * with its data only on the card inside, a card removed from the page, the next
- * sweeps reusing an answer instead of asking again, a failed lookup asked again
- * only once its minute is over, an answer, AI or not, asked again after its
- * week, and the bundle started before the page has a <body>.
+ * The AI badge on cards (ai-content-filter.js) as the page changes under it:
+ * cards recycled for another video, playlist rows, cards taken off the page,
+ * answers reused, failed and old ones asked again, and a start before the page
+ * has a <body>.
  *
  *   node bench/ai-filter-cases-test.cjs <bundle> [legacy|modern]
  *
- * The label service is faked at XMLHttpRequest, as in ai-filter-test: each
- * video id gets the answer the case sets ('ai', 'plain', or an HTTP status).
- * The page's Date.now can be moved forward (jump) for the cases that wait out
- * an answer's lifetime.
+ * The label service is faked at XMLHttpRequest: each video id gets the answer
+ * the case sets. jump() moves the page's Date.now forward.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const BADGE = 'data-foxtended-ai-badge';
@@ -80,8 +73,7 @@ function boot(cfg, opts = {}) {
         if (this.onload) this.onload();
         answered.push(id);
       };
-      // opts.hold: the answers wait in `held` until release(), which also
-      // lets the later ones through at once.
+      // opts.hold: the answers wait in `held` until release().
       if (holding) held.push(finish);
       else setTimeout(finish, opts.delay || 0);
     }
@@ -104,8 +96,7 @@ function boot(cfg, opts = {}) {
     fetch: 'pending',
     evaluate: false
   });
-  // Under bench/late-injection-preload.cjs the page has loaded before the
-  // bundle runs (readyState 'complete'); jsdom on its own is still loading.
+  // With late-injection-preload.cjs the page has loaded before the bundle runs.
   const late = doc.readyState === 'complete';
   if (opts.noBody) doc.documentElement.removeChild(doc.body);
   evaluate();
@@ -127,8 +118,7 @@ function boot(cfg, opts = {}) {
     (parent || root()).appendChild(el);
     return el;
   };
-  // YouTube reusing a card for another video: new data, then the attributes
-  // and the text it draws from it.
+  // YouTube reusing a card for another video: new data, then the attributes.
   const recycle = (el, data) => {
     el.__instance.props.data = data;
     el.setAttribute('idomkey', 'k-' + Math.random().toString(36).slice(2));
@@ -231,8 +221,7 @@ run(async () => {
     h.root().removeChild(row);
     t(n('a card removed from the page loses its badge'), await until(() => !h.badged(c), 3000));
     // YouTube puts the element back for a plain video: no badge, not even briefly.
-    // Every change of the attribute, by its old value: one with none before
-    // is the badge put on, even if it went again in the same task.
+    // A change from no old value is the badge put on.
     let flashed = false;
     const obs = new h.win.MutationObserver((records) => {
       if (records.some((r) => r.oldValue === null)) flashed = true;
@@ -251,8 +240,7 @@ run(async () => {
     const h = boot({}, { hold: true, answers: { [vid(30)]: 'ai', [vid(31)]: [500, 'ai'] } });
     const ai = h.card('ytlr-tile-renderer', tileData(vid(30)));
     t(n('answers: the first lookup goes out and is held'), await until(() => h.held.length === 1, 3000), h.requests.join());
-    // Another card while the first lookup is still out: the sweep that
-    // follows must not ask again.
+    // Another card while the first lookup is out: its sweep must not ask again.
     const failing = h.card('ytlr-tile-renderer', tileData(vid(31)));
     t(n('...a second sweep runs while it is out (the new card is asked)'), await until(() => h.count(vid(31)) === 1, 3000),
       h.requests.join());

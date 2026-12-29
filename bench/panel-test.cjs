@@ -38,8 +38,7 @@ function boot(bodyClass = 'WEB_PAGE_TYPE_BROWSE', extraHtml = '', setup = null) 
           w.setsMade++;
         }
       };
-    },
-    restoreRemove: false
+    }
   });
   return { win, errors };
 }

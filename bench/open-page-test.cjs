@@ -5,17 +5,15 @@
  *
  *   node bench/open-page-test.cjs <bundle> [legacy|modern]
  *
- * The TV app is a stand-in that does what the real one was seen doing
- * (youtube.com/tv, 2026-12-28). A page opened over a video leaves it loaded,
- * paused where it was; any other way to leave a video unloads it before the
- * address changes. Back on a page with the left menu goes to the menu and from
- * there to Home (held, no farther than the menu), on any other page a page
- * back, and with a menu on top it closes that.
+ * The TV app is a stand-in that does what YouTube does: a page opened over a
+ * video leaves it loaded, paused where it was; any other way to leave a video
+ * unloads it before the address changes. Back on a page with the left menu goes
+ * to the menu and from there to Home (held, no farther than the menu), on any
+ * other page a page back, and with a menu on top it closes that.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, setting, settingsOpen, wait, stepTime, until } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -230,7 +228,7 @@ run(async () => {
     t(n('...no errors'), env.errors.length === 0, env.errors.join(' | '));
   }
 
-  // A guest's history YouTube refuses: the library says so, with its button to sign in, as the other two pages do.
+  // YouTube refuses a guest's history: the library opens instead, as it has the button to sign in.
   {
     const env = await boot({ storage: GUEST });
     const got = [];

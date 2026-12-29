@@ -1,7 +1,6 @@
-/* The Skip button of a Manual Skip segment (sponsorblock-skip-button.js):
-   bottom right, above the player's controls, as YouTube's own ad Skip button.
-   right and bottom are set from the player's place (place() in the module);
-   these are the full-screen player's until then. */
+/* The Skip button of a Manual Skip segment (sponsorblock-skip-button.js),
+   bottom right above the player's controls. right and bottom are the
+   full-screen player's, until place() in the module sets them. */
 .foxtended-sb-skip-button {
   position: fixed;
   right: 4vh;

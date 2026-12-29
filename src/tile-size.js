@@ -1,23 +1,17 @@
 /**
- * Thumbnail Size (UI Tweaks > Browsing): smaller tiles on
- * the browse pages (Home, Subscriptions, a channel, a playlist...) and on
- * Search, so more of them fit in a row. Off (100%) by default.
+ * Thumbnail Size: smaller tiles on the browse pages and on Search, so that more
+ * of them fit in a row. Ported from stanbrown's NicholasBly/youtube-webos#218.
  *
- * Ported from stanbrown's NicholasBly/youtube-webos#218.
+ * YouTube's rows are virtual lists: each draws the tiles that fit in its
+ * `props.size` and places them with transforms, both in rem. CSS `zoom` on the
+ * page's vertical list shrinks the tiles and those offsets, and each row gets a
+ * size divided by the scale, so that it draws the tiles that now fit. Thumbnail
+ * Text Size: Full Size undoes the zoom on the tiles' text, and the rows get
+ * taller by what it grows.
  *
- * YouTube lays out its rows as virtual lists: a list draws the tiles that fit
- * in its `props.size` (in rem) and places them with transforms in rem. So:
- * - CSS `zoom` on the page's vertical list shrinks the tiles, and with them
- *   the rem offsets the focus and the scrolling move by;
- * - each horizontal list is given a size divided by the scale, so it draws
- *   the tiles that now fit, not only the three or four it drew before.
- * - Thumbnail Text Size: Full Size undoes the zoom on the tiles' text, and the
- *   page's vertical list gets its rows taller by what the text grows.
- *
- * This reaches into YouTube's own components (`__instance`, minified method
- * names), which a YouTube update can rename. Every such name is checked
- * first: when one is missing, that part does nothing, and the page stays as
- * YouTube draws it.
+ * These are YouTube's own components (`__instance`, minified method names),
+ * which an update can rename: each name is checked first, and with one missing
+ * that part does nothing.
  */
 import { configRead, configAddChangeListener } from './config.js';
 import { isShortsPage, isWatchPage } from './utils.js';
@@ -27,25 +21,25 @@ const resized = new WeakMap(); // list instance -> { original, applied, pad, thu
 const hooked = new WeakSet();
 let thumb = 1;
 let broken = false;
-// The height of a tile's text box in rem, as YouTube sizes it (2026-12).
+// The height of a tile's text box in rem, as YouTube sizes it.
 const TEXT_REM = 7.125;
 let textExtra = 0; // rem a row grows by with Full Size text
 let textBroken = false;
 let failures = new WeakMap(); // list instance -> redraws refused in a row, since the last sync()
 const MAX_FAILURES = 10;
-// The page's vertical list refuses for longer: back from a video it first
-// draws the rows further down (0.2 s on a PC, 2026-12-15).
+// The page's vertical list refuses for longer: back from a video it first draws
+// the rows further down.
 const MAX_PAGE_FAILURES = 300;
 let frame = 0;
 const observer = new MutationObserver(() => schedule());
 
 // Chrome before 128 (webOS 22 to 25) measures what is inside a zoomed element as
-// if it had no zoom. YouTube puts a preview's player where its tile measures:
-// bigger than the small tile and beside it. Each time, it is put right.
+// if it had no zoom, so YouTube places a preview's player too big and beside its
+// small tile. Each time, it is put right.
 const measuresWithoutZoom = !('currentCSSZoom' in Element.prototype);
 const playerObserver = new MutationObserver(() => realignSoon());
-// Between previews the player is not displayed and has no size to go by: one
-// placed before it is shown is put right as it gets its size.
+// Between previews the player is hidden and has no size to go by: one placed
+// before it is shown is put right as it gets its size.
 let playerSize = null;
 let watchedPlayer = null;
 
@@ -68,7 +62,7 @@ function watchPlayer() {
   playerSize.observe(player);
 }
 
-/** The virtual list's redraw: `A` in YouTube's build of 2026-12. */
+/** The virtual list's redraw: `A` in YouTube's minified code. */
 function listRedraw(instance) {
   return typeof instance?.A === 'function' ? () => instance.A() : null;
 }
@@ -136,13 +130,11 @@ function measureInset(list) {
 }
 
 /**
- * Marks a row's shelf with the rem the row starts its first tile at (its
- * inset: 6.5 beside the guide, 4 on a channel page). tile-size.css pads,
- * clips and lines up the shelf's heading from it (--foxtended-inset, 6.5rem when
- * unknown). A row YouTube brings back scrolled (back from a video) takes the
- * inset of another row of its page that is at its start: a page starts all
- * its rows at the same place. An attribute: YouTube rewrites the class when
- * the focus moves, not this. True when the mark changed.
+ * Marks a row's shelf with its inset, the rem its first tile starts at (6.5
+ * beside the guide, 4 on a channel page), for tile-size.css. A row YouTube
+ * brings back scrolled takes the inset of another row, as a page starts all its
+ * rows at the same place. An attribute, as YouTube rewrites the class when the
+ * focus moves. True when the mark changed.
  */
 function markInset(list) {
   const shelf = list.closest('ytlr-shelf-renderer, ytlr-cluster-shelf-renderer') || list.parentElement;
@@ -178,11 +170,10 @@ function remPx() {
 }
 
 /**
- * Gives a list its props and redraws it. A refused redraw puts YouTube's props
- * back: YouTube refuses an update while the list's last one still runs (Error
- * "ih" in its build of 2026-12, seen on the TV as Home loads), so it is tried
- * again on the next frame, up to `limit` times running; then `stuck` is called.
- * The way back to YouTube's own props is not tried again after that.
+ * Gives a list its props and redraws it. YouTube refuses an update while the
+ * list's last one still runs: then its own props are put back and the next
+ * frame tries again, up to `limit` times running; then `stuck` is called. The
+ * way back to YouTube's own props is not tried again after that.
  */
 function redrawWith(instance, entry, redraw, limit, stuck) {
   resized.set(instance, entry);
@@ -222,10 +213,15 @@ function stretchRows(instance, props, redraw) {
 function resizeLists() {
   frame = 0;
   watchPlayer();
+  // On <body>. Only these pages have such rows: any other, as while a video
+  // plays, would be searched for them at each of its changes.
+  const page = document.body.classList;
+  if (!page.contains('WEB_PAGE_TYPE_BROWSE') && !page.contains('WEB_PAGE_TYPE_SEARCH')) return;
   const lists = document.querySelectorAll(
     '.WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer yt-virtual-list, ' +
     '.WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer yt-virtual-list'
   );
+  const rows = [];
   for (const list of lists) {
     const instance = list.__instance;
     const props = instance?.props;
@@ -239,15 +235,28 @@ function resizeLists() {
     hookProps(instance);
     const insetChanged = thumb !== 1 && markInset(list);
     const prev = resized.get(instance);
-    // A row already drawn at this scale, with the props it was given and
-    // the same inset, needs nothing: no style read on every frame.
+    // A row already drawn at this scale, with the props it was given and the
+    // same inset, needs nothing.
     if (prev && prev.applied === props && prev.thumb === thumb && !insetChanged) continue;
+    rows.push({ list, instance, redraw, pad: 0 });
+  }
+  // tile-size.css pads a row on the left. The row's size leaves that room out,
+  // or a row scrolled to its end would put its last tile past the screen's
+  // right edge. Read with every row marked and none redrawn yet: a read between
+  // two marks would have the browser style tiles twice.
+  if (thumb !== 1 && rows.length) {
+    const rem = remPx();
+    for (const row of rows) row.pad = (parseFloat(getComputedStyle(row.list).paddingLeft) || 0) / rem;
+  }
+  for (const row of rows) {
+    const { list, instance, redraw } = row;
+    // As YouTube has it by now: it draws at once, so the redraw of one row can
+    // give the next one new props, or take it away.
+    const props = list.__instance === instance ? instance.props : null;
+    if (props?.layout !== 'horizontal' || !Number.isFinite(props.size)) continue;
+    const prev = resized.get(instance);
     const original = prev?.applied === props ? prev.original : props;
-    // tile-size.css pads a row on the left to keep its first tile clear of
-    // the guide; the row's size leaves that room out, or a row scrolled to its
-    // end would line its last tile up past the screen's right edge and push
-    // the rest under the guide.
-    const pad = thumb === 1 ? 0 : (parseFloat(getComputedStyle(list).paddingLeft) || 0) / remPx();
+    const pad = thumb === 1 ? 0 : row.pad;
     const size = original.size / thumb - pad;
     // pending: a redraw back to YouTube's size was refused, the props already
     // match and the row still draws the old count.
@@ -267,10 +276,10 @@ function schedule() {
 }
 
 /**
- * A row that cannot be resized (a YouTube update renamed its redraw method
- * or its size, or its redraw keeps throwing) would keep drawing its old
- * number of tiles, zoomed small: the whole setting goes off until the app
- * restarts, and the rows already resized go back to YouTube's size.
+ * Turns the whole setting off until the app restarts and gives every row
+ * YouTube's size back: a row that cannot be resized (a YouTube update renamed
+ * its redraw method or its size) would go on drawing its old number of tiles,
+ * zoomed small.
  */
 function giveUp(reason, err) {
   if (broken) return;
@@ -288,11 +297,9 @@ function giveUpText(reason, err) {
 }
 
 /**
- * Puts a preview's player on the focused tile's thumbnail. It sits outside the
- * zoomed list, and YouTube places it once, as the preview starts: one playing
- * when the size changes would stay where the old tile was, so it is moved when
- * the focus comes back to a tile (the panel closes). At scale 1 the player
- * fills the screen: no preview. True once a tile has the focus.
+ * Puts a preview's player on the focused tile's thumbnail: it sits outside the
+ * zoomed list, and YouTube places it only once, as the preview starts. At scale
+ * 1 the player fills the screen: no preview. True once a tile has the focus.
  */
 function realignPreview() {
   const tile = document.activeElement?.closest('ytlr-tile-renderer, yt-lockup-view-model');
@@ -310,8 +317,8 @@ function realignPreview() {
 }
 
 // Back from a video that plays on in its tile, the player is placed before the
-// tile has the focus again (webOS 23, #350). Until then it was seen too big and
-// beside the tile: shrunk with the page, it is in its place from the start.
+// tile has the focus again (webOS 23). Until then it is shrunk with the page,
+// which puts it in its place.
 function realignSoon() {
   if (realignPreview()) return;
   document.addEventListener('focusin', onFocusBack);
@@ -345,14 +352,13 @@ function sync() {
 }
 
 /**
- * CSS variables carry the scale (Chrome 49 and newer): without them the tiles
- * would keep their size while the rows draw more of them, so webOS 3 (Chrome
- * 38) leaves the tiles alone and the panel does not offer the setting. The
- * same on webOS 4 and 5: `zoom` leaves the tiles' rem sizes as they are there.
+ * Needs CSS variables for the scale (Chrome 49 and newer, so not webOS 3) and a
+ * `zoom` that also scales sizes in rem (not on webOS 4 and 5). Without them the
+ * tiles are left alone, and the panel does not offer the setting.
  */
 export const tileSizeSupported = !!(window.CSS && CSS.supports && CSS.supports('--foxtended-x', '0')) && zoomScalesRem();
 
-/** Not in Chrome 53 and 68, in Chrome 79 and newer (measured 2026-12-15). */
+/** Not in Chrome 53 and 68, but in Chrome 79 and newer. */
 function zoomScalesRem() {
   const box = document.createElement('div');
   const inner = box.appendChild(document.createElement('div'));

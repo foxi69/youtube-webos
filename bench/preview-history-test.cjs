@@ -1,11 +1,10 @@
 /**
- * Tile previews stay out of the watch history (preview-history.js): a
- * preview's '/api/stats/playback' and '/api/stats/watchtime' requests are
- * dropped, and nothing else is.
+ * Tile previews stay out of the watch history (preview-history.js): a preview's
+ * '/api/stats/playback' and '/api/stats/watchtime' requests are dropped, and nothing else is. The
+ * start ping of a preview opened with OK goes out after all.
  *
- * The bundle in jsdom. The page's own fetch and XMLHttpRequest record what
- * reaches them; the requests are made as the player makes them (fetch on the
- * TV; XMLHttpRequest where it has no fetch).
+ * The page's own fetch and XMLHttpRequest record what reaches them; the player uses fetch where
+ * the TV has it, else XMLHttpRequest.
  *
  * Usage: node bench/preview-history-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
@@ -44,8 +43,8 @@ function boot(bodyClass, config, fetchResponse) {
     }, config),
     xhr: XHR,
     consoleErrors: false,
-    // jsdom has no Request; the TV's fetch comes with one.
-    // Nor createObjectURL: only an empty Blob gets the address a dropped ping is sent to.
+    // jsdom has no Request and no createObjectURL; only an empty Blob gets the address a
+    // dropped ping is sent to.
     beforeEval: (w) => { w.URL.createObjectURL = (b) => (b instanceof w.Blob && b.size === 0 ? 'blob:empty' : 'blob:other'); if (typeof w.Request !== 'function') w.Request = class { constructor(url) { this.url = String(url); } }; },
     fetch: (resource) => {
       const url = typeof resource === 'string' ? resource : resource.url;
@@ -66,9 +65,7 @@ function boot(bodyClass, config, fetchResponse) {
 }
 
 run(async () => {
-  // A kept XHR must replay the original request's explicit headers as well
-  // as its method and body. The preview-history contract says "as it came".
-  // Record the headers at send time, after the module has wrapped the XHR.
+  // A start ping held back goes out as it came: method, body and headers.
   for (const tracking of [false, true]) {
     const env = boot('WEB_PAGE_TYPE_BROWSE', { enableTrackingBlock: tracking });
     const originalUrl = playback('?cpn=header-test&autoplay=1&vis=5');

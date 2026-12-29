@@ -1,10 +1,9 @@
 /**
- * Search: Upload Date (hooks/json-stringify.ts): an InnerTube search body
- * with no params of its own gets the chosen upload date filter, on a copy;
- * one that carries params, other request bodies and Any Time are left alone,
- * and player requests still get isInlinePlaybackNoAd. An upload date goes out
- * with the type Videos, and the older videos YouTube still mixes into the
- * answer are dropped from it (adblock.js).
+ * Search: Upload Date (hooks/json-stringify.ts): an InnerTube search body with
+ * no params of its own gets the chosen upload date filter, with the type
+ * Videos, on a copy; one that carries params and other request bodies are left
+ * alone. The older videos YouTube still mixes into the answer are dropped from
+ * it (adblock.js).
  *
  * Usage: node bench/search-filter-test.cjs [bundle] [legacy|modern]
  */
@@ -14,8 +13,7 @@ const { t, done } = createReporter();
 
 // The bundle of the command line: `modern` is the bundle
 // , in a Chrome 87 environment with a webOS 23 user agent, instead of a Chrome 38
-// one. Only page script errors are collected,
-// and the environment is left without Element#remove.
+// one. Only page script errors are collected.
 function boot(searchUploadDate, enableAdBlock = true, more = {}) {
   const { win, errors } = bootPage({
     bodyClass: 'WEB_PAGE_TYPE_SEARCH',
@@ -24,8 +22,7 @@ function boot(searchUploadDate, enableAdBlock = true, more = {}) {
       enableReturnYouTubeDislike: false, thumbnailQuality: 'off', enableAutoLogin: false,
       searchUploadDate
     }, more),
-    consoleErrors: false,
-    restoreRemove: false
+    consoleErrors: false
   });
   return { win, errors, send: (body) => JSON.parse(win.JSON.stringify(body)) };
 }
@@ -58,6 +55,33 @@ const context = { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00
     player.playbackContext.contentPlaybackContext.isInlinePlaybackNoAd === true && !('params' in player));
   t('no page errors', errors.length === 0, errors.join(' | '));
 }
+// ---- What the page's own JSON.stringify is handed ----
+{
+  const asked = [];
+  const { win } = bootPage({
+    config: { enableAdBlock: true, searchUploadDate: 'any' },
+    consoleErrors: false,
+    beforeEval: (w) => {
+      const own = w.JSON.stringify;
+      w.JSON.stringify = function () {
+        asked.push(arguments.length);
+        return own.apply(this, arguments);
+      };
+    }
+  });
+  const handed = (...args) => {
+    asked.length = 0;
+    const text = win.JSON.stringify(...args);
+    return `${asked.join()}: ${text}`;
+  };
+  // The engine of webOS 3 is six times as slow with a second argument, undefined or not.
+  t('a value alone goes on alone', handed({ a: 1 }) === '1: {"a":1}', handed({ a: 1 }));
+  t('so does a request, with the flag in it', handed({ context: {}, playbackContext: { contentPlaybackContext: {} } }) ===
+    '1: {"context":{},"playbackContext":{"contentPlaybackContext":{"isInlinePlaybackNoAd":true}}}');
+  t('a list of names, a function and a space go with it', handed({ a: 1, b: 2 }, ['b']) === '3: {"b":2}' &&
+    handed({ a: 1 }, (key, value) => (key ? 5 : value)) === '3: {"a":5}' && handed([1], undefined, 1) === '3: [\n 1\n]',
+  handed([1], undefined, 1));
+}
 {
   const { send } = boot('today');
   t('Today: the today filter, for videos', send({ context, query: 'nasa' }).params === 'EgQIAhAB');
@@ -72,7 +96,7 @@ const context = { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00
 }
 
 // ---- Duration, Type and Only ----
-// The expected params are built in Python from the field numbers, apart from the bundle.
+// The expected params are built from the field numbers, apart from the bundle.
 {
   const { send } = boot('any', true, { searchDuration: 'short' });
   t('Duration Under 4 min', send({ context, query: 'nasa' }).params === 'EgIYAQ==', send({ context, query: 'nasa' }).params);
@@ -94,8 +118,7 @@ const context = { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00
   t('...a request with params of its own is still left alone', own.params === 'EgZzZWFyY2g=');
 }
 {
-  // Stored values that are names on Object.prototype are no modes: each is
-  // left out, and a real one beside them keeps its encoding.
+  // Stored names of Object.prototype are no filters: each is left out.
   for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
     const { send } = boot(name, true, { searchType: name, searchDuration: name, searchFeature: name });
     t('a stored "' + name + '" in all four: no params', !('params' in send({ context, query: 'nasa' })),
@@ -151,7 +174,7 @@ const context = { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00
   t('...also one of Home that comes once the search is open', more(win, home) === upTo(11), more(win, home));
   t('...the next part of the search drops them', more(win) === upTo(6), more(win));
   {
-    // Searched from a Short, whose page still shows when the answer comes: webOS 3 and 4 wrap its emoji then, and drop nothing.
+    // The answer comes while a Short still shows: webOS 3 and 4 wrap its emoji, nothing is dropped.
     const { win, send } = boot('week', true, { enableLegacyEmojiFix: true });
     send({ context, query: 'nasa' });
     win.document.body.className = 'WEB_PAGE_TYPE_SHORTS';

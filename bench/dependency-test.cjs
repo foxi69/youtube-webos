@@ -1,12 +1,10 @@
 /**
- * Ad Blocking off must NOT take the emoji fix down with it (webOS 3/4 needs it
- * regardless), and Tracking Block must genuinely stop when Ad Blocking is off
- * rather than merely looking enabled.
+ * With Ad Blocking off the emoji fix still runs, and Tracking Block stops.
  *
  *   node bench/dependency-test.cjs <bundle>
  *
- * The emoji fix is for webOS 3 and 4: the page is always the webOS 3 one
- * in the Chrome 38 environment, whatever follows the bundle's path.
+ * The page is always webOS 3's, in the Chrome 38 environment, as the emoji fix
+ * is for webOS 3 and 4.
  */
 const { createReporter, bootPage, wait, setting } = require('./harness.cjs');
 
@@ -29,10 +27,7 @@ function boot(cfg) {
     raf: 'manual',
     frameTime: 0,
     // jsdom has no createObjectURL; a blocked request is sent to an empty Blob's address.
-    setup(win) { NS = win.JSON.stringify; win.URL.createObjectURL = () => 'blob:empty'; },
-    // The page stays without Element#remove, as before this test moved to the
-    // harness.
-    restoreRemove: false
+    setup(win) { NS = win.JSON.stringify; win.URL.createObjectURL = () => 'blob:empty'; }
   });
   return { win, NS, opened, pump: frames.pump };
 }
@@ -83,9 +78,8 @@ run(async () => {
   }
 
   // --- Both off: the hook passes responses through untouched ---
-  // It is not taken out of JSON.parse: hooks installed after it
-  // (force-codec.js, subtitle-translate.js) wrap it, so src/adblock.js turns
-  // it into a pass-through instead of writing the original back over them.
+  // It stays in JSON.parse, as later hooks (force-codec.js,
+  // subtitle-translate.js) wrap it.
   {
     const { win, NS } = boot({
       enableAdBlock: false, enableLegacyEmojiFix: false,

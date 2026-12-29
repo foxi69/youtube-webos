@@ -1,34 +1,17 @@
 /**
- * Comments panel fix - https://github.com/NicholasBly/youtube-webos/issues/188
+ * Keeps the comments and Description panels from opening broken. Back gives
+ * <ytlr-animated-overlay> a closing class, and YouTube's CSS for it makes the
+ * contents 0x0 while the list is still mounted, so the list saves every row as
+ * 0 tall for the next time. Every rule of a closing class that hides or
+ * zero-sizes something gets an override that keeps the element laid out but
+ * invisible.
  *
- * Bug (YouTube-side, also happens on the stock app, started late Sept 2026):
- * pressing Back on the comments panel adds a "closing" class to
- * <ytlr-animated-overlay> (currently `frHKed`). YouTube's CSS for that class
- * collapses the panel contents to 0x0 immediately, but the comment list stays
- * mounted for ~350ms while the close animation runs. The list watches its rows
- * with a ResizeObserver, so it records every row as 0 tall and saves that into
- * the per-video list state. Reopening restores that state: all rows stack at
- * the top with height 0 and arrow-key navigation gets stuck.
+ * The closing class is also there for a moment while a panel opens, so the
+ * stylesheets are scanned at startup, before the first one opens, and again on
+ * focus in a panel. FALLBACK_CSS stands in until the rule is found.
  *
- * The same thing happens to the Description panel (it uses the same overlay),
- * which is what the old virtual-list layout override in return-dislike.js was
- * working around. With this fix in place that override is no longer needed
- * and was removed (it stacked rows in DOM order, which YouTube shuffles).
- *
- * Fix: for every YouTube CSS rule tied to the closing classes that hides or
- * zero-sizes something, add an override that keeps the element laid out but
- * invisible. The panel looks the same while it closes, the ResizeObserver
- * never sees 0, and the saved state keeps the real heights.
- *
- * The closing class is ALSO briefly present while a panel opens, and the
- * Description panel's rows are built and measured during that moment - so the
- * override has to be in place before the first panel ever opens. The rules are
- * found by scanning the stylesheets at startup (retrying every second until
- * YouTube's CSS has loaded), with a scan on panel focus as a backstop. A broad
- * fallback is used until the real rule is found.
- *
- * NOTE: `frHKed`, `xmQAdc` and `AmQJbe` are YouTube's obfuscated class names
- * and may change in a future YouTube update.
+ * `frHKed`, `xmQAdc` and `AmQJbe` are YouTube's obfuscated class names and may
+ * change.
  */
 
 const CLOSE_CLASSES = ['frHKed', 'xmQAdc'];
@@ -42,25 +25,90 @@ let styleEl = null;
 let foundRules = false;
 let scans = 0;
 
-function collectRules() {
+// The sheets the scans at the start have read, with the number of rules each had,
+// so a retry reads only those that are new.
+const readSheets = new WeakMap();
+
+// A rule that was read stays in memory for as long as its sheet does. So a scan at the
+// start reads a <style> from its text, and YouTube's one <link> only after this many
+// tries without a rule.
+const FILE_TRIES = 10;
+
+/** The style rules that name a closing class; `newOnly` leaves out the sheets read before. */
+function collectRules(newOnly) {
   const res = [];
   const walk = (list) => {
     if (!list) return;
     for (let i = 0; i < list.length; i++) {
       const r = list[i];
-      if (r.selectorText) res.push(r);
-      else if (r.cssRules) walk(r.cssRules); // @media / @supports
+      const selector = r.selectorText;
+      if (selector) {
+        if (namesCloseClass(selector)) res.push(r);
+      } else if (r.cssRules) walk(r.cssRules); // @media / @supports
     }
   };
+  const read = (sheet) => {
+    try {
+      const rules = sheet.cssRules;
+      if (newOnly && rules) {
+        if (readSheets.get(sheet) === rules.length) return;
+        // One that has grown since is read rule by rule: its text does not show it.
+        if (!readSheets.has(sheet)) {
+          const owner = sheet.ownerNode;
+          const tag = owner && owner.nodeName;
+          if (tag === 'LINK' && startupTries < FILE_TRIES) return;
+          const told = tag === 'STYLE' && rulesInText(owner.textContent);
+          if (told) {
+            for (let i = 0; i < told.length; i++) if (namesCloseClass(told[i].selectorText)) res.push(told[i]);
+            readSheets.set(sheet, rules.length);
+            return;
+          }
+        }
+      }
+      walk(rules);
+      if (rules) readSheets.set(sheet, rules.length);
+    } catch { /* cross-origin sheet */ }
+  };
   const sheets = document.styleSheets;
-  for (let i = 0; i < sheets.length; i++) {
-    try { walk(sheets[i].cssRules); } catch { /* cross-origin sheet */ }
-  }
+  for (let i = 0; i < sheets.length; i++) read(sheets[i]);
   const adopted = document.adoptedStyleSheets;
   if (adopted) {
-    for (let i = 0; i < adopted.length; i++) {
-      try { walk(adopted[i].cssRules); } catch { /* ignore */ }
-    }
+    for (let i = 0; i < adopted.length; i++) read(adopted[i]);
+  }
+  return res;
+}
+
+// A rule that every engine reads the same: only names and combinators in its
+// selector (webOS 3 drops a rule with :has()), and no quoted value, escape or
+// comment.
+const PLAIN_RULE_RE = /^([\w\-\s.#*>+~,\u0080-\uffff]+)\{([^{}"'\\/]*)$/;
+
+/**
+ * The rules in a sheet's text that have the text of a closing class, or null when the
+ * sheet itself has to be asked: it has no text (its rules were put in one by one), or
+ * such a rule is not plain or stands in a block (an engine drops the block of an
+ * at-rule it does not know, and a nested rule says nothing without its parent).
+ */
+function rulesInText(text) {
+  if (!text) return null;
+  const res = [];
+  const re = new RegExp(CLOSE_TEXT_RE.source, 'g');
+  let hit;
+  let counted = 0;
+  let open = 0;
+  while ((hit = re.exec(text))) {
+    const from = Math.max(text.lastIndexOf('{', hit.index), text.lastIndexOf('}', hit.index)) + 1;
+    const to = text.indexOf('}', hit.index);
+    const plain = to !== -1 && PLAIN_RULE_RE.exec(text.slice(from, to));
+    const before = text.slice(counted, from);
+    open += before.split('{').length - before.split('}').length;
+    counted = from;
+    // The last one: the brace before the rule is in a comment, so the rule may be too.
+    if (!plain || open || text.lastIndexOf('/*', from) > text.lastIndexOf('*/', from)) return null;
+    const { style } = document.createElement('i');
+    style.cssText = plain[2];
+    res.push({ selectorText: cssTrim(plain[1]), style });
+    re.lastIndex = to;
   }
   return res;
 }
@@ -75,18 +123,16 @@ function isZero(v) {
   return /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:[a-z]+|%)?$/i.test(cssTrim(String(v || '')));
 }
 
-// A closing class as a whole class name (.frHKed, not .frHKed-extra, and not
-// the escaped dot of .other\.frHKed), outside quoted values. No lookbehind:
-// Chrome 38.
+// A closing class as a whole name: not .frHKed-extra, nor the escaped dot of
+// .other\.frHKed. No lookbehind: webOS 3 has none.
 const CLOSE_CLASS_RES = CLOSE_CLASSES.map((name) => new RegExp('(?:^|[^\\\\])(?:\\\\\\\\)*\\.' + name + '(?![\\w\\-\\\\\\u0080-\\uffff])'));
 // An escape outside a quoted value is matched first and kept: an escaped
 // quote (\" in a class name, as CSSOM serializes one) starts no value.
 const QUOTED_RE = /\\[\s\S]|"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'/g;
-// A closing class inside :not() selects the element without it: the body of
-// each :not() is left out (quoted values are masked already, an escaped
-// bracket is part of a name).
-// Inside an odd number of :not() the text is left out, inside an even number
-// (:not(:not(.frHKed)) selects the class) it is kept.
+// The selector without what stands inside :not(), which selects the elements
+// that do not have the class; inside two of them (:not(:not(.frHKed))) it is
+// kept. Quoted values are masked already, and an escaped bracket is part of a
+// name.
 function withoutNot(sel, negated = false) {
   let out = '';
   for (let i = 0; i < sel.length; i++) {
@@ -111,14 +157,16 @@ function withoutNot(sel, negated = false) {
   }
   return out;
 }
+// A quick look first: next to no rule has the text of a closing class.
+const CLOSE_TEXT_RE = new RegExp('\\.(?:' + CLOSE_CLASSES.join('|') + ')');
 function namesCloseClass(sel) {
+  if (!CLOSE_TEXT_RE.test(sel)) return false;
   const bare = withoutNot(sel.replace(QUOTED_RE, (m) => (m[0] === '\\' ? m : '""')));
   return CLOSE_CLASS_RES.some((re) => re.test(bare));
 }
 
-// Only what the rule collapses is undone: the element keeps every other value
-// it has (.AmQJbe has an inline width that a blanket `width: auto !important`
-// would beat).
+// Only what the rule collapses is undone, so the element keeps every other
+// value it has (.AmQJbe has an inline width).
 function collapsedOverrides(s) {
   const out = [];
   if (s.display === 'none') out.push('display: block');
@@ -128,9 +176,8 @@ function collapsedOverrides(s) {
   return out;
 }
 
-// A selector list split on its top-level commas (not those inside :is(),
-// [attr] or a quoted value, whose brackets do not count either, nor an
-// escaped one, which is part of a name).
+// Splits a selector list on its top-level commas: not those inside :is(),
+// [attr] or a quoted value, nor an escaped one.
 function splitSelectorList(text) {
   const parts = [];
   let depth = 0;
@@ -154,15 +201,14 @@ function splitSelectorList(text) {
   return parts.filter(Boolean);
 }
 
-// A minified sheet merges rules with the same body into one selector list, so
-// only the selectors of a list that name a closing class are overridden: the
-// whole list would keep unrelated classes (.zylon-hidden) laid out.
-function findCollapsingRules() {
-  const rules = collectRules();
+// Only the selectors of a list that name a closing class are overridden:
+// YouTube's minified CSS puts unrelated classes (.zylon-hidden) in the same
+// list.
+function findCollapsingRules(newOnly) {
+  const rules = collectRules(newOnly);
   const found = [];
   for (let i = 0; i < rules.length; i++) {
     const r = rules[i];
-    if (!namesCloseClass(r.selectorText)) continue;
     const overrides = collapsedOverrides(r.style);
     if (!overrides.length) continue;
     const parts = splitSelectorList(r.selectorText);
@@ -180,7 +226,8 @@ function applyFix(fromStartup) {
     scans++;
   }
 
-  const found = findCollapsingRules();
+  // Focus in a panel, three times at most, reads every sheet again.
+  const found = findCollapsingRules(fromStartup);
   if (!styleEl) {
     styleEl = document.createElement('style');
     styleEl.id = 'foxtended-comments-close-fix';
@@ -199,9 +246,8 @@ function applyFix(fromStartup) {
   }
 }
 
-// Run when focus first lands inside any side panel (comments, description,
-// etc.). They all share the same overlay + closing class, and a panel always
-// opens before it can close, so the override is in place before it's needed.
+// Scans when the focus lands in a side panel: they all share the overlay and
+// its closing class, and a panel opens before it closes.
 const PANEL_SELECTOR = '.AmQJbe, ytlr-engagement-panel-section-list-renderer';
 function onFocusIn(e) {
   if (foundRules || scans >= MAX_SCANS) {

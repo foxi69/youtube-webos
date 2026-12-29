@@ -1,22 +1,18 @@
 /**
- * Show Most Replayed Graph Above the Seek Bar (src/most-replayed.js) in the
- * bundle: the heat strip drawn on the player's seek bar. most-replayed-test
- * checks the lookup and the graph's path (src/heatmap-data.js) alone; this
- * one checks what the page gets: the <style> whose ::after on the bar draws
- * the graph above its track, where and how big, the video it is for, and
- * that it goes away with the video, the watch page or the setting.
+ * Show Most Replayed Graph Above the Seek Bar (src/most-replayed.js), in the
+ * bundle: the <style> whose ::after on the seek bar draws the graph above its
+ * track, where and how big, the video it is for, and that it goes away with the
+ * video, the watch page or the setting.
  *
  *   node bench/most-replayed-bundle-test.cjs <bundle> [legacy|modern]
  *
- * The playing video is what the player element's getVideoData() says, as
- * on the TV; the heatmap comes from a faked /youtubei/v1/next (an
- * XMLHttpRequest the test answers); the bar's and track's boxes are set by
- * the test, as jsdom lays nothing out.
+ * The playing video is what the player's getVideoData() says; the heatmap comes
+ * from a faked /youtubei/v1/next; the test sets the boxes of the bar and its
+ * track, as jsdom lays nothing out.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, wait, stepTime, setting } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const TICK = 300; // a little over the module's 250 ms
@@ -162,8 +158,8 @@ run(async () => {
     // the first at x 25, the last at 475 (of 1000); its height the value.
     t(n('the graph: the markers along the video\'s length, one curve through all ten'),
       d.indexOf('M0,100L0,0L25,0C35,10 55,34 75,50C') === 0 && / 475,30L1000,30L1000,100Z$/.test(d) && d.split('C').length === 10, d);
-    // The <video> still held other media when the answer came (the video
-    // before, an ad): once it has this video's length the graph follows it.
+    // The <video> still held other media when the answer came: the graph
+    // follows once it has this video's length.
     const videoEl = doc.querySelector('video');
     Object.defineProperty(videoEl, 'duration', { configurable: true, get: () => 100 });
     await wait(TICK * 2);
@@ -182,8 +178,7 @@ run(async () => {
     await wait(TICK);
     t(n('the track moves: the graph follows it'),
       rule().indexOf('left:20px;top:9px;width:1680px;height:27px;') !== -1, rule());
-    // The bar's own style, not the rule's: it stays a positioned block on
-    // every redraw (it is still static and inline without the rule).
+    // Without the rule the bar is static and inline: each redraw must keep it.
     t(n('...and the bar is still made a positioned block'),
       rule().indexOf(`${HOST}{position:relative!important;display:block!important;}`) === 0, rule().slice(0, 120));
     box(track, 140, 945, 1640, 8);
@@ -270,8 +265,8 @@ run(async () => {
     win.close();
   }
 
-  // Same geometry, different host: do not keep the old static host's
-  // position:relative rule when YouTube replaces it with a positioned one.
+  // Another bar of the same size, positioned by the page: the rule of the
+  // static one before it is not kept.
   {
     const env = boot({ answers: { [A]: heatmap(VALUES_A) } });
     const host = env.doc.querySelector(HOST);
@@ -293,9 +288,8 @@ run(async () => {
     env.win.close();
   }
 
-  // The same host element positioned by the page between two redraws (the
-  // bar's size changes too, so the rule is written again): it is read again,
-  // and not made relative from the reading of when it was static.
+  // The same bar positioned by the page between two redraws, its size changed
+  // too: its style is read again, and it is not made relative.
   {
     const env = boot({ answers: { [A]: heatmap(VALUES_A) } });
     const host = env.doc.querySelector(HOST);
@@ -315,9 +309,8 @@ run(async () => {
     env.win.close();
   }
 
-  // The same host positioned by the page with no change of size, by its
-  // inline style and by a class: the rule is written again without the
-  // position it gave the static bar.
+  // The same bar positioned by the page with no change of size, by its inline
+  // style and by a class: the rule is written again without the position.
   for (const how of ['inline style', 'class']) {
     const env = boot({ answers: { [A]: heatmap(VALUES_A) } });
     const host = env.doc.querySelector(HOST);
@@ -404,6 +397,52 @@ run(async () => {
     t(n('...and the bar, already positioned, left as it is'), r.indexOf('ytlr-progress-bar{') === -1, r);
     t(n('ytlr-progress-bar: no console.error / jsdomError'), env.errors.length === 0, env.errors.slice(0, 3).join(' || '));
     env.win.close();
+  }
+
+  // ---- A chaptered bar, hidden with ytlr-progress-bar around it ----
+  {
+    const env = boot({ bar: `<ytlr-progress-bar class="zylon-hidden">${BAR}</ytlr-progress-bar>`, answers: { [A]: heatmap(VALUES_A), [B]: heatmap(VALUES_B) } });
+    const { doc, state, box, rule } = env;
+    const outer = doc.querySelector('ytlr-progress-bar');
+    const host = doc.querySelector(HOST);
+    const track = host.querySelector('[idomkey="progress-bar"]');
+    box(host, 100, 900, 1720, 80);
+    box(track, 160, 950, 1600, 6);
+    let measured = 0;
+    const own = host.getBoundingClientRect.bind(host);
+    host.getBoundingClientRect = () => { measured++; return own(); };
+    await wait(TICK * 2);
+    const first = rule();
+    t(n('chaptered bar, hidden: the graph is drawn once, to be there as the bar comes up'),
+      first.indexOf(`${HOST}::after{content:'';position:absolute;left:60px;top:19px;width:1600px;`) !== -1, first.slice(0, 200));
+    measured = 0;
+    box(track, 300, 950, 1000, 6);
+    await wait(1000);
+    t(n('...and then the bar is not measured until it is shown'), measured === 0 && rule() === first, String(measured));
+    measured = 0;
+    outer.classList.remove('zylon-hidden');
+    await wait(1000);
+    t(n('...shown: measured four times a second, and the graph follows'), measured === 4 &&
+      rule().indexOf('left:200px;top:19px;width:1000px;') !== -1, `${measured} ${rule().slice(0, 200)}`);
+    // Hidden again as the next video comes: its graph is drawn without waiting for the bar.
+    outer.classList.add('zylon-hidden');
+    state.id = B;
+    await wait(TICK * 2);
+    t(n('...the next video\'s graph: drawn while the bar is hidden'), graphPath(rule()) !== '' && graphPath(rule()) !== graphPath(first) &&
+      rule().indexOf('left:200px;top:19px;width:1000px;') !== -1, rule().slice(0, 200));
+    // The <video>'s own length known only now: the graph along it.
+    const short = graphPath(rule());
+    Object.defineProperty(doc.querySelector('video'), 'duration', { configurable: true, get: () => 100 });
+    await wait(TICK);
+    t(n('...another length: drawn along it, hidden or not'), graphPath(rule()) !== '' && graphPath(rule()) !== short, graphPath(rule()));
+    // Another bar in its place, hidden too: its own box.
+    const fresh = host.cloneNode(true);
+    outer.replaceChild(fresh, host);
+    box(fresh, 100, 900, 1720, 80);
+    box(fresh.querySelector('[idomkey="progress-bar"]'), 110, 950, 1500, 6);
+    await wait(TICK);
+    t(n('...another bar in its place: drawn on it at once'), rule().indexOf('left:10px;top:19px;width:1500px;') !== -1, rule().slice(0, 200));
+    t(n('chaptered bar: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
 
   // ---- No bar on screen yet: nothing until it comes ----

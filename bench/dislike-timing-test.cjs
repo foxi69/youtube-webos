@@ -1,15 +1,7 @@
 /**
- * The webOS 25 report: opening the description panel showed no dislike count
- * for ~2s, then it appeared as 0 on every video. Works on the simulator.
- *
- * Root cause: injection was gated on the network (`if (!this.dataReady) return`)
- * so a slow first request meant the panel rendered with no factoid at all, and
- * it only appeared when some later mutation or focus change happened to re-run
- * the injection - by which time a FAILED fetch had already settled
- * dislikesCount to 0, permanently, with no retry.
- *
- * These cases run the built bundle with a deliberately slow and a deliberately
- * failing RYD API.
+ * The dislike count in the description panel (src/return-dislike.js), in the bundle, with a slow
+ * and with a failing API: its place is there before the answer, with a dash and no false 0, and a
+ * failed request is sent again.
  *
  * Usage: node bench/dislike-timing-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
@@ -24,13 +16,10 @@ function boot(fetchImpl, hl) {
       enableReturnYouTubeDislike: true, enableAdBlock: true, enableSponsorBlock: false,
       enableLegacyEmojiFix: false, thumbnailQuality: 'off', enableAutoLogin: false
     },
-    // The legacy environment has no Element#remove here.
-    restoreRemove: false,
     // Animation frames the cases run themselves (pump), each with a time of 0.
     raf: 'manual',
     frameTime: 0,
-    // AFTER the downgrade: it deletes window.fetch (Chrome 38 has none), which
-    // would wipe the mock and hand the request to the whatwg-fetch polyfill.
+    // Set after the downgrade, which deletes window.fetch (Chrome 38 has none).
     fetch: fetchImpl,
     beforeEval: (w) => { if (hl) w.ytcfg = { get: (k) => (k === 'HL' ? hl : undefined) }; }
   });

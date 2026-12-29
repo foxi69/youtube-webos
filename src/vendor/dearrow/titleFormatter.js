@@ -4,18 +4,14 @@
  *
  * TypeScript types stripped with @babel/plugin-transform-typescript. Other
  * changes are marked [foxtended]: imports point at ./shim, language detection is
- * disabled, the extension-page localisation helpers are dropped, and every
- * \p{...} regex literal is built at runtime via uRegExp() (see shim.js).
+ * dropped and with it every async and await, which were for that alone, the
+ * extension-page localisation helpers are dropped, and a pattern with \p{...} is
+ * given to like() and times() as text (see shim.js).
  */
 // [foxtended] File extensions on the imports: an ES module package resolves them as written.
-import Config, { TitleFormatting, getTitleFormatting, shouldCleanEmojis, chromeP, uRegExp } from "./shim.js";
+import Config, { TitleFormatting, like, times, uRegExp } from "./shim.js";
 import { acronymBlocklist, allowlistedStartOfWords, allowlistedWords, fancyTextConversions, notStartOfSentence, titleCaseNotCapitalized } from "./titleFormatterData.js";
 
-
-
-// [foxtended] No language detection on the TV: cld3 is a large wasm module and
-// chrome.i18n does not exist here. Every title is treated as English.
-const cld = null;
 
 /**
  * Useful regex expressions:
@@ -28,15 +24,7 @@ const cld = null;
  * https://util.unicode.org/UnicodeJsps/character.jsp
  */
 
-export async function formatTitle(title, isCustom, videoID) {
-  return formatTitleInternal(title, isCustom, await getTitleFormatting(videoID), await shouldCleanEmojis(videoID), Config.config.formatCustomTitles, Config.config.formatOriginalTitles);
-}
-
-export async function formatTitleDefaultSettings(title, isCustom) {
-  return await formatTitleInternal(title, isCustom, Config.config.titleFormatting, Config.config.shouldCleanEmojis, Config.config.formatCustomTitles, Config.config.formatOriginalTitles);
-}
-
-export async function formatTitleInternal(title, isCustom, titleFormatting, shouldCleanEmojis, formatCustomTitles = true, formatOriginalTitles = true) {
+export function formatTitleInternal(title, isCustom, titleFormatting, shouldCleanEmojis, formatCustomTitles = true, formatOriginalTitles = true) {
   if (shouldCleanEmojis) {
     title = cleanFancyText(cleanEmojis(title));
   }
@@ -47,50 +35,50 @@ export async function formatTitleInternal(title, isCustom, titleFormatting, shou
 
   switch (titleFormatting) {
     case TitleFormatting.CapitalizeWords:
-      return await toCapitalizeCase(title, isCustom);
+      return toCapitalizeCase(title, isCustom);
     case TitleFormatting.TitleCase:
-      return await toTitleCase(title, isCustom);
+      return toTitleCase(title, isCustom);
     case TitleFormatting.SentenceCase:
-      return await toSentenceCase(title, isCustom);
+      return toSentenceCase(title, isCustom);
     case TitleFormatting.LowerCase:
-      return await toLowerCaseTitle(title);
+      return toLowerCaseTitle(title);
     case TitleFormatting.FirstLetterUppercase:
-      return await toFirstLetterUppercase(title);
+      return toFirstLetterUppercase(title);
     default:{
         return cleanUnformattedTitle(title);
       }
   }
 }
 
-export async function toLowerCaseTitle(str) {
+export function toLowerCaseTitle(str) {
   const words = str.split(" ");
-  const { isGreek, isTurkiq } = await getLangInfo(str);
+  const { isGreek, isTurkiq } = getLangInfo();
 
   let result = "";
   for (const word of words) {
-    if (!isGreek && (await greekLetterAllowed(word))) {
+    if (!isGreek && greekLetterAllowed(word)) {
       result += word + " ";
     } else {
-      result += (await toLowerCase(word, isTurkiq)) + " ";
+      result += toLowerCase(word, isTurkiq) + " ";
     }
   }
 
   return cleanResultingTitle(result);
 }
 
-export async function toFirstLetterUppercase(str) {
+export function toFirstLetterUppercase(str) {
   const words = str.split(" ");
-  const { isGreek, isTurkiq } = await getLangInfo(str);
+  const { isGreek, isTurkiq } = getLangInfo();
 
   let result = "";
   let index = 0;
   for (const word of words) {
-    if (!isGreek && (await greekLetterAllowed(word))) {
+    if (!isGreek && greekLetterAllowed(word)) {
       result += word + " ";
     } else if (startOfSentence(index, words) && !isNumberThenLetter(word)) {
-      result += (await capitalizeFirstLetter(word, isTurkiq)) + " ";
+      result += capitalizeFirstLetter(word, isTurkiq) + " ";
     } else {
-      result += (await toLowerCase(word, isTurkiq)) + " ";
+      result += toLowerCase(word, isTurkiq) + " ";
     }
 
     index++;
@@ -99,19 +87,19 @@ export async function toFirstLetterUppercase(str) {
   return cleanResultingTitle(result);
 }
 
-export async function toSentenceCase(str, isCustom) {
+export function toSentenceCase(str, isCustom) {
   const words = str.split(" ");
   const inTitleCase = isInTitleCase(words);
   const mostlyAllCaps = isMostlyAllCaps(words);
-  const { isGreek, isTurkiq } = await getLangInfo(str);
+  const { isGreek, isTurkiq } = getLangInfo();
 
   let result = "";
   let index = 0;
   for (const word of words) {
     const trustCaps = shouldTrustCaps(mostlyAllCaps, words, index);
 
-    if (word.match(uRegExp("^[Ii]$|^[Ii]['\u2019][\\p{L}]{1,3}$", "u"))) {
-      result += (await capitalizeFirstLetter(word, isTurkiq)) + " ";
+    if (like(word, "^[Ii]$|^[Ii]['\u2019][\\p{L}]{1,3}$")) {
+      result += capitalizeFirstLetter(word, isTurkiq) + " ";
     } else if (forceKeepFormatting(word) ||
     isAcronymStrict(word) ||
     (!inTitleCase || !isWordCapitalCase(word, false)) && trustCaps && isAcronym(word) ||
@@ -119,7 +107,7 @@ export async function toSentenceCase(str, isCustom) {
     !inTitleCase && isWordCapitalCase(word, true) ||
     isCustom && isWordCustomCapitalization(word) ||
     !isAllCaps(word) && isWordCustomCapitalization(word) ||
-    !isGreek && (await greekLetterAllowed(word))) {
+    !isGreek && greekLetterAllowed(word)) {
       // For custom titles, allow any not just first capital
       // For non-custom, allow any that isn't all caps
       // Trust it with capitalization
@@ -129,10 +117,10 @@ export async function toSentenceCase(str, isCustom) {
         if (!isAllCaps(word) && isWordCustomCapitalization(word)) {
           result += word + " ";
         } else {
-          result += (await capitalizeFirstLetter(word, isTurkiq)) + " ";
+          result += capitalizeFirstLetter(word, isTurkiq) + " ";
         }
       } else {
-        result += (await toLowerCase(word, isTurkiq)) + " ";
+        result += toLowerCase(word, isTurkiq) + " ";
       }
     }
 
@@ -142,15 +130,15 @@ export async function toSentenceCase(str, isCustom) {
   return cleanResultingTitle(result);
 }
 
-export async function toTitleCase(str, isCustom) {
+export function toTitleCase(str, isCustom) {
   const words = str.split(" ");
   const mostlyAllCaps = isMostlyAllCaps(words);
-  const { isGreek, isTurkiq, isEnglish } = await getLangInfo(str);
+  const { isGreek, isTurkiq, isEnglish } = getLangInfo();
 
   let result = "";
   let index = 0;
   for (const word of words) {
-    const processed = await wordToTitleCase(word, index, words, {
+    const processed = wordToTitleCase(word, index, words, {
       isCustom,
       mostlyAllCaps,
       isGreek,
@@ -176,13 +164,13 @@ export async function toTitleCase(str, isCustom) {
 
 
 
-async function wordToTitleCase(word, index, words, params) {
+function wordToTitleCase(word, index, words, params) {
   const { isCustom, mostlyAllCaps, isGreek, isTurkiq, isEnglish } = params;
   const trustCaps = shouldTrustCaps(mostlyAllCaps, words, index);
 
   if (forceKeepFormatting(word) ||
   isYear(word) ||
-  !isGreek && (await greekLetterAllowed(word))) {
+  !isGreek && greekLetterAllowed(word)) {
     return word;
   } else if (isCompoundWord(word)) {
     // If this is hyphenated or dashed, run title case on it again
@@ -195,7 +183,7 @@ async function wordToTitleCase(word, index, words, params) {
       if (wordInWord.match(/[-/]/)) {
         result += wordInWord;
       } else {
-        result += await wordToTitleCase(wordInWord, index + newIndex, wordsArray, {
+        result += wordToTitleCase(wordInWord, index + newIndex, wordsArray, {
           isCustom,
           mostlyAllCaps,
           isGreek,
@@ -217,20 +205,20 @@ async function wordToTitleCase(word, index, words, params) {
   !startOfSentence(index, words) && !endOfSentence(index, words) &&
   listHasWord(titleCaseNotCapitalized, word.toLowerCase())) {
     // Skip lowercase check for the first word
-    return await toLowerCase(word, isTurkiq);
+    return toLowerCase(word, isTurkiq);
   } else if (isFirstLetterCapital(word) && (
   trustCaps && isAcronym(word) || isAcronymStrict(word))) {
     // Trust it with capitalization
     return word;
   } else {
-    return await capitalizeFirstLetter(word, isTurkiq);
+    return capitalizeFirstLetter(word, isTurkiq);
   }
 }
 
-export async function toCapitalizeCase(str, isCustom) {
+export function toCapitalizeCase(str, isCustom) {
   const words = str.split(" ");
   const mostlyAllCaps = isMostlyAllCaps(words);
-  const { isGreek, isTurkiq } = await getLangInfo(str);
+  const { isGreek, isTurkiq } = getLangInfo();
 
   let result = "";
   let index = 0;
@@ -239,7 +227,7 @@ export async function toCapitalizeCase(str, isCustom) {
 
     if (forceKeepFormatting(word) ||
     isYear(word) ||
-    !isGreek && (await greekLetterAllowed(word))) {
+    !isGreek && greekLetterAllowed(word)) {
       // For custom titles, allow any not just first capital
       // For non-custom, allow any that isn't all caps
       // Trust it with capitalization
@@ -251,7 +239,7 @@ export async function toCapitalizeCase(str, isCustom) {
         if (wordInWord.match(/[-/]/)) {
           result += wordInWord;
         } else {
-          result += await capitalizeFirstLetter(wordInWord, isTurkiq);
+          result += capitalizeFirstLetter(wordInWord, isTurkiq);
         }
       }
 
@@ -265,7 +253,7 @@ export async function toCapitalizeCase(str, isCustom) {
       // Trust it with capitalization
       result += word + " ";
     } else {
-      result += (await capitalizeFirstLetter(word, isTurkiq)) + " ";
+      result += capitalizeFirstLetter(word, isTurkiq) + " ";
     }
 
     index++;
@@ -322,42 +310,39 @@ export function isMostlyAllCaps(words) {
  * Has at least one char and is upper case
  */
 function isAllCaps(word) {
-  return !!word && !!word.match(uRegExp("[\\p{L}]", "u")) &&
+  return !!word && like(word, "[\\p{L}]") &&
   word.toUpperCase() === word &&
   !isAcronymStrict(word) &&
-  !word.match(uRegExp("^[\\p{L}]{1,3}[-~\u2014]", "u")); // USB-C not all caps, HANDS-ON is
+  !like(word, "^[\\p{L}]{1,3}[-~\u2014]"); // USB-C not all caps, HANDS-ON is
 }
 
-export async function capitalizeFirstLetter(word, isTurkiq) {
-  const result = [];
+export function capitalizeFirstLetter(word, isTurkiq) {
+  let result = "";
 
   if (startsWithEmojiLetter(word)) {
     // Emoji letter is already "capitalized"
-    return await toLowerCase(word, isTurkiq);
+    return toLowerCase(word, isTurkiq);
   }
 
   for (const char of word) {
-    if (char.match(uRegExp("[\\p{L}]", "u"))) {
-      // converts to an array in order to slice by Unicode code points
-      // (for Unicode characters outside the BMP)
-      result.push((await toUpperCase(char, isTurkiq)) + (await toLowerCase([...word].slice(result.length + 1).join(""), isTurkiq)));
-      break;
-    } else {
-      result.push(char);
+    if (like(char, "[\\p{L}]")) {
+      // [foxtended] The rest was cut from a list of the word's code points: it is what follows this one.
+      return result + toUpperCase(char, isTurkiq) + toLowerCase(word.substring(result.length + char.length), isTurkiq);
     }
+    result += char;
   }
 
-  return result.join("");
+  return result;
 }
 
 function isWordCapitalCase(word, allowSingleWords) {
-  const regex = allowSingleWords ? uRegExp("^[^\\p{L}]*[\\p{Lu}][^\\p{Lu}]*$", "u") : uRegExp("^[^\\p{L}]*[\\p{Lu}][^\\p{Lu}]+$", "u");
+  const regex = allowSingleWords ? "^[^\\p{L}]*[\\p{Lu}][^\\p{Lu}]*$" : "^[^\\p{L}]*[\\p{Lu}][^\\p{Lu}]+$";
   const compoundSections = word.split(/[-/]/);
-  return !!word.match(regex) || compoundSections.length > 1 && word.split(/[-/]/).every((w) => !!w.match(regex));
+  return like(word, regex) || compoundSections.length > 1 && word.split(/[-/]/).every((w) => like(w, regex));
 }
 
 function startsWithEmojiLetter(word) {
-  return !!word.match(uRegExp("^[^\\p{L}]*[\uD83C\uDD70\uD83C\uDD8E\uD83C\uDD71\uD83C\uDD91\uD83C\uDD7E][^\\p{Lu}]+$", "u"));
+  return like(word, "^[^\\p{L}]*[\uD83C\uDD70\uD83C\uDD8E\uD83C\uDD71\uD83C\uDD91\uD83C\uDD7E][^\\p{Lu}]+$");
 }
 
 /**
@@ -368,10 +353,7 @@ export function isWordCustomCapitalization(word) {
     return word.split(/[-/]/).some((w) => isWordCustomCapitalization(w));
   }
 
-  const capitalMatch = word.match(uRegExp("[\\p{Lu}]", "gu"));
-  if (!capitalMatch) return false;
-
-  const capitalNumber = capitalMatch.length;
+  const capitalNumber = times(word, "[\\p{Lu}]");
   return capitalNumber > 1 || capitalNumber === 1 && !isFirstLetterCapital(word);
 }
 
@@ -383,11 +365,11 @@ function isCompoundWord(word) {
  * 3rd, 45th
  */
 function isNumberThenLetter(word) {
-  return !!word.match(uRegExp("^[\u300C\u3008\u300A\u3010\u3014\u2997\u300E\u3016\u3018<({[\"'\u2018]*[0-9]+\\p{L}[\u3019\u3017\u300F\u2998\u3015\u3011\u300B\u3009\u300D)}\\]\"']*", "u"));
+  return like(word, "^[\u300C\u3008\u300A\u3010\u3014\u2997\u300E\u3016\u3018<({[\"'\u2018]*[0-9]+[\\p{L}][\u3019\u3017\u300F\u2998\u3015\u3011\u300B\u3009\u300D)}\\]\"']*");
 }
 
 function doesStartWithNonLetter(word) {
-  return !!word.match(uRegExp("^[^\\p{L}]", "u"));
+  return like(word, "^[^\\p{L}]");
 }
 
 function isYear(word) {
@@ -395,7 +377,7 @@ function isYear(word) {
 }
 
 function isFirstLetterCapital(word) {
-  return !!word.match(uRegExp("^[^\\p{L}]*[\\p{Lu}]", "u"));
+  return like(word, "^[^\\p{L}]*[\\p{Lu}]");
 }
 
 function forceKeepFormatting(word, ignorePunctuation = true) {
@@ -412,7 +394,7 @@ function forceKeepFormatting(word, ignorePunctuation = true) {
   }
 
   // Allow hashtags
-  if (!isAllCaps(word) && word.startsWith("#")) {
+  if (word.startsWith("#") && !isAllCaps(word)) {
     return true;
   }
 
@@ -431,94 +413,26 @@ function greekLetterAllowed(word) {
   return !!word.match(/[Ͱ-Ͽ]/);
 }
 
-async function toLowerCase(word, isTurkiq) {
-  if (isTurkiq || word.match(/ı|İ/u) || (await checkAnyLanguage(word, ["tr", "az"], 10))) {
+function toLowerCase(word, isTurkiq) {
+  if (isTurkiq || word.match(/ı|İ/u)) {
     return word.toLocaleLowerCase("tr-TR");
   } else {
     return word.toLowerCase();
   }
 }
 
-async function toUpperCase(word, isTurkiq) {
-  if (isTurkiq || word.match(/ı|İ/u) || (await checkAnyLanguage(word, ["tr", "az"], 10))) {
+function toUpperCase(word, isTurkiq) {
+  if (isTurkiq || word.match(/ı|İ/u)) {
     return word.toLocaleUpperCase("az-AZ");
   } else {
     return word.toUpperCase();
   }
 }
 
-async function getLangInfo(str)
-
-
-
-{
-  if (str.split(" ").length > 1) {
-    // Remove hashtags
-    str = str.replace(/#[^\s]+/g, "").trim();
-  }
-
-  const threshold = 30;
-  const result = await checkLanguages(str, ["el", "tr", "az", "en"], threshold);
-
-  return {
-    isGreek: result.results[0],
-    isTurkiq: result.results[1] || result.results[2],
-
-    // Not english if it detects no english, it is reliable, and the top language is the same when one word is removed
-    // Helps remove false positives
-    isEnglish: !(!result.results[3] &&
-    result.isReliable &&
-    Config.config?.onlyTitleCaseInEnglish // Only do further checks if enabled
-    && result.topLanguage === (await checkLanguages(str.replace(/[^ ]+$/, ""), [], threshold)).topLanguage)
-  };
-}
-
-async function checkAnyLanguage(title, languages, percentage) {
-  return (await checkLanguages(title, languages, percentage)).results.every((v) => v);
-}
-
-async function checkLanguages(title, languages, percentage)
-
-
-
-{
-  // [foxtended] Was: !cld && (no chrome.i18n || ...). `"detectLanguage" in chrome.i18n`
-  // throws when window.chrome exists without i18n, so only the cld check is kept.
-  if (!cld) {
-    return {
-      results: languages.map(() => false),
-      isReliable: false
-    };
-  }
-
-  try {
-    const getLanguageFromBrowserApi = async (title) => {
-      const result = await chromeP.i18n.detectLanguage(title);
-      return result.languages.map((l) => ({ ...l, isReliable: result.isReliable }));
-    };
-
-    const detectedLanguages = cld ?
-    [await (await cld).findLanguage(title)].map((l) => ({ language: l.language,
-      percentage: l.probability * 100, isReliable: l.is_reliable })) :
-    await getLanguageFromBrowserApi(title);
-
-    const result = [];
-    for (const language of languages) {
-      const matchingLanguage = detectedLanguages.find((l) => l.language === language);
-      result.push(!!matchingLanguage && matchingLanguage.percentage > percentage);
-    }
-
-    return {
-      results: result,
-      topLanguage: detectedLanguages[0]?.language,
-      isReliable: detectedLanguages.some((l) => l.isReliable)
-    };
-  } catch (e) {
-    return {
-      results: languages.map(() => false),
-      isReliable: false
-    };
-  }
+// [foxtended] No language detection on the TV: cld3 is a large wasm module and
+// chrome.i18n does not exist here. Every title is treated as English.
+function getLangInfo() {
+  return { isGreek: false, isTurkiq: false, isEnglish: true };
 }
 
 export function isAcronym(word) {
@@ -531,12 +445,12 @@ export function isAcronym(word) {
 }
 
 function countLetters(word) {
-  return word.match(uRegExp("[\\p{L}]", "gu"))?.length ?? 0;
+  return times(word, "[\\p{L}]");
 }
 
 export function isAcronymStrict(word) {
   // U.S.A allowed
-  return !!word.match(uRegExp("^[^\\p{L}]*(\\S\\.)+(\\S)?$", "u"));
+  return like(word, "^[^\\p{L}]*(\\S\\.)+(\\S)?$");
 }
 
 function startOfSentence(index, words) {
@@ -630,6 +544,10 @@ export function cleanPunctuation(title) {
 }
 
 export function cleanEmojis(title) {
+  // [foxtended] Most titles have none, and the patterns take V8 milliseconds to make ready: \p{Extended_Pictographic}
+  // has \u00A9, \u00AE, characters from \u203C to \u3299 and ones from U+1F000 on.
+  if (!/[\u00A9\u00AE\u203C-\u3299\uD83C-\uD83F]/.test(title)) return title.trim() || title;
+
   // \uFE0F is the emoji variation selector, it comes after non colored symbols to turn them into emojis
   // \uFE0E is similar but makes colored emojis into non colored ones
   // \u200D is the zero width joiner, it joins emojis together
@@ -653,6 +571,9 @@ export function cleanEmojis(title) {
 }
 
 export function cleanFancyText(title) {
+  // [foxtended] The first fancy letter is \u00AA.
+  if (!/[^\x00-\xA9]/.test(title)) return title.trim();
+
   const replacementsNeeded = new Set();
   for (const character of title) {
     const match = fancyTextConversions.get(character);

@@ -1,13 +1,11 @@
 /**
- * Logo selector, Live-video filter, Shorts guide entry, Hide Left Menu Entries
- * and page-1 sizing.
- * DOM fixtures are copied verbatim from real webOS 25 captures.
+ * The YouTube logo, the live-video filter, the Shorts entry of the left menu,
+ * Hide Left Menu Entries, AI videos and Keep App Open When Paused, in the
+ * bundle. The page's markup is YouTube's own on webOS 25.
  *
  *   node bench/new-features-test.cjs <bundle> [legacy|modern]
  *
- * `modern`: the bundle, in a Chrome 87
- * environment, instead of a Chrome 38 one. Both run with a
- * webOS 23 user agent.
+ * `modern`: Chrome 87 instead of Chrome 38; the user agent is webOS 23 on both.
  */
 const { createReporter, bootPage, trustedKey, wait, UA, setting, settingRows } = require('./harness.cjs');
 
@@ -37,16 +35,12 @@ function boot(cfg, extraHtml = '', storage = {}, before) {
     // The frames wait until the test runs them (pump), each called with 0.
     raf: 'manual',
     frameTime: 0,
-    // Before the environment is applied: the Chrome 38 one takes this fetch
-    // away again, so only a modern run sees it.
+    // Before the environment, which takes this fetch away in a legacy run.
     setup(win) {
       win.fetch = () => Promise.reject(new Error('offline'));
       NS = win.JSON.stringify;
     },
-    beforeEval: before,
-    // The legacy page stays without Element#remove, as before this test moved
-    // to the harness.
-    restoreRemove: false
+    beforeEval: before
   });
   return { win, NS, pump: frames.pump };
 }
@@ -106,23 +100,20 @@ const shelfItems = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRe
 
 reporter.run(async () => {
   // ---------- 1. Logo selector ----------
-  // The wordmark comes from a stylesheet rule gated by a class on <html>, so
-  // what counts is the computed style: it must beat the inline style YouTube
-  // writes, also on a header YouTube paints again later.
+  // The wordmark comes from a stylesheet rule: the computed style must beat
+  // YouTube's inline one, also on a header painted again later.
   const shown = (win) => {
     const logo = win.document.querySelector('ytlr-logo-entity');
     const img = logo.querySelector('ytlr-thumbnail-details');
     const ls = win.getComputedStyle(logo);
     return { url: win.getComputedStyle(img).backgroundImage, left: ls.left, width: ls.width };
   };
-  // jsdom computes rem at 16px: 66.375rem = 1062px, 10.125rem = 162px,
-  // 65.75rem = 1052px, 10.75rem = 172px.
+  // jsdom computes rem at 16px: 66.375rem is 1062px, 10.125rem 162px.
   for (const [style, expectUrl, expectLeft, expectWidth] of [
     ['default', DEFAULT_URL, '1062px', '162px'],
     ['premium', PREMIUM_URL, '1052px', '172px']
   ]) {
-    // The fixture is YouTube's default wordmark; for Premium, start from the
-    // other one so the rule has something to beat.
+    // Each starts from the other wordmark, so the rule has something to beat.
     const html = style === 'default' ? LOGO_HTML.split(DEFAULT_URL).join(PREMIUM_URL)
       .replace('left: 66.375rem; width: 10.125rem;', 'left: 65.75rem; width: 10.75rem;') : LOGO_HTML;
     const { win } = boot({ logoStyle: style }, html);
@@ -146,17 +137,15 @@ reporter.run(async () => {
       win.getComputedStyle(win.document.querySelector('ytlr-logo-entity')).visibility === 'hidden');
   }
   {
-    // A stored value that is not a wordmark falls back to Default, also one
-    // that names an inherited property.
+    // An unknown stored value, even an inherited property's name: Default.
     const { win } = boot({ logoStyle: 'toString' }, LOGO_HTML);
     await wait(50);
     t('[logo] unknown value shows the Default wordmark', shown(win).url.indexOf(DEFAULT_URL) !== -1 &&
       win.document.documentElement.classList.contains('foxtended-logo-default'), shown(win).url);
   }
   {
-    // Header not painted yet at startup, and painted again later with
-    // YouTube's own wordmark long after any page change (app resumed, idle):
-    // nothing has to run again for the rule to hold.
+    // A header painted only after startup, and again later with YouTube's own
+    // wordmark: the rule holds with nothing run again.
     const { win } = boot({ logoStyle: 'premium' }, '');
     await wait(50);
     const app = win.document.querySelector('ytlr-app');
@@ -272,8 +261,7 @@ reporter.run(async () => {
       JSON.stringify(titles) === JSON.stringify(['Home', 'Library']), JSON.stringify(titles));
   }
   {
-    // A null met before the guide (any falsy value) must not end the search
-    // for it: counted again at each meeting, it used to fill the count early.
+    // A null met before the guide must not end the search for it.
     const { win, NS } = boot({ removeGlobalShorts: true });
     await wait(300);
     const guide = {
@@ -296,8 +284,7 @@ reporter.run(async () => {
       JSON.stringify(titles) === JSON.stringify(['Home']) && out.a.items === null, JSON.stringify(titles));
   }
   {
-    // A flat guide `items` list met after an `items: null` is still the one
-    // filtered: the null is not kept in its place.
+    // A flat guide `items` list after an `items: null` is still filtered.
     const { win, NS } = boot({ removeGlobalShorts: true });
     await wait(300);
     const guide = {
@@ -389,8 +376,7 @@ reporter.run(async () => {
     win.close();
   }
   {
-    // webOS 25's Home is FEtopics: never listed, so it cannot be hidden; a
-    // list saved by an older version, with Home switched off, loses it.
+    // webOS 25's Home (FEtopics) is never hidden, and a saved list loses it.
     const { win, NS } = boot({ enableAdBlock: false, hiddenSidebarEntries: ['FEtopics'] }, '', {
       'foxtended-sidebar-entries': JSON.stringify([{ id: 'FEtopics', title: 'Home' }, { id: 'FEtopics_music', title: 'Music' }])
     });
@@ -456,7 +442,7 @@ reporter.run(async () => {
     win.close();
   }
   {
-    // A Hungarian TV's menu (as stored on a webOS 25 TV): the switches are in English all the same.
+    // A Hungarian TV's menu: the switches are in English all the same.
     const HU = JSON.stringify([{ id: 'search', title: 'Keresés' }, { id: 'FEsubscriptions', title: 'Feliratkozások' },
       { id: 'FElibrary', title: 'Könyvtár' }, { id: 'FEtopics_podcasts', title: 'Podcastok' }]);
     const { win } = boot({ enableAdBlock: false }, '', { 'foxtended-sidebar-entries': HU });
@@ -497,8 +483,8 @@ reporter.run(async () => {
     win.close();
   }
   {
-    // Everything else on the JSON.parse hook off: the hook stays for the menu
-    // while an entry is hidden or none is learnt yet.
+    // The JSON.parse hook stays for the menu alone while an entry is hidden or
+    // none is learnt yet.
     const bare = { enableAdBlock: false, enableAutoLogin: false };
     const a = boot(Object.assign({ hiddenSidebarEntries: ['FEtopics_music'] }, bare), '',
       { 'foxtended-sidebar-entries': LEARNT });
@@ -557,8 +543,7 @@ reporter.run(async () => {
   }
 
   {
-    // AI videos: Shown, Marked or Hidden, usable with Ads shown (Marked works
-    // without it).
+    // AI videos can be set with the ads shown too: Marked works there.
     const h = boot({ enableAdBlock: false, aiVideos: 'remove' });
     await wait(300);
     const row = setting(h.win, 'aiVideos');
@@ -586,9 +571,8 @@ reporter.run(async () => {
   }
 
   {
-    // Keep App Open When Paused: YouTube's exit timer after 20 minutes paused
-    // still gets a real id (YouTube clears it on play), but the option is read
-    // when it fires. Other timers are left as they are.
+    // Keep App Open When Paused: YouTube's exit timer still gets an id, as
+    // YouTube clears it on play, and the option is read when it fires.
     const run = (cfg, delay) => {
       const timers = [];
       const h = boot(cfg, '', {}, (win) => {

@@ -1,8 +1,6 @@
 /**
- * End-to-end benchmark of the shipped bundle's JSON.parse / JSON.stringify
- * hooks. Loads dist/webOSUserScripts/userScript.js into jsdom, captures the
- * native implementations before the bundle installs its hooks, then times
- * hooked vs native on realistic YouTube payloads.
+ * Times the bundle's JSON.parse and JSON.stringify hooks against the engine's
+ * own, in jsdom, on payloads like YouTube's.
  *
  * Usage: node bench/hook-bench.cjs [bundle] [legacy|modern] [label]
  */
@@ -39,8 +37,7 @@ const nativeStringify = win.JSON.stringify;
 
 win.eval(fs.readFileSync(bundlePath, 'utf8'));
 
-// Turn on every filter so the hook does its maximum work (the worst case a
-// user can actually configure).
+// Every filter on: the most work the hook can be set to do.
 const cfg = JSON.parse(win.localStorage.getItem('foxtended-configuration') || '{}');
 Object.assign(cfg, {
   enableAdBlock: true, enableTrackingBlock: true, removeGlobalShorts: true,
@@ -62,9 +59,8 @@ setTimeout(() => {
 
   const rows = [];
 
-  // Interleave hooked and native measurements and take the median of several
-  // reps: run-to-run JIT/GC drift on a single pass was larger than the effect
-  // being measured.
+  // Hooked and native runs take turns, and the median of several counts: one
+  // pass alone drifts more (JIT, GC) than the hook costs.
   const REPS = 7;
   function once(fn, iters) {
     const t0 = process.hrtime.bigint();

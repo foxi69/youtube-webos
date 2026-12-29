@@ -1,34 +1,32 @@
 /**
  * A play queue: videos added from the long-press menu or with a key play one
  * after another when the current video ends, before YouTube's autoplay does,
- * and at the player's Next. It lasts until the app closes.
- *
- * The idea is from MickLesk's fork (src/video-queue.ts).
+ * and at the player's Next. It lasts until the app closes. The idea is from
+ * MickLesk's fork (src/video-queue.ts).
  */
 import { showNotification } from './notifications.js';
 import { ResolveCommandRegistry } from './app_api/index';
 import { stopsAtEnd } from './repeat-video.js';
 
-// YouTube answers for a video it refuses in bursts about half a second apart,
-// and each answer must be over before the next video opens: one that came late
-// would count against that video.
-// ponytail: a fixed wait, a burst slower than this skips a good video.
+// YouTube answers for a video it refuses in bursts about half a second apart.
+// The next video opens only after this wait, or a late answer would count
+// against it.
 const REFUSAL_SETTLE_MS = 2000;
 
 const queue = [];
 // A video can report its end more than once.
 let endHandled = false;
-// When the queue last went on at an end. A Next pressed for the video that was
-// ending comes up to END_PRESS_MS later, as the queued one loads.
+// When the queue last went on at an end. A Next pressed within END_PRESS_MS of
+// it was meant for the video that ended.
 let endedAt = 0;
 const END_PRESS_MS = 1000;
-// The queued video on its way to the screen: { videoId, title, from, at }. It
-// leaves the screen to the one before for OPENING_MS at most.
+// The queued video on its way to the screen: { videoId, title, from, at }. For
+// OPENING_MS an end of the video before it does not count.
 let opening = null;
 const OPENING_MS = 3000;
 let refusalTimer = null;
-// The queued video whose command still waits for the TV app's resolver (only
-// while it is being looked for; once found, the command goes at once).
+// The queued video whose command waits while the TV app's resolver is being
+// looked for.
 let dispatching = null;
 
 // The queued videos that have had their turn, the one on screen last: the
@@ -36,9 +34,9 @@ let dispatching = null;
 const played = [];
 // As far back as YouTube's own Previous goes.
 const PLAYED_MAX = 10;
-// When the player's Previous was pressed, 0 once it is dealt with. The video
-// before it is on its way at once; a press that only starts the video over
-// changes no address, and is forgotten after PREVIOUS_MS.
+// When the player's Previous was pressed, 0 once it is dealt with. A press that
+// only starts the video over changes no address, and is forgotten after
+// PREVIOUS_MS.
 let previousAt = 0;
 const PREVIOUS_MS = 5000;
 
@@ -61,8 +59,7 @@ export function queuedVideos() {
 export function clearQueue() {
   queue.length = 0;
   played.length = 0;
-  // A video whose command still waits goes too: it is neither sent late nor
-  // put back. One already sent plays on.
+  // A video whose command still waits goes too; one already sent plays on.
   if (dispatching) {
     if (opening === dispatching) opening = null;
     dispatching = null;
@@ -100,9 +97,9 @@ function playNext() {
   const item = queue.shift();
   if (!item) return false;
   previousAt = 0;
-  // Each attempt is its own object, so a late answer to an earlier attempt for
-  // the same video finds it no longer current and leaves this one alone.
-  // `from`: the video the watch page showed when this attempt began, `at`: when that was.
+  // An object of its own for each attempt, so a late answer to an earlier one for the
+  // same video finds it no longer current. `from` is the video the watch page showed when
+  // it began, `at` the time.
   const next = { videoId: item.videoId, title: item.title, from: watchedId(), at: Date.now() };
   clearTimeout(refusalTimer);
   // One skipped while it was loading has had its turn: Previous leads to it.
@@ -123,8 +120,8 @@ function playNext() {
         registry.dispatchCommand({ watchEndpoint: { videoId: next.videoId } });
       },
       (err) => {
-        // A failed lookup: told only while this attempt is still the current
-        // one (not after a newer attempt or a cleared queue took over).
+        // A failed lookup is told only while this attempt is still the current
+        // one.
         if (dispatching !== next) return;
         dispatching = null;
         throw err;
@@ -160,8 +157,8 @@ export function playQueued(videoId) {
 }
 
 /**
- * The player's Next, for the queue: false when it is YouTube's. Its own goes
- * to a video it recommends, past the queue.
+ * The player's Next: plays the next queued video, or returns false when the
+ * press is YouTube's to handle.
  */
 export function nextFromQueue() {
   if (!watchedId()) return false;
@@ -179,10 +176,10 @@ function skipRefused() {
 }
 
 /**
- * The playability status of a player response. It names no video and YouTube
- * reports no end for a refused one, so without this the queue would wait for
- * ever. Only the two statuses with no way forward: on the others (age check,
- * content warning) the viewer has something to answer.
+ * Takes the playability status of a player response: YouTube reports no end for
+ * a video it refuses, so the queue would wait for ever. Only the two statuses
+ * with no way forward count, as at the others (age check, content warning) the
+ * viewer has something to answer.
  */
 export function noteQueuePlayability(status) {
   if (!opening || (status !== 'ERROR' && status !== 'UNPLAYABLE')) return;
@@ -221,12 +218,10 @@ ResolveCommandRegistry.setHooks({
 
 window.addEventListener('yt-player-state-change', ({ detail }) => {
   if (!detail) return;
-  // Another video playing on the watch page while the queued one's command
-  // still waits: the viewer chose it. The queued video goes back to the front
-  // and plays at the next end instead. Told by the address, not the event's
-  // id: the video that was on when the attempt began may report PLAYING again
-  // (after buffering, or still playing when Queue Next was pressed), and an
-  // event may name no video.
+  // The viewer chose another video while the queued one's command still waited:
+  // the queued one goes back to the front. Told by the address, not the event's
+  // id, as the video before can report PLAYING again and an event may name no
+  // video.
   if (detail.state === 1 && dispatching && choseAnother(dispatching)) putBack(dispatching);
   if (detail.state === 1 && opening && detail.videoId === opening.videoId) {
     noteTurn(opening);
@@ -236,22 +231,22 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
     // Left for that one while it was loading.
     opening = null;
   }
-  // A queued video the viewer opened from the Queue row (or anywhere): it has
-  // had its turn, and is not played again at the next end. On the watch page
-  // only: its preview playing behind the home screen is no turn.
+  // A queued video the viewer opened has had its turn and is not played again
+  // at the next end. On the watch page only: a preview on the home screen is no
+  // turn.
   if (detail.state === 1 && detail.videoId && watchedId() === detail.videoId) {
     const index = queue.findIndex((item) => item.videoId === detail.videoId);
     if (index !== -1) noteTurn(queue.splice(index, 1)[0]);
-    // Another video, of the viewer's own choice: Previous from it leaves
-    // nothing of the queue's.
+    // A video of the viewer's own choice: Previous from it no longer goes back
+    // along the queue.
     else if (played.length && played[played.length - 1].videoId !== detail.videoId) played.length = 0;
   }
   if (detail.state !== 0) {
     endHandled = false;
     return;
   }
-  // Previews behind the home screen end too. An end that comes before Stop after
-  // this video could stop the video is taken back (repeat-video.js).
+  // Previews on the home screen end too. With Stop after this video on,
+  // repeat-video.js takes the end back, so the queue does not go on.
   if (endHandled || !queue.length || stopsAtEnd() || !window.location.hash.startsWith('#/watch')) return;
   endHandled = true;
   // The queued one is on its way: Next was pressed just before the end, or the

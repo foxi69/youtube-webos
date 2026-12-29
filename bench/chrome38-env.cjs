@@ -1,11 +1,7 @@
 /**
- * Chrome 38 / webOS 3 environment simulator.
- * Removes every JS built-in and DOM API that Chromium 38 does NOT ship,
- * so a bundle that relies on an unpolyfilled feature throws instead of
- * silently passing on Node 22.
- *
- * Source for the removal list: caniuse / MDN browser-compat-data,
- * "first Chrome version" > 38.
+ * Chrome 38 (webOS 3): removes the JS built-ins and DOM APIs Chromium 38 does
+ * not ship, so a bundle that uses one without a polyfill throws. The list is
+ * from caniuse and MDN's browser-compat-data: "first Chrome version" above 38.
  */
 function applyChrome38Downgrade(win) {
   const del = [];
@@ -71,18 +67,14 @@ function applyChrome38Downgrade(win) {
   rm(win.Element.prototype, 'closest', 'Element#closest');// Chrome 41
   rm(win.Element.prototype, 'matches', 'Element#matches');// Chrome 34 (prefixed <34)
   rm(win.Element.prototype, 'append', 'Element#append'); // Chrome 54
-  rm(win.Element.prototype, 'remove', 'Element#remove');
   rm(win.Element.prototype, 'toggleAttribute', 'Element#toggleAttribute');
   rm(win.Node.prototype, 'isConnected', 'Node#isConnected'); // Chrome 51
   rm(win.DOMTokenList && win.DOMTokenList.prototype, 'replace', 'DOMTokenList#replace');
   if (win.Symbol) { rm(win.Symbol, 'asyncIterator', 'Symbol.asyncIterator'); rm(win.Symbol, 'dispose', 'Symbol.dispose'); }
 
   // --- DOM collections are NOT iterable on Chromium 38 ---
-  // NodeList, HTMLCollection and DOMTokenList only gained Symbol.iterator in
-  // Chrome 51. jsdom makes all three iterable, so `for (const el of
-  // container.children)` passed every test here while throwing
-  // "Invalid attempt to iterate non-iterable instance" on a real webOS 3 TV.
-  // core-js's web.dom-collections.iterator used to paper over this.
+  // NodeList, HTMLCollection and DOMTokenList have Symbol.iterator only from
+  // Chrome 51 on; in jsdom all three have it.
   if (win.Symbol && win.Symbol.iterator) {
     for (const ctor of ['NodeList', 'HTMLCollection', 'DOMTokenList', 'DOMStringList',
       'FileList', 'NamedNodeMap', 'CSSRuleList', 'StyleSheetList']) {
@@ -101,11 +93,8 @@ function applyChrome38Downgrade(win) {
     }
   }
 
-  // Chrome 38 has EventTarget, but `new EventTarget()` only works from Chrome
-  // 64: before that it throws "Illegal constructor", and custom-event-target.ts
-  // falls back to its stand-in. Left constructible here, with Reflect removed
-  // above, Babel's `class extends EventTarget` threw instead, and the Tracking
-  // Block's fetch hook never ran in any legacy test.
+  // `new EventTarget()` works from Chrome 64 on: before, it throws "Illegal
+  // constructor" and custom-event-target.ts falls back to its stand-in.
   if (win.EventTarget) {
     const proto = win.EventTarget.prototype;
     const Illegal = function EventTarget() { throw new win.TypeError('Illegal constructor'); };
@@ -125,11 +114,7 @@ function applyChrome38Downgrade(win) {
   });
   del.push('RegExp u flag');
 
-  // The event constructors the app uses are left as they are: Chrome 38 has
-  // them all (MDN browser-compat-data: Event and CustomEvent from Chrome 15;
-  // MouseEvent, KeyboardEvent, FocusEvent, UIEvent and WheelEvent from 26).
-  // So keyboard-search.js's document.createEvent('MouseEvents') fallback does
-  // not run on a webOS 3 TV either.
+  // The event constructors stay: Chrome 38 has all those the app uses.
 
   // Chrome 38 has Element#webkitMatchesSelector; restore it so polyfills.js can find it.
   if (!win.Element.prototype.matches) {
@@ -144,13 +129,10 @@ function applyChrome38Downgrade(win) {
 module.exports = { applyChrome38Downgrade };
 
 /**
- * Chrome 87 / webOS 22 environment: removes the JS built-ins and DOM APIs
- * Chromium 87 does not ship: a bundle that uses one polyfills.js does not
- * bring throws on the TV; without this it passed on Node 22.
- *
- * "First Chrome version" from MDN browser-compat-data. Syntax (class static
- * blocks 94, the RegExp v flag 112, ...) cannot be removed here; the
- * build lowers it to ES5.
+ * Chrome 87 (webOS 22): removes the JS built-ins and DOM APIs Chromium 87 does
+ * not ship, so a bundle that uses one without a polyfill throws. The list is
+ * from MDN's browser-compat-data. Newer syntax stays: the build lowers it to
+ * ES5.
  */
 function applyChrome87Downgrade(win) {
   const del = [];
@@ -198,10 +180,8 @@ function applyChrome87Downgrade(win) {
 module.exports.applyChrome87Downgrade = applyChrome87Downgrade;
 
 /**
- * jsdom 30 removed the top-level `userAgent` constructor option, so setting it
- * there silently does nothing and every "legacy" test would actually run as
- * webOS 6 - skipping the emoji, buffer-limit and legacy-emoji code paths
- * entirely. Override navigator.userAgent directly instead.
+ * The TVs' user agents. setUserAgent() writes them into navigator.userAgent, as
+ * jsdom 30 has no `userAgent` constructor option.
  */
 const UA = {
   webos3: 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/38.0.2125.122 Safari/537.36 WebAppManager webOS.TV-2016',
@@ -217,14 +197,9 @@ function setUserAgent(win, ua) {
 }
 
 /**
- * Simulates the *worse* Chromium 38 case: DOM collections are not iterable AND
- * their prototypes reject a Symbol-keyed defineProperty, so a polyfill cannot
- * install one. Old Blink does this for some host prototypes, which is why
- * patching HTMLCollection.prototype did not fix Settings-panel navigation on a
- * real webOS 3 TV even though it fixed the simulation.
- *
- * Code that survives this does not depend on DOM collections being iterable at
- * all - which is the only guarantee available on hardware we cannot test.
+ * The worse Chromium 38 case: DOM collections are not iterable, and their
+ * prototypes take no Symbol-keyed property, so a polyfill cannot add one. Old
+ * Blink does this for some host prototypes.
  */
 function sealDomCollectionPrototypes(win) {
   const sealed = [];
@@ -241,8 +216,7 @@ module.exports.sealDomCollectionPrototypes = sealDomCollectionPrototypes;
 module.exports.UA = UA;
 module.exports.setUserAgent = setUserAgent;
 
-// jsdom's wrapper <-> implementation helpers. Internal, so their path moved
-// between major versions (30 put the generated code under lib/generated/idl).
+// jsdom's wrapper <-> implementation helpers; their path differs by version.
 function jsdomUtils() {
   for (const p of ['jsdom/lib/generated/idl/utils.js', 'jsdom/lib/jsdom/living/generated/utils.js']) {
     try { return require(p); } catch { /* try the next layout */ }
@@ -251,11 +225,9 @@ function jsdomUtils() {
 }
 
 /**
- * Dispatches `event` on `target` as a trusted event, the way a key press on the
- * remote arrives. The app ignores key events with isTrusted false (src/ui.js
- * isSyntheticKey), so page script cannot trigger its shortcuts; jsdom's
- * dispatchEvent() always marks the event untrusted, so a test pressing a key
- * that way is ignored. jsdom's internal dispatch keeps the flag as set here.
+ * Dispatches `event` on `target` as a trusted event, as a key press on the
+ * remote arrives: the app ignores untrusted keys (src/ui.js isSyntheticKey), and
+ * jsdom's dispatchEvent() marks every event untrusted.
  * isTrusted: another value for the flag (undefined: a Chrome without it, as 38).
  */
 function dispatchTrusted(target, event, isTrusted) {

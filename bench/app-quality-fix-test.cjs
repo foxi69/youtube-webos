@@ -1,19 +1,15 @@
 /**
- * Remove Black Text Boxes (app-quality-fix.js) when the bundle runs before
- * the parser has reached <body> (a userscript run at document start; on a TV
- * the page is further along, see late-injection-preload.cjs).
- * low-memory-style-test covers the fix with the page already there; this one
- * covers the wait for <body>: YouTube's low-memory class (app-quality-root)
- * must come off the body that appears, and stay off when YouTube puts it back,
- * with the setting on; with it off, the class stays. Until this test the wait
- * itself never ran.
+ * Remove Black Text Boxes (app-quality-fix.js) when the bundle runs before the
+ * parser has reached <body>: YouTube's low-memory class (app-quality-root) must
+ * come off the body that appears, and stay off when YouTube puts it back. With
+ * the setting off, the class stays. low-memory-style-test covers the page
+ * already there.
  *
  *   node bench/app-quality-fix-test.cjs <bundle> [legacy|modern]
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, wait } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const CLS = 'app-quality-root';
@@ -43,8 +39,7 @@ function boot(cfg) {
     fetch: 'pending'
   });
   const ranWithoutBody = !doc.body;
-  // The parser reaching <body>, with YouTube's low-memory class on it: before
-  // DOMContentLoaded, as in a browser.
+  // <body> appears with YouTube's low-memory class, before DOMContentLoaded.
   const body = doc.createElement('body');
   body.className = `WEB_PAGE_TYPE_BROWSE ${CLS}`;
   body.appendChild(doc.createElement('ytlr-app'));

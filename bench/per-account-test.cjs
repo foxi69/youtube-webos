@@ -1,12 +1,10 @@
 /**
- * Per-account settings (perAccountSettings).
- *
- * Each account's own settings live in `foxtended-configuration::<profile>`; the
- * device settings stay in `foxtended-configuration`. Checks a new account starts
- * from the shared settings, a token refresh keeps the profile, switching
- * account on the selector swaps the settings live, an unrecognised identity
- * falls back to the shared settings and reports only field names, and that
- * with the option off nothing but the shared store is written.
+ * Per-account settings (perAccountSettings): each account's own settings live in
+ * `foxtended-configuration::<profile>`, the device settings stay in `foxtended-configuration`.
+ * A new account starts from the shared settings, a token refresh keeps the profile, switching
+ * account on the selector swaps the settings live, an unrecognised identity gets the shared
+ * settings and reports only field names, and with the option off only the shared store is
+ * written.
  *
  * Usage: node bench/per-account-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
@@ -26,10 +24,8 @@ function boot(shared, identity, extraStorage = {}) {
   const { win, errors, frames } = bootPage({
     raf: 'manual',
     consoleErrors: false,
-    // The legacy environment has no Element#remove here.
-    restoreRemove: false,
-    // Before the environment is applied: in a legacy run
-    // this fetch is taken away with jsdom's, and the bundle's polyfill runs.
+    // Before the environment is applied: a legacy run takes this fetch away,
+    // and the bundle's polyfill runs.
     setup: (w) => {
       w.fetch = () => Promise.reject(new Error('offline'));
       // YouTube's command resolver, which a pick on the selector goes through.
@@ -174,9 +170,9 @@ run(async () => {
     t('turn on: flag saved in the shared store', read(win, CONFIG_KEY).perAccountSettings === true);
   }
   {
-    // What an earlier build stored for the guest goes; the session starts from
-    // the defaults, not from the shared settings (some account's), with the
-    // TV's device settings, and what it changes is not kept.
+    // What an earlier build stored for the guest goes. The session starts from
+    // the defaults and the TV's device settings, not from the shared settings
+    // (some account's), and its changes are not kept.
     const GUEST = { identityType: 'UNAUTHENTICATED_IDENTITY_TYPE_GUEST' };
     const { win, errors, pump, holdRechecks, resolve } = boot({ perAccountSettings: true, enableReturnYouTubeDislike: true, keyboardSearch: false },
       GUEST, { [CONFIG_KEY + '::guest']: { enableReturnYouTubeDislike: false } });
@@ -197,10 +193,9 @@ run(async () => {
     t('guest: a change is not stored', profileKeys(win).length === 0 && read(win, CONFIG_KEY).enableReturnYouTubeDislike === true,
       profileKeys(win).join() + ' shared=' + read(win, CONFIG_KEY).enableReturnYouTubeDislike);
 
-    // The selector left with nothing chosen (Back): the same session goes on,
-    // with its change, and no profile change is told.
-    // The selector's rechecks of the account chosen (1500 and 5000 ms) are
-    // held and run by the test, so they are part of what is counted.
+    // The selector left with nothing chosen (Back): the session goes on with
+    // its change, and no profile change is told, not even by the selector's two
+    // rechecks (1500 and 5000 ms), which the test runs itself.
     const runRechecks = () => {
       const held = holdRechecks.held.splice(0);
       for (const h of held) h.fn();
@@ -267,8 +262,7 @@ run(async () => {
   // ---- A stored set that is not JSON ----
   {
     // Cut off mid-write: the app starts on the defaults, and the next change
-    // writes a whole set over it - the same set a first start writes for the
-    // same change.
+    // writes the whole set a first start would write for it.
     const fresh = boot(null, ACCOUNT_A);
     key(fresh.win, GREEN);
     dislikes(fresh.win).click();
@@ -296,7 +290,6 @@ run(async () => {
     const { win, errors } = bootPage({
       raf: 'manual',
       consoleErrors: false,
-      restoreRemove: false,
       setup: (w) => {
         w.fetch = () => Promise.reject(new Error('offline'));
         const getItem = w.Storage.prototype.getItem;
@@ -337,10 +330,8 @@ run(async () => {
         notice ? notice.className : 'no notice');
       win.localStorage.setItem(IDENTITY_KEY, JSON.stringify({ data: ACCOUNT_B }));
       win.document.body.className = 'WEB_PAGE_TYPE_BROWSE';
-      // Well past the 100 ms in which a second press of the same key is
-      // dropped (shortcutDebounceTime, ui.js). With 50 here, as after the
-      // first press, the two presses were just 100 ms apart, and now and then
-      // this one was swallowed.
+      // Past the 100 ms in which a second press of the same key is dropped
+      // (shortcutDebounceTime, ui.js).
       await wait(150);
       key(win, GREEN);
       await wait(50);

@@ -1,16 +1,12 @@
 /**
- * Checks the user agent the packaged app sends (dist/appinfo.json, copied from
- * assets/appinfo.json by the build).
+ * The user agent, the app id and the DIAL name of the packaged app
+ * (dist/appinfo.json).
  *
- * The chipset in it must stay O18: youtube.com/tv turns tile previews
+ * The chipset must stay O18: youtube.com/tv turns tile previews
  * (inline_playback) on only for a short list of 2016-2018 chipsets, whatever
- * the platform year, and off for the TV's own on webOS 25 (#144, PR #145).
- * 0.7.7 lost it by taking the LG Content Store app's appinfo.json, which sends
- * $chipSetName$. The rest of the template is checked too: webos-utils.js reads
- * the webOS version from "webOS.TV-<year>" ($platformName$-$platformVersion$)
- * and, failing that, the firmware after "_TV_O18/".
- *
- * Also the app id, and the DIAL name YouTube: the TV starts a cast by it.
+ * the platform year. webos-utils.js reads the webOS version from
+ * "webOS.TV-<year>" and, failing that, the firmware after "_TV_O18/". The TV
+ * starts a cast by the DIAL name YouTube.
  *
  * Usage: node bench/appinfo-test.cjs
  */

@@ -1,9 +1,8 @@
 /**
- * The features ported from MickLesk's fork in fork-watch #26: the feed
- * filters (watched, length, channels, title keywords), Prefer Original Audio,
- * the long-press menu entries and their actions, the panel rows and
- * list editors, the Left/Right seek step and the Start Page; and Hide
- * Recommended Videos Under the Player (fork watch #58).
+ * The features ported from MickLesk's fork: the feed filters (watched, length, channels, title
+ * keywords), Prefer Original Audio, the long-press menu entries and their actions, the panel
+ * rows and list editors, the Left/Right seek step and the Start Page. Also Hide Recommended
+ * Videos Under the Player.
  *
  * Usage: node bench/feed-features-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
@@ -29,8 +28,6 @@ function boot(cfg, opts = {}) {
       enableReturnYouTubeDislike: false, thumbnailQuality: 'off', enableAutoLogin: false
     }, cfg),
     consoleErrors: false,
-    // The legacy environment has no Element#remove here.
-    restoreRemove: false,
     setup: (w) => {
       if (opts.yttv) w._yttv = opts.yttv(w);
       if (opts.hl) w.ytcfg = { get: (k) => (k === 'HL' ? opts.hl : undefined) };
@@ -38,8 +35,7 @@ function boot(cfg, opts = {}) {
       if (opts.noIntl) { const intl = Object.create(w.Intl); intl.RelativeTimeFormat = undefined; w.Intl = intl; }
       NS = w.JSON.stringify;
     },
-    // After the downgrade, which takes fetch away (Chrome 38 had none): the
-    // bundle's polyfill then leaves this one in place.
+    // Set after the downgrade, so the bundle's polyfill leaves it in place.
     fetch: opts.fetch || (() => Promise.reject(new Error('offline')))
   });
   const parse = (obj) => win.JSON.parse(NS(obj));
@@ -152,8 +148,7 @@ run(async () => {
     t('feed filters drop watched, short, blocked channel and keyword items',
       ids(parse(feed())) === 'watched50__,long1234___,noduration_,hourlong___', ids(parse(feed())));
     {
-      // A badge that is no length (NEW, LIVE) before the one that is: it is
-      // passed over, and the length after it is read.
+      // A badge that is no length is passed over, the length after it is read.
       const badged = (id, duration) => {
         const item = lockup(id, { duration });
         item.lockupViewModel.contentImage.thumbnailViewModel.overlays[0].thumbnailBottomOverlayViewModel.badges
@@ -207,8 +202,7 @@ run(async () => {
   {
     const line = (text) => ({ lineRenderer: { items: [{ lineItemRenderer: { text: { simpleText: text } } }] } });
     const own = (tile) => tile.tileRenderer.metadata.tileMetadataRenderer;
-    // A film has them over its picture, a tile of the carousel in what it has
-    // the carousel show while it is in focus.
+    // A film has them over its picture, a carousel tile in its focus command.
     const film = (id, title, ...lines) => {
       const item = tile(id);
       Object.assign(item.tileRenderer, { contentType: 'TILE_CONTENT_TYPE_VIDEO', metadata: {} });
@@ -309,8 +303,8 @@ run(async () => {
       answer.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.header = { [header]: name };
       return answer;
     };
-    // As YouTube sends them (2026-12-28): more of a row, and the page of its videos (or its Shorts) with the part that loads further
-    // down. They name the channel's page, and none has its header.
+    // More of a row, and the page of its videos (or its Shorts) with the part that loads further down: they
+    // name the channel's page, and none has its header.
     const row = (id, tag) => ({ responseContext: context(id), continuationContents: { horizontalListContinuation: { items: list(tag) } } });
     const grid = (id, tag) => ({ responseContext: context(id), continuationContents: { gridContinuation: { items: list(tag) } } });
     const videos = (id, tag) => ({
@@ -357,7 +351,7 @@ run(async () => {
     got = inRow(parse(row(SPAM, '__again')));
     t('...back on its own page it stays', got === all('__again'), got);
 
-    // In some languages the header has a name of the channel its videos do not have (MrBeast in Japanese, 2026-12-28); both have its @handle.
+    // In some languages the header has a name of the channel its videos do not have; both have its @handle.
     const ABROAD = 'UCspam-page-in-Japanese-0';
     const abroad = { title: { simpleText: NAME + ' スパム' }, subtitle: { lineRenderer: { items: [{ lineItemRenderer: { text: { runs: [{ text: '@spam' }] } } }, { lineItemRenderer: { text: { simpleText: '•' } } }] } } };
     const by = (name, handle) => ({ showMenuCommand: { subtitle: { simpleText: name + ' • ' + handle }, menu: { menuRenderer: { items: [] } } } });
@@ -557,8 +551,7 @@ run(async () => {
     t('a malformed list= in the address is no playlist, and breaks nothing',
       row(bad, 0) === 'listnew____' && row(bad, 1) === 'recnew_____' && badUrl.errors.length === 0, row(bad, 0) + ' | ' + row(bad, 1));
     {
-      // Hide Watched Videos: the playlist's row stays whole too (a playlist
-      // watched before would lose its row), the recommendations are filtered.
+      // Hide Watched Videos: the playlist's row stays whole here too.
       const r = next('panel');
       const rows = r.contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents;
       rows[0].shelfRenderer.content.horizontalListRenderer.items = [inList(tile('listseen___', { watched: 100 })), inList(tile('listseen2__', { watched: 95 }))];
@@ -627,8 +620,7 @@ run(async () => {
 
   // ---- A later part of a row, emptied by the filters ----
   {
-    // YouTube's row takes a part with no item for its end and asks for no more
-    // (this.B of ytlr-horizontal-list-renderer, build of 2026-12).
+    // YouTube's row takes a part with no item for its end and asks for no more.
     const STAND_IN = '[{"counterfactualRenderer":{}}]';
     const next = [{ nextContinuationData: { continuation: 'part-3' } }];
     const seen = (...ids) => ids.map((id) => tile(id, { watched: 100 }));
@@ -785,7 +777,7 @@ run(async () => {
       }
     }).contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents;
     {
-      // Home comes in parts (webOS 26, 2026-12-22): a video of an earlier one is a repeat in the next.
+      // Home comes in parts: a video of an earlier one is a repeat in the next.
       const { win, parse: feed } = boot({ hideDuplicateVideos: true }, { url: 'https://www.youtube.com/tv#/browse?c=FEwhat_to_watch' });
       // Its answers name another page than its address does.
       const HOME = 'FEtopics', GAMING = 'FEtopics_gaming';
@@ -1043,8 +1035,8 @@ run(async () => {
     t('long press: the feedback panel becomes a menu with the feedback entries',
       builtTexts.join('|') === "Play|Save to Watch later|Save to playlist|Go to channel|Add to queue|Not interested|Don't recommend channel|Block channel: Other",
       builtTexts.join('|'));
-    // A search result's row of a channel's videos: a cluster shelf, with its
-    // videos by cluster and again as plain contents (webOS 25, 2026-11-18).
+    // A channel's row in the search results: a cluster shelf, with its videos
+    // by cluster and again as plain contents.
     const search = parse({
       responseContext: { _pad: pad }, contents: {
         sectionListRenderer: {
@@ -1072,9 +1064,9 @@ run(async () => {
     t('long press: Shorts tiles are left alone',
       shortItem.tileRenderer.onLongPressCommand.showMenuCommand.menu.menuRenderer.items.length === 1);
     {
-      // A Mix and a playlist come as lockups too, with a watch endpoint: Add to
-      // queue and Block channel are for videos only. Beside them, a video
-      // lockup gets them (the control).
+      // A Mix and a playlist come as lockups too, with a watch endpoint, but
+      // our entries are for videos only. The video lockup beside them is the
+      // control.
       const typed = (id, contentType) => {
         const item = lockup(id, { longPress: { innertubeCommand: menu } });
         item.lockupViewModel.contentType = contentType;
@@ -1090,8 +1082,7 @@ run(async () => {
       t('long press: ...and so does a song in the search results', menuTexts(music) === 'Save|Add to queue|Block channel: Some Channel', menuTexts(music));
     }
     {
-      // No channel on the tile: Add to queue, but no Block channel. Beside it,
-      // one with a channel gets both (the control).
+      // Without a channel on the tile: Add to queue, but no Block channel.
       const [nameless, named] = itemsOf(parse(browse([tile('nochannel01', { channel: '', longPress: menu }),
         tile('channel0001', { channel: 'Chan', longPress: menu })]))).map((i) => i.tileRenderer.onLongPressCommand
         .showMenuCommand.menu.menuRenderer.items.map((x) => x.menuServiceItemRenderer.text.runs[0].text).join('|'));
@@ -1099,10 +1090,9 @@ run(async () => {
         nameless === 'Save|Add to queue' && named === 'Save|Add to queue|Block channel: Chan', nameless + ' / ' + named);
     }
     {
-      // The first lines as YouTube sends them to a TV (webOS 26, 2026-12-21),
-      // on a channel's own page: its own video names no channel (an icon with
-      // no text, then the views and the age), a video made with another
-      // channel names both, with the views and the age after them.
+      // The first lines on a channel's own page: its own video names no channel
+      // (an icon with no text, then the views and the age), one made with
+      // another channel names both, then the views and the age.
       const item = (text) => ({ lineItemRenderer: text === null ? {} : { text: { simpleText: text } } });
       const menuOf = (id, texts) => {
         const one = tile(id, { longPress: menu });
@@ -1116,9 +1106,9 @@ run(async () => {
         own === 'Save|Add to queue' && shared === 'Save|Add to queue|Block channel: YouTube and Lilly Singh', own + ' / ' + shared);
     }
     {
-      // A response no schema knows goes through the fallback walk, which finds
-      // the watch-next rows twice: as the pivot's section list and as the
-      // first section list. The menu met again keeps one set of our entries.
+      // The fallback walk finds the watch-next rows twice, as the pivot's
+      // section list and as the first section list: the menu keeps one set of
+      // our entries.
       const moved = parse({
         responseContext: { _pad: 'z'.repeat(11000) }, contents: {
           movedWatchNextResults: {
@@ -1137,7 +1127,7 @@ run(async () => {
     }
 
     {
-      // A playlist's own page: its rows as YouTube sends them to a TV (2026-12-22), and the rows that load further down.
+      // A playlist's own page: its rows, and those that load further down.
       const row = (id) => tile(id, { channel: 'Chan', longPress: menu, style: 'TILE_STYLE_YTLR_VERTICAL_LIST' });
       const textsOf = (item) => item.tileRenderer.onLongPressCommand.showMenuCommand.menu.menuRenderer.items
         .map((x) => x.menuServiceItemRenderer.text.runs[0].text).join('|');
@@ -1197,7 +1187,7 @@ run(async () => {
     await wait(20);
     t('long press: ...but stays when YouTube did not take it', gone() === 'tilemenu___,lockpanel__,lockpanel__,lockpanel__' &&
       /Feedback not available/.test(win.document.querySelector('.foxtended-notification-container').textContent), gone());
-    // YouTube's own entry of the panel our menu takes the place of; a tile does not name its channel's id (webOS 26, 2026-12-22).
+    // YouTube's own entry of the panel our menu replaces; a tile does not name its channel's id.
     const before = passed().length;
     resolve(builtEndpoint('Go to channel'));
     await wait(20);
@@ -1433,7 +1423,7 @@ run(async () => {
     t('seek step off: Right is left to YouTube', !e.defaultPrevented);
   }
 
-  // ---- Open Long-Press Menu shortcut (#143) ----
+  // ---- Open Long-Press Menu shortcut ----
   {
     const resolved = [];
     let refuse = false;
@@ -1453,8 +1443,7 @@ run(async () => {
       '<ytlr-playlist-panel-video-wrapper-renderer id="row"></ytlr-playlist-panel-video-wrapper-renderer>' +
       '<ytlr-tile-renderer id="bare"><div id="bareInner" tabindex="0"></div></ytlr-tile-renderer>' +
       '<div id="elsewhere" tabindex="0"></div>';
-    // Two keys on the action, pressed in turn: the same key twice within the
-    // debounce window would count as one press.
+    // Two keys in turn: the same one twice so soon would count as one press.
     const { win, parse } = boot({ extendLongPressMenu: true, shortcut_key_2: 'long_press_menu', shortcut_key_3: 'long_press_menu' }, { yttv, html });
     await wait(50);
     const doc = win.document;
@@ -1590,8 +1579,7 @@ run(async () => {
     b = boot({ startPage: 'home' }, { url: 'https://www.youtube.com/tv#/' });
     await wait(20);
     t('Start Page Home changes nothing', b.win.location.hash === '#/', b.win.location.hash);
-    // The viewer moves before Home is up (still on "Who's watching", say), then comes back to Home:
-    // Home showing up after that is no plain start any more.
+    // The viewer moves before Home is up, then comes back to it: that is no plain start any more.
     b = boot({ startPage: 'subscriptions' }, { bodyClass: 'WEB_PAGE_TYPE_ACCOUNT_SELECTOR', url: 'https://www.youtube.com/tv#/?env_forceFullAnimation=1' });
     await wait(20);
     t('Start Page waits while Home is not up yet', b.win.location.hash === '#/?env_forceFullAnimation=1', b.win.location.hash);

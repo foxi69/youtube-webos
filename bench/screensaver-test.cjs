@@ -1,9 +1,9 @@
 /**
- * The frozen-picture nudge in screensaver-fix.js: only a resume after a long
- * pause (when a video screensaver can have taken the decoder) whose clock
- * stands still gets a seek, 0.1 s on. First plays, short pauses and a resume
- * paused again before the check are left alone, and a stall met during
- * another video's cooldown is nudged once the cooldown is over.
+ * The frozen-picture nudge in screensaver-fix.js: a resume after a long pause
+ * whose clock stands still gets a seek 0.1 s on, as a video screensaver can
+ * have taken the decoder. First plays, short pauses and a resume paused again
+ * before the check are left alone, and a stall during another video's cooldown
+ * is nudged once that is over.
  *
  * Usage: node bench/screensaver-test.cjs <bundle> [legacy|modern]
  */
@@ -19,7 +19,6 @@ let offset = 0;
 const { win } = bootPage({
   html: '<!doctype html><html><body><ytlr-app></ytlr-app></body></html>',
   consoleErrors: false,
-  restoreRemove: false,
   fetch: () => Promise.reject(new Error('offline')),
   beforeEval(w) {
     const realNow = w.Date.now.bind(w.Date);
@@ -27,9 +26,9 @@ const { win } = bootPage({
   }
 });
 
-// A <video> that reports playing and ready, with a clock that never moves
-// from 5: what the element looks like once a screensaver took its decoder.
-// `seeks`: the times it was sent to; one that is no number throws, as in a browser.
+// A <video> whose decoder a screensaver took: playing and ready, its clock standing
+// at 5. `seeks`: the times it was sent to; one that is not a number throws, as in a
+// browser.
 function frozenVideo(duration = 100) {
   const v = win.document.createElement('video');
   win.document.body.appendChild(v);
@@ -92,8 +91,8 @@ run(async () => {
     clearCooldown();
   }
   {
-    // Two stalls 300ms apart: the first is nudged and starts the cooldown;
-    // the second, checked while it runs, waits it out instead of giving up.
+    // Two stalls 300 ms apart: the first is nudged and starts the cooldown,
+    // which the second waits out.
     const a = frozenVideo();
     const b = frozenVideo();
     fire(a, 'pause');

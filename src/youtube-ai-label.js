@@ -1,17 +1,16 @@
 /**
- * Official YouTube "AI" label lookup.
- *
- * The TV client's list data never carries the label; only the WEB watch page
- * (`/youtubei/v1/next`) exposes it, as a `metadataBadgeRenderer` with icon
- * `INFO` and the English label `AI` in `videoPrimaryInfoRenderer.badges`. The
- * lookup is pinned to `hl: "en"` so the answer does not depend on the TV UI
- * language. Nothing here guesses from titles, descriptions, channels or images.
+ * YouTube's official "AI" label of a video. The TV's lists never carry it, so
+ * the web's watch page answer (`/youtubei/v1/next`) is asked for: there it is a
+ * `metadataBadgeRenderer` with the icon `INFO` and the label `AI` in
+ * `videoPrimaryInfoRenderer.badges`. Asked for in English, so the label does
+ * not depend on the TV's language.
  *
  * Results: { status: 'ai' | 'not_ai' | 'unknown', expiresAt: number }.
- * `unknown` means "could not tell" and must never be treated as "not AI".
+ * `unknown` means that it could not be told, and must never be treated as "not
+ * AI".
  *
- * Deliberately timer-free: the 5 s limit is XHR.timeout and every expiry is a
- * Date.now() comparison, so there is nothing to leak or to cancel.
+ * No timers: the limit is XHR.timeout, and an expiry is compared with
+ * Date.now().
  */
 
 import { webNextBody, noteWebAnswer } from './web-client.js';
@@ -53,11 +52,9 @@ function remember(id, result) {
 }
 
 /**
- * ai / not_ai / unknown from a parsed `next` response. Only the exact
- * INFO + "AI" pair counts; a bare INFO icon, any other label and the absence
- * of badges are not an AI label. `not_ai` additionally requires that the
- * response did contain the primary-info block, so an unexpected shape stays
- * `unknown` instead of reading as a negative answer.
+ * ai / not_ai / unknown from a parsed `next` response. Only the INFO icon with
+ * the label "AI" counts. `not_ai` needs the primary-info block to be there, so
+ * an answer in an unexpected shape stays `unknown`.
  */
 function classify(data) {
   const contents = data && data.contents && data.contents.twoColumnWatchNextResults &&
@@ -194,20 +191,18 @@ export function getAiLabel(videoId) {
 }
 
 /**
- * No queued lookup starts before `until` (a time): the remote's arrow keys
- * are moving, and the tiles passed are gone again. Requests already running
- * finish. resumeLookups() starts what waits, once the time is past: this
- * module keeps no timer of its own.
+ * No queued lookup starts before `until` (a time): the remote is moving, and
+ * the tiles it passes are soon gone. Requests already running finish;
+ * resumeLookups() starts what waits.
  */
 export function holdLookups(until) {
   if (until > heldUntil) heldUntil = until;
 }
 
 /**
- * Ends the hold and starts the queued lookups it kept waiting. The hold is
- * lifted here rather than left to run out: a timer can fire a millisecond
- * before Date.now() reaches its time, and the queue then stayed stuck, with
- * nothing to start it again.
+ * Ends the hold and starts the lookups that wait. Ended here, not left to run
+ * out: a timer can fire a millisecond early, and nothing else would start the
+ * queue.
  */
 export function resumeLookups() {
   heldUntil = 0;
@@ -215,9 +210,8 @@ export function resumeLookups() {
 }
 
 /**
- * Drops queued lookups, aborts active ones and settles every waiter with
- * `unknown`. Cancellation is not an answer: nothing is cached for it. Cached
- * results from earlier lookups are kept.
+ * Drops the queued lookups, aborts the running ones and answers every waiter
+ * with `unknown`, which is not cached.
  */
 export function cancelAiLabelRequests() {
   generation++;

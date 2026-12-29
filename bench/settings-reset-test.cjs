@@ -1,12 +1,11 @@
 /**
- * Reset All Settings (About tab): two presses, every setting back to its
- * default in the storage and in the panel, the accounts' setup left alone.
+ * Reset All Settings (About tab): two presses put every setting back to its
+ * default, in the storage and in the panel, and leave the accounts' setup
+ * alone.
  *
  *   node bench/settings-reset-test.cjs <bundle> [legacy|modern]
  *
- * `modern`: the bundle, in a Chrome 87
- * environment, instead of a Chrome 38 one. Both run with a
- * webOS 23 user agent.
+ * `modern`: Chrome 87 instead of Chrome 38; the user agent is webOS 23 on both.
  */
 const { createReporter, bootPage, wait: sleep, stepTime, UA, setting } = require('./harness.cjs');
 
@@ -21,10 +20,7 @@ function boot(cfg, storage = {}) {
     storage,
     // No frame ever runs.
     raf: 'none',
-    fetch: () => Promise.reject(new Error('offline')),
-    // The legacy page stays without Element#remove, as before this test moved
-    // to the harness.
-    restoreRemove: false
+    fetch: () => Promise.reject(new Error('offline'))
   });
   return { win, errors, button: setting(win, '@reset'), stored: () => JSON.parse(win.localStorage.getItem('foxtended-configuration')) };
 }
@@ -73,7 +69,7 @@ run(async () => {
     t('no page errors', errors.length === 0, errors.join(' | '));
   }
   {
-    // The answers DeArrow keeps on the TV are no setting: they go because the reset switches it off.
+    // DeArrow's kept answers are no setting: they go as the reset switches it off.
     const { win, button, stored } = boot({ enableDeArrow: true }, { 'foxtended-dearrow-answers': '["titledvid01",500072,"Calm"]' });
     const kept = () => win.localStorage.getItem('foxtended-dearrow-answers');
     button.click();

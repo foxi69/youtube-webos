@@ -1,15 +1,13 @@
 /**
- * Thumbnail Size (src/tile-size.js): a horizontal row on a browse page is
- * given a size divided by the scale, so YouTube draws the tiles that now fit;
- * props YouTube sets later keep the scale; a vertical list is left alone; a
- * redraw that keeps throwing puts the row back and the setting off, one refused once is tried again; 100% changes nothing; and without CSS
- * variables (webOS 3) the setting is neither applied nor offered.
+ * Thumbnail Size (src/tile-size.js): a horizontal row on a browse page gets its size divided by the scale, so
+ * YouTube draws the tiles that now fit, also with the props it sets later. A redraw that keeps throwing puts
+ * the row back and the setting off. 100% changes nothing, and without CSS variables (webOS 3) the setting is
+ * neither applied nor offered.
  *
  *   node bench/tile-size-test.cjs <bundle> [legacy|modern]
  *
- * The rows are stand-ins with YouTube's virtual-list shape (`__instance` with
- * props.size in rem, props.getSize and the redraw `A`), as the TV client has
- * it in 2026-12.
+ * The rows are stand-ins with YouTube's virtual-list shape: `__instance` with props.size in rem,
+ * props.getSize and the redraw `A`.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, until, wait: sleep, stepTime, setting } = require('./harness.cjs');
 
@@ -133,8 +131,8 @@ run(async () => {
     t(n('a preview playing through a size change goes onto the focused tile\'s thumbnail'),
       player.style.transform === 'translateX(434px) translateY(229px) scaleX(0.25) scaleY(0.25)', player.style.transform);
 
-    // #350: YouTube places the next preview by a rect measured as if the list
-    // had no zoom (jsdom has no currentCSSZoom, as Chrome before 128).
+    // YouTube places the next preview by a rect measured as if the list had no
+    // zoom (jsdom has no currentCSSZoom, as Chrome before 128).
     const real = win.getComputedStyle;
     win.getComputedStyle = (el, ...rest) => (el === tile ? { zoom: '0.5' } : real.call(win, el, ...rest));
     const placed = async (transform) => { player.style.transform = transform; await sleep(60); return player.style.transform; };
@@ -278,6 +276,146 @@ run(async () => {
     t(n('a row placed by its margin: its inset (4rem) is read from it'), mark === '4', String(mark));
   }
 
+  for (const type of ['BROWSE', 'SEARCH']) {
+    // While a video plays its page changes all the time.
+    const { win, doc } = boot({ thumbnailSize: '60' }, true);
+    const { row } = page(win, doc);
+    if (type === 'SEARCH') doc.body.appendChild(doc.createElement('ytlr-search-results')).appendChild(doc.querySelector('ytlr-section-list-renderer'));
+    doc.body.className = 'WEB_PAGE_TYPE_WATCH';
+    let searches = 0;
+    const real = doc.querySelectorAll;
+    doc.querySelectorAll = (selector) => { if (/yt-virtual-list/.test(selector)) searches++; return real.call(doc, selector); };
+    const change = async () => { doc.body.appendChild(doc.createElement('div')); await sleep(60); };
+    await change();
+    await change();
+    t(n('a change of a video\'s page has no rows searched for'), searches === 0 && row.redraws === 0, `${searches} searches, ${row.redraws} redraws`);
+    doc.body.className = 'WEB_PAGE_TYPE_' + type;
+    searches = 0;
+    await change();
+    t(n(`...one of a ${type} page has, and its row is resized`), searches === 1 && Math.abs(row.props.size - 80 / 0.6) < 1e-9, `${searches} searches, size ${row.props.size}`);
+  }
+
+  {
+    // Two rows drawn in one frame: a style read between their marks would have
+    // the browser style the second row's tiles twice.
+    const { win, doc, errors } = boot({ thumbnailSize: '60' }, true);
+    const { row, vertical } = page(win, doc);
+    const log = [];
+    const names = new Map();
+    const second = Object.assign(doc.createElement('yt-virtual-list'), { __instance: Object.assign({}, row, { redraws: 0 }) });
+    const shelf = doc.querySelector('ytlr-horizontal-list-renderer');
+    const other = shelf.parentNode.appendChild(doc.createElement('ytlr-horizontal-list-renderer'));
+    other.appendChild(second);
+    for (const [name, box] of [['1', shelf], ['2', other]]) {
+      const list = box.firstElementChild;
+      names.set(list, name);
+      const track = list.appendChild(doc.createElement('div'));
+      track.appendChild(doc.createElement('div')).style.transform = 'translateX(4rem)';
+      box.setAttribute = (key, value) => { log.push('mark ' + name); win.Element.prototype.setAttribute.call(box, key, value); };
+      const inst = list.__instance;
+      inst.props = Object.assign({}, inst.props, { selectedIndex: 0 });
+      inst.A = () => { inst.redraws++; log.push('draw ' + name); };
+    }
+    const real = win.getComputedStyle;
+    win.getComputedStyle = (el, ...rest) => {
+      if (!names.has(el)) return real.call(win, el, ...rest);
+      log.push('read ' + names.get(el));
+      return { paddingLeft: '32px' };
+    };
+    await sleep(120);
+    t(n('two new rows: both marked, then both styles read, then both redrawn'),
+      log.join(', ') === 'mark 1, mark 2, read 1, read 2, draw 1, draw 2', log.join(', '));
+    t(n('...each for the width that now fits, without its padding (80 / 0.6 - 2 rem)'),
+      [row, second.__instance].every((r) => Math.abs(r.props.size - (80 / 0.6 - 2)) < 1e-9) && vertical.redraws === 0,
+      `${row.props.size}, ${second.__instance.props.size}`);
+    log.length = 0;
+    setting(win, 'thumbnailSize').pick('100%');
+    await sleep(120);
+    t(n('...back at 100%: redrawn at YouTube\'s size, no style read'),
+      log.join(', ') === 'draw 1, draw 2' && row.props.size === 80 && second.__instance.props.size === 80, `${log.join(', ')}; ${row.props.size}`);
+    t(n('...no page errors'), errors.length === 0, errors.join(' | '));
+  }
+
+  for (const size of [90, undefined]) {
+    // YouTube draws at once: the redraw of one row can give the next one new
+    // props, after that one was marked and its padding read.
+    const { win, doc, errors } = boot({ thumbnailSize: '60' }, true);
+    const { row } = page(win, doc);
+    const second = doc.createElement('yt-virtual-list');
+    second.__instance = { redraws: 0, A() { this.redraws++; }, props: { size: 80, layout: 'horizontal', items: ['old'], selectedIndex: 0 } };
+    doc.querySelector('ytlr-section-list-renderer > yt-virtual-list').appendChild(doc.createElement('ytlr-horizontal-list-renderer')).appendChild(second);
+    const real = win.getComputedStyle;
+    win.getComputedStyle = (el, ...rest) => (el === second ? { paddingLeft: '32px' } : real.call(win, el, ...rest));
+    const given = { size, layout: 'horizontal', items: ['new'], selectedIndex: 3 };
+    let was = null;
+    row.A = () => {
+      if (++row.redraws > 1) return;
+      was = second.__instance.props;
+      second.__instance.props = given;
+      doc.body.appendChild(doc.createElement('div'));
+    };
+    await sleep(120);
+    const now = second.__instance.props, { redraws } = second.__instance;
+    t(n('(the first row\'s redraw gave the second one new props)'), was && was.items[0] === 'old' && row.redraws > 0, JSON.stringify(was));
+    if (size) {
+      t(n('...which it keeps (items, focus), for the width that now fits without its padding (90 / 0.6 - 2 rem)'),
+        now.items === given.items && now.selectedIndex === 3 && Math.abs(now.size - (90 / 0.6 - 2)) < 1e-9 && redraws === 1, `${JSON.stringify(now)}, ${redraws} redraws`);
+    } else {
+      t(n('...with no size (renamed by YouTube): it is not redrawn, and the page is not zoomed'),
+        now === given && redraws === 0 && !doc.documentElement.classList.contains('foxtended-tile-size'), `${JSON.stringify(now)}, ${redraws} redraws`);
+    }
+    t(n('...no page errors'), errors.length === 0, errors.join(' | '));
+  }
+
+  {
+    // ...or take it away: YouTube deletes the element's __instance then.
+    const { win, doc, errors } = boot({ thumbnailSize: '60' }, true);
+    const { row } = page(win, doc);
+    const list = doc.createElement('yt-virtual-list');
+    const second = { redraws: 0, A() { this.redraws++; }, props: { size: 80, layout: 'horizontal', selectedIndex: 0 } };
+    list.__instance = second;
+    const shelf = doc.querySelector('ytlr-section-list-renderer > yt-virtual-list').appendChild(doc.createElement('ytlr-horizontal-list-renderer'));
+    shelf.appendChild(list);
+    let there = false;
+    row.A = () => {
+      if (++row.redraws > 1) return;
+      there = list.__instance === second && list.isConnected;
+      delete list.__instance;
+      shelf.parentNode.removeChild(shelf);
+    };
+    await sleep(120);
+    t(n('(the first row\'s redraw took the second one away)'), there && !list.isConnected);
+    t(n('...which is not redrawn any more, and keeps its props'), second.redraws === 0 && second.props.size === 80, `${second.redraws} redraws, size ${second.props.size}`);
+    t(n('...no page errors'), errors.length === 0, errors.join(' | '));
+  }
+
+  {
+    // The frame that turns the setting off (a row refused ten times running)
+    // has a new row in it, its padding read already: it is as YouTube drew it.
+    const { win, doc } = boot({ thumbnailSize: '60' }, true);
+    const { row } = page(win, doc);
+    const added = Object.assign(doc.createElement('yt-virtual-list'), { __instance: Object.assign({}, row, { redraws: 0 }) });
+    let read = 0;
+    const real = win.getComputedStyle;
+    win.getComputedStyle = (el, ...rest) => {
+      if (el !== added) return real.call(win, el, ...rest);
+      read++;
+      return { paddingLeft: '32px' };
+    };
+    let zoomedAtTen = null;
+    row.A = () => {
+      row.redraws++;
+      if (row.redraws === 10) zoomedAtTen = added.isConnected && doc.documentElement.classList.contains('foxtended-tile-size');
+      if (row.redraws === 9) doc.querySelector('ytlr-horizontal-list-renderer').parentNode.appendChild(doc.createElement('ytlr-horizontal-list-renderer')).appendChild(added);
+      throw new Error('ih');
+    };
+    await sleep(600);
+    const now = added.__instance;
+    t(n('(the setting went off with a new row in the same frame)'),
+      zoomedAtTen && read === 1 && !doc.documentElement.classList.contains('foxtended-tile-size'), `${zoomedAtTen}, ${read} reads, ${row.redraws} redraws`);
+    t(n('...that row keeps YouTube\'s size, not redrawn'), now.props.size === 80 && now.redraws === 0, `${now.props.size}, ${now.redraws} redraws`);
+  }
+
   {
     // Thumbnail Text Size: the text stays as big as at 100%, so each row of
     // the page's vertical list is taller by what its text (7.125rem) grows.
@@ -321,7 +459,7 @@ run(async () => {
     t(n('with the thumbnails (the default): the rows keep their height'), plain.size(shelf) === 20 && plain.vertical.redraws === 0 && !full());
 
     // Back from a video, the page list refuses redraws while it draws the rows
-    // further down: 0.2 s on a PC, longer on a TV.
+    // further down.
     const busy = textPage({ thumbnailSize: '80', thumbnailTextSize: 'full' });
     busy.vertical.refused = 0;
     busy.vertical.A = function () { if (++this.refused <= 60) throw new Error('bh'); };

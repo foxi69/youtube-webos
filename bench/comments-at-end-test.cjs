@@ -1,12 +1,12 @@
 /**
- * Open Comments at the End of a Video (#160), end to end in the bundle: at the
- * player's end (state 0) the comments button is pressed, once a video, only
- * with YouTube's autoplay off for the account in use, and not on Shorts.
+ * Open Comments at the End of a Video, in the bundle: at the player's end
+ * (state 0) the comments button is pressed, once a video, only with YouTube's
+ * autoplay off for the account in use, and not on Shorts.
  *
  *   node bench/comments-at-end-test.cjs <bundle> [legacy|modern]
  *
- * The comments button is a stand-in with the shape the TV app gives it (a
- * ytlr-button-renderer whose __instance carries its data); clicks are counted.
+ * The comments button is a stand-in with the TV app's shape: a
+ * ytlr-button-renderer whose __instance carries its data.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime, setting } = require('./harness.cjs');
 
@@ -131,8 +131,7 @@ run(async () => {
     t(n('a key pressed just before the end: not opened'), env.clicks.length === 0, env.clicks.join());
   }
   {
-    // Played again within the delay, with no key (a pointer on Replay): not
-    // opened over the playing video; its next end opens them.
+    // Played again within the delay, with no key: opened at its next end only.
     const env = await boot();
     env.state(1);
     env.state(0);
@@ -145,8 +144,7 @@ run(async () => {
     t(n('...and opened at its next end'), env.clicks.length === 1, env.clicks.join());
   }
   {
-    // Replayed with the pointer on the TV: -1, 5, 3 within the delay, 1 only
-    // after it (end at 21.2 s, 1 at 23.1 s). Leaving the end is enough.
+    // Replayed, playing (1) only after the delay: leaving the end is enough.
     const env = await boot();
     env.state(1);
     env.state(0);
@@ -169,8 +167,7 @@ run(async () => {
     t(n('...and the next end still opens the comments'), env.clicks.length === 1, env.clicks.join());
   }
   {
-    // No comments button, another one at the place the positional selectors
-    // name: nothing pressed with no key.
+    // Another button where the positional selectors look: it is not pressed.
     const env = await boot({}, { noComments: true });
     env.state(1);
     env.state(0);
@@ -187,8 +184,8 @@ run(async () => {
     t(n('an autoplay record {data: false}: counted as on, not opened'), env.clicks.length === 0, env.clicks.join());
   }
   {
-    // Switched off with the pointer during the delay (no key counted then):
-    // not opened. The panel is opened by key once, long enough before the end.
+    // Switched off with the pointer (no key) during the delay: not opened. The
+    // panel's own keys come long enough before the end.
     const env = await boot();
     trustedKey(env.win, GREEN);
     trustedKey(env.win, GREEN);

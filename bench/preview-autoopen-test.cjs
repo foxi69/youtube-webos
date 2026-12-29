@@ -1,23 +1,18 @@
 /**
- * Tile previews do not open full screen by themselves: with Previews Open the
- * Video off (the default) every preview command's autotransitionDelayMs
- * becomes -1 and its forceSeamlessAutotransition false, with every other use
- * of the JSON.parse hook off (adblock.js, fixPreviewCommands). On, both stay,
- * but the seamless flag goes with Force Max Quality on. With Previews on
- * Playlist Rows off (the default) a playlist page's rows (Watch Later) get no
- * preview at all, as a webOS 25 TV plays it unseen behind the page there.
- * Both switches also from the panel. Keep the Focused Row's Size, in the same
- * walk: a row's enlarge effect goes with it on, and stays with it off. And Video Previews, Without sound, mutes
- * again when YouTube unmutes the video on a volume change (mute-previews.js).
+ * With Previews Open the Video off (the default) a tile's preview does not open full screen by itself: its
+ * command's autotransitionDelayMs becomes -1 and its forceSeamlessAutotransition false (adblock.js,
+ * fixPreviewCommands), also with every other use of the JSON.parse hook off. On, both stay, but the seamless
+ * flag goes with Force Max Quality on. With Previews on Playlist Rows off (the default) a playlist page's
+ * rows get no preview, as the TV plays it unseen behind the page. Also Keep the Focused Row's Size, in the
+ * same walk, and Video Previews, Without sound (mute-previews.js).
  *
- * The field values are a webOS 25 TV's (2026-11-14): the preview starts 3 s
- * after focus, opens the video at 39 s and ends at 40 s.
+ * The field values are a TV's: the preview starts 3 s after focus, opens the video at 39 s and ends at 40 s.
  *
  * Usage: node bench/preview-autoopen-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
 const { createReporter, bootPage, UA, setting } = require('./harness.cjs');
 
-// Every setting that once kept the JSON.parse hook installed, off.
+// Every setting that reads or changes YouTube's answers, off.
 const ALL_OFF = {
   enableAdBlock: false, enableTrackingBlock: false, removeGlobalShorts: false,
   removeLiveVideos: false, aiVideos: 'show', removeTopLiveGames: false,
@@ -27,9 +22,8 @@ const ALL_OFF = {
   subtitlesAtStart: 'youtube', forceOriginalAudio: false, extendLongPressMenu: false,
   enableDeArrow: false, hiddenSidebarEntries: [], videoPreviews: 'default'
 };
-// The left menu's entries already learnt: until then the left menu keeps the
-// hook installed by itself (sidebarHookRequired), which would hide the hook
-// staying for the previews alone.
+// The left menu's entries are already learnt: until then the left menu itself
+// keeps the hook installed (sidebarHookRequired).
 const LEARNT_SIDEBAR = JSON.stringify([{ id: 'FEtopics_music', title: 'Music' }]);
 
 const pad = 'z'.repeat(600);
@@ -75,10 +69,9 @@ function commands(node, out = []) {
   return out;
 }
 
-// A channel page with its header's buttons, as a webOS 26 TV gets it
-// (2026-12-06): the focused Play button has a preview command without
-// autotransitionDelayMs (YouTube's button renderer opens its video 8 s in);
-// the other button's focus command holds something else.
+// A channel page with its header's buttons: the focused Play button has a
+// preview command without autotransitionDelayMs (YouTube's button opens its
+// video 8 s in); the other button's focus command holds something else.
 const channelPage = (id) => ({
   responseContext: { _pad: pad },
   header: {
@@ -113,8 +106,6 @@ function boot(cfg, early, parsed) {
     config: cfg,
     storage: { 'foxtended-sidebar-entries': LEARNT_SIDEBAR },
     consoleErrors: false,
-    // The legacy environment has no Element#remove here.
-    restoreRemove: false,
     raf: 'none',
     setup: (w) => {
       // The first home screen, parsed by YouTube's page before the userScript ran.
@@ -140,8 +131,8 @@ async function responses() {
 
   t('precondition: the hook is in place with every setting off', win.JSON.parse !== nativeParse);
 
-  // Home: number and string delays, at the real depths (16 and 19 on the TV)
-  // and at the walk's limit, depth 40 (wrap 8).
+  // Home: number and string delays, at the real depths (16 and 19) and at the
+  // walk's limit, depth 40 (wrap 8).
   const home = P(browse([
     tile('aaaaaaaaaa1', 39000, true, 0), tile('aaaaaaaaaa2', '39000', true, 3),
     tile('aaaaaaaaaa3', 39000, true, 8), tile('aaaaaaaaaa4', 0, true, 1)
@@ -175,9 +166,9 @@ async function responses() {
   t('continuation: the delay is -1 and the seamless flag false', c.length === 1 &&
     c[0].autotransitionDelayMs === -1 && c[0].forceSeamlessAutotransition === false, JSON.stringify(c[0]));
 
-  // A playlist page (Watch Later, as a webOS 25 TV gets it): its rows lose the
-  // preview, as the TV plays it unseen behind the page there. A focus command
-  // with more in it keeps the rest.
+  // A playlist page (Watch Later): its rows lose the preview, which the TV
+  // plays unseen behind the page. A focus command with more in it keeps the
+  // rest.
   const row = (id) => Object.assign(tile(id, 39000, true, 0).tileRenderer, { onSelectCommand: { watchEndpoint: { videoId: id } } });
   const mixed = row('wwwwwwwwww3');
   mixed.onFocusCommand.logFocusCommand = { kept: true };
@@ -351,9 +342,9 @@ const playlistPage = (ids) => ({
   }
 });
 
-// What the walk goes into. A tile's long-press menu (onLongPressCommand, a
-// lockup's onLongPress) holds no preview, and the menus of a search's answer
-// (2026-12-27) hold 5,431 of its 12,094 objects.
+// What the walk goes into: not the long-press menus (onLongPressCommand, a
+// lockup's onLongPress), which hold no preview but nearly half of a search
+// answer's objects.
 async function walk() {
   const menu = (id) => ({
     showMenuCommand: {
@@ -363,7 +354,8 @@ async function walk() {
   const items = () => [
     { tileRenderer: { contentId: 'aaaaaaaaaa1', onSelectCommand: { watchEndpoint: { videoId: 'aaaaaaaaaa1' } }, onLongPressCommand: menu('aaaaaaaaaa1'), onFocusCommand: { startInlinePlaybackCommand: command('aaaaaaaaaa1', 39000, true) } } },
     null, 'text', 7, [[{ onFocusCommand: { startInlinePlaybackCommand: command('aaaaaaaaaa2', 39000, true) } }]], [], {},
-    { tileRenderer: { onLongPressCommand: null, onFocusCommand: { startInlinePlaybackCommand: command('aaaaaaaaaa3', 39000, true) } } },
+    // A delay written as a text, and nothing else in the command that the walk looks for.
+    { tileRenderer: { onLongPressCommand: null, onFocusCommand: { startInlinePlaybackCommand: { autotransitionDelayMs: '39000', forceSeamlessAutotransition: true } } } },
     {
       lockupViewModel: {
         contentId: 'aaaaaaaaaa4', rendererContext: {
@@ -382,6 +374,10 @@ async function walk() {
     return node;
   };
   const { win, errors } = boot(ALL_OFF, null, (data) => (data && data.continuationContents ? watched(data, 'the answer') : data));
+  const asked = {};
+  for (const name of ['playlistVideoListRenderer', 'playlistVideoListContinuation', 'buttonRenderer', 'tvhtml5Style', 'blockAdoption', 'autotransitionDelayMs']) {
+    Object.defineProperty(win.Object.prototype, name, { get() { asked[name] = (asked[name] || 0) + 1; return undefined; } });
+  }
   const got = win.JSON.parse(win.JSON.stringify({
     responseContext: { _pad: pad }, frameworkUpdates: { entityBatchUpdate: { mutations: [] } }, continuationContents: { horizontalListContinuation: { items: items() } }
   }));
@@ -392,6 +388,12 @@ async function walk() {
     times('the answer', 'frameworkUpdates', 'entityBatchUpdate', 'onSelectCommand', 'onTap', 'commandContext') === '1,1,1,1,1,1', gone.join(' '));
   t('...not through the long-press menus',
     times('onLongPressCommand', 'onLongPress', 'showMenuCommand', 'menuRenderer', 'navigationEndpoint') === '0,0,0,0,0', gone.join(' '));
+  // A name asked of an object without it is looked up in what the object inherits, which is slow over the
+  // thousands of objects of a response; counted here. Three of the preview commands have two of the names and
+  // are asked for the others at each, the fourth has one. The one question more for a playlist's continuation
+  // comes from the function that marks the rows of a playlist.
+  t('the names it looks for are met among the keys: only the four preview commands are asked for the others',
+    JSON.stringify(asked) === '{"playlistVideoListRenderer":7,"playlistVideoListContinuation":8,"buttonRenderer":7}', JSON.stringify(asked));
   // Null, text, numbers and lists in lists on the way change nothing in what comes out.
   const want = JSON.stringify(items(), (k, v) => (k === 'autotransitionDelayMs' ? -1 : k === 'forceSeamlessAutotransition' ? false : v));
   const out = JSON.stringify(got.continuationContents.horizontalListContinuation.items, (k, v) => (k === 'seen' ? undefined : v));

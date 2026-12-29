@@ -5,10 +5,9 @@ import { isGuestMode, isShortsPage, isWatchPage } from './utils.js';
 
 /**
  * The actions that open a page: Subscriptions, History, Watch later. YouTube
- * keeps the video such a page is opened over, paused where it was, but its Back
- * goes to the left menu and then to Home, where the video ends. From a page
- * opened here Back is YouTube's own command for a page back, and the video goes
- * on (youtube.com/tv, 2026-12-28).
+ * keeps the video such a page is opened over, but its Back goes to the left
+ * menu and then to Home, where the video ends. On a page opened here Back runs
+ * YouTube's command for a page back, so the video goes on.
  */
 const PAGES = {
   open_subscriptions: { browseId: 'FEsubscriptions' },
@@ -16,8 +15,8 @@ const PAGES = {
   // YouTube's own name for it: the page of the library with this in the address.
   open_watch_later: { browseId: 'FEmy_youtube', params: 'cAc%3D' }
 };
-// A guest has no history: YouTube refuses the page, and asked again it goes to
-// its account picker. The library offers to sign in, as the other two do.
+// A guest has no history, and YouTube refuses the page. The library offers to
+// sign in, as the other two do.
 const GUEST_HISTORY = { browseId: 'FElibrary' };
 
 // The pages opened here since the video below them; none once that is left.

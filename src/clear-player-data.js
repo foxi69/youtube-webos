@@ -1,15 +1,13 @@
 /**
- * Clear YouTube's Player Data (About tab): what YouTube keeps on the TV about
- * its player and the device, for the periods when a TV gets only low
- * resolutions or buffers until the app is reinstalled (NicholasBly#138,
- * discussion 220). A reinstall clears all of it, the settings included; this
- * keeps every setting of this app and the signed-in accounts.
+ * Clear YouTube's Player Data (About tab): removes what YouTube keeps on the TV
+ * about its player and the device, which can hold a TV at low resolutions or
+ * leave it buffering. This app's settings and the signed-in accounts stay.
  *
- * The press only marks it and reloads: YouTube may write its bandwidth
- * estimate back as the page unloads. The keys go at the next start, here,
- * before YouTube's own scripts read them (imported early in userScript.js).
- * Cookies set by YouTube's servers (HttpOnly) and its IndexedDB databases are
- * left: a page cannot clear the first, and webOS 3 cannot list the second.
+ * The press only marks it and reloads, as YouTube may write its bandwidth
+ * estimate back when the page unloads; the keys go at the next start, before
+ * YouTube's scripts read them (imported early in userScript.js). HttpOnly
+ * cookies and YouTube's IndexedDB databases are left: a page cannot clear the
+ * first, and webOS 3 cannot list the second.
  */
 const PENDING_KEY = 'foxtended-clear-player-data';
 

@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * Search Over the Video (src/search-over-video.js): the video left for the
- * search plays on, whichever side of the page change YouTube's pause falls on,
- * with previews off until the search is left; a video the viewer paused stays so.
+ * Search Over the Video (src/search-over-video.js): the video left for the search
+ * plays on, whichever side of the page change YouTube's pause falls on, with
+ * previews off until the search is left; a video the viewer paused stays so.
  *
  *   node bench/search-over-video-test.cjs <bundle> [legacy|modern]
  *
- * jsdom plays nothing: play() and pause() only set `paused`, and send the event
- * a moment later, as a browser does. The page's clock stands still unless a
- * case moves it, so a slow run changes nothing.
+ * jsdom plays nothing: play() and pause() only set `paused`, and send the event a
+ * moment later, as a browser does. The page's clock stands still unless a case
+ * moves it.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime, setting } = require('./harness.cjs');
 
@@ -159,14 +159,14 @@ run(async () => {
     t(n('...and is stopped at its end, with the search still over it'), env.shown() && env.video.paused && env.video.__at === 199.5, `${env.shown()} ${env.video.paused} ${env.video.__at}`);
   }
 
-  // An address of YouTube's changes with its page, and the event comes after both (youtube.com/tv, 2026-12-22).
+  // YouTube's address changes with its page, and the event comes after both.
   const goTo = async (env, hash, name) => {
     const oldURL = env.win.location.href;
     env.win.history.replaceState(null, '', hash);
     if (name) await env.page(name);
     env.win.dispatchEvent(new env.win.HashChangeEvent('hashchange', { oldURL, newURL: env.win.location.href }));
   };
-  // A playlist's address names no video (seen there too).
+  // A playlist's address names no video.
   const LIST = '#/watch?list=PL0123456789';
   const OTHER_LIST = '#/watch?list=PL9876543210';
 

@@ -1,12 +1,9 @@
 /**
- * Does emoji-font.js AMPLIFY YouTube's own DOM churn, or merely observe it?
+ * Does emoji-font.js add to YouTube's own DOM changes, or only watch them?
+ * Rewrites the texts of a few tiles in place, as YouTube does, and counts the
+ * mutation records with the emoji fix on and off.
  *
- * The TV session showed ~30 emoji-observer records/sec on an idle home screen
- * with domNodes flat. This drives a fixed number of YouTube-style incremental
- * -dom text updates (which set node.data in place, as YouTube TV does) and
- * counts total records, with the emoji fix ON vs OFF.
- *
- *   ratio ~1.0  -> the observer is a passive witness to YouTube's churn
+ *   ratio ~1.0  -> the observer only sees YouTube's own changes
  *   ratio >1.0  -> our own writes are feeding back into the observer
  *
  * Usage: node bench/emoji-amplify-test.cjs [bundle]
@@ -18,16 +15,14 @@ const TICKS = 40;
 function run(emojiOn, withEmojiText) {
   return new Promise((resolve) => {
     // On webOS 3 (the emoji fix is for 3 and 4), in the
-    // Chrome 38 environment as it is, without Element#remove. Animation
-    // frames run when pumpFrame() says so.
+    // Chrome 38 environment. Animation frames run when pumpFrame() says so.
     const { win, frames } = bootPage({
       modern: false,
       raf: 'manual',
       config: {
         enableLegacyEmojiFix: emojiOn, enableAdBlock: true, enableSponsorBlock: false,
         enableReturnYouTubeDislike: false, thumbnailQuality: 'off', enableAutoLogin: false
-      },
-      restoreRemove: false
+      }
     });
     const pumpFrame = frames.pump;
 

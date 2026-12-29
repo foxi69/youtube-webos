@@ -1,12 +1,10 @@
 /**
  * Scroll Long Titles (scroll-titles.js): 2 s after a tile is focused, its
- * title, when YouTube has cut it to two lines, scrolls up in its box. Checks
- * the switch in the panel, off by default; the lockup tiles (clamp on the
- * title) and the older tiles (clamp on its parent); a title that is not cut;
- * that the box gets back what it had when the focus moves or the switch goes
- * off; a title with the legacy emoji fix's images, which keeps its live text;
- * a title whose text changes while it scrolls, which starts again; and that
- * nothing is read of the page before the 2 s are over.
+ * title, when YouTube has cut it to two lines, scrolls up in its box. The
+ * lockup tiles (clamp on the title) and the older ones (clamp on its parent), a
+ * title that is not cut, one with the legacy emoji fix's images, one whose text
+ * changes meanwhile; the box gets back what it had when the focus moves or the
+ * switch goes off; and nothing is read of the page before the 2 s are over.
  *
  * Usage: node bench/scroll-titles-test.cjs <bundle> [legacy|modern]
  */
@@ -65,9 +63,8 @@ function laidOut(el) {
 }
 
 const box = (win, id) => win.document.querySelector('#' + id + ' [data-full]');
-// What moves the title's ::after or ::before, read from the parsed rules. Every
-// rule that reaches it and sets the property or a transition is listed, so one
-// that overrides the animation shows up beside it.
+// What moves the title's ::after or ::before: every rule on it with the
+// property or a transition, so one that overrides the animation shows too.
 function moves(win, pseudo, property) {
   const el = win.document.querySelector('.' + CLASS);
   const reaches = (sel) => sel.endsWith('::' + pseudo) &&
@@ -79,9 +76,9 @@ function moves(win, pseudo, property) {
     .join(' + ') || 'nothing';
 }
 
-// The setting's row, with the settings closed again (a press in their first
-// 500 ms is ignored) and the focus back on the page. A click on the row, hidden
-// by then, still turns it over: that takes the focus from nothing.
+// The setting's row, with the settings closed again (a press in their first 500
+// ms is ignored). A click on the hidden row still turns it over, and leaves the
+// focus on the page.
 async function closedRow(win) {
   const on = setting(win, 'scrollLongTitles').checked;
   const row = win.document.querySelector('.row[data-key="scrollLongTitles"]');
@@ -142,8 +139,7 @@ run(async () => {
   }
   {
     // webOS 4 moves the copy only when the title box starts a transition of its
-    // own in the same frame: both must be there as soon as the 2 s timer, held
-    // here and fired by hand, has run.
+    // own in the same frame: both are there once the 2 s timer has run.
     const { win, errors } = boot({ scrollLongTitles: true });
     const held = [];
     const real = win.setTimeout;

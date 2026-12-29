@@ -1,9 +1,9 @@
 import { openVideoId } from './utils.js';
 
 /**
- * The planned start of the live stream or premiere open on the watch page, for
- * the TV's screensaver (screensaver-fix.js). YouTube starts the stream by itself,
- * but a screensaver stays until a key: it would play under that.
+ * The planned start of the live stream or premiere on the watch page, so
+ * screensaver-fix.js can hold the TV's screensaver off then: the stream starts by
+ * itself, but would play under it.
  */
 // The screensaver is held off from this long before the planned start to this long
 // after it. No longer: a stream can be hours late, and its page is a still picture.
@@ -14,9 +14,9 @@ const AFTER_MS = 10 * 60 * 1000;
 let waiting = null;
 
 /**
- * Read from each answer with a playability status: the player's for a video, and
- * those to the heartbeat that it sends every few seconds while a stream waits. A
- * start put off comes with these, and in the end that the stream is on.
+ * Read from each answer with a playability status: the player's, and those to
+ * its heartbeat while a stream waits, which tell when the start is put off or
+ * the stream is on.
  */
 export function noteLiveStart(data) {
   const { status, liveStreamability } = data.playabilityStatus;

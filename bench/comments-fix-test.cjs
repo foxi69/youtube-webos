@@ -1,27 +1,24 @@
 /**
- * The comments panel fix (comments-fix.js, NicholasBly/youtube-webos#188),
- * against the stylesheets it looks for. YouTube's CSS for the panel's closing
- * class collapses the panel to 0x0 while the list still measures its rows, so
- * the rows come back 0 tall on the next open; the fix finds those rules and
- * keeps the panel laid out but invisible. Until this test nothing ran it with
- * a collapsing rule on the page: where the rule is found (a plain sheet, an
- * @media block, a constructed sheet, behind a cross-origin one), which rules
- * are left alone, the fallback, the scan on panel focus and its limit, and
- * the startup retry that finds YouTube's CSS when it arrives late.
+ * The comments panel fix (comments-fix.js) against the stylesheets it looks
+ * for. YouTube's CSS for the panel's closing class collapses the panel to 0x0
+ * while the list still measures its rows, so they come back 0 tall on the next
+ * open. The fix finds those rules, wherever they are and also when they arrive
+ * late, and keeps the panel laid out but invisible.
  *
  *   node bench/comments-fix-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, stepTime } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// A clock moved by wait(): the retries come once a second.
+stepTime();
+
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
 const { t, run } = createReporter();
 
-// The panel as YouTube draws it: the overlay with its closing class, the
-// panel's content box and a comment row in it.
+// The panel as YouTube draws it, closing: overlay, content box, comment row.
 const PANEL = `<ytlr-animated-overlay class="frHKed"><div class="AmQJbe">
   <ytlr-engagement-panel-section-list-renderer><div class="row" tabindex="0">A comment</div>
   </ytlr-engagement-panel-section-list-renderer></div></ytlr-animated-overlay>
@@ -114,10 +111,10 @@ run(async () => {
 
   // ---- Selectors read as CSS reads them ----
   {
-    // A class that only starts like a closing class is another class; an
-    // escaped comma and a trailing U+00A0 are part of a name; any zero length
-    // counts. jsdom reads `\,` back as a bare comma, where Chrome keeps the
-    // escape: that rule comes as Chrome gives it, from an adopted sheet.
+    // A class that only starts like a closing class is another one; an escaped
+    // comma and a trailing U+00A0 are part of a name; any zero length counts.
+    // jsdom drops the escape that Chrome keeps, so these rules come as Chrome
+    // gives them, in an adopted sheet.
     const h = boot('.frHKed-extra, .frHKed .row { height: 0em; }\n.frHKed .tail\u00a0 { max-height: 0.0vh; }', {
       before(win) {
         Object.defineProperty(win.document, 'adoptedStyleSheets', {
@@ -126,11 +123,10 @@ run(async () => {
             cssRules: [
               { selectorText: '.zylon-a, .frHKed .esc\\,x', style: { height: '0px' } },
               { selectorText: '.other\\.frHKed, .pair\\\\.frHKed', style: { height: '0px' } },
-              // An escaped quote in a class name (CSSOM serializes a " so), then a
-              // quoted attribute value: no quoted value starts at the escape.
+              // An escaped quote in a class name starts no quoted value.
               { selectorText: '.lead\\".frHKed .AmQJbe[data-x="yes"]', style: { height: '0px' } },
-              // A closing class only in a quoted value, or only inside :not():
-              // not a rule for the closed state.
+              // A closing class in a quoted value or inside :not() does not
+              // count.
               { selectorText: '.zylon-q[data-label=".frHKed"]', style: { height: '0px' } },
               { selectorText: '.AmQJbe:not(.frHKed), .frHKed .kept:not(.x)', style: { display: 'none' } },
               // Twice negated, the closing class is selected again.
@@ -206,8 +202,7 @@ run(async () => {
           configurable: true,
           get() { const list = [locked]; const own = real.call(this); for (let i = 0; i < own.length; i++) list.push(own[i]); return list; }
         });
-        // A constructed sheet (document.adoptedStyleSheets, Chrome 73+), and one
-        // whose rules cannot be read.
+        // A constructed sheet (Chrome 73+), and one whose rules cannot be read.
         const sheet = new win.CSSStyleSheet();
         sheet.insertRule('ytlr-animated-overlay.frHKed .AmQJbe { height: 0px; }', 0);
         win.document.adoptedStyleSheets = [locked, sheet];
@@ -253,8 +248,7 @@ run(async () => {
     for (let i = 0; i < 5; i++) h.focus(row);
     const misses = h.infos.filter((s) => /No collapsing close rule found/.test(s));
     t(n('five panel focuses, three scans'), misses.length === 3 && /scan 3\/3/.test(misses[2]), misses.join(' | '));
-    // YouTube's CSS shows up late: the focus scan is spent, the startup retry
-    // (once a second) picks it up.
+    // YouTube's CSS comes late, the focus scans spent: the retry finds it.
     h.addSheet(`${OVERLAY_SEL} { height: 0px; }`);
     h.focus(row);
     t(n('...the fourth focus does not scan'), h.fixText().indexOf('display: revert') !== -1, h.fixText());
@@ -262,5 +256,124 @@ run(async () => {
     t(n('the startup retry finds CSS that loads late'), found, h.fixText());
     t(n('...and reports it'), /applied to/.test(h.infos[h.infos.length - 1]), h.infos.join(' | '));
     t(n('scans: no page errors'), h.errors.length === 0, h.errors.join(' | '));
+  }
+
+  // ---- What a scan reads: most of YouTube's rules name no closing class ----
+  {
+    let reads = 0;
+    let parsed = 0;
+    // A rule that counts how often its selector is asked for, and how often that
+    // is read the way CSS does (its quoted values first).
+    const rule = (text) => ({
+      get selectorText() {
+        reads++;
+        return Object.assign(new String(text), { replace(...args) { parsed++; return text.replace(...args); } });
+      },
+      style: { height: '0px' }
+    });
+    const group = { cssRules: [rule('.zylon-b')] }; // an @media block
+    const sheet = { cssRules: [rule('.zylon-a .row'), rule('.zylon-a:not(.x)'), group] };
+    const h = boot('', {
+      before(win) { Object.defineProperty(win.document, 'adoptedStyleSheets', { configurable: true, value: [sheet] }); }
+    });
+    t(n('a scan asks each rule for its selector once'), reads === 3, reads);
+    t(n('...and reads none that has no text of a closing class'), parsed === 0, parsed);
+    await wait(3500);
+    t(n('the retries leave a sheet read before alone'), reads === 3, reads);
+    // A rule put into a block does not change the sheet's number of rules.
+    group.cssRules.push(rule('.frHKed .inner'));
+    h.focus(h.doc.querySelector('.row'));
+    t(n('focus in a panel reads every sheet again'),
+      h.fixText() === '.frHKed .inner { height: auto !important; visibility: hidden !important; }', h.fixText());
+    t(n('...a selector with the text of a closing class is read'), parsed > 0, parsed);
+  }
+  {
+    // A rule added to a sheet that was read before.
+    const sheet = { cssRules: [{ selectorText: '.zylon-a', style: {} }] };
+    const h = boot('', {
+      before(win) { Object.defineProperty(win.document, 'adoptedStyleSheets', { configurable: true, value: [sheet] }); }
+    });
+    await wait(1500);
+    t(n('the sheet has no closing rule yet'), h.fixText().indexOf('display: revert') !== -1, h.fixText());
+    sheet.cssRules.push({ selectorText: '.frHKed .late', style: { height: '0px' } });
+    await wait(1000);
+    t(n('a rule added to it is found by the next retry'),
+      h.fixText() === '.frHKed .late { height: auto !important; visibility: hidden !important; }', h.fixText());
+  }
+
+  // ---- Read from the text: a rule asked for stays in memory ----
+  const FALLBACK = 'ytlr-animated-overlay.frHKed .AmQJbe, ytlr-animated-overlay.frHKed .AmQJbe * { display: revert !important; }';
+  {
+    // How often the page's rules are asked for their selector.
+    let asked = 0;
+    const before = (win) => {
+      asked = 0;
+      const own = Object.getOwnPropertyDescriptor(win.CSSStyleRule.prototype, 'selectorText');
+      Object.defineProperty(win.CSSStyleRule.prototype, 'selectorText', { configurable: true, get() { asked++; return own.get.call(this); } });
+    };
+    const h = boot(`.zylon-a { height: 0px; }/*! rtl:ignore */.zylon-b { color: red; }${OVERLAY_SEL}{height:0;width:1px}.zylon-c { width: 0px; }`, { before });
+    t(n('text: the closing rule of a <style> is found'),
+      h.fixText() === `${OVERLAY_SEL} { height: auto !important; visibility: hidden !important; }`, h.fixText());
+    t(n('text: ...and no rule of the page was asked for'), asked === 0, asked);
+    // What the text does not tell for sure is left to the sheet's rules.
+    const own = [
+      ['a quoted brace', '.frHKed .list[data-label="}"]', ''],
+      ['a class in an address', '.frHKed .list', '.zylon-a { background: url(x.frHKed.png); }'],
+      ['a pseudo-class', '.frHKed .list:hover', ''],
+      ['a comment before the rule', '.frHKed .list', '.zylon-a { color: red; } /* .zylon-b */']
+    ];
+    for (const [what, sel, rest] of own) {
+      const g = boot(`${rest} ${sel} { height: 0px; }`, { before });
+      t(n(`text: ${what}: the rules are asked, and the closing one is found`),
+        asked > 0 && g.fixText() === `${sel} { height: auto !important; visibility: hidden !important; }`, `${asked} ${g.fixText()}`);
+    }
+    const c = boot(`/* .zylon-a { color: red; } ${OVERLAY_SEL} { height: 0px; } */ .zylon-b { color: red; }`, { before });
+    t(n('text: a rule in a comment is no rule'), c.fixText() === FALLBACK, c.fixText());
+    // In a block: an engine drops the whole of one it does not know, and a nested rule is no rule without its parent.
+    const m = boot(`.zylon-a { color: red; } @media all { .zylon-b { color: red; } ${OVERLAY_SEL} { height: 0px; } }`, { before });
+    t(n('text: a rule in a block: the rules are asked, and it is found'),
+      asked > 0 && m.fixText() === `${OVERLAY_SEL} { height: auto !important; visibility: hidden !important; }`, `${asked} ${m.fixText()}`);
+    const e = boot('.zylon-a { .frHKed .list { height: 0px; } } .zylon-b { color: red; }', { before });
+    t(n('text: a rule nested in another is not taken without its parent'), e.fixText() === FALLBACK, e.fixText());
+  }
+  {
+    // Rules put in one by one: the <style> has no text, or keeps the one it had.
+    const h = boot('', {
+      before(win) {
+        const s = win.document.head.appendChild(win.document.createElement('style'));
+        s.sheet.insertRule(`${OVERLAY_SEL} { height: 0px; }`, 0);
+      }
+    });
+    t(n('text: a <style> without text is read by its rules'), h.fixText().indexOf(OVERLAY_SEL + ' {') === 0, h.fixText());
+    const g = boot('.zylon-a { color: red; }');
+    t(n('text: no closing rule yet'), g.fixText() === FALLBACK, g.fixText());
+    g.doc.getElementById('yt-css').sheet.insertRule('.frHKed .late { height: 0px; }', 0);
+    await wait(1100);
+    t(n('text: a rule put into it later is found by the next retry'),
+      g.fixText() === '.frHKed .late { height: auto !important; visibility: hidden !important; }', g.fixText());
+  }
+  {
+    // YouTube's one file, a <link>: its text is not in the page, and the closing rule is not in it today.
+    let asked = 0;
+    const rule = (text) => ({ get selectorText() { asked++; return text; }, style: { height: '0px' } });
+    const page = () => {
+      asked = 0;
+      return boot('', {
+        before(win) {
+          const file = { ownerNode: win.document.createElement('link'), cssRules: [rule('.zylon-a'), rule('.frHKed .in-file')] };
+          const real = Object.getOwnPropertyDescriptor(win.Document.prototype, 'styleSheets').get;
+          Object.defineProperty(win.document, 'styleSheets', { configurable: true, get() { return [file].concat(Array.from(real.call(this))); } });
+        }
+      });
+    };
+    const found = '.frHKed .in-file { height: auto !important; visibility: hidden !important; }';
+    const h = page();
+    await wait(9900);
+    t(n('file: not read in the first ten seconds'), asked === 0 && h.fixText() === FALLBACK, `${asked} ${h.fixText()}`);
+    await wait(200);
+    t(n('file: ...then its closing rule is found'), h.fixText() === found, h.fixText());
+    const g = page();
+    g.focus(g.doc.querySelector('.row'));
+    t(n('file: focus in a panel does not wait'), g.fixText() === found, g.fixText());
   }
 });

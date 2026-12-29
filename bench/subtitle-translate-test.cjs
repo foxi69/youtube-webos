@@ -1,26 +1,22 @@
 /**
  * Auto-translated subtitles (src/subtitle-translate.js), in the bundle: the
- * edits to the /player response (the chosen language pinned to the top of
+ * edits to the /player response (the chosen language at the top of
  * Auto-translate, a ready-made "<Language> (auto-translated)" track where the
- * video has none in it) and Subtitles When a Video Starts: Translated
- * through the player's captions API (which track it picks, a track already
- * on, no track in the language, a tracklist that comes late or never, a
- * reset by the player, another video).
+ * video has none in it), and Subtitles When a Video Starts: Translated through
+ * the player's captions API.
  *
  * review-fixes-test covers the tile preview on Home, a key press after the
- * track is on and a video opened a second time; none of that is repeated here.
- * Before this test nothing ran the response edits at all.
+ * track is on and a video opened a second time.
  *
  *   node bench/subtitle-translate-test.cjs <bundle> [legacy|modern]
  *
- * The player is a stand-in element with the API the modules call; its
- * state changes go through video-quality.js, which publishes them to the
- * subtitles as on the TV. The page's timers run ten times faster.
+ * The player is a stand-in element with the API the modules call; its state
+ * changes go through video-quality.js, which publishes them to the subtitles.
+ * The page's timers run ten times faster.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, dispatchTrusted, trustedKey, routedXHR, wait, stepTime, setting } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -171,12 +167,14 @@ function manualClock(win) {
 const PICKED = 'yt-player-caption-language-preferences';
 
 /**
- * YouTube's player and its app where subtitles are concerned, as their code has
- * it (2026-12): the default track of an answer goes on as the video loads; each
- * track put on is asked for, and another one breaks that request off; a refusal
- * leaves the track on with nothing shown; a second after the start the app puts
- * on the track last picked in its menu, else the player's default. `server`
- * answers a request by its short name: 'en', 'en asr', 'en>hu', `delay` ms later.
+ * YouTube's player and its app where subtitles are concerned: the default track
+ * of an answer goes on as the video loads; each track put on is asked for, and
+ * another one breaks that request off; a refusal leaves the track on with nothing
+ * shown; a second after the start the app puts on the track last picked in its
+ * menu, else the player's default.
+ *
+ * `server` answers a request by its short name: 'en', 'en asr', 'en>hu', `delay`
+ * ms later.
  */
 async function bootTv(cfg, server, delay) {
   const named = (url) => {
@@ -615,8 +613,7 @@ run(async () => {
   }
 
   // A player that never sends onPlaybackStartExternal: turned on a while after
-  // PLAYING. On a clock the test moves itself, so no scheduler delay can make
-  // an early or a late fallback pass, or a right one fail.
+  // PLAYING, on a clock moved by hand.
   {
     const env = await boot(AUTO, { tracklist: [huHuman], noStartEvent: true });
     const clock = manualClock(env.win);
@@ -689,9 +686,8 @@ run(async () => {
     env.win.close();
   }
 
-  // Off: the app turns subtitles on a second after the start (YouTube wants
-  // them, or they were on earlier in the session): turned off again, unless a
-  // key was pressed.
+  // Off: subtitles the app turns on a second after the start are turned off
+  // again, unless a key was pressed.
   for (const key of [false, true]) {
     const en = { languageCode: 'en', vss_id: '.en' };
     const env = await boot(Object.assign({}, AUTO, { subtitlesAtStart: 'off' }), { tracklist: [en], appDecision: (pl) => { pl.track = en; } });
@@ -755,8 +751,8 @@ run(async () => {
   }
 
   // No Subtitles on Videos in That Language: the language the video starts
-  // speaking, from the default audio track's id (a dub ".3", the original ".4",
-  // as on a webOS 26 TV) or, with one sound only, the speech recognition track.
+  // speaking, from the default audio track's id (a dub ".3", the original ".4")
+  // or, with one sound only, the speech recognition track.
   {
     const SAME = Object.assign({ noSubtitlesSpokenLanguage: true }, AUTO);
     const dubbed = (defaultIndex) => ({
@@ -1052,7 +1048,7 @@ run(async () => {
   // A player whose API lists no tracks: the track the response carried is named.
   {
     // On the controlled clock: the tracklist looks are timed with Date.now, which the sped-up page
-    // timers outran on a busy machine (eight runs at once failed this case or the one above).
+    // timers can outrun.
     const env = await boot(AUTO, { tracklist: [] });
     const clock = manualClock(env.win);
     env.parse(response({ captionTracks: [track('en')], translationLanguages: [tl('en', 'English')] }, VIDEO));
@@ -1141,9 +1137,9 @@ run(async () => {
     env.win.close();
   }
 
-  // A page opened over the video (Subscriptions by its key, a channel) leaves it loaded, paused, and Back goes on with it:
-  // what the viewer did with the subtitles stays. Unloaded meanwhile, for the preview of a tile there, it starts anew
-  // (youtube.com/tv, 2026-12-28).
+  // A page opened over the video (Subscriptions by its key, a channel) leaves it loaded, paused, and Back
+  // goes on with it: what the viewer did with the subtitles stays. Unloaded meanwhile, for the preview of a
+  // tile there, it starts anew.
   const en = { languageCode: 'en', vss_id: '.en' };
   for (const [mode, byHand, atStart] of [['translated', null, huHuman], ['off', en, {}]]) {
     for (const [meanwhile, wanted] of [['nothing', byHand], ['a preview', atStart], ['its start', atStart], ['its start half done', atStart]]) {
@@ -1209,8 +1205,8 @@ run(async () => {
     env.win.close();
   }
 
-  // YouTube refuses the translation (429 for hours, webOS 26, 2026-12-22): its player leaves the track on, shows nothing
-  // and says nothing.
+  // YouTube can refuse the translation for hours (429): its player leaves the track on, shows nothing and
+  // says nothing.
   const SAID = 'YouTube sends no translated subtitles right now: the original ones are shown';
   const REFUSING = (name) => ({ status: />/.test(name) ? 429 : 200, body: '{"events":[]}' });
   const WORKING = () => ({ status: 200, body: '{"events":[]}' });
@@ -1263,7 +1259,7 @@ run(async () => {
     tv.win.close();
   }
 
-  // It starts to play right after the refusal, before any timer of the page (seen on YouTube's page).
+  // It starts to play right after the refusal, before any timer of the page.
   {
     const tv = await bootTv(AUTO, REFUSING);
     tv.load(enDe());
@@ -1360,9 +1356,9 @@ run(async () => {
     tv.win.close();
   }
 
-  // The first refusal of the hour in a preview on Home, which asks for the track last picked in YouTube's menu as well (seen on YouTube's
-  // page): nothing is said there. In the first video opened after it, then, and in that one only: also when the answer takes longer than
-  // the app's own start-up, 0.15 s after YouTube's, which breaks that request off.
+  // The first refusal of the hour in a preview on Home, which asks for the track last picked in YouTube's
+  // menu as well: nothing is said there. It is said in the first video opened after it, and in that one only,
+  // also when the answer takes longer than the app's own start-up, which breaks that request off.
   for (const [answers, delay] of [['', 5], [', slow answers', 30]]) {
     let server = WORKING;
     const tv = await bootTv(AUTO, (name) => server(name), delay);
@@ -1446,8 +1442,9 @@ run(async () => {
     tv.win.close();
   }
 
-  // A refusal that comes late, not the player's own request (it breaks that off): another track is on by then, none, or another video.
-  // Theirs stays. Neither does one for another language count, or for none.
+  // A refusal that comes late, not of the player's own request (it breaks that off): another track is on by
+  // then, none, or another video, and that stays. One for another language, or for none, does not count
+  // either.
   for (const { label, renderer = enDe, meanwhile = () => { }, tlang = 'hu', on, asked = '', said = 0 } of [
     { label: 'another track picked', meanwhile: (tv) => tv.pick(tv.listed('.de')), on: '.de' },
     { label: 'subtitles turned off', meanwhile: (tv) => tv.pick({}) },

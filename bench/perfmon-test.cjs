@@ -1,29 +1,28 @@
 /**
- * Verifies the --env perf bundle:
- *   1. loads without "require is not defined" (the reported crash)
- *   2. installs __PERF
- *   3. toggles on 0-0-0 within the window, and NOT on fewer/slower presses
- *   4. does NOT toggle on YELLOW (real or synthetic) - YouTube owns that key
- *   5. lets presses 1 and 2 reach ui.js, so a user shortcut bound to 0 survives
- *   6. charges YouTube's own timers to YouTube, not to the mod
- *   7. reads an account's own settings with Separate Settings for Each Account on
- *   8. counts past 64/s, and lists critical findings first
+ * The --env perf bundle, with the performance monitor (src/perf_mon.js):
+ * - loads, and installs __PERF
+ * - opens and closes the monitor on 0-0-0 within its window, not on fewer or
+ *   slower presses
+ * - does not open it on YELLOW, real or synthetic: YouTube owns that key
+ * - lets presses 1 and 2 reach ui.js, for a shortcut bound to 0
+ * - charges YouTube's own timers to YouTube
+ * - reads an account's own settings with Separate Settings for Each Account on
+ * - counts past 64/s, and lists critical findings first
  *
  *   node bench/perfmon-test.cjs <perf bundle> [legacy|modern]
  *
- * `modern` runs the bundle in jsdom's own environment, with nothing taken
- * away; `legacy` in the Chrome 38 one, the storage filled after it is applied.
+ * `modern`: jsdom's own environment, nothing taken away; `legacy`: Chrome 38's.
  */
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { createReporter, bootPage, flavorFromArgs, wait } = require('./harness.cjs');
+const { createReporter, bootPage, flavorFromArgs, wait, until } = require('./harness.cjs');
 
 const { modern } = flavorFromArgs();
 
-// Separate Settings for Each Account on, and an account whose own SponsorBlock
-// setting is off while the shared one is on. The account's key is worked out
-// with config.js's own functions, so perf_mon's copy of them must agree.
+// Separate Settings for Each Account on, with SponsorBlock off for this account
+// and on in the shared settings. The account's key comes from config.js's own
+// functions, so perf_mon's copy of them must agree.
 const configSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'config.js'), 'utf8').replace(/\r\n/g, '\n');
 // From `from` up to and including `to`.
 const take = (from, to) => {
@@ -44,7 +43,6 @@ const { win, dom, errors, threw } = bootPage({
   inner: '<div id="ytlr-player__player-container"><video></video></div>',
   // The Chrome 38 environment for the legacy run only.
   environment: !modern,
-  restoreRemove: false,
   consoleErrors: false,
   errorStacks: true,
   catchThrow: true,
@@ -59,8 +57,7 @@ const { win, dom, errors, threw } = bootPage({
 vm.runInContext('setTimeout(function ytTick() {}, 0);', dom.getInternalVMContext(),
   { filename: 'https://www.youtube.com/s/_/kabuki/base.js' });
 
-// YouTube's code run inside one of our callbacks (a key we send, a player
-// call) sets its own timer and its own interval there.
+// YouTube's code run inside one of our callbacks sets its own timers.
 vm.runInContext('window.ytInsideOurs = function () { setTimeout(function ytInner() {}, 0); window.ytLoop = setInterval(function ytLoop() {}, 100); };',
   dom.getInternalVMContext(), { filename: 'https://www.youtube.com/s/_/kabuki/base.js' });
 vm.runInContext('setTimeout(function oursTick() { window.ytInsideOurs(); }, 0);', dom.getInternalVMContext(),
@@ -68,10 +65,8 @@ vm.runInContext('setTimeout(function oursTick() { window.ytInsideOurs(); }, 0);'
 
 const { t, done, run } = createReporter();
 
-// jsdom (correctly, per spec) makes isTrusted an unforgeable own property on
-// every Event, so a harness can never simulate a real remote press. perf_mon
-// exposes OPTIONS.requireTrustedKeys for exactly this; the SYNTHETIC_KEY_FLAG
-// guard that actually matters stays active and is asserted separately below.
+// These presses are not trusted events: perf_mon takes them with
+// OPTIONS.requireTrustedKeys off. Its guard against the app's own keys stays.
 function key(code, synthetic = false) {
   const evt = new win.KeyboardEvent('keydown', { bubbles: true, cancelable: true });
   Object.defineProperty(evt, 'keyCode', { get: () => code, configurable: true });
@@ -80,8 +75,7 @@ function key(code, synthetic = false) {
   win.document.body.dispatchEvent(evt);
   return evt;
 }
-// The cluster root is created once and shown/hidden via style.display, so
-// look at that rather than counting body children.
+// The cluster's root is made once, and shown and hidden with style.display.
 function findRoot() {
   const kids = win.document.body.children;
   for (let i = 0; i < kids.length; i++) {
@@ -96,7 +90,8 @@ const visible = () => { const r = findRoot(); return !!r && r.style.display !== 
 
 run(async () => {
   const startedAt = Date.now();
-  await wait(600);
+  // Until the last of the timers set above has run.
+  await until(() => !!win.__PERF && Object.keys(win.__PERF.ledger).some((k) => win.__PERF.ledger[k].origin.fn === 'ytInner'), 20000);
   t('bundle loads without throwing', !threw, threw && String(threw.message));
   t('no "require is not defined"', !(threw && /require is not defined/.test(String(threw.message))),
     threw && String(threw.message));
@@ -140,8 +135,8 @@ run(async () => {
   t('an account\'s own settings are read', win.__PERF.config().enableSponsorBlock === false,
     'enableSponsorBlock=' + win.__PERF.config().enableSponsorBlock);
 
-  // 1000 layout reads at once: 500/s over 2 s, past the critical line (400/s).
-  // A DOM size in the warning band gives a second, lower finding.
+  // 1000 layout reads are 500/s over 2 s, past the critical 400/s; the DOM size
+  // gives a second finding, a warning.
   for (let i = 0; i < 1000; i++) win.__PERF.stats.layout.rect.hit();
   win.__PERF.stats.domNodes = 7000;
   const found = win.__PERF.bottlenecks().map((b) => b.id + ':' + b.severity);
@@ -174,7 +169,6 @@ run(async () => {
   let longTasks = null;
   const probed = bootPage({
     environment: !modern,
-    restoreRemove: false,
     consoleErrors: false,
     beforeEval(w) {
       w.IntersectionObserver = class { observe() { } unobserve() { } disconnect() { } };
@@ -245,8 +239,7 @@ run(async () => {
   many.forEach((mo) => { mo.disconnect(); });
   kept.disconnect();
 
-  // Max Thumbnail Quality: the module rewrites the URLs in the responses, so
-  // an upgraded tile is a plain url() of a larger size.
+  // Max Thumbnail Quality: an upgraded tile is a plain url() of a larger size.
   ['maxresdefault.jpg', 'hq720.jpg', 'hqdefault.jpg'].forEach((name, i) => {
     const tile = win.document.createElement('ytlr-thumbnail-details');
     tile.style.backgroundImage = `url("https://i.ytimg.com/vi/video${i}abcd/${name}")`;
@@ -301,9 +294,8 @@ run(async () => {
   key(48);
   t('presses outside the 1.5s window do not toggle', visible() === beforeSlow);
 
-  // The monitor's own load is counted with the cluster closed too. Last, as
-  // it waits: counted from past every boot sweep (1.2s, 3s, 6s after boot,
-  // which came before startedAt); nothing navigates meanwhile, so only the tick adds to it.
+  // The monitor's own load counts with the cluster closed too. Counted from after its last
+  // boot sweep, 6 s after boot, so only the tick adds to it.
   win.__PERF.hide(); // the presses above opened it
   await wait(Math.max(0, 6500 - (Date.now() - startedAt)));
   const selfBefore = win.__PERF.stats.selfMeter.count;

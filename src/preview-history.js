@@ -1,35 +1,18 @@
 /**
- * Tile previews stay out of the watch history.
+ * Keeps tile previews out of the watch history: a preview sends the same two
+ * pings as a watched video, '/api/stats/playback' and '/api/stats/watchtime',
+ * and they are dropped here. A ping is a preview's only when the page is not
+ * the watch or the Shorts page and its URL has both autoplay=1 and vis=5; in
+ * doubt it goes out.
  *
- * A preview that plays on a focused tile (Home, search, Subscriptions) sends
- * the same two requests as a watched video, '/api/stats/playback' and
- * '/api/stats/watchtime', and after about 10 s of it YouTube takes the video
- * into the watch history, or moves an entry it already has to the top. These
- * are dropped here. No setting, like the preview that opened by itself.
+ * A preview opened with Open Playing Previews Without Reloading carries on as
+ * the same playback (the same cpn), and without its start ping YouTube keeps
+ * nothing of it. So that ping is kept, by its cpn, and sent just before the
+ * first ping of that cpn that goes out.
  *
- * A ping is a preview's only when both hold; a watched video's must never be
- * dropped, so in doubt it goes out:
- *  - the page is not the watch or the Shorts page, and
- *  - its URL has both autoplay=1 and vis=5.
- * Measured on webOS 25: a preview's pings carry both; a watched video's carry
- * neither, also the last one (final=1), which goes out when the page is Home
- * again; a video that autoplay started carries autoplay=1 only. A preview
- * opened with OK sends a watched video's pings from then on.
- *
- * A preview opened with OK while Open Playing Previews Without Reloading is
- * on is not loaded again: the same playback (the same cpn) carries on full
- * screen, and its start ping, the playback one, was dropped. Without it
- * YouTube keeps none of that viewing: not in the history, the place to resume
- * from unchanged. So a preview's start ping is kept, by its cpn, and sent as
- * it came, once, just before the first ping of that cpn that goes out. Its
- * watchtime pings stay dropped: the time in the preview is no viewing; the
- * first one that goes out starts where the last dropped one ended. A preview
- * nobody opens never sends one that goes out: its start ping expires.
- *
- * On the TV they go out with fetch. XMLHttpRequest is covered for the engines
- * where the player has no fetch to use. Imported before adblock.js: Tracking
- * Block puts the XMLHttpRequest methods it found back when it is turned off,
- * and these have to be the ones it finds.
+ * Imported before adblock.js: Tracking Block puts back the XMLHttpRequest
+ * methods it found when it is turned off, and these have to be the ones it
+ * finds.
  */
 import { emptyUrl } from './hooks/empty-url.js';
 
@@ -41,17 +24,15 @@ const AUTOPLAY_RE = /[?&]autoplay=1(?:&|$)/;
 const VIS_RE = /[?&]vis=5(?:(?:,|%2C)5)*(?:&|$)/i;
 const CPN_RE = /[?&]cpn=([^&]+)/;
 
-// A preview plays 40 s from its start ping (measured: 40.1 s to its last
-// ping), and the first ping after OK comes at the player's next report, at
-// most 30 s later (its reports come 10 s apart at first, then 30 s).
+// A preview plays 40 s from its start ping, and the first ping after OK comes
+// at most 30 s later.
 const KEEP_MS = 80000;
 // The last few previews: a viewer opens one soon after moving past others.
 const KEEP_MAX = 3;
 /** Kept start pings: { cpn, at, url, send() }, oldest first. */
 const kept = [];
-// Requests for a playback wait together until its retained start has settled,
-// at most START_WAIT_MS: a start that hangs does not hold back the playback's
-// own pings (a held XHR's native timeout only starts once it is sent).
+// The pings of a playback wait until its kept start ping is answered, for
+// START_WAIT_MS at most.
 const starting = new Map();
 const START_WAIT_MS = 5000;
 
@@ -65,16 +46,15 @@ function pingOf(url) {
 }
 
 /**
- * Whether the page is the watch or the Shorts page, read off the body when the
- * ping comes: utils.js updates its page state from a MutationObserver, a
- * moment after YouTube changes it, and a ping can come in between. Without a
- * body it counts as one, so the ping goes out.
+ * Whether the page is the watch or the Shorts page. Read off the body, as
+ * utils.js learns of a new page a moment later and a ping can come in between.
+ * Without a body it counts as one, so the ping goes out.
  */
 function onPlaybackPage() {
   const body = document.body;
   if (!body || !body.classList) return true;
-  // The video left playing behind the search (search-over-video.js, read off
-  // its class: nothing is imported here) is watched, not a preview.
+  // A video that plays on behind the search (search-over-video.js) is watched,
+  // not a preview.
   if (document.documentElement.classList.contains('foxtended-search-over-video')) return true;
   return body.classList.contains('WEB_PAGE_TYPE_WATCH') || body.classList.contains('WEB_PAGE_TYPE_SHORTS');
 }
@@ -192,8 +172,8 @@ XMLHttpRequest.prototype.open = function (method, url) {
   this.__foxtendedCpn = null;
   if (this.__foxtendedPreviewPing) {
     log('Dropped a preview ping', 'XHR', urlStr);
-    // An empty answer instead of the ping, as Tracking Block does: the
-    // caller still gets its load event.
+    // An empty answer instead of the ping, so the caller still gets its load
+    // event.
     return originalOpen.call(this, 'GET', emptyUrl(), arguments.length > 2 ? arguments[2] : true);
   }
   const cpn = stats && cpnOf(urlStr);

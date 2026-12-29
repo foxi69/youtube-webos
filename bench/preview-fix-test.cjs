@@ -1,29 +1,22 @@
 /**
- * Fix Black Tile Previews (preview-fix.js, #67), end to end in the bundle. On
- * webOS 3-6 a tile preview is YouTube's one player scaled onto the tile under
- * the browse page, and the video is a hole punched down to a hardware plane:
- * whatever paints over the middle of it (on an OLED C9 the browse page's
- * black ytlr-surface-page) hides the picture while the sound plays. Until
- * this test nothing ran the decision itself (which elements paint, which are
- * stacked over the video), nor the undo.
+ * Fix Black Tile Previews (preview-fix.js), in the bundle. A tile preview is
+ * YouTube's one player scaled onto the tile under the browse page, and the
+ * video is a hole down to a hardware plane: whatever paints over the middle of
+ * it hides the picture while the sound plays. Covered here: what is cleared,
+ * and that it gets its look back.
  *
  *   node bench/preview-fix-test.cjs <bundle> [legacy|modern]
  *
- * legacy: as webOS 3 (no elementsFromPoint: only the
- * surface pages over the video count) and as webOS 6 (elementsFromPoint: the
- * whole stack). modern: as webOS 23, on by default there too.
+ * legacy: as webOS 3 (no elementsFromPoint: only the surface pages over the
+ * video count) and as webOS 6 (elementsFromPoint: the whole stack). modern: as
+ * webOS 23.
  *
- * jsdom has no layout: getBoundingClientRect gives each element the rectangle
- * the case sets, and on webOS 6 document.elementsFromPoint returns, topmost
- * first, the elements of a stacking order the case sets whose rectangle holds
- * the point. Colours, images and shadows are inline styles, so jsdom's own
- * getComputedStyle (which applies the bundle's !important rules over them)
- * says what paints.
+ * jsdom has no layout: each case sets the elements' rectangles and their
+ * stacking order.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, wait, stepTime, setting } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -66,8 +59,7 @@ const RECTS = {
   // A playlist row further down, under the first tile.
   row3: box(80, 440, 520, 120), thumb3: box(80, 440, 520, 120)
 };
-// Topmost first, as the TV would stack them: the tile's own layers, the
-// browse page, then the player and what lies under it.
+// Topmost first: the tiles, the browse page, the player and what is under it.
 const ORDER = ['label1', 'tint1', 'glass1', 'shade1', 'thumb1', 'tile1', 'label2', 'thumb2', 'tile2', 'thumb3', 'row3',
   'browse', 'clearpage', 'side', 'VIDEO', 'backdrop', 'ytlr-player__player-container-player',
   'ytlr-player__player-container', 'app'];
@@ -103,15 +95,14 @@ function boot(webos, cfg = {}) {
     };
   };
   if (webos !== 3) {
-    // Chrome 43 and newer. What it was called with, and whether the
-    // stylesheet that makes pointer-events: none elements count was in.
+    // Chrome 43 and newer; an element with pointer-events: none is not hit.
+    // Each call is kept, with the number of style sheets at that moment.
     doc.elementsFromPoint = (x, y) => {
-      const sheets = Array.prototype.map.call(doc.querySelectorAll('style'), (s) => s.textContent);
-      state.fromPoint.push({ x, y, all: sheets.indexOf('*{pointer-events:auto!important}') !== -1 });
+      state.fromPoint.push({ x, y, sheets: doc.querySelectorAll('style').length });
       const out = [];
       for (const key of state.order) {
         const el = key === 'VIDEO' ? video : doc.getElementById(key);
-        if (!el || !el.isConnected) continue;
+        if (!el || !el.isConnected || win.getComputedStyle(el).pointerEvents === 'none') continue;
         const r = rectOf(el);
         if (x >= r.left && x <= r.left + r.width && y >= r.top && y <= r.top + r.height) out.push(el);
       }
@@ -127,12 +118,10 @@ function boot(webos, cfg = {}) {
     // A preview starting on the tile at `rect`, as YouTube plays it.
     play(rect) { if (rect) state.rect = rect; state.playing = true; state.ended = false; fire('play'); fire('playing'); },
     pause() { state.playing = false; fire('pause'); },
-    // The stacking over the video changes. On YouTube's page that comes with a
-    // change to the page (a node, a class or a style), which the timed
-    // re-checks watch for: one is made here too.
+    // The stacking over the video changes, and a class with it, as on YouTube's
+    // page: the timed re-checks watch for such a change.
     restack(order) { state.order = order; doc.getElementById('app').classList.toggle('restacked'); },
-    // At its end, with paused left false: the module takes ended by itself
-    // as the preview over, without counting on paused.
+    // At its end, with paused left false: ended alone means it is over.
     end() { state.ended = true; fire('ended'); },
     // The ids of the elements the fix has cleared, in page order.
     cleared: () => Array.prototype.map.call(doc.querySelectorAll('.' + CLEARED), keyOf).join(','),
@@ -167,8 +156,7 @@ run(async () => {
       dflt.play();
       t('webOS 23: on by default: a playing preview is cleared', dflt.on() && dflt.cleared() !== '', dflt.cleared());
       t('webOS 23: ...the settings offer it, on', dflt.box().checked);
-      // OLED-Care turned on while that preview is being fixed: the page it
-      // paints black is cleared at once, not at the 5 s re-check.
+      // OLED-Care turned on meanwhile: the page it blackens is cleared at once.
       t('webOS 23: ...the page without a colour of its own is not cleared yet', dflt.cleared().indexOf('clearpage') === -1, dflt.cleared());
       t('webOS 23: OLED-Care turned on while it plays', dflt.box('enableOledCareMode').set(true).checked);
       t('webOS 23: ...the page OLED-Care blackened is cleared at once',
@@ -176,9 +164,9 @@ run(async () => {
         dflt.cleared() + ' / ' + dflt.style('clearpage').backgroundColor);
       dflt.win.close();
     }
-    // ---- webOS 23, turned off but OLED-Care Mode on: its black browse page
-    // covers the preview on every TV (NicholasBly/youtube-webos#231), so the
-    // fix runs anyway and the panel shows it checked and greyed out ----
+    // ---- webOS 23, turned off but OLED-Care Mode on ----
+    // OLED-Care's black browse page covers the preview on every TV: the fix
+    // runs anyway, and the panel shows it checked and greyed out.
     {
       const OLED = 'enableOledCareMode';
       const oled = boot(23, { fixBlackPreviews: false, enableOledCareMode: true });
@@ -214,9 +202,8 @@ run(async () => {
       env.cleared() === '' && env.state.fromPoint.length === 0, env.cleared() + ' / ' + env.state.fromPoint.length);
     t('webOS 23: the panel offers Fix Black Tile Previews, unchecked', !env.box().checked);
 
-    // Turned on (a TV that plays the sound over a black tile): the preview
-    // playing now is cleared at once, its whole stack as on webOS 6.
-    // The 5 s re-check counts from here: the switch starts its timer.
+    // Turned on: the preview playing now is cleared at once, its whole stack as
+    // on webOS 6. The 5 s re-check counts from here.
     const switchedOn = Date.now();
     t('webOS 23: turned on in the panel', env.box().set(true).checked && env.on());
     t('webOS 23: ...the preview playing is cleared at once', env.cleared() === 'browse,tile1,thumb1,shade1,tint1', env.cleared());
@@ -224,14 +211,12 @@ run(async () => {
       env.style('browse').backgroundColor);
     t('webOS 23: ...a shadow stays (the focus ring can be one), unlike on webOS 3-6',
       env.style('shade1').boxShadow !== 'none' && env.style('thumb1').opacity === '0', env.style('shade1').boxShadow);
-    // Each lookup restyles the page twice: none with nothing moving.
+    // Each lookup asks for every element's style: none with nothing moving.
     const looked = env.state.fromPoint.length;
     await wait(1300);
     t('webOS 23: no lookup a second later with nothing moved (webOS 3-6 look every second)',
       env.state.fromPoint.length === looked, String(env.state.fromPoint.length - looked));
-    // The focus moves on (each press of the remote): looked up once the focus
-    // has stayed put for 200 ms, once however many moves came, not in the
-    // move's own frame.
+    // The focus moves on: looked up once, after it has stayed put for 200 ms.
     env.doc.body.dispatchEvent(new env.win.Event('focusin', { bubbles: true }));
     await wait(150);
     env.doc.body.dispatchEvent(new env.win.Event('focusin', { bubbles: true }));
@@ -241,8 +226,7 @@ run(async () => {
     await wait(250);
     t('webOS 23: two focus moves: one lookup once the focus stays', env.state.fromPoint.length === looked + 1,
       String(env.state.fromPoint.length - looked));
-    // A transition around the video ends: looked up in the next frame, once
-    // for all the events of that frame.
+    // A transition around the video ends: looked up once, in the next frame.
     env.doc.body.dispatchEvent(new env.win.Event('transitionend', { bubbles: true }));
     env.doc.body.dispatchEvent(new env.win.Event('transitionend', { bubbles: true }));
     await wait(100);
@@ -268,8 +252,7 @@ run(async () => {
     env.state.order.shift();
     panel.remove();
     delete RECTS.panelbox;
-    // What's New (any of the app's dialogs) over the playing preview: its
-    // backdrop and box keep their background too.
+    // What's New over the preview: its backdrop and box keep their background.
     const backdrop = env.doc.createElement('div');
     backdrop.id = 'dlgbackdrop';
     backdrop.className = 'foxtended-dialog-backdrop';
@@ -289,8 +272,7 @@ run(async () => {
     t("webOS 23: What's New over the preview is not cleared, the page under it is",
       !backdrop.classList.contains(CLEARED) && !dialog.classList.contains(CLEARED) &&
       env.el('browse').classList.contains(CLEARED), env.cleared());
-    // The same with YouTube's root not found: the panel and the dialog are
-    // still left alone by name, the page under them is cleared.
+    // The same with YouTube's root not found: both are left alone by name.
     const realQuery = env.doc.querySelector;
     env.doc.querySelector = function querySelector(sel) { return sel === 'ytlr-app' ? null : realQuery.call(this, sel); };
     const panel2 = env.doc.createElement('div');
@@ -334,9 +316,8 @@ run(async () => {
     await wait(300);
     t('webOS 23: no preview playing: a focus move looks nothing up', env.state.fromPoint.length === afterStop,
       String(env.state.fromPoint.length - afterStop));
-    // The focus leaves the playing tile: YouTube stops its preview before the
-    // focus has settled, and the move looks nothing up (a press of the remote
-    // costs no lookup).
+    // The focus leaves the playing tile: its preview stops before the focus has
+    // settled, so the move looks nothing up.
     env.play();
     const leaving = env.state.fromPoint.length;
     env.doc.body.dispatchEvent(new env.win.Event('focusin', { bubbles: true }));
@@ -398,10 +379,8 @@ run(async () => {
         fresh.classList.contains(CLEARED), env.cleared());
       t('webOS 3: ...and the one it replaced gets its background back', !old.classList.contains(CLEARED));
 
-      // The focus moves on: YouTube stops the preview. The page gets its
-      // look back then, not at the next re-check a second later.
-      // Checked before anything else runs: after a wait, the re-check a second
-      // later could have given it back with the 'pause' listener gone.
+      // YouTube stops the preview: the page gets its look back at once. Checked
+      // with no wait, as the next re-check would do it too.
       env.pause();
       t('webOS 3: the preview stopped (the focus moved on): the surface page gets its black background back at once',
         env.cleared() === '' && env.style('browse').backgroundColor === 'rgb(0, 0, 0)',
@@ -484,17 +463,70 @@ run(async () => {
     {
       const env = boot(6);
       await wait(50);
-      env.play(TILE1);
+      const PLAYER = 'ytlr-player__player-container';
+      // As on YouTube's page, the player and the browse page take no pointer; in
+      // the tile one layer does, the image does not, and one never does.
+      const rule = env.doc.createElement('style');
+      rule.textContent = '.passes { pointer-events: none }';
+      env.doc.head.appendChild(rule);
+      for (const id of [PLAYER, 'browse']) env.el(id).style.pointerEvents = 'none';
+      env.el('tint1').style.pointerEvents = 'auto';
+      for (const id of ['thumb1', 'thumb2']) env.el(id).className = 'passes';
+      const never = env.doc.createElement('div');
+      never.id = 'never';
+      never.setAttribute('style', `${BLACK}; pointer-events: none !important`);
+      env.el('tile1').appendChild(never);
+      RECTS.never = TILE1;
+      // An element with no style object, as MathML's before Chrome 109.
+      const math = env.doc.createElement('div');
+      math.id = 'math1';
+      math.className = 'passes';
+      env.el('tile1').appendChild(math);
+      Object.defineProperty(math, 'style', { value: undefined });
+      RECTS.math1 = TILE1;
+      env.state.order = ['never', 'math1'].concat(ORDER);
+      // YouTube's closed guide, before the browse page: nothing in it has a box.
+      const guide = env.doc.createElement('div');
+      guide.id = 'guide';
+      guide.style.display = 'none';
+      guide.innerHTML = '<div id="entry1" style="pointer-events: none"><p id="name1"></p></div><p id="entry2"></p>';
+      env.el('app').insertBefore(guide, env.el('browse'));
+      // Whose style is asked for, in order.
+      const asked = [];
+      const styleOf = env.win.getComputedStyle;
+      env.win.getComputedStyle = function getComputedStyle(el, ...rest) {
+        asked.push(el.id || el.tagName);
+        return styleOf.call(this, el, ...rest);
+      };
+      const sheets = env.doc.querySelectorAll('style').length;
+      // Whose style attribute changes while a preview starts.
+      const styled = new env.win.MutationObserver(() => { });
+      const touched = (rect) => {
+        styled.observe(env.doc.documentElement, { attributes: true, attributeFilter: ['style'], subtree: true });
+        env.play(rect);
+        const ids = styled.takeRecords().map((rec) => rec.target.id || rec.target.tagName);
+        styled.disconnect();
+        return [...new Set(ids)].sort().join();
+      };
+      const lent = touched(TILE1);
+      env.win.getComputedStyle = styleOf;
       const call = env.state.fromPoint[0] || {};
       t('webOS 6: the stack is looked up at the middle of the video (340, 330)',
         call.x === 340 && call.y === 330, JSON.stringify(call));
-      t('webOS 6: ...with pointer-events: none elements counted during the lookup', call.all === true);
-      // preview-fix.js's own rule for the lookup, not the app's other styles
-      // (the SponsorBlock Skip button takes the pointer too).
-      t('webOS 6: ...and that stylesheet gone again afterwards', !Array.prototype.some.call(
-        env.doc.querySelectorAll('style'), (s) => s.textContent.indexOf('*{pointer-events:auto!important}') !== -1));
-      // Over the video, page order: the browse page; on the tile, its
-      // background image, the image, the shadow and the half-black tint.
+      // A rule for every element restyles the whole page, twice a lookup.
+      t('webOS 6: ...with no style sheet put on the page for it', call.sheets === sheets, `${call.sheets} / ${sheets}`);
+      // Not the video and its box: tile-size.js would see that, and measure.
+      t('webOS 6: ...only what is kept from the pointer itself, over the video or round it, takes it meanwhile',
+        lent === `browse,thumb1,${PLAYER}`, lent);
+      const walk = asked.slice(asked.indexOf('backdrop'), asked.indexOf('thumb1') + 1).join();
+      t('webOS 6: ...every element is asked for its style, but none under one with display: none',
+        walk === 'backdrop,guide,browse,tile1,thumb1', walk);
+      t('webOS 6: ...and has its own style back afterwards', env.el('browse').style.pointerEvents === 'none' &&
+        env.el(PLAYER).getAttribute('style') === 'pointer-events: none;' && !env.el('thumb1').hasAttribute('style'),
+      [PLAYER, 'browse', 'thumb1'].map((id) => env.el(id).getAttribute('style')).join(' / '));
+      t('webOS 6: ...an element kept from the pointer with !important is no part of it',
+        !env.el('never').classList.contains(CLEARED) && env.el('never').style.getPropertyPriority('pointer-events') === 'important');
+      env.state.order = ORDER.slice();
       t('webOS 6: what paints over the video is cleared: the page, the tile\'s image, shadow, tint, picture',
         env.cleared() === 'browse,tile1,thumb1,shade1,tint1', env.cleared());
       t('webOS 6: what draws nothing is left alone (a label, a fully transparent layer, a transparent page)',
@@ -522,8 +554,7 @@ run(async () => {
         env.style('thumb1').opacity !== '0' && env.style('shade1').boxShadow !== 'none' &&
         env.style('tint1').backgroundColor === 'rgba(0, 0, 0, 0.5)');
 
-      // An SVG drawn over the video (an icon on the tile) paints too: it is
-      // hidden like the image.
+      // An SVG over the video (an icon on the tile) is hidden like the image.
       const icon = env.doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
       icon.id = 'icon2';
       env.el('tile2').appendChild(icon);
@@ -540,15 +571,40 @@ run(async () => {
       env.restack(['ytlr-player__player-container'].concat(ORDER));
       await wait(TICK);
       t('webOS 6: nothing under an element that holds the video is cleared', env.cleared() === '', env.cleared());
+      // The same when that one is small and takes no pointer, the video itself
+      // not hit, and when it is the app's root.
+      RECTS[PLAYER] = box(330, 320, 20, 20);
+      env.restack([PLAYER, 'browse', 'app']);
+      env.play(TILE1);
+      t('webOS 6: ...nor when that one is small and takes no pointer', env.cleared() === '', env.cleared());
+      env.el(PLAYER).style.pointerEvents = '';
+      env.el('app').style.pointerEvents = 'none';
+      env.restack(['app', 'browse']);
+      const rootLent = touched(TILE1);
+      t('webOS 6: ...nor when it is the app\'s root', env.cleared() === '', env.cleared());
+      t('webOS 6: ...which takes the pointer first, so what is in it need not', rootLent === 'app,browse,thumb1', rootLent);
+      env.restack(['browse']);
+      env.play(TILE1);
+      t('webOS 6: ...control: what lay under it is cleared when it is not hit', env.cleared() === 'browse', env.cleared());
+      env.el('app').style.pointerEvents = '';
+      // And the player beside the app's root, not in it.
+      const player = env.el(PLAYER);
+      const place = player.nextSibling;
+      env.doc.body.appendChild(player);
+      player.style.pointerEvents = 'none';
+      env.restack(['VIDEO', 'browse']);
+      env.play(TILE1);
+      t('webOS 6: ...nor what lies under a video outside the app\'s root', env.cleared() === '', env.cleared());
+      env.el('app').insertBefore(player, place);
+      player.style.pointerEvents = '';
+      RECTS[PLAYER] = FULL;
       env.restack(ORDER.slice());
 
-      // The page holds still while the preview plays: the 1 s re-checks look
-      // the stack up only every 5th time (each lookup restyles the whole page
-      // twice); a change to the page, or the video moving, at the next one.
+      // While the page holds still only every 5th 1 s re-check looks the stack
+      // up; a change to the page or a moved video is looked up at the next one.
       env.play(TILE1);
-      // Counted from a lookup made by a re-check (the play event's own come
-      // first): the next re-checks are 1 s, 2 s... after it, so 4.5 s holds
-      // the next four and 5.5 s the fifth, wherever the timer stood.
+      // Counted from a lookup made by a re-check: 4.5 s after it holds the next
+      // four re-checks, 5.5 s the fifth.
       await wait(1500);
       const before = env.state.fromPoint.length;
       for (const t0 = Date.now(); env.state.fromPoint.length === before && Date.now() - t0 < 6000;) await wait(20);
@@ -574,17 +630,14 @@ run(async () => {
         String(env.state.fromPoint.length - still));
       env.state.rect = TILE1;
 
-      // A video whose rectangle reaches past its row (a playlist page on a
-      // webOS 26 TV, discussion 220): its middle lies on another row's
-      // thumbnail, which covers a fifth of it and stays; the page over all of
-      // it is cleared.
+      // A video reaching past its row, as on a playlist page of webOS 26:
+      // another row's thumbnail at its middle covers a fifth of it and stays.
       env.play(box(80, 200, 520, 600));
       t('webOS 6: a row under the middle of the video but covering little of it is left alone',
         env.cleared() === 'browse' && env.style('thumb3').opacity !== '0' &&
         env.style('row3').backgroundImage !== 'none', env.cleared());
 
-      // The 50% line (MIN_COVER), with the same video: a row covering half of
-      // it is cleared, one a line short of half is not.
+      // The 50% line (MIN_COVER), with the same video.
       const ROW3 = RECTS.row3;
       const rowOf = (r) => { RECTS.row3 = r; RECTS.thumb3 = r; env.play(box(80, 200, 520, 600)); };
       rowOf(box(80, 350, 520, 300));

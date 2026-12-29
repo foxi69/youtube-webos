@@ -1,9 +1,8 @@
 /**
- * Notes what YouTube answers when its player asks for translated subtitles: it
- * refuses many (translated-tracks.js), and the player then keeps the track on,
- * shows nothing and says nothing. subtitle-translate.js puts the original on.
- * The player asks with XMLHttpRequest; imported before adblock.js for the
- * reason in preview-history.js.
+ * Notes what YouTube answers when its player asks for translated subtitles. It
+ * refuses many (translated-tracks.js), and the player then shows nothing and
+ * says nothing: subtitle-translate.js puts the original on. Imported before
+ * adblock.js for the reason in preview-history.js.
  */
 import { noteTranslation, translationsRefused } from './translated-tracks.js';
 import { videoIdOf } from './utils.js';

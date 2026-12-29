@@ -1,6 +1,6 @@
 /**
- * Synthesises YouTube-TV-shaped JSON responses so the JSON.parse/stringify
- * hooks can be benchmarked on realistic trees rather than toy objects.
+ * Makes JSON responses in YouTube TV's shape, for the benchmarks of the
+ * JSON.parse and JSON.stringify hooks.
  */
 function tile(i, withEmoji) {
   return {

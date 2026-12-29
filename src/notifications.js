@@ -1,7 +1,7 @@
 import { configRead } from './config.js';
 
-// Notification container is created lazily on first showNotification() call.
-// Theme/OLED setters are no-ops until then; ui.js wires them on config changes.
+// Made by the first showNotification(); the theme and OLED setters do nothing
+// until then.
 let notificationContainer = null;
 
 function makeEl(tag, className, text) {
@@ -23,9 +23,7 @@ function ensureContainer() {
 
 const NOOP_HANDLE = { remove: () => { }, update: () => { }, isShown: () => false };
 
-// Live messages, keyed by text. Replaces an
-// Array.from(querySelectorAll('.message')).find(...) scan that allocated an
-// array of every on-screen message on each call.
+// The messages on screen, by their text.
 const liveMessages = new Map();
 
 export function showNotification(text, time = 3000) {
@@ -33,14 +31,12 @@ export function showNotification(text, time = 3000) {
 
   const container = ensureContainer();
 
-  // Reuse a message with the same text instead of stacking duplicates — just
-  // extend its timer. One is in liveMessages until its remove(), also while it
-  // still waits for its fade-in (no frames come while the page is hidden).
+  // A message with the same text is used again and its timer extended, also
+  // while it still waits for its fade-in.
   const existing = liveMessages.get(text);
   if (existing && existing.elmInner.isConnected) {
-    // One kept until its owner removes it (time 0) stays so when the same
-    // text is asked for with a time; a timed one asked to be kept loses its
-    // timer.
+    // One kept until its owner removes it (time 0) stays so; a timed one asked
+    // to be kept loses its timer.
     if (time > 0) {
       if (existing.elmInner._removeTimer) existing.handle.update(text, time);
     } else if (existing.elmInner._removeTimer) {
@@ -57,8 +53,8 @@ export function showNotification(text, time = 3000) {
 
   requestAnimationFrame(() => requestAnimationFrame(() => elmInner.classList.remove('message-hidden')));
 
-  // Set once remove() has run: the message fades out, and leaves the page a
-  // second later unless an update() brings it back first.
+  // Set by remove(): the message fades out and leaves the page a second later,
+  // unless update() brings it back first.
   let removed = false;
   let detachTimer = null;
 
@@ -77,8 +73,8 @@ export function showNotification(text, time = 3000) {
     }, 1000);
   };
 
-  // A handle kept after its message went (its time ran out) shows it again:
-  // the fade-out's removal is called off, and the message put back.
+  // Shows a message again after it went: calls off its removal and puts it
+  // back.
   const revive = () => {
     removed = false;
     if (detachTimer) clearTimeout(detachTimer);
@@ -100,7 +96,11 @@ export function showNotification(text, time = 3000) {
     if (liveMessages.get(elmInner.textContent)?.elmInner === elmInner) {
       liveMessages.delete(elmInner.textContent);
     }
-    elmInner.textContent = newText;
+    // Into the text node that is there: a new one at each repeat of a held key
+    // would wake every observer of the page. With an emoji drawn in it
+    // (emoji-font.js) the message has more than its text.
+    if (elmInner.childNodes.length === 1) elmInner.firstChild.data = newText;
+    else elmInner.textContent = newText;
     revive();
     if (elmInner._removeTimer) clearTimeout(elmInner._removeTimer);
     if (newTime > 0) elmInner._removeTimer = setTimeout(remove, newTime);

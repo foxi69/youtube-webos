@@ -8,7 +8,11 @@
  *
  * Usage: node bench/dearrow-cases-test.cjs <bundle> [legacy|modern]
  */
+require('v8').setFlagsFromString('--expose-gc');
+const gc = require('vm').runInNewContext('gc');
 const crypto = require('crypto');
+const path = require('path');
+const { pathToFileURL } = require('url');
 const { createReporter, flavorFromArgs, readBundle, bootPage, wait, stepTime, setting } = require('./harness.cjs');
 
 // `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
@@ -56,7 +60,8 @@ function boot(cfg, { copySize = 1000, kept = null, storage = null, offline = fal
   const errors = [];
   const fetched = [];
   const images = [];
-  // The page in its environment; the stubs below go in before the bundle runs.
+  // The page in its environment (the user agent, the Chrome 38 or 87 one);
+  // the stubs below go in before the bundle runs.
   const page = bootPage({
     code: bundle,
     launchParams: '{}',
@@ -302,6 +307,28 @@ run(async () => {
     t('...one of the first page too', shownTitle(oldest) === 'Calm oldestvideo', shownTitle(oldest));
     parse(browse([tile('twovideosmo', 'Two more')]));
     t('...and the next response puts no original back: the older ones were let go', shownTitle(cached) === 'Calm cachedvideo', shownTitle(cached));
+    win.close();
+  }
+
+  // ---- More videos let go than are kept in mind ----
+  {
+    const { win, parse, known } = boot({});
+    known.add('lastdropped');
+    known.add('firstinmind');
+    const page = (n) => Array.from({ length: 1000 }, (_, i) => tile(`page${n}v${String(i).padStart(5, '0')}`, 'Filler'));
+    const first = page(0);
+    first[499] = tile('lastdropped', 'Loud dropped');
+    first[500] = tile('firstinmind', 'Loud in mind');
+    parse(browse(first));
+    // The second response lets 500 videos go, each later one 1000: 5500 in all.
+    for (let n = 1; n <= 6; n++) parse(browse(page(n)));
+    const dropped = render(win, 'lastdropped', 'Loud dropped');
+    const inMind = render(win, 'firstinmind', 'Loud in mind');
+    win.document.dispatchEvent(new win.KeyboardEvent('keydown', { bubbles: true }));
+    await waitFor(() => shownTitle(inMind) === 'Calm firstinmind', 2000);
+    t('5500 videos let go: of the last 5000, the first still gets DeArrow\'s title', shownTitle(inMind) === 'Calm firstinmind', shownTitle(inMind));
+    await waitFor(() => shownTitle(dropped) !== 'Loud dropped', 2000);
+    t('...and the one before it is no longer remembered', shownTitle(dropped) === 'Loud dropped', shownTitle(dropped));
     win.close();
   }
 
@@ -1648,6 +1675,37 @@ run(async () => {
     win.close();
   }
   {
+    // No answer and no title at first, then a crowdsourced title: past the
+    // deadline of the title request the video is decided, not anew with each
+    // sweep, so a thumbnail that does not load is left to its own retries.
+    const { win, parse, known, oembedFails } = boot({ dearrowUntranslatedTitles: true }, { offline: true });
+    const t0 = win.Date.now();
+    win.Date.now = () => t0;
+    let pictures = 0;
+    win.Image = function () { return { set src(url) { pictures++; setTimeout(() => this.onerror && this.onerror(), 0); } }; };
+    const web = win.fetch;
+    let refused = 0;
+    win.fetch = (url) => (String(url).indexOf('/oembed?') === -1 && !refused++ ? Promise.reject(new Error('offline')) : web(url));
+    known.add('flakyvideo4');
+    oembedFails.add('flakyvideo4');
+    const el = render(win, 'flakyvideo4', 'Hogyan építettem csónakot');
+    parse(browse([tile('flakyvideo4', 'Hogyan építettem csónakot')]));
+    await waitFor(() => refused > 0 && oembedFails.size === 0, 2000);
+    await wait(500);
+    const before = shownTitle(el);
+    win.Date.now = () => t0 + 61000;
+    const key = async () => { win.document.dispatchEvent(new win.KeyboardEvent('keydown', { bubbles: true })); await wait(700); };
+    await key();
+    await waitFor(() => pictures > 0, 2000);
+    await wait(500);
+    const once = pictures;
+    for (let i = 0; i < 3; i++) await key();
+    t('untranslated, failed request, a crowdsourced title since: decided once, its failed thumbnail not asked for with each sweep',
+      before === 'Hogyan építettem csónakot' && shownTitle(el) === 'Calm flakyvideo4' && once === 1 && pictures === 1,
+      `${before} ${shownTitle(el)} ${once} ${pictures}`);
+    win.close();
+  }
+  {
     // A trusted crowdsourced title wins anyway: nothing to wait for.
     const { win, parse, known, uploaded, fetched } = boot({ dearrowUntranslatedTitles: true });
     known.add('crowdwins01');
@@ -1715,6 +1773,234 @@ run(async () => {
       const odd = await titles(30, 'a \ud83d\udd1f b \ud835\udc55 c 1\ufe0f');
       t('...the empty places among the fancy letters stay as they are', odd === 'A B \ud835\udc55 C 1', JSON.stringify(odd));
     }
+    win.close();
+  }
+
+  if (modern) {
+    // ---- webOS 6 on: a pattern with \p{...} costs milliseconds the first time, so words are asked in plain letters ----
+    // The patterns made, those with \p{...} on their own.
+    const made = [];
+    const watch = (win) => {
+      win.RegExp = new Proxy(win.RegExp, {
+        construct(target, args) { made.push(String(args[0])); return Reflect.construct(target, args); }
+      });
+    };
+    const costly = () => made.filter((source) => source.indexOf('\\p{') !== -1);
+    const { win, parse, errors } = boot({ dearrowTitleFormatting: 'title_case' }, { storage: watch });
+    const titles = async (first, ...own) => {
+      made.length = 0;
+      const r = parse(browse(own.map((title, i) => tile('plainword' + (first + i), title))));
+      await waitFor(() => itemsOf(r).every((item, i) => tileTitle(item) !== own[i]), 2000);
+      return itemsOf(r).map(tileTitle).join(' | ');
+    };
+    const plain = await titles(10, 'the iPhone 15 vs GALAXY s24: which USB-C cable?', 'I\u2019ll try 3rd\u2013party mods in the u.s.a. #shorts', 'TOP 10 BEST GOALS OF THE 1990s!!!');
+    t('plain letters: titles in English are formatted',
+      plain === 'The iPhone 15 vs Galaxy S24: Which USB-C Cable? | I\u2019ll Try 3rd\u2013party Mods in the U.s.a. #shorts | Top 10 Best Goals of the 1990s', plain);
+    t('...without one pattern with \\p{...}', made.length > 5 && costly().length === 0, `${made.length} patterns: ${costly().join('  ')}`);
+    const accents = await titles(20, '\u00c1RV\u00cdZT\u0170R\u0150 t\u00fck\u00f6rf\u00far\u00f3g\u00e9p \u00e9s az iPhone \u00c9.\u00c1. 1\u00e9v \u00abj\u00f3\u00bb',
+      '\ud801\udc28\ud801\udc29\ud801\udc2a \u65e5\u672c\u8a9e a\ud801\udc00\ud801\udc01b x\u01c5y \u041f\u0420\u0418\u0412\u0415\u0422 \u043c\u0438\u0440');
+    t('...titles in other letters too: accents, a pair of characters for one letter, letters without case',
+      accents === '\u00c1rv\u00edzt\u0171r\u0151 T\u00fck\u00f6rf\u00far\u00f3g\u00e9p \u00c9s Az iPhone \u00c9.\u00c1. 1\u00e9v \u00abJ\u00f3\u00bb | ' +
+      '\ud801\udc00\ud801\udc29\ud801\udc2a \u65e5\u672c\u8a9e a\ud801\udc00\ud801\udc01b X\u01c6y \u041f\u0440\u0438\u0432\u0435\u0442 \u041c\u0438\u0440', accents);
+    t('...with two of them, each for one letter', costly().join('  ') === '\\p{Lu}  \\p{L}', costly().join('  '));
+    const again = await titles(30, 'the \u00e1rv\u00edz of the USB-C iPhones: 2nd part');
+    t('...and nothing is made anew for the next title', again === 'The \u00c1rv\u00edz of the USB-C iPhones: 2nd Part' && made.length === 0, `${again} ${made.join('  ')}`);
+    // Control, and the first and the last of the characters the emoji and the letter patterns are for.
+    const signs = await titles(40, 'watch \u203c and \u231a wow', 'all \ud83d\ude31 good', '\u00a9 rights 5\u00aa');
+    t('...a sign, an emoji or a small raised letter in a title: taken out or made plain, with the emoji patterns',
+      signs === 'Watch and Wow | All Good | Rights 5a' && costly().some((source) => source.indexOf('Extended_Pictographic') !== -1), `${signs} ${costly().length}`);
+    t('plain letters: no script errors', errors.length === 0, errors.join());
+    win.close();
+  }
+
+  // ---- The hash a video is asked for by (src/sha256.js) ----
+  {
+    const { default: sha256 } = await import(pathToFileURL(path.join(__dirname, '../src/sha256.js')).href);
+    const texts = [];
+    for (let length = 0; length < 140; length++) {
+      texts.push(Array.from({ length }, (_, i) => String.fromCharCode((length * 31 + i * 97) % 256)).join(''));
+    }
+    const wrong = texts.filter((text) => sha256(text) !== crypto.createHash('sha256').update(text, 'latin1').digest('hex'));
+    t('hash: as Node makes it, for texts of 0 to 139 characters up to \\u00ff', texts.length === 140 && wrong.length === 0,
+      wrong.map((text) => text.length).join());
+    t('...none for a text with another character', sha256('dQw4w9WgXc\u0151') === undefined, String(sha256('dQw4w9WgXc\u0151')));
+
+    // Forty new videos in an answer: the hashes are made while the TV waits for it.
+    const { win, parse, known, errors } = boot({});
+    const ids = Array.from({ length: 40 }, (_, i) => 'hashvideo' + (10 + i));
+    ids.forEach((id) => { known.add(id); });
+    const { concat } = win.Array.prototype;
+    let joined = 0;
+    win.Array.prototype.concat = function (...args) { joined++; return concat.apply(this, args); };
+    const r = parse(browse(ids.map((id) => tile(id, 'Loud title'))));
+    const lists = joined;
+    await waitFor(() => itemsOf(r).every((item) => tileTitle(item) !== 'Loud title'), 3000);
+    t('hash: forty new videos, each asked for by its own', itemsOf(r).every((item, i) => tileTitle(item) === 'Calm ' + ids[i]),
+      itemsOf(r).map(tileTitle).slice(0, 3).join(' | '));
+    t('...without a list made for every round of every hash', lists === 0 && errors.length === 0, `${lists} lists joined ${errors.join()}`);
+    win.close();
+  }
+
+  // ---- The walk that finds the tiles in an answer (patchResponseTiles) ----
+  {
+    const { win, parse, known, toggle, errors, fetched } = boot({});
+    ['walkedvid01', 'walkedvid02', 'walkedvid03', 'walkedvid04', 'walkedvid05'].forEach((id) => { known.add(id); });
+    // A page with three hundred more things on it. How often a thing without a tile is asked for one:
+    const page = (id) => Object.assign(browse([tile(id, 'Loud title')]), { others: Array.from({ length: 300 }, () => ({ link: { text: 'x' } })) });
+    const asked = (id) => {
+      let times = 0;
+      Object.defineProperty(win.Object.prototype, 'tileRenderer', { get() { times++; return undefined; }, configurable: true });
+      const r = parse(page(id));
+      delete win.Object.prototype.tileRenderer;
+      return { r, times };
+    };
+    const on = asked('walkedvid01');
+    await waitFor(() => tileTitle(itemsOf(on.r)[0]) === 'Calm walkedvid01', 2000);
+    t('walk: finds the tile of a page', tileTitle(itemsOf(on.r)[0]) === 'Calm walkedvid01', tileTitle(itemsOf(on.r)[0]));
+    toggle('enableDeArrow', false);
+    const off = asked('walkedvid01');
+    toggle('enableDeArrow', true);
+    await wait(50);
+    t('...without asking each of the others for one', on.times === off.times, `asked ${on.times} times, ${off.times} with DeArrow off`);
+
+    // As far as it goes: 24 steps down, 20,000 things in an answer (it, what it has, then what those have).
+    const below = (steps, node) => { for (let i = 0; i < steps; i++) node = i % 2 ? [node] : { in: node }; return node; };
+    const inside = (node) => { while (!node.tileRenderer) node = Array.isArray(node) ? node[node.length - 1] : node.in; return tileTitle(node); };
+    const answer = parse(Object.assign(browse([]), { in: below(23, tile('walkedvid02', 'Loud title')), out: below(24, tile('walkedvid03', 'Loud title')) }));
+    await waitFor(() => inside(answer.in) === 'Calm walkedvid02', 2000);
+    t('walk: a tile 24 steps down is found, one 25 down is not', inside(answer.in) === 'Calm walkedvid02' && inside(answer.out) === 'Loud title',
+      `${inside(answer.in)}, ${inside(answer.out)}`);
+    const wide = (count, id) => parse(Object.assign(browse([]), { others: Array.from({ length: count }, () => ({})).concat(tile(id, 'Loud title')) }));
+    const last = wide(19995, 'walkedvid04');
+    const over = wide(19996, 'walkedvid05');
+    await waitFor(() => inside(last.others) === 'Calm walkedvid04', 2000);
+    t('walk: a tile in the 20,000th place is found, one behind it is not', inside(last.others) === 'Calm walkedvid04' && inside(over.others) === 'Loud title',
+      `${inside(last.others)}, ${inside(over.others)}`);
+
+    // Where no tile is drawn from: inside another video's tile, the answer's context, a menu.
+    const outer = tile('walkedvid06', 'Loud title');
+    outer.tileRenderer.extra = [tile('walkedvid07', 'Loud title')];
+    const hidden = browse([outer]);
+    hidden.responseContext.extra = tile('walkedvid08', 'Loud title');
+    hidden.onLongPressCommand = { extra: tile('walkedvid09', 'Loud title') };
+    parse(hidden);
+    await wait(300);
+    const askedFor = ['walkedvid06', 'walkedvid07', 'walkedvid08', 'walkedvid09'].filter((id) => fetched.some((url) => url.split('/').pop() === prefixOf(id)));
+    t('walk: what stands in a tile, in the context or in a menu is no tile', askedFor.join() === 'walkedvid06', askedFor.join());
+    t('walk: no script errors', errors.length === 0, errors.join());
+    win.close();
+  }
+
+  // ---- What is kept of a tile when YouTube lets its page go ----
+  {
+    const { win, parse, known, toggle, errors } = boot({});
+    // Each kind of tile, with what is not DeArrow's to write to: its commands and menus.
+    const lockup = { lockupViewModel: { contentId: 'letgotile02', contentType: 'LOCKUP_CONTENT_TYPE_VIDEO', rendererContext: { menu: {} },
+      metadata: { lockupMetadataViewModel: { title: { content: 'Loud title' } } },
+      contentImage: { thumbnailViewModel: { image: { sources: [{ url: 'https://i.ytimg.com/vi/letgotile02/hqdefault.jpg' }] } } } } };
+    known.add('letgotile01').add('letgotile02');
+    // Only WeakRefs of the page leave this function: nothing of it is held here.
+    const refs = await (async () => {
+      const page = parse(browse([tile('letgotile01', 'Loud title'), lockup]));
+      const [first, second] = itemsOf(page);
+      const titles = [first.tileRenderer.metadata.tileMetadataRenderer.title, second.lockupViewModel.metadata.lockupMetadataViewModel.title];
+      const images = [first.tileRenderer.header.tileHeaderRenderer.thumbnail, second.lockupViewModel.contentImage.thumbnailViewModel.image];
+      const rest = [page, first, first.tileRenderer, first.tileRenderer.onSelectCommand, second, second.lockupViewModel, second.lockupViewModel.rendererContext];
+      await waitFor(() => titles[0].simpleText !== 'Loud title' && titles[1].content !== 'Loud title', 2000);
+      return { titles: titles.map((x) => new WeakRef(x)), images: images.map((x) => new WeakRef(x)), rest: rest.map((x) => new WeakRef(x)) };
+    })();
+    for (let i = 0; i < 5 && refs.rest.some((x) => x.deref()); i++) {
+      await wait(10);
+      gc();
+    }
+    const [a, b] = refs.titles.map((x) => x.deref());
+    t('kept of a tile: control: the titles DeArrow writes to, and the pictures', !!a && !!b && a.simpleText === 'Calm letgotile01' && b.content === 'Calm letgotile02' &&
+      refs.images.every((x) => x.deref()), JSON.stringify([a, b]));
+    const left = refs.rest.map((x, i) => (x.deref() ? ['page', 'tile', 'tileRenderer', 'its command', 'lockup', 'lockupViewModel', 'its menu'][i] : '')).filter(Boolean);
+    t('...nothing else, once YouTube let the page go', left.length === 0, left.join(', '));
+
+    // One and the same tile in two places of an answer: YouTube's title is read from it before DeArrow's is there, not after.
+    known.add('letgotile03');
+    let one = null;
+    const twice = win.JSON.parse(win.JSON.stringify(browse([tile('letgotile03', 'Loud title'), { again: true }])),
+      (key, value) => (value && value.tileRenderer ? (one = value) : value && value.again ? one : value));
+    await waitFor(() => tileTitle(one) !== 'Loud title', 2000);
+    t('kept of a tile in two places: one tile, with DeArrow\'s title', itemsOf(twice)[0] === itemsOf(twice)[1] && tileTitle(one) === 'Calm letgotile03', tileTitle(one));
+    toggle('enableDeArrow', false);
+    await wait(50);
+    t('...and with YouTube\'s again when DeArrow is switched off', tileTitle(one) === 'Loud title', tileTitle(one));
+
+    // What YouTube has in it is read again the next time: a better picture of its own came while DeArrow was off.
+    const picture = one.tileRenderer.header.tileHeaderRenderer.thumbnail;
+    const better = [{ url: 'https://i.ytimg.com/vi/letgotile03/sddefault.jpg' }];
+    picture.thumbnails = better;
+    render(win, 'letgotile03', 'Loud title');
+    toggle('enableDeArrow', true);
+    await waitFor(() => picture.thumbnails[0].url.includes('COPY') && tileTitle(one) === 'Calm letgotile03', 3000);
+    t('kept of a tile: control: DeArrow on again, its picture is in the answer', picture.thumbnails !== better && picture.thumbnails[0].url.includes('COPY'), picture.thumbnails[0].url.slice(0, 80));
+    toggle('enableDeArrow', false);
+    await wait(50);
+    t('...and off again, YouTube\'s newer picture is', picture.thumbnails === better && errors.length === 0, picture.thumbnails[0].url.slice(0, 80) + errors.join());
+    win.close();
+  }
+
+  // ---- A tile's picture is read once for each one it shows (30,000 characters and more on webOS 3) ----
+  {
+    const { win, parse, known, toggle, errors } = boot({});
+    const YOUTUBES = (id) => `url("https://i.ytimg.com/vi/${id}/hqdefault.jpg")`;
+    const styleOf = (el) => el.querySelector('ytlr-thumbnail-details').style;
+    const drawn = (el, id) => shownThumb(el).includes('COPY') && shownThumb(el).includes(id) && shownTitle(el) === 'Calm ' + id;
+    /** An answer with the video, and its tile drawn, unless there is one for it. */
+    const show = (id, el) => {
+      known.add(id);
+      parse(browse([tile(id, 'Loud title')]));
+      return el || render(win, id, 'Loud title');
+    };
+    let css = win.document.createElement('p').style;
+    while (!Object.getOwnPropertyDescriptor(css, 'backgroundImage')) css = Object.getPrototypeOf(css);
+    const own = Object.getOwnPropertyDescriptor(css, 'backgroundImage');
+    const reads = [];
+    Object.defineProperty(css, 'backgroundImage', { ...own, get() { reads.push(this); return own.get.call(this); } });
+    /** A key, and the sweep after it: how often it read the picture of each of the tiles. */
+    const keySweep = async (...els) => {
+      reads.length = 0;
+      win.document.dispatchEvent(new win.Event('keydown'));
+      await wait(400);
+      return els.map((el) => reads.filter((style) => style === styleOf(el)).length).join();
+    };
+
+    const first = show('lookedat001');
+    const second = show('lookedat002');
+    show('lookedat003', first);
+    await waitFor(() => drawn(first, 'lookedat001') && drawn(second, 'lookedat002'), 3000);
+    await wait(1000);
+    let read = await keySweep(first, second);
+    first.querySelector('yt-formatted-string').textContent = 'Loud title';
+    read = [read, await keySweep(first, second)].join(' ');
+    t('pictures: new ones are read, once: the sweep after that reads none, and does its work', read === '2,2 0,0' && drawn(first, 'lookedat001'), `${read} ${shownTitle(first)}`);
+
+    // YouTube draws another video in the first tile.
+    styleOf(first).backgroundImage = YOUTUBES('lookedat003');
+    first.querySelector('yt-formatted-string').textContent = 'Loud title';
+    read = [await keySweep(first, second), drawn(first, 'lookedat003'), await keySweep(first, second), await keySweep(first, second)].join(' ');
+    t('...a new one in a tile is read, that one alone, and the tile is the new video\'s', read === '2,0 true 2,0 0,0', `${read} ${shownTitle(first)}`);
+
+    // Max Thumbnail Quality lays YouTube's better picture over DeArrow's.
+    styleOf(first).backgroundImage = 'url("https://i.ytimg.com/vi/lookedat003/sddefault.jpg"), ' + styleOf(first).backgroundImage;
+    await keySweep();
+    t('...one laid over DeArrow\'s goes', drawn(first, 'lookedat003') && !shownThumb(first).includes('sddefault.jpg"'), shownThumb(first).slice(0, 120));
+
+    // Switched off, every copy is dropped; a page YouTube kept comes back with one of them on a tile.
+    const dropped = styleOf(second).backgroundImage;
+    toggle('enableDeArrow', false);
+    await wait(50);
+    t('pictures: precondition: DeArrow off, YouTube\'s is back', styleOf(second).backgroundImage === YOUTUBES('lookedat002') && shownTitle(second) === 'Loud title', shownThumb(second).slice(0, 120));
+    styleOf(second).backgroundImage = dropped;
+    toggle('enableDeArrow', true);
+    await waitFor(() => drawn(first, 'lookedat003'), 3000);
+    await wait(1000);
+    t('...a copy dropped since is a video\'s only where it names it, as a data URL does',
+      drawn(first, 'lookedat003') && shownTitle(second) === (modern ? 'Loud title' : 'Calm lookedat002') && errors.length === 0, `${shownTitle(first)} ${shownTitle(second)} ${errors.join()}`);
     win.close();
   }
 });

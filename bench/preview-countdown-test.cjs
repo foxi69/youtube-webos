@@ -1,12 +1,10 @@
 /**
- * Preview countdown (preview-countdown.js): while a tile's preview plays, its
- * time counts down to the video's end, and the tile's own text comes back
- * when the preview stops, the focus moves on or a watch page opens.
+ * Preview countdown (preview-countdown.js): while a tile's preview plays, its time counts down to
+ * the video's end, and the tile's own text comes back when the preview stops, the focus moves on or
+ * a watch page opens.
  *
- * The bundle in jsdom: a tile shaped as on a webOS 25 TV
- * (ytlr-tile-renderer, its data on __instance.props.data, the time in
- * ytlr-thumbnail-overlay-time-status-renderer > yt-formatted-string), the
- * player element and the shared <video>, whose time is set by hand.
+ * The tile has webOS 25's shape (ytlr-tile-renderer, its data on __instance.props.data); the test
+ * sets the time of the shared <video>.
  *
  * Usage: node bench/preview-countdown-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
@@ -20,8 +18,6 @@ function boot() {
     userAgent: UA.webos23,
     config: { enableSponsorBlock: false, enableReturnYouTubeDislike: false, enableAutoLogin: false },
     consoleErrors: false,
-    // The legacy environment has no Element#remove here.
-    restoreRemove: false,
     raf: 'none',
     fetch: () => Promise.reject(new Error('offline'))
   });
@@ -70,10 +66,8 @@ run(async () => {
 
   tileA.focus();
   t('precondition: the tile has the focus', win.document.activeElement === tileA);
-  // Watched as Fix Black Tile Previews watches the page, from before the
-  // first write: counting down and the time coming back add or remove no
-  // node, so it does not count as a change (which would make it look up what
-  // covers the preview again).
+  // Watched as Fix Black Tile Previews does: a node added or removed by the
+  // countdown would make it look up again what covers the preview.
   const textNode = tileA.querySelector('yt-formatted-string').firstChild;
   const watch = new win.MutationObserver(() => { });
   watch.observe(win.document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
@@ -141,8 +135,7 @@ run(async () => {
   live.focus();
   tick(30);
   t('a live badge stays', badgeOf(live) === 'ÉLŐ', badgeOf(live));
-  // A live preview on a tile that shows a time: the player says it is live, so
-  // the time stays; the same tile with a video that is not live counts down.
+  // A live preview leaves the tile's time as it is; any other counts down.
   const liveTimed = addTile(win, 'tttttttttt1', '5:00');
   state.id = 'tttttttttt1';
   state.duration = 300;
@@ -159,8 +152,7 @@ run(async () => {
   other.focus();
   tick(30);
   t('a text that is no time stays', badgeOf(other) === 'Új', badgeOf(other));
-  // A badge whose time is not its one text node (here in a span): counted
-  // and given back with textContent.
+  // A badge whose time is in a span: counted and given back with textContent.
   const wrapped = addTile(win, 'wwwwwwwwww1', '');
   wrapped.querySelector('yt-formatted-string').innerHTML = '<span>2:49</span>';
   state.id = 'wwwwwwwwww1';
@@ -183,8 +175,8 @@ run(async () => {
   video.dispatchEvent(new win.Event('ended'));
   t('a text YouTube wrote meanwhile is not overwritten on restore', badgeOf(fresh) === '4:01', badgeOf(fresh));
 
-  // The same, with a timeupdate between YouTube's write and the end: the
-  // countdown goes on, and YouTube's text, not the first one, comes back.
+  // The same with a timeupdate after YouTube's write: the countdown goes on,
+  // and YouTube's new text comes back.
   const again = addTile(win, 'gggggggggg1', '5:00');
   state.id = 'gggggggggg1';
   state.duration = 300;
@@ -199,9 +191,9 @@ run(async () => {
   video.dispatchEvent(new win.Event('ended'));
   t('...and the end brings back YouTube\'s new text, not the first one', badgeOf(again) === '5:01', badgeOf(again));
 
-  // The search results' lockup (webOS 25, 2026-11), as read from the TV: the
-  // time in the bottom overlay's badge; a playlist's video count in another
-  // badge of the same kind; the title is a yt-core-attributed-string too.
+  // The search results' lockup on webOS 25: the time is in the bottom overlay's
+  // badge, a playlist's video count in another badge of the same kind, and the
+  // title is a yt-core-attributed-string too.
   const addLockup = (id, badge, overlay) => {
     const l = win.document.createElement('yt-lockup-view-model');
     l.tabIndex = 0;

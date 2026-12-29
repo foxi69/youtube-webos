@@ -1,25 +1,22 @@
 /**
  * Fixes taken from mirijanristic's fork: the SponsorBlock switch and same-video
  * hash changes, the OLED blackout under the panel, the Auto Login window, test
- * thumbnails, chapter skipping without markers, the clock after standby and
- * the no-ad flag with Ad Blocking off. And fixes from a code review: the
- * player state event's video, Force Max Quality switched off and on at once,
- * and SponsorBlock's chosen segment over a refresh.
+ * thumbnails, chapter skipping without markers, the clock after standby and the
+ * no-ad flag with Ad Blocking off. Also the player state event's video, Force Max
+ * Quality switched off and on at once, and SponsorBlock's chosen segment over a
+ * refresh.
  *
  * Usage: node bench/upstream-fixes-test.cjs [dist/webOSUserScripts/userScript.js]
  */
 const { createReporter, bootPage, trustedKey, UA, wait, stepTime, setting } = require('./harness.cjs');
 
-// With `modern` on the command line, bootPage runs the bundle
-// in a Chrome 87 environment, instead of a Chrome 38
-// environment. Both with a webOS 23 user agent here.
+// `modern`: Chrome 87 instead of Chrome 38; the user agent is webOS 23 on both.
 const RED = 403;
 const FIVE = 53; // Skip to Next Chapter, by default.
 const pad = 'z'.repeat(600);
 
 function boot(cfg, opts = {}) {
-  // A clock that can jump, for the time windows and the standby, or stand
-  // still (frozenAt) for a throttle.
+  // A clock that can jump (`offset`) or stand still (`frozenAt`).
   const clock = { offset: 0, frozenAt: null };
   let NS;
   const { win, errors } = bootPage({
@@ -323,8 +320,7 @@ run(async () => {
 
   // ---- The same notification twice before it is painted ----
   {
-    // No frames: a page coming back from the background, where the message's
-    // fade-in has not run yet when the second call comes.
+    // No frames, as on a page coming back: the message has not faded in yet.
     const setup = (win) => { win.requestAnimationFrame = () => 0; };
     const SEVEN = 55;
     const { win, key } = boot({ shortcut_key_7: 'toggle_comments' },

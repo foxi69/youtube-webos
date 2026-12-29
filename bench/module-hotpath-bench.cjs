@@ -1,11 +1,9 @@
 /**
- * Counts selector-engine and layout work in the three modules that hadn't been
- * looked at: thumbnail-quality.js, return-dislike.js, sponsorblock.js.
- *
- * jsdom can't time a layout, so this counts the calls that cause one, plus
- * querySelectorAll/matches/closest invocations - the selector engine is the
- * expensive part on Chromium 38, especially for descendant selectors which
- * match right-to-left and then walk ancestors.
+ * Counts the selector and layout calls of thumbnail-quality.js, while shelves
+ * stream in, and of return-dislike.js, while the focus moves on a watch page.
+ * jsdom cannot time a layout, so the calls that cause one are counted; and
+ * querySelectorAll, matches and closest, as selectors are the expensive part on
+ * Chromium 38.
  */
 const fs = require('fs');
 const path = require('path');
@@ -39,9 +37,8 @@ function boot(cfg, html, url) {
   applyChrome38Downgrade(win);
   win.eval(fs.readFileSync(bundlePath, 'utf8'));
 
-  // Instrument AFTER load: the Chrome 38 downgrade deletes Element#matches and
-  // Element#closest, and src/polyfills.js installs fresh functions - wrapping
-  // before load would count nothing.
+  // Wrapped after the load: the Chrome 38 downgrade deletes Element#matches and
+  // Element#closest, and src/polyfills.js puts in new ones.
   const c = { qsa: 0, qs: 0, matches: 0, closest: 0, rect: 0, style: 0 };
   const P = win.Element.prototype;
   const wrap = (obj, name, key) => {
@@ -97,8 +94,8 @@ setTimeout(async () => {
 
   // ---- B. return-dislike: focus traffic on a watch page, no panel open ----
   {
-    // The hash must be present at construction: RYD binds on hashchange and on a
-    // 500ms post-load timer, and jsdom won't fire hashchange for a late assignment.
+    // The hash is there from the start: return-dislike.js looks at it on hashchange
+    // and 500 ms after the load, and jsdom sends no hashchange for one set later.
     const { win, c, reset, pump } = boot({ enableReturnYouTubeDislike: true }, WATCH,
       'https://www.youtube.com/tv#/watch?v=dQw4w9WgXcQ');
     await new Promise((r) => setTimeout(r, 900));
