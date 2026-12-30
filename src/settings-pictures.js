@@ -10,7 +10,7 @@ import { escapeText } from './markup.js';
 import { configGetDesc, hiddenOnSubscriptions, otherKeys, subscriptionsKinds } from './config.js';
 import { entryName, getSidebarEntries } from './sidebar.js';
 import { skipKeyName } from './sponsorblock-skip-button.js';
-import { localTimeFormat } from './utils.js';
+import { isRightToLeft, localTimeFormat } from './utils.js';
 import { VERSION_LABEL } from './version.js';
 import qrKofiUrl from './icons/qr-kofi.svg';
 import qrGithubUrl from './icons/qr-github.svg';
@@ -205,7 +205,7 @@ const chat = (style) => at(`width:226px;padding:10px 14px;border-radius:10px;fon
 
 /** The chat over the video alone: its side, its size and its background. */
 function chatLook() {
-  const side = look.get('liveChatSide');
+  const side = (look.get('liveChatSide') === 'left') === isRightToLeft() ? 'right' : 'left';
   return `<div class="vid">${film(1)}` + chat(`${side}:24px;bottom:24px;transform:scale(${look.get('liveChatSize') / 100});transform-origin:${side} bottom;` +
     `background:rgba(6,6,6,${look.get('liveChatBackground') === 'faint' ? 0.55 : 1})`) + '</div>';
 }

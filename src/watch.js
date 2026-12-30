@@ -37,6 +37,8 @@ class Watch {
     this.updateVisibility = this.updateVisibility.bind(this);
 
     this.debouncedUpdate = debounce(this.updateVisibility, this._DEBOUNCE_DELAY);
+    // A live chat comes after its video has begun to play.
+    this.lateUpdate = debounce(this.updateVisibility, 5000);
 
     this.createElement();
     this.setMode(mode);
@@ -80,15 +82,23 @@ class Watch {
   /**
    * In the corner picked. Top right turns into top left on a playlist page
    * (#/browse?c=VL..., Watch Later and Liked too), where it would cover the
-   * titles of the first rows.
+   * titles of the first rows, and a lower corner into the upper one over a chat.
    */
   placeByPage() {
     const corner = configRead('clockCorner');
     this._left = /Left$/.test(corner) || (corner === 'topRight' && /^#\/browse\?(?:[^#]*&)?c=VL/.test(location.hash));
-    this._bottom = /^bottom/.test(corner);
+    this._bottom = /^bottom/.test(corner) && !this.isOverChat();
     this._watch.classList.toggle('foxtended-clock-left', this._left);
     this._watch.classList.toggle('foxtended-clock-bottom', this._bottom);
     this.refreshText();
+  }
+
+  /** Whether a live chat stands on the clock's side of the page: its newest message is in the lower corner. */
+  isOverChat() {
+    const chat = isWatchPage() && document.querySelector('ytlr-live-chat');
+    if (!chat) return false;
+    const { left, right, width } = chat.getBoundingClientRect();
+    return width > 0 && (left + right < window.innerWidth) === this._left;
   }
 
   /** Time only, or the date with it; shown at once. */
@@ -127,6 +137,7 @@ class Watch {
   /** Runs at each focus move: a style is written only when it changes, as webOS 3 makes a frame for any write. */
   updateVisibility() {
     if (!this._watch || this._out) return;
+    if (/^bottom/.test(configRead('clockCorner')) && this._bottom === this.isOverChat()) this.placeByPage();
 
     if (configRead('clockHiddenInMenus') && !isWatchPage() && !isShortsPage()) {
       if (this._watch.style.display !== 'none') this._watch.style.display = 'none';
@@ -200,6 +211,7 @@ class Watch {
       if (state === 1 || state === 2 || state === -1) {
         this.debouncedUpdate();
       }
+      if (state === 1) this.lateUpdate();
     };
     window.addEventListener('yt-player-state-change', this.boundStateChange);
 

@@ -434,6 +434,10 @@ run(async () => {
     const { doc } = env;
     const at = () => (env.el().classList.contains('foxtended-clock-bottom') ? 'bottom ' : 'top ') + (env.el().classList.contains('foxtended-clock-left') ? 'left' : 'right');
     const row = setting(env.win, 'clockCorner');
+    // On a page in Arabic the parts of the clock would change places.
+    doc.body.dir = 'rtl';
+    t(n('on a page from right to left it is written from left to right'), env.win.getComputedStyle(env.el()).direction === 'ltr', env.win.getComputedStyle(env.el()).direction);
+    doc.body.dir = '';
     t(n('Clock corner: top right to begin with'), row.value === 'Top right' && at() === 'top right', `${row.value} ${at()}`);
     const seen = [];
     for (const name of ['Top left', 'Bottom left', 'Bottom right', 'Top right']) {
@@ -480,6 +484,42 @@ run(async () => {
     doc.body.className = 'WEB_PAGE_TYPE_SHORTS';
     await sleep(150);
     t(n('...at the bottom on Shorts, where there is no such bar'), env.shown(), env.el().style.display);
+
+    // A live chat has its newest message at the bottom: a clock in that corner stands at the top of it instead.
+    doc.body.className = 'WEB_PAGE_TYPE_WATCH';
+    const also = setting(env.win, 'clockDuringPlayback');
+    if (!also.checked) also.click();
+    const chat = doc.createElement('ytlr-live-chat');
+    const placed = [];
+    for (const [corner, from, to] of [['Bottom right', 1395, 1920], ['Bottom left', 1395, 1920], ['Bottom left', 24, 549], ['Bottom right', 24, 549], ['Top right', 1395, 1920], ['Bottom left', 0, 0]]) {
+      row.pick(corner);
+      env.win.foxtended_showOptionsPanel(false);
+      chat.getBoundingClientRect = () => ({ left: from, right: to, width: to - from });
+      player.appendChild(chat);
+      await focused(control);
+      await focused(player);
+      placed.push(`${at()} ${env.shown()}`);
+      chat.remove();
+      await focused(control);
+      await focused(player);
+      placed.push(at());
+    }
+    t(n('...at the top over a live chat, on its side only, and down again without it'), placed.join() === 'top right true,bottom right,bottom left true,bottom left,top left true,bottom left,' +
+      'bottom right true,bottom right,top right true,top right,bottom left true,bottom left', placed.join());
+    row.pick('Bottom right');
+    env.win.foxtended_showOptionsPanel(false);
+    chat.getBoundingClientRect = () => ({ left: 1395, right: 1920, width: 525 });
+    // Well before the clock's next minute, when it looks round too.
+    await sleep(60500 - env.win.Date.now() % 60000);
+    env.stateChange(1);
+    await sleep(2000);
+    player.appendChild(chat);
+    await sleep(4000);
+    const came = at();
+    doc.body.className = 'WEB_PAGE_TYPE_BROWSE';
+    await sleep(300);
+    t(n('...also when the chat comes with no key pressed, and back at the bottom on another page'), came === 'top right' && at() === 'bottom right', `${came}, ${at()}`);
+    chat.remove();
 
     // The button of the pointer goes under a clock at top right.
     const under = [];
@@ -564,6 +604,15 @@ run(async () => {
     has({ duration: 1200, currentTime: 0 });
     await tell('durationchange');
     t(n('...not on a live stream, not between two videos, and the next one\'s own'), inLive === '15:03' && after === '15:03 \u00b7 ends 15:07' && none === '15:03' && env.text() === '15:03 \u00b7 ends 15:23', `${inLive} ${after} ${none} ${env.text()}`);
+
+    has({ ended: true });
+    env.stateChange(0);
+    await sleep(300);
+    const over = env.text();
+    has({ ended: false });
+    env.stateChange(1);
+    await sleep(300);
+    t(n('...not once it is over, and there again when it is played on'), over === '15:03' && env.text() === '15:03 \u00b7 ends 15:23', `${over} ${env.text()}`);
 
     setting(env.win, 'clockFace').pick('Dial');
     const order = () => [...env.el().childNodes].map((el) => (el.classList.contains('foxtended-clock-own') ? 'face' : el.textContent)).join(' | ');

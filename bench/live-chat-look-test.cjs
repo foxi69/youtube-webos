@@ -102,6 +102,24 @@ run(async () => {
   const stays = `visible,visible,visible,visible visible auto ${OWN}`, goes = `visible,hidden,visible,visible visible auto ${OWN}`;
   t(n('on the left it goes while a button of the bar has the focus; beside a smaller video it is as YouTube has it'),
     seen.join(' | ') === [stays, stays, stays, goes, goes, goes].join(' | '), seen.join(' | '));
+  // A page in Arabic is the other way round: YouTube has the chat on the left there, and the title on the right.
+  const mirrored = [];
+  for (const [side, size] of SIDES) {
+    const { win, doc, errors } = await boot({ liveChatSide: side, liveChatSize: size });
+    doc.body.dir = 'rtl';
+    const watch = doc.querySelector('ytlr-app').appendChild(doc.createElement('ytlr-watch-default'));
+    watch.innerHTML = '<ytlr-live-chat></ytlr-live-chat>';
+    const css = win.getComputedStyle(watch.firstChild);
+    mirrored.push([css.left, css.right, css.transform, css.height, css.transformOrigin].join(' '));
+    const row = setting(win, 'liveChatSide');
+    const shown = row.value;
+    row.pick(shown === 'Left' ? 'Right' : 'Left');
+    t(n(`right to left, ${side}, ${size}%: the row names the side it is on, and the other one can be picked`), shown === (side === 'right' ? 'Left' : 'Right') && row.value !== shown &&
+      doc.documentElement.classList.contains('foxtended-chat-left') === (side === 'right') && errors.length === 0, `${shown} ${row.value} ${errors.join()}`);
+  }
+  t(n('right to left: the side and the size'), mirrored.join(' | ') === [
+    `auto auto ${OWN}`, 'auto auto scale(.8) 125% 4rem calc(100% - 1.75rem)', 'auto auto scale(.65) 154% 4rem calc(100% - 1.75rem)',
+    'auto 16px scale(.65) 154% calc(100% - 3rem) calc(100% - 1.75rem)', 'auto 16px scale(.8) 125% calc(100% - 3rem) calc(100% - 1.75rem)', `auto 16px ${OWN}`].join(' | '), mirrored.join(' | '));
   const none = 'rgba(0, 0, 0, 0)', faint = 'rgba(6, 6, 6, 0.55)';
   t(n('Faint: the boxes of messages, not a paid one'), fills.join(' | ') === [0, 0, 0, 1, 1, 1].map((on) => (on ? `${faint} ${faint} ${none}` : `${none} ${none} ${none}`)).join(' | '), fills.join(' | '));
 });

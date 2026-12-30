@@ -5,6 +5,7 @@
   margin: 1rem 2rem;
   font-size: 0;
   white-space: nowrap;
+  direction: ltr;
   z-index: 1199;
 }
 

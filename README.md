@@ -479,8 +479,8 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 | **End cards** | The video tiles that cover the picture in the last seconds. | Shown |
 | **Ask, Thanks, Shopping** | Three buttons in the player's row. Applies from the next video. | Shown |
 | **Live chat** | The viewers' messages over a live stream. Hidden, the TV does not load them either. Applies from the next video. | Shown |
-| **Chat side** | *Right, Left*. On the left the chat is not there while the player's bar is up. | Right |
-| **Chat size** | The letters and the pictures get smaller together. *100%, 80%, 65%* | 100% |
+| **Chat side** | *Right, Left*. On the side of the title, the left in most languages, the chat is not there while the player's bar is up. | Right |
+| **Chat size** | The letters and the pictures get smaller together. Close a chat that is open and open it again after a change. *100%, 80%, 65%* | 100% |
 | **Chat background** | *Solid, Faint*: with Faint the video shows through behind the messages. Paid messages keep their colours. | Solid |
 | **Shrink beside menus** | The video gets smaller and plays on next to the comments and menus, not behind them. | Off |
 | **Search over the video** | Yellow opens YouTube's search and the video plays on, darkened, behind it and its results. Yellow again returns to the video. Previews of the results stay off meanwhile, and SponsorBlock goes on skipping. | Off |
@@ -595,10 +595,10 @@ The actions are listed under [Remote control](#-remote-control).
 | **YouTube logo** | The logo at the top of every page. *As in YouTube, Premium, Hidden* | As in YouTube |
 | **Clock** | Shows the time in the corner. *Off, Time, Date and time, Short day, date, time, Full day, date, time* | Off |
 | **Clock face** | How the clock looks. All but *Digits* show the time only, without the date. Needs the clock. *Digits, Dial, Flip cards, Seven segments* | Digits |
-| **Clock corner** | *Top right* goes left by itself on a playlist's page; the other corners hold everywhere. At the bottom the clock is not there while the player's bar is up. Needs the clock. *Top right, Top left, Bottom right, Bottom left* | Top right |
+| **Clock corner** | *Top right* goes left by itself on a playlist's page; the other corners hold everywhere. At the bottom the clock is not there while the player's bar is up, and it stands at the top while a live chat is on its side. Needs the clock. *Top right, Top left, Bottom right, Bottom left* | Top right |
 | **12 or 24 hours** | For the clock, and for the time a video ends. The TV's language decides, unless you pick. Needs the clock, or *Ends at* under *Player*. *As the TV, 12 hours, 24 hours* | As the TV |
 | **Also during a video** | Keeps the clock on the screen while a video plays. Needs the clock. | Off |
-| **Not in the menus** | Hides the clock on Home, Search and the other pages. It shows only with a video. Needs the clock. | Off |
+| **Not in the menus** | Hides the clock on Home, Search and the other pages. It shows only with a video. Needs the clock, and *Also during a video* with the clock at the bottom. | Off |
 | **Only after a key press** | The clock goes out 10 seconds after the last key, to spare an OLED screen, and comes back with the next one. Needs the clock. | Off |
 | **When the video ends** | Beside the clock, while a video is open: *ends 21:10*. It follows a pause, a jump and the speed. Not on live streams. Needs the clock, and *Also during a video* with the clock at the bottom. | Off |
 | **Time watched** | Beside the clock: how long videos have played since the app started. Needs the clock. | Off |

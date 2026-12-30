@@ -33,6 +33,22 @@
   transform-origin: 3rem calc(100% - 1.75rem);
 }
 
+/* A page in Arabic or Hebrew is the other way round: YouTube's own place is on the left. */
+.foxtended-chat-left [dir='rtl'] ytlr-watch-default ytlr-live-chat:not([style*='width']) {
+  left: auto;
+  right: 1rem;
+}
+
+.foxtended-chat-80 [dir='rtl'] ytlr-watch-default ytlr-live-chat:not([style*='width']),
+.foxtended-chat-65 [dir='rtl'] ytlr-watch-default ytlr-live-chat:not([style*='width']) {
+  transform-origin: 4rem calc(100% - 1.75rem);
+}
+
+.foxtended-chat-left.foxtended-chat-80 [dir='rtl'] ytlr-watch-default ytlr-live-chat:not([style*='width']),
+.foxtended-chat-left.foxtended-chat-65 [dir='rtl'] ytlr-watch-default ytlr-live-chat:not([style*='width']) {
+  transform-origin: calc(100% - 3rem) calc(100% - 1.75rem);
+}
+
 /* Paid messages keep their colours. */
 .foxtended-chat-faint ytlr-live-chat ytlr-live-chat-text-message-renderer,
 .foxtended-chat-faint ytlr-live-chat ytlr-live-chat-client-message {

@@ -20,6 +20,7 @@ import { speedRuns, quickSpeedRuns } from './playback-speed.js';
 import { startPages } from './sidebar.js';
 import { subtitleTranslateLanguages } from './subtitle-translate.js';
 import { tileSizeSupported } from './tile-size.js';
+import { isRightToLeft } from './utils.js';
 import { isWebOS25, simulatorMode } from './webos-utils.js';
 
 /**
@@ -130,8 +131,8 @@ const written = () => [
       ['hideEndcards', 'The video tiles that cover the picture in the last seconds.'],
       ['hidePromoButtons', "Three buttons in the player's row.", 'next video'],
       ['hideLiveChat', "The viewers' messages over a live stream. Hidden, the TV does not load them either.", 'next video'],
-      ['liveChatSide', "On the left the chat is not there while the player's bar is up."],
-      ['liveChatSize', 'The letters and the pictures get smaller together.'],
+      ['liveChatSide', "On the side of the title the chat is not there while the player's bar is up."],
+      ['liveChatSize', 'The letters and the pictures get smaller together. Close an open chat and open it again after a change.'],
       ['liveChatBackground', 'Faint: the video shows through behind the messages.'],
       ['shrinkVideoBesideMenus', 'The video gets smaller and plays on next to the comments and menus, not behind them.'],
       ['searchOverVideo', 'Yellow opens the search and the video plays on behind it. Yellow again returns to the video.'],
@@ -233,7 +234,7 @@ const written = () => [
       'Clock',
       ['clockMode', 'Shows the time in the corner.'],
       ['clockFace', 'How the clock looks. All but Digits show the time only, without the date.'],
-      ['clockCorner', "Top right goes left by itself on a playlist's page. At the bottom the clock is not there while the player's bar is up."],
+      ['clockCorner', "Top right goes left by itself on a playlist's page. At the bottom the clock is not there while the player's bar is up, and goes to the top over a live chat."],
       ['clockHours', "For the clock, and for the time a video ends. The TV's language decides, unless you pick."],
       ['clockDuringPlayback', 'Keeps the clock on the screen while a video plays.'],
       ['clockHiddenInMenus', 'Hides the clock on Home, Search and the other pages. It shows only with a video.'],
@@ -334,6 +335,8 @@ const made = {};
 
 /** The choices of a setting as [{ value, text }], in the order they are shown. */
 export function choicesOf(key) {
+  // There YouTube's own place for the chat is on the left.
+  if (key === 'liveChatSide' && isRightToLeft()) return [{ value: 'right', text: liveChatSides.left }, { value: 'left', text: liveChatSides.right }];
   // The start pages are not kept: YouTube's menu can come with others.
   return key === 'startPage' ? startPages() : made[key] || (made[key] = makeChoices(key));
 }
@@ -357,10 +360,14 @@ function makeChoices(key) {
   return [off, on];
 }
 
-/** Why a choice of a setting cannot be made on this TV, or ''. */
+/** Why a choice of a setting cannot be made, or ''. */
 export function refusalOf(key, value) {
+  // The clock would be nowhere: at the bottom it is there with a video only by Also during a video.
+  if (key === 'clockCorner' && isLow(value) && configRead('clockHiddenInMenus') && !configRead('clockDuringPlayback')) return 'Needs Also during a video';
   return key === 'forceVideoCodec' && !canForceCodec(value) ? 'Not on this TV' : '';
 }
+
+const isLow = (corner) => /^bottom/.test(corner);
 
 /** What a row is: 'names' (a list to add to and take from), 'menu' (a list of switches), 'do' (an @ row) or 'choice'. */
 export function kindOf(key) {
@@ -384,7 +391,9 @@ export function needOf(row) {
   if (scene === 'dearrow' && key !== 'enableDeArrow' && !configRead('enableDeArrow')) return 'Turn on DeArrow first.';
   if (key === 'dearrowThumbnailFallback' && !configRead('dearrowCrowdThumbnails')) return 'Turn on Better pictures first.';
   if (['clockFace', 'clockCorner', 'clockDuringPlayback', 'clockHiddenInMenus', 'clockOnlyAfterKey', 'clockEndTime', 'showWatchTime', 'clockBackground'].indexOf(key) !== -1 && configRead('clockMode') === 'off') return 'Turn on the clock first.';
-  if (key === 'clockEndTime' && /^bottom/.test(configRead('clockCorner')) && !configRead('clockDuringPlayback')) return 'Turn on Also during a video first.';
+  // Turned off again it always can be.
+  if ((key === 'clockEndTime' || (key === 'clockHiddenInMenus' && !configRead(key))) && isLow(configRead('clockCorner')) && !configRead('clockDuringPlayback')) return 'Turn on Also during a video first.';
+  if (key === 'clockDuringPlayback' && configRead(key) && isLow(configRead('clockCorner')) && configRead('clockHiddenInMenus')) return 'Turn off Not in the menus first.';
   if (key === 'clockHours' && configRead('clockMode') === 'off' && ['end', 'both'].indexOf(configRead('timeRemainingMode')) === -1) return 'Turn on the clock first, or Ends at under Player.';
   if ((key === 'enablePlaybackSpeed' || key === 'rememberPlaybackSpeed') && !speedRuns()) return 'Not on this TV.';
   if (key === 'quickSpeedChange' && !quickSpeedRuns()) return 'Not on this TV.';

@@ -155,6 +155,8 @@ export function localTimeFormat(options, hours) {
 export const isWatchPage = () => _isWatchPage;
 export const isShortsPage = () => _isShortsPage;
 export const isSearchPage = () => _isSearchPage;
+/** The page in Arabic, Hebrew or Persian: YouTube turns it round, by this on <body>. */
+export const isRightToLeft = () => document.body.dir === 'rtl';
 
 /**
  * The chapters' start times in seconds, from the bar renderer's data
