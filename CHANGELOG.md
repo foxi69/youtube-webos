@@ -67,7 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *OLED care* (*Settings, Appearance*): the white frame round a Short goes out 4 seconds after the last key, and the next key brings it back.
 + *Blocked channels* and *Words in the title* (*Settings, Home feed*) and *Never skip on* (*Settings, SponsorBlock*): a name you take out stays in its line, marked, until you leave the list. OK puts it back in its old place.
 + *Preview opens the video* (*Settings, Browsing*) is a time to choose: 5, 10, 20, 30 or 40 seconds of the preview. What was *On* is *40 s* now. The video no longer opens behind the settings, and when you come back from it, it does not open again by itself.
-+ *Comments at the end* (*Settings, Player*) opens the comments with autoplay on too. Once you close them, the next video starts.
++ *Comments at the end* (*Settings, Player*) opens the comments with autoplay on too. 5 seconds after you close them the next video starts, unless you press a key in between.
 + The message after a SponsorBlock skip has an edge in the colour of the part on the seek bar, so you see at a glance what was skipped.
 + *Sound only saves data* (*Settings, Picture and sound*) counts for songs from an album too: YouTube shows only their cover, and the picture hidden behind it is no longer downloaded.
 

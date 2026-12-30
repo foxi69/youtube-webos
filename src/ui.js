@@ -742,6 +742,7 @@ function selectListRow(index) {
   listPopup.index = index;
   const row = rows[index];
   row.classList.add('selected');
+  showListHint();
   // Scrolled by hand, as scrollIntoView takes no options before Chrome 61. From
   // the boxes, not offsetTop: rows are fractions of a pixel high, and whole
   // pixels would leave a row's bottom out of sight.
@@ -780,8 +781,10 @@ function pickListRow(index) {
 /** Whether the list's rows can be moved: all but the first one, and only where there are two of them. */
 const canMoveRows = () => !!listPopup.moved && listPopup.rows.length > 2;
 
+/** How to move the selected row. Not on the first one, which stays where it is. */
 function showListHint() {
-  if (canMoveRows()) listPopup.hint.textContent = listPopup.from === -1 ? 'Hold OK to move' : 'Up, Down: move. OK: done';
+  const { hint, from, index } = listPopup;
+  if (canMoveRows()) hint.textContent = from !== -1 ? 'Up, Down: move. OK: done' : index ? 'Hold OK to move' : '';
 }
 
 /** OK has been down for its time: the selected row is picked up. */
@@ -880,7 +883,6 @@ function showList({ title, className, items, selected, pick, moved, closed }) {
   document.body.appendChild(box);
   endPreview();
   listPopup = { box, hint, rows, index: -1, pick, moved, from: -1, closed };
-  showListHint();
   selectListRow(selected);
   return rows;
 }
@@ -1567,9 +1569,10 @@ function toggleCommentsLogic() {
 }
 
 // Open Comments at the End of a Video. Not when the viewer pressed a key just
-// before the end, and once a video: closed, it stays closed. Opening the panel
-// stops YouTube's countdown to the next video for good: with autoplay on, that
-// one is started here once the panel is closed.
+// before the end, not on the black screen or under the settings, and once a
+// video: closed, it stays closed. Opening the panel stops YouTube's countdown to
+// the next video for good: with autoplay on, that one is started here once the
+// panel is closed, after a countdown as long as YouTube's.
 const END_KEY_WINDOW_MS = 3000;
 const END_OPEN_DELAY_MS = 1000;
 const END_COMMENT_SELECTORS = 'yt-button-container[aria-label="Comments"], ' +
@@ -1578,23 +1581,26 @@ let commentsOpenedFor = null;
 let endTimer = null;
 let closeWatch = null;
 const CLOSE_LOOK_MS = 250;
-// For how many looks in a row the panel is gone when it was closed, as another
-// can take its place, and when it did not open at all.
-const CLOSED_LOOKS = 2;
+// For how many looks in a row the panel is gone before the next video starts (5 s;
+// another panel can take its place), and when it did not open at all.
+const CLOSED_LOOKS = 20;
 const UNOPENED_LOOKS = 40;
 
-/** Starts the next video once the side panel opened at the end of `videoId` is closed. */
+/** Starts the next video 5 s after the side panel opened at the end of `videoId` is closed, unless a key is pressed in them. */
 function playNextOnceClosed(videoId) {
   let opened = false;
   let gone = 0;
+  let closedBy = 0;
   clearInterval(closeWatch);
   closeWatch = setInterval(() => {
     const open = isEngagementPanelVisible();
     opened = opened || open;
     gone = open ? 0 : gone + 1;
-    if (gone < (opened ? CLOSED_LOOKS : UNOPENED_LOOKS)) return;
+    if (gone === 1) closedBy = lastPressAt();
+    const pressed = opened && !open && lastPressAt() !== closedBy;
+    if (!pressed && gone < (opened ? CLOSED_LOOKS : UNOPENED_LOOKS)) return;
     clearInterval(closeWatch);
-    if (opened && openVideoId() === videoId) nextVideoLogic(getVideo());
+    if (opened && !pressed && openVideoId() === videoId) nextVideoLogic(getVideo());
   }, CLOSE_LOOK_MS);
 }
 
@@ -1617,6 +1623,7 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
     endTimer = null;
     // Read again: switched off with the pointer during the delay, no key counted.
     if (!configRead('openCommentsAtEnd') || lastPressAt() > endedAt - END_KEY_WINDOW_MS) return;
+    if (blackScreen || optionsPanelVisible) return;
     if (!isWatchPage() || isShortsPage() || openVideoId() !== videoId) return;
     if (commentsOpenedFor === videoId || isEngagementPanelVisible()) return;
     // No button (comments turned off, or none): nothing, and no message. Only a

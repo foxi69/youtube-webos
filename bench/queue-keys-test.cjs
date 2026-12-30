@@ -804,6 +804,12 @@ run(async () => {
   };
   {
     const env = await moving();
+    const hints = [env.hint()];
+    for (const key of [KEY.UP, KEY.DOWN, KEY.DOWN]) { await env.press(key); hints.push(env.hint()); }
+    t(n('how to move a video is said on the videos, not on Clear queue'), hints.join('|') === [HINT, '', HINT, HINT].join('|'), hints.join('|'));
+  }
+  {
+    const env = await moving();
     env.down();
     await wait(100);
     t(n('OK on a video of the list: nothing yet at the press'), env.shown() === '1a*,2b,3c' && env.tv.id === START, `${env.shown()} ${env.tv.id}`);

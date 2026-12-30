@@ -135,7 +135,7 @@ const written = () => [
       ['liveChatBackground', 'Faint: the video shows through behind the messages.'],
       ['shrinkVideoBesideMenus', 'The video gets smaller and plays on next to the comments and menus, not behind them.'],
       ['searchOverVideo', 'Yellow opens the search and the video plays on behind it. Yellow again returns to the video.'],
-      ['openCommentsAtEnd', 'Opens the comments when the video is over. With autoplay on, the next video starts once you close them.'],
+      ['openCommentsAtEnd', 'Opens the comments when the video is over. With autoplay on, the next video starts 5 seconds after you close them, unless you press a key.'],
       ['nextShortAtEnd', 'At the end of a Short the next one starts. After an hour without a key the Short repeats.'],
       ['removeLowMemoryStyle', 'Takes away the boxes YouTube puts behind titles and times to save memory.']
     ]

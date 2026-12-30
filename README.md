@@ -484,7 +484,7 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 | **Chat background** | *Solid, Faint*: with Faint the video shows through behind the messages. Paid messages keep their colours. | Solid |
 | **Shrink beside menus** | The video gets smaller and plays on next to the comments and menus, not behind them. | Off |
 | **Search over the video** | Yellow opens YouTube's search and the video plays on, darkened, behind it and its results. Yellow again returns to the video. Previews of the results stay off meanwhile, and SponsorBlock goes on skipping. | Off |
-| **Comments at the end** | Opens the comments when the video is over. With autoplay on, the next video starts once you close them. With videos in the queue the next one comes at once, without them. | Off |
+| **Comments at the end** | Opens the comments when the video is over. With autoplay on, the next video starts 5 seconds after you close them, unless you press a key in between. In a playlist and with videos in the queue the next one comes at once, without them. | Off |
 | **Next Short by itself** | At the end of a Short the next one starts. After an hour without a key the Short repeats. Needs Shorts shown. | Off |
 | **Remove black text boxes** | Takes away the boxes YouTube puts behind titles and times to save memory. | On |
 
