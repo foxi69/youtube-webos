@@ -318,6 +318,23 @@ run(async () => {
     t('...and the next video has its picture', untouched(env.parse(response())));
   }
   {
+    // Sound only pressed: a song that came as sound alone is not loaded again, only its page goes black. One loaded at 1.5x is, at 1x again.
+    const env = boot({ audioOnlyStream: true });
+    await wait(100);
+    let speed = 1;
+    env.win.foxtendedSpeed = { getSpeed: () => speed };
+    const song = () => { const r = track(); r.videoDetails.videoId = env.playing.id; return r; };
+    const presses = [];
+    const pressTwice = async () => { for (let i = 0; i < 2; i++) { await env.press(); presses.push(`${env.on()} ${env.loads.length}`); } };
+    env.parse(song());
+    await pressTwice();
+    speed = 1.5;
+    env.parse(song());
+    speed = 1;
+    await pressTwice();
+    t('Sound only on an album track that is sound alone already: not loaded again; on one with its picture: loaded', presses.join() === 'true 0,false 0,true 1,false 2', presses.join());
+  }
+  {
     // While one plays: the speed and the setting count as they are when a response comes.
     const env = boot({ audioOnlyStream: true });
     await wait(100);

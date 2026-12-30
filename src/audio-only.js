@@ -23,6 +23,9 @@ const CLASS = 'foxtended-audio-only';
 // The music video type of YouTube's own audio-only playback on TVs.
 const AUDIO_ONLY_TYPE = 'MUSIC_VIDEO_TYPE_ATV';
 
+// The album tracks that came as sound alone because YouTube hides their video.
+const hiddenTracks = new Set();
+
 // Asked for: the mode is on with Audio-Only Mode Streams Audio Only.
 let streaming = false;
 
@@ -71,6 +74,7 @@ export function makeAudioOnly(data) {
     const { videoId, musicVideoType } = response.videoDetails;
     // YouTube hides the video of an album track on its page. A preview is no such page.
     const hidden = musicVideoType === AUDIO_ONLY_TYPE && isWatchPage() && configRead('audioOnlyStream') && atNormalSpeed();
+    hiddenTracks[hidden ? 'add' : 'delete'](videoId);
     if (!hidden && !streamsAudioOnly()) continue;
     if (searchedFrom && videoId !== searchedFrom) continue;
     if (!isObject(response.playerConfig)) response.playerConfig = {};
@@ -120,9 +124,10 @@ export function toggleAudioOnly() {
   const before = streamsAudioOnly();
   streaming = on && !!configRead('audioOnlyStream');
   // No reload where the stream stays as it is (at speeds other than 1x the
-  // picture is only hidden). With no video to load again, the stream changes
-  // with the next one, and the notice says so.
-  const reloaded = streamsAudioOnly() === before || reloadCurrentVideo();
+  // picture is only hidden, and that of an album track never came). With no
+  // video to load again, the stream changes with the next one, and the notice
+  // says so.
+  const reloaded = streamsAudioOnly() === before || hiddenTracks.has(playerVideoId()) || reloadCurrentVideo();
   showNotification(`Sound only ${on ? 'on' : 'off'}${reloaded ? '' : ' from the next video'}`);
   return on;
 }
