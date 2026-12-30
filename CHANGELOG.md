@@ -36,7 +36,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + **Clock corner** (*Settings, Appearance*, *Top right* by default): the clock can stand in any of the four corners. At the bottom it goes away while the player's bar is up, and stands at the top while a live chat is on its side.
 + **When the video ends** (*Settings, Appearance*, off by default): beside the clock, for example "ends 21:10". It follows a pause, a jump and the speed. Not on live streams.
 + **Start the video over**, an action for the buttons (*Settings, Remote*): the video plays from its first second again, also while it is paused or at its end. A live stream starts from as far back as it goes.
-+ **Quick speed change** (*Settings, Player*, off by default, webOS 5 and newer): a new speed starts in the video that plays, which is not loaded again. The video is still loaded again where YouTube switches its quality with the speed, a 4K video above 1×, for example, which plays at 1080p there. If the TV does not take such a change, the video is loaded again and the app goes back to the old way until it is closed.
 + **Restart the app** (*Settings, App*), for the settings that apply from the next start, such as *Start page* and *Left menu*. Your account, your video queue and *Continue the last video* stay; a running sleep timer is off afterwards.
 
 ## Changed

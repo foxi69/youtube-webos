@@ -163,7 +163,6 @@ export function parseInitInfo(u8) {
     const view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     const p = trexBox.start + trexBox.headerSize + 4; // FullBox header
     trex = {
-      trackId: view.getUint32(p),
       defaultDuration: view.getUint32(p + 8),
       defaultSize: view.getUint32(p + 12),
       defaultFlags: view.getUint32(p + 16)
@@ -880,30 +879,9 @@ export function demuxClusters(u8, { timecodeScale, trackNumber }) {
   return { frames: validFrames, rest };
 }
 
-const SEGMENT_STARTS = ['styp', 'sidx', 'moof', 'ftyp', 'moov', 'emsg', 'prft'];
-
-/** Whether these bytes begin with a whole new piece of the stream, not in the middle of one. */
-export function startsSegment(u8, isMp4) {
-  if (isMp4) {
-    return u8.length >= 8 && SEGMENT_STARTS.includes(String.fromCharCode(u8[4], u8[5], u8[6], u8[7]));
-  }
-  // A cluster, or the header of a file.
-  return (u8[0] === 0x1f && u8[1] === 0x43 && u8[2] === 0xb6 && u8[3] === 0x75) ||
-    (u8[0] === 0x1a && u8[1] === 0x45 && u8[2] === 0xdf && u8[3] === 0xa3);
-}
-
-/** A copy of the init these bytes begin with, without what follows it; null when it is not whole. */
-export function onlyInit(u8, isMp4) {
-  const parts = isMp4 ? parseBoxes(u8, 0, u8.length) : levelOne(u8);
-  const needed = isMp4 ? [parts.find((b) => b.type === 'moov')]
-    : ['15 49 A9 66', '16 54 AE 6B'].map((id) => parts.find((e) => e.id === id));
-  if (needed.some((part) => !part || part.truncated)) return null;
-  return new Uint8Array(u8.subarray(0, Math.max(...needed.map((part) => part.end))));
-}
-
 // The audio the engine can stretch: AAC (mp4a) and Opus, the two codecs the
 // init parsers above read.
-export const STRETCHABLE_AUDIO_RE = /codecs="?(mp4a\.|opus)/i;
+const STRETCHABLE_AUDIO_RE = /codecs="?(mp4a\.|opus)/i;
 // Without WebCodecs (legacy-decoder.js): AAC LC only.
 export const LEGACY_STRETCHABLE_AUDIO_RE = /codecs="?mp4a\.40\.2"?(?:[;,\s]|$)/i;
 

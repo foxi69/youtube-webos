@@ -19,11 +19,11 @@ const NEEDS = [
   ['enableSponsorBlock', 'Turn on SponsorBlock first.', ['sbMode_sponsor', 'sbMode_highlight', 'sbWhitelistChannels', 'sbReportSkips']],
   ['enableDeArrow', 'Turn on DeArrow first.', ['dearrowShowBadge', 'dearrowCrowdTitles', 'dearrowCleanEmojis']],
   ['dearrowCrowdThumbnails', 'Turn on Better pictures first.', ['dearrowThumbnailFallback']],
-  ['enablePlaybackSpeed', 'Turn on the speed menu first.', ['rememberPlaybackSpeed', 'quickSpeedChange']],
+  ['enablePlaybackSpeed', 'Turn on the speed menu first.', ['rememberPlaybackSpeed']],
   ['enableOledCareMode', 'Turn on OLED care first.', ['videoShelfOpacity']]
 ];
 // The rows that need what webOS 3 has not (playback-speed.js).
-const SPEED = ['enablePlaybackSpeed', 'rememberPlaybackSpeed', 'quickSpeedChange'];
+const SPEED = ['enablePlaybackSpeed', 'rememberPlaybackSpeed'];
 // Never waiting for Ads or SponsorBlock, though they stand beside rows that do.
 const FREE = ['enableAdBlock', 'aiVideos', 'enableSponsorBlock', '@saved', '@segments', 'enableDeArrow'];
 // Kept by the app itself, with no row: marks and counters, the speed last picked, the emoji fix of old
@@ -58,7 +58,7 @@ run(async () => {
   const speed = SPEED.map((key) => setting(win, key));
   if (modern) t(n('it runs: the speed menu can be changed'), !speed[0].dead);
   else {
-    t(n('it does not: all three rows are greyed out and say so'), speed.every((s) => s.dead && s.text.indexOf('Not on this TV.') === 0),
+    t(n('it does not: both rows are greyed out and say so'), speed.every((s) => s.dead && s.text.indexOf('Not on this TV.') === 0),
       speed.map((s) => s.dead + ' ' + s.text).join(' | '));
     const values = speed.map((s) => s.value).join();
     for (const row of speed) row.click();

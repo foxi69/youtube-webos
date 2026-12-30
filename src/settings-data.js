@@ -16,7 +16,7 @@ import {
 import { titleFormatChoices } from './dearrow/index.js';
 import { canForceCodec } from './force-codec.js';
 import { GUIDE_FIT_SUPPORTED } from './guide-fit.js';
-import { speedRuns, quickSpeedRuns } from './playback-speed.js';
+import { speedRuns } from './playback-speed.js';
 import { startPages } from './sidebar.js';
 import { subtitleTranslateLanguages } from './subtitle-translate.js';
 import { tileSizeSupported } from './tile-size.js';
@@ -121,7 +121,6 @@ const written = () => [
       'Speed and seeking',
       ['enablePlaybackSpeed', 'Adds speeds from 0.25x to 2x to the player. Needs webOS 4 or newer.'],
       ['rememberPlaybackSpeed', 'Starts the app at the speed you last picked, not at 1x.'],
-      ['quickSpeedChange', 'A new speed starts without loading the video again. Needs webOS 5 or newer. Applies from the next video.'],
       ['seekStep', 'How far one press jumps while the controls are hidden.'],
       ['enableScrollSeek', "The Magic Remote's wheel moves the video when the seek bar is chosen."],
       'On the screen',
@@ -396,8 +395,7 @@ export function needOf(row) {
   if (key === 'clockDuringPlayback' && configRead(key) && isLow(configRead('clockCorner')) && configRead('clockHiddenInMenus')) return 'Turn off Not in the menus first.';
   if (key === 'clockHours' && configRead('clockMode') === 'off' && ['end', 'both'].indexOf(configRead('timeRemainingMode')) === -1) return 'Turn on the clock first, or Ends at under Player.';
   if ((key === 'enablePlaybackSpeed' || key === 'rememberPlaybackSpeed') && !speedRuns()) return 'Not on this TV.';
-  if (key === 'quickSpeedChange' && !quickSpeedRuns()) return 'Not on this TV.';
-  if ((key === 'rememberPlaybackSpeed' || key === 'quickSpeedChange') && !configRead('enablePlaybackSpeed')) return 'Turn on the speed menu first.';
+  if (key === 'rememberPlaybackSpeed' && !configRead('enablePlaybackSpeed')) return 'Turn on the speed menu first.';
   if (/^liveChat/.test(key) && configRead('hideLiveChat')) return 'Set Live chat to Shown first.';
   if (key === 'videoShelfOpacity' && !configRead('enableOledCareMode')) return 'Turn on OLED care first.';
   if (key === 'fixBlackPreviews' && configRead('enableOledCareMode')) return 'Always on with OLED care.';

@@ -1,10 +1,9 @@
 import { AudioEngine } from './speed/audio-engine.js';
 import { installMseHook, isSupportedSpeed, SUPPORTED_SPEEDS } from './speed/mse-hook.js';
-import { keepStretchableAudio, keepNonAv1Video, allowSpeedMenuOnSurround, STRETCHABLE_AUDIO_RE, LEGACY_STRETCHABLE_AUDIO_RE } from './speed/containers.js';
-import { getWebOSVersion, isLegacyWebOS } from './webos-utils.js';
+import { keepStretchableAudio, keepNonAv1Video, allowSpeedMenuOnSurround, LEGACY_STRETCHABLE_AUDIO_RE } from './speed/containers.js';
+import { isLegacyWebOS } from './webos-utils.js';
 import { legacyAudioCodecs } from './speed/legacy-decoder.js';
 import { watchPosition } from './speed/position-watch.js';
-import { watchChange } from './speed/in-place.js';
 import { captionsPicked, captionsToKeep, keepCaptions, noteReload, reloadPlace, moveReloadPlace, readQualityRecord, formatsCutAt, QUALITY_KEY, QUALITY_HEIGHTS, levelUpTo } from './speed/player-state.js';
 import { showNotification } from './notifications.js';
 import { configRead, configWrite, configAddChangeListener, forceQualityLines, forceQualityOn } from './config.js';
@@ -217,11 +216,6 @@ const NOTICE_SHOWN_MS = 250;
 
 export const RESUME_AFTER_PAGE_MS = 1000;
 
-// A change of speed with no reload takes this long at most.
-const QUICK_LIMIT_MS = 3000;
-// YouTube's player states in which there is one: playing, paused, buffering.
-const QUICK_STATES = [1, 2, 3];
-
 // Above this speed the video plays at 1080p at most: the TV cannot decode 2160p
 // fast enough.
 const CAP_ABOVE = 1;
@@ -290,13 +284,6 @@ function createSpeedController({
   let ownBefore = null;
   try { ownBefore = JSON.parse(win.localStorage.getItem(OWN_RANGE_KEY)); } catch { /* none known */ }
   let qualityPickVideoId = null;
-  // Quick speed change: the hook's changeSpeed (mse-hook.js), the change that runs, what
-  // ends the watch after the last one, and whether one has failed: from then on every
-  // change is a reload.
-  let changeSpeed = null;
-  let quickRun = null;
-  let stopQuickWatch = () => { };
-  let quickFailed = false;
 
   function isSupported() {
     return typeof win.AudioDecoder !== 'undefined' || !!codecs;
@@ -586,8 +573,6 @@ function createSpeedController({
     }
     // A live stream plays at 1x already: a reload would only rebuffer it.
     if (!force && isLive()) return;
-    if (!force && !isNext && changeQuickly(player, videoId, fromSpeed)) return;
-    endQuick();
     // At once, so that the old sound does not play on while the new MediaSource
     // is set up.
     releaseAudioSink();
@@ -614,7 +599,25 @@ function createSpeedController({
     } else {
       keptCaptions = { videoId, captions: captionsToKeep(player, videoId), landed: false, keyAt: userKeyAt() };
     }
-    setRangeForSpeed(player, videoId, fromSpeed);
+    qualityPickVideoId = viewerPick() ? videoId : null;
+    // A player that fails on the quality still gets the reload below, or the
+    // video would go on without sound.
+    try {
+      if (currentSpeed > CAP_ABOVE) {
+        const cap = capQuality();
+        setRange(player, cap);
+      } else if (fromSpeed > CAP_ABOVE) {
+        // A pick in YouTube's menu wins over Force Max Quality, whose level is the
+        // best within its limit.
+        const mode = configRead('forceQuality');
+        let levels = null;
+        try { levels = player.getAvailableQualityLevels(); } catch { /* none listed */ }
+        // None listed: the level named for the limit, so it still holds.
+        if (!Array.isArray(levels) || !levels.length) levels = Object.keys(QUALITY_HEIGHTS);
+        const quality = viewerPick() || (forceQualityOn(mode) ? levelUpTo(levels, forceQualityLines(mode)) : 'auto');
+        setRange(player, quality);
+      }
+    } catch { /* the reload goes on at the quality it has */ }
     // The player between two videos names none: no reload (as in isLive).
     if (!videoId) return;
     lastReloadAt = Date.now();
@@ -623,152 +626,19 @@ function createSpeedController({
     // YouTube's own menu is told the real speed once the reloaded video has
     // started. A player built again since the key is bound first.
     bindRate();
-    if (rateTimer !== null) win.clearTimeout(rateTimer);
-    rateTimer = win.setTimeout(() => {
-      rateTimer = null;
-      tellRate(player);
-    }, 2500);
-  }
-
-  function tellRate(player) {
     const setRate = player.__foxtendedOriginalSetPlaybackRate;
-    if (!setRate || typeof player.getPlaybackRate !== 'function') return;
-    try {
-      if (player.getPlaybackRate() !== currentSpeed) setRate.call(player, currentSpeed);
-    } catch {
-      // The menu only shows a stale value; playback itself is unaffected.
+    if (setRate && typeof player.getPlaybackRate === 'function') {
+      if (rateTimer !== null) win.clearTimeout(rateTimer);
+      rateTimer = win.setTimeout(() => {
+        rateTimer = null;
+        try {
+          if (player.getPlaybackRate() !== currentSpeed)
+            setRate.call(player, currentSpeed);
+        } catch {
+          // The menu only shows a stale value; playback itself is unaffected.
+        }
+      }, 2500);
     }
-  }
-
-  /** The quality to ask for at the speed set now, after `fromSpeed`; null when that is as it was. */
-  function rangeForSpeed(player, fromSpeed) {
-    if (currentSpeed > CAP_ABOVE) return capQuality();
-    if (fromSpeed <= CAP_ABOVE) return null;
-    // A pick in YouTube's menu wins over Force Max Quality, whose level is the
-    // best within its limit.
-    const mode = configRead('forceQuality');
-    let levels = levelsOf(player);
-    // None listed: the level named for the limit, so it still holds.
-    if (!levels.length) levels = Object.keys(QUALITY_HEIGHTS);
-    return viewerPick() || (forceQualityOn(mode) ? levelUpTo(levels, forceQualityLines(mode)) : 'auto');
-  }
-
-  function levelsOf(player) {
-    try {
-      const levels = player.getAvailableQualityLevels();
-      return Array.isArray(levels) ? levels : [];
-    } catch {
-      return [];
-    }
-  }
-
-  function setRangeForSpeed(player, videoId, fromSpeed) {
-    qualityPickVideoId = viewerPick() ? videoId : null;
-    // A player that fails on the quality still gets the new speed, or the
-    // video would go on without sound.
-    try {
-      const level = rangeForSpeed(player, fromSpeed);
-      if (level) setRange(player, level);
-    } catch { /* it goes on at the quality it has */ }
-  }
-
-  /**
-   * Whether the video plays at the quality it is to have at the speed set now.
-   * For another one YouTube loads the video again itself.
-   */
-  function qualityStays(player, fromSpeed) {
-    if ((currentSpeed > CAP_ABOVE) === (fromSpeed > CAP_ABOVE)) return true;
-    const wanted = rangeForSpeed(player, fromSpeed);
-    const height = wanted === 'auto' ? Infinity : QUALITY_HEIGHTS[wanted];
-    // The best the video has up to that.
-    const best = Math.max(0, ...levelsOf(player).map((level) => QUALITY_HEIGHTS[level] || 0).filter((h) => h <= height));
-    return best > 0 && QUALITY_HEIGHTS[player.getPlaybackQuality()] === best;
-  }
-
-  /**
-   * Changes the speed of the video in the stream that plays (mse-hook.js).
-   * False when it takes a reload. When the change fails, the video is loaded
-   * again at the speed set.
-   */
-  function changeQuickly(player, videoId, fromSpeed) {
-    if (!changeSpeed || quickFailed || !videoId || !onPlaybackPage()) return false;
-    // Its end sees to the speed set by then.
-    if (quickRun) return true;
-    // The reload before has still to put the video where it was.
-    if (keptCaptions && !keptCaptions.landed && keptCaptions.videoId === videoId) return false;
-    // At 1x Audio-Only Mode has the sound alone (audio-only.js), and that is another stream.
-    if (currentSpeed === 1 && configRead('audioOnlyStream') && win.document.documentElement.classList.contains('foxtended-audio-only')) return false;
-    const video = win.document.querySelector('video');
-    try {
-      if (!video || QUICK_STATES.indexOf(player.getPlayerState()) === -1 || !qualityStays(player, fromSpeed)) return false;
-    } catch {
-      return false;
-    }
-    const speed = currentSpeed;
-    const change = changeSpeed(video, speed, (at) => player.seekTo(at, true));
-    if (!change) return false;
-    stopQuickWatch();
-    releaseAudioSink();
-    const run = { change, speed, timer: null };
-    quickRun = run;
-    if ((speed > CAP_ABOVE) !== (fromSpeed > CAP_ABOVE)) setRangeForSpeed(player, videoId, fromSpeed);
-    // Another video, or this one loaded again: it has the speed set now from its start.
-    const left = () => { if (!pending) leaveNextVideo(player, speed); };
-    const failed = (e) => {
-      if (quickRun !== run) return;
-      if (!e.gone) {
-        quickLost(video, e);
-        return;
-      }
-      endQuick();
-      left();
-    };
-    run.timer = win.setTimeout(() => failed(new Error('it took too long')), QUICK_LIMIT_MS);
-    change.then(() => {
-      if (quickRun !== run) return;
-      win.clearTimeout(run.timer);
-      quickRun = null;
-      if (idOn(player) !== videoId) {
-        left();
-        return;
-      }
-      bindRate();
-      tellRate(player);
-      if (currentSpeed !== speed) {
-        // Set while the change ran, by a key whose wait is over.
-        if (!pending) applyReload({ videoId, position: position(player), fromSpeed: speed });
-        return;
-      }
-      stopQuickWatch = watchChange(win, video, () => {
-        if (idOn(player) === videoId) quickLost(video, new Error('the video stands'));
-      });
-      if (speed > CAP_ABOVE) watchCap(player, videoId);
-    }, failed);
-    return true;
-  }
-
-  function endQuick() {
-    stopQuickWatch();
-    if (!quickRun) return;
-    win.clearTimeout(quickRun.timer);
-    quickRun.change.giveUp();
-    quickRun = null;
-  }
-
-  /** The video in `video` does not go on after a change: loaded again, and so is every later one. */
-  function quickLost(video, e) {
-    console.warn('[PlaybackSpeed] No change without a reload any more:', e);
-    quickFailed = true;
-    // The quality was asked for at the speed of that change.
-    const fromSpeed = quickRun ? quickRun.speed : currentSpeed;
-    endQuick();
-    if (win.document.querySelector('video') !== video) return;
-    if (pending) {
-      pending.force = true;
-      return;
-    }
-    const player = getPlayer();
-    if (player) applyReload({ videoId: idOn(player), position: position(player), fromSpeed, force: true });
   }
 
   /** Where a load of the video goes on from, with the time the player says. */
@@ -795,7 +665,6 @@ function createSpeedController({
     }
     if (!videoId || !(at >= 0)) return false;
     at = placeOf(videoId, at);
-    endQuick();
     releaseAudioSink();
     stopCaptions();
     // A reload of this video that has not played yet keeps the subtitles it
@@ -916,11 +785,6 @@ function createSpeedController({
     }
     if (videoId === nextCappedVideoId) return;
     nextCappedVideoId = videoId;
-    watchCap(player, videoId);
-  }
-
-  /** Keeps the video that plays at the cap for a while. */
-  function watchCap(player, videoId) {
     if (stopPositionWatch) stopPositionWatch();
     watchedVideoId = videoId;
     // No position to restore (null): a seek as the video starts is the viewer's
@@ -1089,7 +953,6 @@ function createSpeedController({
     }
     stopCaptions();
     stopCaptions = () => { };
-    endQuick();
   }
 
   function createAudioSink({ speed, element }) {
@@ -1111,8 +974,6 @@ function createSpeedController({
   }
 
   return {
-    changesWith: (fn) => { changeSpeed = fn; },
-    quickLost,
     activeEngine: () => (activeSink ? activeSink.engine : null),
     lastReloadAt: () => lastReloadAt,
     isSupported,
@@ -1153,11 +1014,6 @@ let speedInstance = null;
 /** Whether this TV can change the speed: not on webOS 3 (legacyAudioCodecs). */
 export function speedRuns() {
   return !!speedInstance;
-}
-
-/** Whether it can do so with no reload: not on webOS 4 (canChange in installSpeedFeature). */
-export function quickSpeedRuns() {
-  return speedRuns() && getWebOSVersion() > 4;
 }
 
 /** Whether the speed caps quality at 1080p now (Force Max Quality then waits). */
@@ -1230,8 +1086,6 @@ export function installSpeedFeature(win, { notify, configRead: cfgRead, getPlaye
     // there counts as the viewer's.
     keyPressedBetween: (from, to) => droppedKeyAt > from || keyTimes.some((at) => at > from && at <= to)
   });
-  const isOn = () => cfgRead('enablePlaybackSpeed') !== false;
-  const stretchable = codecs ? LEGACY_STRETCHABLE_AUDIO_RE : STRETCHABLE_AUDIO_RE;
   const mseHook = installMseHook(win, {
     getSpeed: ctrl.getSpeed,
     createAudioSink: ctrl.createAudioSink,
@@ -1239,20 +1093,15 @@ export function installSpeedFeature(win, { notify, configRead: cfgRead, getPlaye
     onError: ctrl.onError,
     onNativeAudio: ctrl.releaseAudioSink,
     // The next video may have its own engine by then: that one stays.
-    onSinkClosed: (engine) => { if (ctrl.activeEngine() === engine) ctrl.releaseAudioSink(); },
-    // Not on webOS 4: its buffer limit (hooks/buffer-limit.js) updates the SourceBuffers too.
-    canChange: () => cfgRead('quickSpeedChange') === true && isOn() && getWebOSVersion() > 4,
-    refuses: (audioType, videoType, speed) => (speed !== 1 && !stretchable.test(audioType)) ||
-      (speed > 1 && isLegacyWebOS() && /av01/i.test(videoType)),
-    onChangeLost: ctrl.quickLost
+    onSinkClosed: (engine) => { if (ctrl.activeEngine() === engine) ctrl.releaseAudioSink(); }
   });
-  ctrl.changesWith(mseHook.changeSpeed);
 
+  const isOn = () => cfgRead('enablePlaybackSpeed') !== false;
   const restoreMenu = enableNativeSpeedMenu(win, isOn);
   const restoreSurround = allowSpeedMenuOnSurround(win, isOn);
   const restoreRateHook = hookRateAssignments(win, ctrl);
   const restoreButton = installSpeedButtonPatch(win, isOn);
-  const restoreAudioOffer = installAudioOfferFilter(win, ctrl.getSpeed, stretchable, isLegacyWebOS());
+  const restoreAudioOffer = installAudioOfferFilter(win, ctrl.getSpeed, codecs ? LEGACY_STRETCHABLE_AUDIO_RE : undefined, isLegacyWebOS());
   // Looked for once a second only until YouTube's player is there. One built again is met as it
   // plays, at a key or click, or at a reload.
   let bindTimer = null;
