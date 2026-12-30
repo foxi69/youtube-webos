@@ -111,11 +111,16 @@ export function isLiveGame(item) {
   return !!tile && tile.contentType === 'TILE_CONTENT_TYPE_CHANNEL' && tile.style === 'TILE_STYLE_YTLR_GAME' && !!textOf(channelText(item));
 }
 
-/** The two parts of what a long-press menu says over its entries: "Name • @handle", where the name can hold a bullet too. */
-function menuChannel(item) {
+/** What opens an item's long-press menu, with the menu in it. */
+function menuOf(item) {
   const command = item.tileRenderer ? item.tileRenderer.onLongPressCommand
     : item.lockupViewModel?.rendererContext?.commandContext?.onLongPress?.innertubeCommand;
-  const match = /^(.+)\s•\s(@\S+)$/.exec(textOf(command?.showMenuCommand?.subtitle) || '');
+  return command?.showMenuCommand;
+}
+
+/** The two parts of what a long-press menu says over its entries: "Name • @handle", where the name can hold a bullet too. */
+function menuChannel(item) {
+  const match = /^(.+)\s•\s(@\S+)$/.exec(textOf(menuOf(item)?.subtitle) || '');
   return { name: match && match[1], handle: match && match[2] };
 }
 
@@ -446,11 +451,16 @@ export function isMixItem(item) {
   return !!(item.radioRenderer || item.compactRadioRenderer || item.gridRadioRenderer);
 }
 
-/** Whether an item is a film to buy or rent: it opens the film's own page, where a free one plays. */
+// The channel all of YouTube's free films are on. One to buy or rent has a channel of its own.
+const FREE_FILMS = 'UCuVPpxrm2VAgpH3Ktln4HXg';
+
+/** Whether an item is a film to buy or rent: it opens the film's own page, and its menu does not lead to the free ones' channel. */
 export function isFilmToBuy(item) {
   const command = item.tileRenderer ? item.tileRenderer.onSelectCommand
     : item.lockupViewModel?.rendererContext?.commandContext?.onTap?.innertubeCommand;
-  return /^MV/.test(command?.browseEndpoint?.browseId);
+  if (!/^MV/.test(command?.browseEndpoint?.browseId)) return false;
+  const entries = menuOf(item)?.menu?.menuRenderer?.items;
+  return !entries?.some((entry) => entry?.menuNavigationItemRenderer?.navigationEndpoint?.browseEndpoint?.browseId === FREE_FILMS);
 }
 
 /**

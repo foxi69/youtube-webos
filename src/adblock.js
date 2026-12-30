@@ -1134,7 +1134,7 @@ function applySchemaFilters(data, responseType, config) {
           filterItemsOptimized(content?.gridRenderer?.items, config);
           // A playlist's page: rewritten, never filtered.
           const columns = content?.twoColumnRenderer;
-          decoratePlaylistRows(columns?.rightColumn?.playlistVideoListRenderer, config, true);
+          decoratePlaylistRows(columns?.rightColumn?.playlistVideoListRenderer, config, columns);
           if (columns && config.enableLegacyEmojiFix) findAndProcessText(columns, 20);
         }
       }
@@ -1274,25 +1274,46 @@ function filterContinuation(data, config) {
   if (walksAfter && data.continuationContents) findAndProcessText(data.continuationContents, 20);
 }
 
-function decoratePlaylistRows(list, config, isFirstPart) {
+function decoratePlaylistRows(list, config, page) {
   if (!config.decorateItems || !Array.isArray(list?.contents)) return;
-  const begins = config.playlistNumbers ? placeOfPart(list, isFirstPart) : NaN;
+  const begins = config.playlistNumbers ? placeOfPart(list, page) : NaN;
   for (let i = 0; i < list.contents.length; i++) {
     if (config.playlistNumbers) addNumber(list.contents[i], begins + i);
     decorateItem(list.contents[i], config);
   }
 }
 
-// Playlist -> the place its next part begins at. The last part does not say its own.
-const nextPartAt = new Map();
+// Playlist -> { starts, count }: the places its parts seen so far begin at, and how many videos it has.
+const partsOf = new Map();
 
-/** The place in its playlist, from 0, a part of the page begins at. NaN where nothing says it. */
-function placeOfPart(list, isFirstPart) {
+/**
+ * The place in its playlist, from 0, a part begins at; the first one comes with its `page`. NaN where
+ * nothing says it, and where videos are missing from the part: YouTube leaves out removed and private
+ * ones without a word, and only the place the next part begins at counts them.
+ */
+function placeOfPart(list, page) {
+  if (page) partsOf.set(list.playlistId, { starts: [0], count: videoCount(page) });
+  const { starts, count } = partsOf.get(list.playlistId) || { starts: [] };
   const token = list.continuations?.[0]?.nextContinuationData?.continuation;
-  const next = placeInToken(token);
-  const begins = isFirstPart ? 0 : token ? next - list.contents.length : nextPartAt.get(list.playlistId);
-  if (token) nextPartAt.set(list.playlistId, next);
-  return begins;
+  const last = starts[starts.length - 1];
+  const end = token ? placeInToken(token) : count;
+  if (token) starts.push(end);
+  if (!(end >= 0)) return page || !token ? last : NaN;
+  const begins = end - list.contents.length;
+  return starts.indexOf(begins) === -1 ? NaN : begins;
+}
+
+/** How many videos the head of a playlist's page says it has: in any language a number that stands alone. NaN without one. */
+function videoCount(page) {
+  let count = NaN;
+  page.leftColumn?.entityMetadataRenderer?.bylines?.forEach((line) => {
+    line?.lineRenderer?.items?.forEach((item) => {
+      item?.lineItemRenderer?.text?.runs?.forEach((run) => {
+        if (/^\d[\d.,\s]*$/.test(run?.text)) count = Number(run.text.replace(/\D/g, ''));
+      });
+    });
+  });
+  return count;
 }
 
 /**
@@ -1714,7 +1735,7 @@ function dropsByFeedFilters(item, config) {
     if (channel && ((config.blockedChannels && config.blockedChannels.indexOf(channel) !== -1) || containsAny(channel, config.blockedNameWords)) &&
       !isSameChannel(ownChannelHere, channel, itemHandle(item))) return true;
   }
-  if (config.minLengthSeconds || config.maxLengthSeconds) {
+  if ((config.minLengthSeconds || config.maxLengthSeconds) && !inPlaylistHere) {
     const seconds = itemDurationSeconds(item);
     if (seconds !== null && (seconds < config.minLengthSeconds || (config.maxLengthSeconds && seconds > config.maxLengthSeconds))) return true;
   }
@@ -1770,8 +1791,8 @@ function isPlaylistRow(entry, playlistId) {
 }
 
 /**
- * The age, repeat, watched and channel filters leave the row of the playlist
- * being played whole. A Mix is YouTube's own pick: a blocked channel goes from
+ * The length, age, repeat, watched and channel filters leave the row of the
+ * playlist being played whole. A Mix is YouTube's own pick: a blocked channel goes from
  * its row.
  */
 function leavePlaylistWhole() {

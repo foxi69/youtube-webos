@@ -352,24 +352,29 @@ run(async () => {
 
   // ---- Films to buy ----
   {
-    // A film to buy or rent opens the film's own page, a free one plays; both have the same kind of badge.
-    const film = (id, badge, command) => {
-      const item = tile(id, { duration: '2:01:00' });
+    // A film to buy or rent opens the film's own page. A free one plays, or opens such a page too: its menu then
+    // leads to the channel of YouTube's free films. All have the same kind of badge.
+    const FREE = 'UCuVPpxrm2VAgpH3Ktln4HXg', SHOP = 'UCsome-film-of-its-own';
+    const toChannel = (id) => ({ showMenuCommand: { menu: { menuRenderer: { items: [null, { menuServiceItemRenderer: {} }, { menuNavigationItemRenderer: { navigationEndpoint: { browseEndpoint: { browseId: id } } } }] } } } });
+    const film = (id, badge, command, channel) => {
+      const item = tile(id, Object.assign({ duration: '2:01:00' }, channel && { longPress: toChannel(channel) }));
       Object.assign(item.tileRenderer, { contentType: 'TILE_CONTENT_TYPE_VIDEO', onSelectCommand: command });
       item.tileRenderer.metadata.tileMetadataRenderer.lines.push({ lineRenderer: { items: [{ lineItemRenderer: { badge: { metadataBadgeRenderer: { style: 'BADGE_STYLE_TYPE_YPC', label: badge } } } }] } });
       return item;
     };
-    const asLockup = (id, command) => {
+    const asLockup = (id, command, channel) => {
       const item = lockup(id);
       item.lockupViewModel.contentType = 'LOCKUP_CONTENT_TYPE_MOVIE';
       item.lockupViewModel.rendererContext.commandContext.onTap.innertubeCommand = command;
+      if (channel) item.lockupViewModel.rendererContext.commandContext.onLongPress = { innertubeCommand: toChannel(channel) };
       return item;
     };
-    const films = () => [film('buyorrent__', 'Buy or rent', { browseEndpoint: { browseId: 'MVbuyorrent__' } }), film('freewithads', 'Free with ads', { watchEndpoint: { videoId: 'freewithads' } }),
-      asLockup('lockupbuy__', { browseEndpoint: { browseId: 'MVlockupbuy__' } }), asLockup('lockupfree_', { watchEndpoint: { videoId: 'lockupfree_' } }),
+    const page = (id) => ({ browseEndpoint: { browseId: 'MV' + id } });
+    const films = () => [film('buyorrent__', 'Buy or rent', page('buyorrent__')), film('shopchannel', 'Buy or rent', page('shopchannel'), SHOP), film('freepage___', 'Free with ads', page('freepage___'), FREE), film('freewithads', 'Free with ads', { watchEndpoint: { videoId: 'freewithads' } }),
+      asLockup('lockupbuy__', page('lockupbuy__'), SHOP), asLockup('lockuppage_', page('lockuppage_'), FREE), asLockup('lockupfree_', { watchEndpoint: { videoId: 'lockupfree_' } }),
       film('achannel___', 'Try now', { browseEndpoint: { browseId: 'UCsome-channel' } }), film('nocommand__', 'Buy', undefined), tile('video______')];
     const ALL = films().map((i) => (i.tileRenderer || i.lockupViewModel).contentId).join();
-    const LEFT = 'freewithads,lockupfree_,achannel___,nocommand__,video______';
+    const LEFT = 'freepage___,freewithads,lockuppage_,lockupfree_,achannel___,nocommand__,video______';
     const { win, errors, parse } = boot({ removeFilmsToBuy: true });
     let got = [undefined, 'FEwhat_to_watch', 'FEtopics_movies', 'UCsome-channel'].map((named) => ids(parse(browse(films(), named))));
     t('Films to buy on Hidden: what opens a film\'s own page goes, a free film, a channel and a video stay', got.every((x) => x === LEFT), got.join(' // '));
@@ -384,7 +389,7 @@ run(async () => {
     got = [more()];
     win.location.hash = '#/browse?c=FEstorefront';
     got.push(more());
-    t('...the store\'s further films stay by its address, elsewhere they go', got.join() === '5,7', got.join());
+    t('...the store\'s further films stay by its address, elsewhere they go', got.join() === '7,10', got.join());
     t('Films to buy: no page errors', errors.length === 0, errors.join(' | '));
   }
 
@@ -535,7 +540,7 @@ run(async () => {
     // A series has a channel's header with its own title in it, a game's page a channel's id.
     got = ids(parse(page('VLPLseries', NAME, list('__serie')))) + ' ' + ids(parse(page('UCgame-with-the-same-name', NAME, list('__game_'), 'tvSurfaceHeaderRenderer')));
     t('...a playlist\'s page stays whole, whoever is in it, as in YouTube\'s other layout of one; a game\'s page with the channel\'s name does not',
-      got === 'own__serie,other__serie,good__serie,short__serie good__game_', got);
+      got === 'own__serie,other__serie,good__serie,brief__serie,short__serie good__game_', got);
     got = ids(parse(page('MPSPPLof-that-name', NAME, list('__noch_'))));
     t('...nor does one that is no channel\'s, with a channel\'s header, as a series has', got === 'good__noch_', got);
     got = inRow(parse(row(SPAM, '__again')));
@@ -750,6 +755,17 @@ run(async () => {
       const left = seen.contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents;
       t('Hide Watched Videos keeps the row of the playlist being played whole',
         left.length === 2 && row(seen, 0) === 'listseen___,listseen2__' && row(seen, 1) === 'recopen____', left.length + ' rows: ' + row(seen, 0));
+    }
+    {
+      // The lengths: one the viewer put into the playlist stays there.
+      const r = next('panel');
+      const rows = r.contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents;
+      const three = (tag, of = (item) => item) => [of(tile('short' + tag, { duration: '0:40' })), of(tile('right' + tag, { duration: '10:00' })), of(tile('lengthy' + tag, { duration: '3:00:00' }))];
+      rows[0].shelfRenderer.content.horizontalListRenderer.items = three('list', inList);
+      rows[1].shelfRenderer.content.horizontalListRenderer.items = three('rec');
+      const left = boot({ minVideoLength: '1', maxVideoLength: '60' }).parse(r);
+      t('Shorter than and Longer than keep the row of the playlist being played whole',
+        row(left, 0) === 'shortlist,rightlist,lengthylist' && row(left, 1) === 'rightrec', row(left, 0) + ' | ' + row(left, 1));
     }
     {
       // Blocked channels: the playlist's page keeps a blocked channel's videos, and so does its row.
@@ -1559,9 +1575,11 @@ run(async () => {
       return encodeURIComponent(b64('\xe2\xa9\x85\xb2\x02\x5c\x12' + String.fromCharCode(id.length + 2) + 'VL' + id + '\x1a\x34' + encodeURIComponent(b64(inner))));
     };
     const list = (items, next, id = 'PLlong') => Object.assign({ contents: items, playlistId: id }, next && { continuations: [{ nextContinuationData: { continuation: typeof next === 'number' ? token(next, id) : next } }] });
-    const page = (items, next, id = 'PLlong') => ({
+    // The head of the page: the owner, the number of videos (in some languages behind a word), the views.
+    const head = (count) => (count === undefined ? {} : { entityMetadataRenderer: { bylines: [{ lineRenderer: { items: [{ badge: {} }, { text: { runs: [{ text: '2000' }] } }, { text: { runs: count } }, { text: { runs: [{ text: '99 views' }] } }, { text: { simpleText: '99' } }].map((x) => ({ lineItemRenderer: x })) } }] } });
+    const page = (items, next, id = 'PLlong', count = undefined) => ({
       responseContext: browse([], 'VL' + id).responseContext,
-      contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { twoColumnRenderer: { leftColumn: {}, rightColumn: { playlistVideoListRenderer: list(items, next, id) } } } } } } }
+      contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { twoColumnRenderer: { leftColumn: head(count), rightColumn: { playlistVideoListRenderer: list(items, next, id) } } } } } } }
     });
     const part = (items, next, id = 'PLlong') => ({ responseContext: browse([], 'VL' + id).responseContext, continuationContents: { playlistVideoListContinuation: list(items, next, id) } });
     const itemsIn = (r) => (r.contents ? r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.twoColumnRenderer.rightColumn.playlistVideoListRenderer : r.continuationContents.playlistVideoListContinuation).contents;
@@ -1575,14 +1593,25 @@ run(async () => {
 
     let got = [page(three('a'), 3), part(three('b'), 6), part(three('b'), 6), part(three('c').slice(1))].map(seen).join(' | ');
     t('Numbers in playlists: a playlist\'s first part starts at 1, a later one where its own token says, whenever it comes; the last one where the part before it said', got === '1 2 3 | 4 5 6 | 4 5 6 | 7 8', got);
-    got = [part(three('d'), 1503), part(three('e'), undefined, 'PLother'), part(three('e'))].map(seen).join(' | ');
-    t('...far down a long list too; the last part of another playlist, whose place nothing says, gets none', got === '1501 1502 1503 | - - - | 1504 1505 1506', got);
+    const long = Array.from({ length: 1500 }, (_, i) => tile('long' + i));
+    got = [page(long, 1500), part(three('d'), 1503), part(three('e'), undefined, 'PLother'), part(three('e'))].map(seen).map((x) => x.split(' ').slice(-3).join(' ')).join(' | ');
+    t('...far down a long list too; the last part of another playlist, whose place nothing says, gets none', got === '1498 1499 1500 | 1501 1502 1503 | - - - | 1504 1505 1506', got);
+    // YouTube leaves out removed and private videos, and does not say which: the next part's token is further on than the videos of this one.
+    got = [page(three('p'), 5), part(three('q'), 8), part(three('r'), 12), part(three('s'), 15), part(three('q'), 8), part(three('r'), 12)].map(seen).join(' | ');
+    t('...a part with videos missing gets none, the whole ones around it theirs, also when they come again', got === '- - - | 6 7 8 | - - - | 13 14 15 | 6 7 8 | - - -', got);
+    // The last part, or the only one, by the number of videos on the page.
+    const videos = (n) => [{ text: n }, { text: ' videos' }];
+    got = [page(three('u'), 3, 'PLlong', videos('5')), part(three('v').slice(1)), page(three('u'), 3, 'PLlong', videos('6')), part(three('v').slice(1)), page(three('w'), undefined, 'PLlong', videos('3')),
+      page(three('w'), undefined, 'PLlong', [{ text: 'videos: ' }, { text: '4' }])].map(seen).join(' | ');
+    t('...the last part by the number of videos the page tells', got === '1 2 3 | 4 5 | 1 2 3 | - - | 1 2 3 | - - -', got);
+    got = [page(long, 1500, 'PLlong', videos('1.503')), part(three('x')), page(long, 1500, 'PLlong', videos('1\u202f504')), part(three('x'))].map(seen).map((x) => x.split(' ').slice(-3).join(' ')).join(' | ');
+    t('...in the ways a language writes it', got === '1498 1499 1500 | 1501 1502 1503 | 1498 1499 1500 | - - -', got);
     got = [page(three('f'), 'CAES'), part(three('g'), '4qmFsgJ%zz'), part(three('h'))].map(seen).join(' | ');
     t('...a token that does not say it: no numbers after the first part, rather than wrong ones', got === '1 2 3 | - - - | - - -', got);
     // A chart's videos have their place in their menu, whatever the part says.
     const charted = (id, index) => tile(id, { style: 'TILE_STYLE_YTLR_VERTICAL_LIST', longPress: { showMenuCommand: { menu: { menuRenderer: { items: [{ menuNavigationItemRenderer: { navigationEndpoint: { watchEndpoint: { videoId: id, index } } } }] } } } } });
-    got = seen(part([charted('chart1_____', 40), charted('chart2_____', 42)], 15));
-    t('...a place the video itself names counts first', got === '41 43', got);
+    got = [page(three('k'), 3), part([charted('chart1_____', 40), tile('chart2_____'), charted('chart3_____', 42)], 6)].map(seen).join(' | ');
+    t('...a place the video itself names counts first', got === '1 2 3 | 41 5 43', got);
 
     // What the tile says is as it came, and the number is not put on twice.
     const plain = itemsIn(boot({}).parse(page(three('i'), 3)));

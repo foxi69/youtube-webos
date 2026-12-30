@@ -54,7 +54,7 @@ const written = () => [
       ['blockedChannels', "Videos of these channels are taken out everywhere but on the channel's own page and in playlists."],
       ['blockedKeywords', 'Takes out videos with one of these words in the title.'],
       ['blockedWordsInNames', 'The words above also take out videos of a channel with one of them in its name, and rows of Home with one in their name.'],
-      ['hiddenRows', 'Rows with one of these names are taken out of Home and its topics, such as Gaming. With More in the long-press menu on, "Hide row" there adds one.']
+      ['hiddenRows', 'Rows with one of these names are taken out of Home and its topics, such as Gaming. With More in the long-press menu on, "Hide row" on the first videos of a row adds it.']
     ]
   },
   {
@@ -70,7 +70,7 @@ const written = () => [
       ['thumbnailTextSize', 'Full size keeps the titles as big as at 100%.'],
       ['keepFocusedRowSize', 'YouTube draws the chosen row bigger on Home. This keeps it like the others.'],
       ['scrollLongTitles', 'A title that is cut off scrolls after 2 seconds on it.'],
-      ['playlistNumbers', 'Each video of a playlist shows its place in the list.'],
+      ['playlistNumbers', 'Each video of a playlist shows its place in the list. Not where removed or private videos are missing.'],
       ['dearrowUntranslatedTitles', 'Shows titles as the uploader wrote them, not translated into your language.'],
       'Previews',
       ['videoPreviews', 'What plays when you stop on a video in the feed.'],

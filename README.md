@@ -338,7 +338,7 @@ Japanese, Korean, Persian, Urdu and the languages of India among them. Where the
 blocked without typing: with *Block this video's channel* in the list while one plays, or with "Block channel" in the long-press menu (*More in
 the long-press menu*).
 
-**Rows on Home** needs the whole name of the row, as YouTube shows it. "Hide row" in the long-press menu of a video in the row adds it for you.
+**Rows on Home** needs the whole name of the row, as YouTube shows it. "Hide row" in the long-press menu of the first videos of a row adds it for you.
 A row without a name cannot be hidden, and a row YouTube gives another name comes back. For a row whose name changes, add the part that stays
 the same to **Words in the title** and turn on **Words in names too**.
 
@@ -364,7 +364,7 @@ library, playlists and search alone.
 | **Text under them** | Full size keeps the titles as big as at 100%. Needs a smaller Thumbnail size. *With the thumbnail, Full size* webOS 6 and newer | With the thumbnail |
 | **Keep the chosen row's size** | YouTube draws the chosen row bigger on Home. This keeps it like the others. | Off |
 | **Scroll long titles** | A title that is cut off scrolls after 2 seconds on it. | Off |
-| **Numbers in playlists** | Each video of a playlist shows its place in the list. | Off |
+| **Numbers in playlists** | Each video of a playlist shows its place in the list. A part of the page from which removed or private videos are missing has no numbers. | Off |
 | **Original titles** | Shows titles as the uploader wrote them, not translated into your language. | Off |
 | **Video previews** | What plays when you stop on a video in the feed. *As in YouTube, Off, Without sound, With sound* | As in YouTube |
 | **Carry the preview on** | OK on a playing preview goes on with it full screen, without loading again. | Off |
