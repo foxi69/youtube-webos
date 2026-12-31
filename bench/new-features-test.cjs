@@ -615,6 +615,13 @@ reporter.run(async () => {
     h.win.close();
   }
   {
+    const h = boot({});
+    await wait(300);
+    const row = setting(h.win, 'audioOnlyStream');
+    t('[settings] Sound only says what happens to the picture', row.value === 'Picture hidden' && row.step() === 'Picture not downloaded', row.value);
+    h.win.close();
+  }
+  {
     const h = boot({ enableAdBlock: true, aiVideos: 'show' });
     await wait(300);
     const row = setting(h.win, 'aiVideos');

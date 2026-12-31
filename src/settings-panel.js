@@ -96,7 +96,7 @@ const isRow = (row) => typeof row !== 'string';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * @param {{ close: () => void, videoChannel: () => string, logo: () => string, menuKey: () => string, repeats: () => boolean }} app
+ * @param {{ close: () => void, videoChannel: () => string, jointName: () => string, logo: () => string, menuKey: () => string, repeats: () => boolean }} app
  * @returns the screen's element, with show(), toDefault() and roll(evt) for ui.js.
  */
 export function createSettingsPanel(app) {
@@ -248,7 +248,7 @@ export function createSettingsPanel(app) {
       const known = new Set(names || []);
       names = (names || []).concat(configRead(key).filter((name) => !known.has(name)));
       const channel = key === 'blockedChannels' ? app.videoChannel() : '';
-      return [{ box: true }].concat(channel && lineOf(channel) === undefined ? [{ channel, text: 'Block this video\'s channel: ' + channel }] : [],
+      return [{ box: true }].concat(channel && lineOf(channel) === undefined ? [{ channel, joint: app.jointName(), text: 'Block this video\'s channel: ' + channel }] : [],
         names.map((name, index) => {
           const out = !listed.has(name);
           return { text: String(name), index, out, note: out ? 'Taken out' : '' };
@@ -318,7 +318,12 @@ export function createSettingsPanel(app) {
     if (option.box) {
       if (tvTypes || typed()) addName(key);
       else openKeys();
-    } else if (option.channel) { blockChannel(option.channel); optAt = 0; } else if ('index' in option) turn(key, names[option.index]);
+    } else if (option.channel) {
+      // A joint video's other tiles bear all its channels' names as one.
+      if (option.joint) blockChannel(option.joint);
+      blockChannel(option.channel);
+      optAt = 0;
+    } else if ('index' in option) turn(key, names[option.index]);
     else if (key === 'subscriptionsFilters') {
       const own = Object.assign({}, configRead(key), { [option.id]: option.shown });
       if (option.own) delete own[option.id]; // as elsewhere again

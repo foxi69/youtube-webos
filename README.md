@@ -255,7 +255,7 @@ Every colour button and number key, and P+, P-, Stop, Info, List and Guide, can 
   an account it is YouTube's page to sign in), **Continue the last video** (the one you left last before its end, from where you left it and with its playlist,
   also after the app was closed; while a video is open it is the one before. A live stream opens live, and Shorts do not count)
 - **App:** Open settings, Reload the page, **Show hidden videos** (everything *Home feed* hides, until you press it again), **Add to the queue** (the focused video), **Show the queue** (a list of its
-  videos, next first: Up/Down or the wheel to choose, OK or a click to play one, Back to close; *Clear queue* is its first row. Hold OK on a video
+  videos, next first: Up/Down or the wheel to choose, OK or a click to play one, Back to close; *Clear queue* is its first row, and asks for a second OK. Hold OK on a video
   to pick it up: Up/Down or the wheel then move it, OK puts it down, Back puts it back where it was), Next in queue, Clear the queue, **Long-press menu** (the
   menu a held OK opens on the focused video, for phone remotes that cannot hold a key)
 
@@ -302,7 +302,7 @@ Feature availability and behavior may differ between legacy webOS (3–6) and mo
 | **Live videos** | Takes out streams that are live now. | Shown |
 | **Upcoming videos** | Takes out premieres and streams that have not started. | Shown |
 | **Members-only videos** | Takes out videos you can only watch as a paying member of the channel. | Shown |
-| **Films to buy** | Takes out films you have to buy or rent first. Free films stay, and all of them in YouTube's own store, in History, Library and playlists. | Shown |
+| **Films to buy** | Takes out films you have to buy or rent first. Free films stay, and all of them in YouTube's own store, on its Films page, in History, Library and playlists. | Shown |
 | **Mixes** | Takes out the playlists YouTube makes itself. Albums and charts stay. | Shown |
 | **Top live games** | Takes out the row of games people stream now. | Shown |
 | **"Most relevant" row** | Takes out the row YouTube puts above your newest subscriptions. | Shown |
@@ -404,7 +404,7 @@ channel page's header buttons play no preview: YouTube opens its video 8 s into 
 | **Video codec** | Only change this if videos stutter on your TV. Applies from the next video. *Auto, AV1, VP9, AVC, HEVC, Avoid AV1* | Auto |
 | **Zoom** | Fill crops the picture to the whole screen, for old 4:3 videos. *Fit, Fill* | Fit |
 | **Original language** | Plays the original sound when the video is also dubbed. Applies from the next video. | Off |
-| **Sound only saves data** | In sound-only mode the picture is not downloaded either. Works at normal speed. | Off |
+| **Sound only** | What the *Sound only* button does with the picture. Not downloading it uses far less data, at 1x speed only. *Picture hidden, Picture not downloaded* | Picture hidden |
 
 **Best quality** plays the best quality the video has. With *Up to*, it plays the best up to that size:
 - The bigger qualities are left out, so YouTube's own adaptive stream stays under the limit too. Each counts by the number YouTube gives it: an
@@ -417,7 +417,7 @@ channel page's header buttons play no preview: YouTube opens its video 8 s into 
 **Skip AI-upscaled** leaves out YouTube's "Super resolution" qualities, upscaled from a smaller video by AI. With an *Up to* limit too, the limit
 wins: when only upscaled qualities fit under it, those stay.
 
-**Sound only saves data** counts for songs from an album too: YouTube shows only their cover, and the picture behind it is not downloaded. A song
+**Picture not downloaded** counts for songs from an album too: YouTube shows only their cover, and the picture behind it is not downloaded. A song
 that somebody uploaded with a picture of their own keeps it.
 
 **Zoom** does not touch Shorts. Bars inside a 16:9 video stay, bars inside a 4:3 one may be cropped. Tested on webOS 26; an older TV may keep the
@@ -445,7 +445,7 @@ bars.
 **Translate to** offers Hungarian, English, German, Spanish, French, Italian, Portuguese, Catalan, Dutch, Polish, Czech, Slovak, Romanian,
 Croatian, Serbian, Slovenian, Bulgarian, Greek, Turkish, Ukrainian, Russian, Swedish, Danish, Finnish, Norwegian, Estonian, Latvian, Lithuanian,
 Arabic, Hebrew, Persian, Urdu, Hindi, Bengali, Tamil, Telugu, Indonesian, Malay, Filipino, Vietnamese, Thai, Japanese, Korean, Chinese (Simplified
-and Traditional), Swahili and Afrikaans. The chosen language is pinned to the top of the subtitle menu; if the video has no subtitle in it, a
+and Traditional), Swahili and Afrikaans. The chosen language is pinned to the top of YouTube's *Auto-translate* list, at the end of the subtitle menu; if the video has no subtitle in it, a
 "*Language* (auto-translated)" track is added, translated by YouTube's own servers. It is made from the subtitles in the language spoken, else
 from the English ones, else from another uploaded one, else from YouTube's speech recognition.
 

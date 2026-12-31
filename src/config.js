@@ -536,7 +536,7 @@ const configOptions = new Map([
   // Drops the dubbed audio tracks from the player response, so the original plays.
   ['forceOriginalAudio', { default: false, desc: 'Original language' }],
   // audio-only.js: Audio-Only Mode asks the player for the sound alone.
-  ['audioOnlyStream', { default: false, desc: 'Sound only saves data' }],
+  ['audioOnlyStream', { default: false, desc: 'Sound only' }],
   ['videoZoom', { default: 'fit', desc: 'Zoom' }],
   // YouTube's own "squeezeback" beside a side menu (player-animation.js).
   ['shrinkVideoBesideMenus', { default: false, desc: 'Shrink beside menus' }],

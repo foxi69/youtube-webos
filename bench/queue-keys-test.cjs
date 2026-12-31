@@ -523,6 +523,14 @@ run(async () => {
     await env.press(KEY.LIST);
     if (how !== 'a click') await env.press(KEY.UP);
     env.keys.length = 0;
+    const first = () => env.doc.querySelector('.foxtended-chapter-row').textContent;
+    if (how === 'a click') env.doc.querySelector('.foxtended-chapter-row').click();
+    else await env.press(KEY.OK);
+    t(n(`Clear queue with ${how}: the first one asks, and clears nothing`), !!env.list() && /press OK again/.test(first()) && !/Queue cleared/.test(env.toasts()), first());
+    await env.press(KEY.DOWN);
+    t(n('...another row chosen: it asks no more'), first() === 'Clear queue', first());
+    await env.press(KEY.UP);
+    await env.press(KEY.OK);
     if (how === 'OK') await env.press(KEY.OK);
     else if (how === 'a click') env.doc.querySelector('.foxtended-chapter-row').click();
     else {
@@ -612,6 +620,7 @@ run(async () => {
     t(n('...Next in the player plays it'), await env.button('PLAYER_PLAY_NEXT') === 'ccccccccccc', env.tv.id);
     await env.press(KEY.LIST);
     await env.press(KEY.UP);
+    await env.press(KEY.OK);
     await env.press(KEY.OK);
     t(n('cleared, nothing is kept'), stored(env) === '{}', stored(env));
     env = await again(env);

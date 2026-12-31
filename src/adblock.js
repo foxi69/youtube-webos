@@ -11,6 +11,7 @@ import { raiseRowsAhead } from './rows-ahead.js';
 import { textOf, shownTitle, itemChannel, itemDurationSeconds, itemWatchedPercent, itemAgeDays, itemHandle, namedPage, pageChannel, isSameChannel, isLiveGame, keepsWatchedVideos, browseIdOf, playingPlaylistId, isMixId, isMixItem, isFilmToBuy, showsHidden, setShowsHidden } from './feed-filters.js';
 import { extendLongPressMenu, queueShelf } from './long-press-menu.js';
 import { noteQueuePlayability } from './video-queue.js';
+import { notePlayability } from './refused-video.js';
 import { noteLiveStart } from './live-start.js';
 import { applyDeArrow } from './dearrow/index.js';
 import { extractAiVideoId } from './ai-video-id.js';
@@ -989,6 +990,7 @@ function filterResponse(data, text) {
   if (data.playabilityStatus) {
     noteQueuePlayability(data.playabilityStatus.status);
     noteLiveStart(data);
+    notePlayability(data);
   }
   const responseType = detectResponseType(data);
   // Before the Shorts guard below: a browse response parsed while a Short plays
@@ -1028,7 +1030,7 @@ function filterResponse(data, text) {
   // A long playlist's row comes in parts: 20 videos around the one playing, the
   // others as the viewer goes along it.
   if (playlistHere !== null && playsFrom(data.continuationContents?.horizontalListContinuation?.items, playlistHere)) leavePlaylistWhole();
-  filmsGoHere = flags.removeFilmsToBuy && !keepsWatchedVideos(data) && !/^(?:FEstorefront|MV)/.test(browseIdOf(data));
+  filmsGoHere = flags.removeFilmsToBuy && !keepsWatchedVideos(data) && !/^(?:FEstorefront|FEtopics_movies|MV)/.test(browseIdOf(data));
   homeRowsHere = HOME_PAGES.test(named);
   rowNameHere = '';
   liveGamesHere = flags.removeTopLiveGames && LIVE_GAMES_PAGES.test(named);

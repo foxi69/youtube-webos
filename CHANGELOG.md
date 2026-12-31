@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Added
 
-+ Queue: two new actions for a button of the remote (*Settings, Remote*). *Add to the queue* adds the focused video without its long-press menu. *Show the queue* lists the queued videos from any page, next first; OK plays the one you choose, and the others keep their order. *Clear queue* is its first row, with a bin and a line under it. Hold OK on a video there to pick it up: Up and Down or the wheel move it, OK puts it down, Back puts it back where it was.
++ Queue: two new actions for a button of the remote (*Settings, Remote*). *Add to the queue* adds the focused video without its long-press menu. *Show the queue* lists the queued videos from any page, next first; OK plays the one you choose, and the others keep their order. *Clear queue* is its first row, with a bin and a line under it, and asks for a second OK. Hold OK on a video there to pick it up: Up and Down or the wheel move it, OK puts it down, Back puts it back where it was.
 + A second action for each colour button, for when it is held for 2 seconds (*Settings, Remote*: *Red, held* and the others). What one press does then waits until you let the button go. Buttons without a second action act at once, as before.
 + The colour buttons can do one thing in a video and another on every other page: *Red, outside a video* and the others (*Settings, Remote*). By default they do the same everywhere. The settings can then open with Green on Home, for example, while Green does something else in the player. If no colour or number button opens them with one press in either place, Green does again, and the message at the start says "in a video" when the button opens them only there.
 + Six more buttons can have an action (*Settings, Remote*): P+, P-, Stop, Info, List and Guide, for remotes that have them. Not every TV passes them on to apps, and on *None* they do what they did before.
@@ -26,7 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Blocked channels* and *Words in the title* (*Settings, Home feed*) and *Never skip on* (*Settings, SponsorBlock*): OK on the text box opens a keyboard on the screen, with the letters of the language YouTube or the TV is set to. On webOS 26 no letters could be typed there.
 + **Next Short by itself** (*Settings, Player*, off by default): at the end of a Short the next one starts, not the same one again. While the comments, a menu or the settings are open, and after an hour without a key, the Short repeats as before.
 + **Longer than** (*Settings, Home feed*, off by default): takes out videos longer than 30 minutes, 1, 1.5, 2, 3 or 4 hours. A stream that is live now has no length: it stays.
-+ **Films to buy** (*Settings, Home feed*, *Shown* by default): on *Hidden*, films you have to buy or rent first are taken out. Free films stay. YouTube's own store, History, Library and your playlists keep all of them.
++ **Films to buy** (*Settings, Home feed*, *Shown* by default): on *Hidden*, films you have to buy or rent first are taken out. Free films stay. YouTube's own store, its Films page, History, Library and your playlists keep all of them.
 + **Words in names too** (*Settings, Home feed*, off by default): the words of *Words in the title* also take out videos of a channel with one of them in its name, and rows of Home with one in their name. A channel's own page and your playlists stay whole.
 + **Rows on Home** (*Settings, Home feed*): hides whole rows of Home and of its topics, such as Gaming, by their name. "Hide row" in the long-press menu of the first videos of a row (*More in the long-press menu*) adds the row. A row comes back when you take it off the list.
 + **Show hidden videos**, an action for the buttons (*Settings, Remote*): everything *Home feed* hides is there again, and a search is made without the filters of *Search*, until you press it once more. Ads stay out. It ends too when you change one of these settings or start the app again.
@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + **When the video ends** (*Settings, Appearance*, off by default): beside the clock, for example "ends 21:10". It follows a pause, a jump and the speed. Not on live streams.
 + **Start the video over**, an action for the buttons (*Settings, Remote*): the video plays from its first second again, also while it is paused or at its end. A live stream starts from as far back as it goes.
 + **Restart the app** (*Settings, App*), for the settings that apply from the next start, such as *Start page* and *Left menu*. Your account, your video queue and *Continue the last video* stay; a running sleep timer is off afterwards.
++ When YouTube does not play a video, a message says why: YouTube's own word for it (*LOGIN_REQUIRED*, say), the number of the error, and whether the video is protected (DRM). Please add it to a bug report.
 
 ## Changed
 
@@ -68,10 +69,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Preview opens the video* (*Settings, Browsing*) is a time to choose: 5, 10, 20, 30 or 40 seconds of the preview. What was *On* is *40 s* now. The video no longer opens behind the settings, and when you come back from it, it does not open again by itself.
 + *Comments at the end* (*Settings, Player*) opens the comments with autoplay on too. 5 seconds after you close them the next video starts, unless you press a key in between.
 + The message after a SponsorBlock skip has an edge in the colour of the part on the seek bar, so you see at a glance what was skipped.
-+ *Sound only saves data* (*Settings, Picture and sound*) counts for songs from an album too: YouTube shows only their cover, and the picture hidden behind it is no longer downloaded.
++ *Sound only* on *Picture not downloaded* (*Settings, Picture and sound*) counts for songs from an album too: YouTube shows only their cover, and the picture hidden behind it is no longer downloaded.
++ *Sound only saves data* (*Settings, Picture and sound*) is now called *Sound only*, with the choices *Picture hidden* and *Picture not downloaded*.
 
 ## Fixed
 
++ Playback speed: after another input or app, the video goes on at the speed it had. It fell back to 1×, with "Playback speed not available for this video".
++ *Block this video's channel* and *Never skip on this channel* on a joint video take the channel that uploaded it. They took all its channels as one name, so the uploader's other videos stayed.
++ *Thumbnail size* (*Settings, Browsing*) under 100%: a row that was scrolled to the side stands in line with the others when you come back to it from another page.
 + Playback speed at 0.25× and 0.5×: a video in VP9 no longer stops there.
 + Playback speed on webOS 23: a video with Opus audio has its sound at every speed, not only at 1×.
 + *Scroll long titles* (*Settings, Browsing*) on webOS 4: the title scrolls. It lost its "…" and stood still.

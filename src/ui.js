@@ -6,7 +6,7 @@ import { initVideoQuality } from './video-quality.js';
 import { initLogoStyle } from './logo-style.js';
 import { initMathLetters } from './math-letters.js';
 import { initPlaybackSpeed, stepSpeed, resetSpeed, toggleSpeed, toggleFixedSpeed, moveReload } from './playback-speed.js';
-import { toggleChannelWhitelist, titleTrayChannel } from './sponsorblock-extras.js';
+import { toggleChannelWhitelist, titleTrayChannel, jointName } from './sponsorblock-extras.js';
 import { formatTime } from './sponsorblock-labels.js';
 import { toggleAudioOnly } from './audio-only.js';
 import { sendKey, isPointerOk, REMOTE_KEYS, COLOR_CODE_MAP, isWatchPage, isShortsPage, isSearchPage, SELECTORS, getVideo, SYNTHETIC_KEY_FLAG, isSyntheticKeyEcho, isAutoplayOn, isGuestMode, isLiveStream, openVideoId, rendererChapterStarts, rendererChapters } from './utils.js';
@@ -403,6 +403,7 @@ function showOptionsPanel(visible) {
         // Its own X and Back work at once; the half second is for the key that opened it.
         close: () => { panelInitBlock = false; showOptionsPanel(false); },
         videoChannel: currentVideoChannel,
+        jointName,
         logo: () => LOGO_URLS[currentLogoVariant()],
         repeats: () => keyRepeats,
         // The first coloured one, also when a number opens them too.
@@ -726,7 +727,7 @@ async function skipChapter(direction = 'next') {
 }
 
 // --- The list pop-up: Show chapters, Show the queue ---
-// The open list: { box, hint, rows, index, pick, moved, from, closed }, or null.
+// The open list: { box, hint, rows, index, pick, moved, from, closed, ask, asked }, or null.
 // `from` is where the row that is being moved was picked up, -1 with none.
 let listPopup = null;
 // OK pressed on a row that can be moved, until it is let go: { at, last, timer }
@@ -742,6 +743,7 @@ function selectListRow(index) {
   listPopup.index = index;
   const row = rows[index];
   row.classList.add('selected');
+  if (index) askFirstRow(false);
   showListHint();
   // Scrolled by hand, as scrollIntoView takes no options before Chrome 61. From
   // the boxes, not offsetTop: rows are fractions of a pixel high, and whole
@@ -771,8 +773,20 @@ function closeList() {
   if (closed) closed();
 }
 
+/** The first row of a list with `ask` asks for a second OK, until another row is chosen. */
+function askFirstRow(on) {
+  if (!listPopup.ask || !!listPopup.asked === on) return;
+  listPopup.asked = on;
+  listPopup.rows[0].lastChild.textContent = on ? listPopup.ask.again : listPopup.ask.text;
+}
+
 function pickListRow(index) {
-  const { pick } = listPopup;
+  const { pick, ask, asked } = listPopup;
+  if (ask && !index && !asked) {
+    if (listPopup.index) selectListRow(0);
+    askFirstRow(true);
+    return;
+  }
   closeList();
   pick(index);
 }
@@ -864,9 +878,10 @@ function isRestOfOk(evt) {
  * Opens a list with a row for each of `items` ({ mark, text }), the one at
  * `selected` chosen first. pick(index) runs for the row taken, once the list
  * has closed; closed() whenever it closes. With moved(from, to) the rows after
- * the first can be moved, and it runs when one is put down. Returns the rows.
+ * the first can be moved, and it runs when one is put down. With `again`, what
+ * the first row says then, that row is taken at the second OK. Returns the rows.
  */
-function showList({ title, className, items, selected, pick, moved, closed }) {
+function showList({ title, className, items, selected, pick, moved, closed, again }) {
   const theme = configRead('uiTheme');
   const rows = items.map((item) => createElement('div', {
     className: 'foxtended-chapter-row',
@@ -882,7 +897,7 @@ function showList({ title, className, items, selected, pick, moved, closed }) {
   createElement('div', { className: 'foxtended-chapter-rows' }, ...rows));
   document.body.appendChild(box);
   endPreview();
-  listPopup = { box, hint, rows, index: -1, pick, moved, from: -1, closed };
+  listPopup = { box, hint, rows, index: -1, pick, moved, from: -1, closed, ask: again && { text: items[0].text, again } };
   selectListRow(selected);
   return rows;
 }
@@ -899,6 +914,7 @@ function showQueueList() {
     items: [{ mark: '', text: 'Clear queue' }].concat(videos.map((video, i) => ({ mark: String(i + 1), text: video.title }))),
     // The first video, so a quick OK clears nothing.
     selected: 1,
+    again: 'Clear queue: press OK again',
     pick: (index) => { if (index) playQueued(videos[index - 1].videoId); else clearQueue(); },
     moved: (from, to) => {
       videos.splice(to - 1, 0, videos.splice(from - 1, 1)[0]);

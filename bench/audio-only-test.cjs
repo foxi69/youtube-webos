@@ -302,7 +302,7 @@ run(async () => {
   for (const [name, cfg, { speed = 1, page = 'WATCH', type }, want] of [
     ['is loaded as sound alone, with no key pressed', { audioOnlyStream: true }, {}, true],
     ['with Ad Blocking off too', { audioOnlyStream: true, enableAdBlock: false }, {}, true],
-    ['not with Sound only saves data off', { audioOnlyStream: false }, {}, false],
+    ['not with the picture only hidden', { audioOnlyStream: false }, {}, false],
     ['not at 1.5x', { audioOnlyStream: true }, { speed: 1.5 }, false],
     ['not as a preview on a page', { audioOnlyStream: true }, { page: 'BROWSE' }, false],
     ['not a music video', { audioOnlyStream: true }, { type: 'OMV' }, false],
@@ -346,9 +346,9 @@ run(async () => {
     got.push(said());
     speed = 1;
     got.push(said());
-    setting(env.win, 'audioOnlyStream').set(false);
+    setting(env.win, 'audioOnlyStream').pick('Picture hidden');
     got.push(said());
-    setting(env.win, 'audioOnlyStream').set(true);
+    setting(env.win, 'audioOnlyStream').pick('Picture not downloaded');
     got.push(said());
     t('an album track loaded twice, at 1.5x, at 1x again, with the setting off and on again', got.join() === 'sound,sound,whole,sound,whole,sound', got.join());
     t('...nothing is loaded again for it', env.loads.length === 0, env.loads.join());

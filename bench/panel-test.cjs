@@ -104,6 +104,24 @@ run(async () => {
       own('\\.foxtended-ui-container') === 1 && /\.foxtended-ui-container \.cat/.test(win.document.head.textContent), `${own('data:font/woff')} ${own('\\.foxtended-ui-container')}`);
   }
 
+  // ---- A joint video: the tray names its channels as one, the page one by one ----
+  {
+    const { win } = boot('WEB_PAGE_TYPE_WATCH',
+      '<div id="ytlr-player__player-container-player"></div><ytlr-watch-page></ytlr-watch-page><ytlr-video-title-tray><ytlr-video-metadata-line>' +
+      '<yt-formatted-string>DESH and Young Fly</yt-formatted-string></ytlr-video-metadata-line></ytlr-video-title-tray>');
+    win.document.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ author: '' });
+    const owner = { videoOwnerRenderer: { title: { runs: [{ text: 'DESH' }, { text: ' and ' }, { text: 'Young Fly' }] } } };
+    win.document.querySelector('ytlr-watch-page').__instance = { props: { data: { contents: { singleColumnWatchNextResults: { results: { results: {
+      contents: [{}, { itemSectionRenderer: { contents: [{}, { videoMetadataRenderer: { owner } }] } }] } } } } } } };
+    const channels = setting(win, 'blockedChannels');
+    const lines = Array.from(channels.open()).map((line) => line.textContent).filter((text) => /^Block this/.test(text)).join();
+    channels.pick('Block this video\'s channel: DESH');
+    await wait(300);
+    const blocked = JSON.parse(win.localStorage.getItem('foxtended-configuration')).blockedChannels;
+    t('a joint video: its uploader is offered, and blocked with the name its other tiles have',
+      lines === 'Block this video\'s channel: DESH' && blocked.slice().sort().join() === 'DESH,DESH and Young Fly', lines + ' ' + blocked.join());
+  }
+
   // ---- Case 3: Block the Channel of This Video when the player's author is empty (webOS 25) ----
   {
     const { win, errors } = boot('WEB_PAGE_TYPE_WATCH',

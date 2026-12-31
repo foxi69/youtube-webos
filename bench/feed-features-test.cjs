@@ -376,10 +376,10 @@ run(async () => {
     const ALL = films().map((i) => (i.tileRenderer || i.lockupViewModel).contentId).join();
     const LEFT = 'freepage___,freewithads,lockuppage_,lockupfree_,achannel___,nocommand__,video______';
     const { win, errors, parse } = boot({ removeFilmsToBuy: true });
-    let got = [undefined, 'FEwhat_to_watch', 'FEtopics_movies', 'UCsome-channel'].map((named) => ids(parse(browse(films(), named))));
+    let got = [undefined, 'FEwhat_to_watch', 'FEtopics_gaming', 'UCsome-channel'].map((named) => ids(parse(browse(films(), named))));
     t('Films to buy on Hidden: what opens a film\'s own page goes, a free film, a channel and a video stay', got.every((x) => x === LEFT), got.join(' // '));
-    got = ['FEstorefront', 'MVbuyorrent__', 'FElibrary', 'FEhistory', 'VLPLmyfilms'].map((named) => ids(parse(browse(films(), named))));
-    t('...they stay in the store, on a film\'s page, in the Library, in History and in playlists', got.every((x) => x === ALL), got.join(' // '));
+    got = ['FEstorefront', 'FEtopics_movies', 'MVbuyorrent__', 'FElibrary', 'FEhistory', 'VLPLmyfilms'].map((named) => ids(parse(browse(films(), named))));
+    t('...they stay in the store, on the Films page, on a film\'s page, in the Library, in History and in playlists', got.every((x) => x === ALL), got.join(' // '));
     got = ids(boot({}).parse(browse(films())));
     t('...Shown: all stay', got === ALL, got);
     got = ids(boot({ removeFilmsToBuy: true, enableAdBlock: false, extendLongPressMenu: true }).parse(browse(films())));

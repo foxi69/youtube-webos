@@ -233,6 +233,32 @@ run(async () => {
     t(`force max quality from ${start}: ${want ? 'upgrades' : 'leaves it'}`, set === want, `set=${set}`);
   }
 
+  // ---- refused-video: why a video does not play ----
+  for (const [name, status, formats, want] of [
+    ['refused', 'LOGIN_REQUIRED', null, 'YouTube did not play this video: LOGIN_REQUIRED, error 150'],
+    ['protected formats alone', 'OK', [{ drmFamilies: ['WIDEVINE'] }, { drmFamilies: ['WIDEVINE'] }], 'YouTube did not play this video: protected (DRM), error 150'],
+    ['some of them protected', 'OK', [{ drmFamilies: ['WIDEVINE'] }, {}], 'YouTube did not play this video: error 150'],
+    ['a stream that has yet to start', 'LIVE_STREAM_OFFLINE', null, '']
+  ]) {
+    const { win, pump } = boot({}, '<body class="WEB_PAGE_TYPE_WATCH"><div id="ytlr-player__player-container-player"></div></body>',
+      'https://www.youtube.com/tv#/watch?v=abc');
+    const p = win.document.getElementById('ytlr-player__player-container-player');
+    const heard = {};
+    Object.assign(p, {
+      setPlaybackQualityRange() { }, setPlaybackQuality() { }, getPlaybackQuality: () => 'auto', getPlaybackQualityLabel: () => 'auto',
+      getAvailableQualityLevels: () => ['auto'], getVideoData: () => ({ video_id: 'abc' }), getPlayerState: () => -1,
+      pauseVideo() { }, playVideo() { }, isInline: () => false, addEventListener(type, fn) { heard[type] = fn; }
+    });
+    win.dispatchEvent(new win.CustomEvent('yt-navigate-finish', { detail: { pageType: 'watch' } }));
+    await wait(300);
+    pump(); pump();
+    win.JSON.parse(JSON.stringify({ responseContext: { visitorData: 'v'.repeat(500) }, playabilityStatus: { status }, ...(formats && { streamingData: { adaptiveFormats: formats } }) }));
+    if (heard.onError) heard.onError(150);
+    pump(); pump();
+    const said = (/YouTube did not play[^<]*/.exec(win.document.body.innerHTML) || [''])[0];
+    t(`a video that does not play, ${name}: ${want ? 'the message says why' : 'no message'}`, !!heard.onError && said === want, said || 'none');
+  }
+
   // Levels not listed yet (only 'auto'): nothing is asked and the video is
   // not paused. A request the player does not follow shows no toast.
   for (const [levels, moves, name] of [[['auto'], true, 'levels not listed yet'], [['hd1440', 'hd720', 'auto'], false, 'the player does not switch']]) {

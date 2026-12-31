@@ -1,5 +1,6 @@
 import { configRead, configAddChangeListener, forceQualityLines, forceQualityOn } from './config.js';
 import { showNotification } from './notifications.js';
+import { onPlayerError } from './refused-video.js';
 import { isWebOS25 } from './webos-utils.js';
 import { sendKey, REMOTE_KEYS, SELECTORS, SYNTHETIC_KEY_FLAG, isWatchPage, isLiveStream, getVideo, openVideoId, playerVideoId } from './utils.js';
 import { isSearchedVideoBack, isSearchOverVideo } from './search-over-video.js';
@@ -765,6 +766,7 @@ export function destroyVideoQuality() {
   if (player) {
     try {
       player.removeEventListener?.('onStateChange', onPlayerStateChange);
+      player.removeEventListener?.('onError', onPlayerError);
     } catch { /* ignore */ }
   }
 
@@ -811,6 +813,7 @@ export function initVideoQuality() {
         if (player.addEventListener) {
           player.addEventListener('onStateChange', onPlayerStateChange);
           listenerAttached = true;
+          player.addEventListener('onError', onPlayerError);
           DEBUG && console.log('[VideoQuality] Native listener attached');
         }
       } catch (e) {

@@ -97,7 +97,7 @@ const written = () => [
       ['videoZoom', 'Fill crops the picture to the whole screen, for old 4:3 videos.'],
       'Sound',
       ['forceOriginalAudio', 'Plays the original sound when the video is also dubbed.', 'next video'],
-      ['audioOnlyStream', 'In sound-only mode the picture is not downloaded either. Works at normal speed.']
+      ['audioOnlyStream', 'What the Sound only button does with the picture. Not downloading it uses far less data, at 1x speed only.']
     ]
   },
   {
@@ -355,6 +355,7 @@ function makeChoices(key) {
   const off = { value: false, text: 'Off' };
   const on = { value: true, text: 'On' };
   if (HIDES.indexOf(key) !== -1) return [{ value: false, text: 'Shown' }, { value: true, text: 'Hidden' }];
+  if (key === 'audioOnlyStream') return [{ value: false, text: 'Picture hidden' }, { value: true, text: 'Picture not downloaded' }];
   if (REVERSED.indexOf(key) !== -1) return [{ value: false, text: 'On' }, { value: true, text: 'Off' }];
   return [off, on];
 }

@@ -27,10 +27,37 @@ export function currentChannelName(videoID) {
   }
 }
 
-/** The first item of the title tray's metadata line (the channel), or ''. */
-export function titleTrayChannel() {
+/** The first item of the title tray's metadata line (the channel; for a joint video all its channels as one name), or ''. */
+function titleTrayLine() {
   const line = document.querySelector('ytlr-video-title-tray ytlr-video-metadata-line yt-formatted-string');
   return line ? line.textContent.trim() : '';
+}
+
+/** Who uploaded the joint video on the watch page, or '': the page names its channels one by one ("DESH", " and ", "Young Fly"). */
+function jointUploader() {
+  const sections = document.querySelector('ytlr-watch-page')?.__instance?.props?.data?.contents?.singleColumnWatchNextResults?.results?.results?.contents;
+  for (const section of Array.isArray(sections) ? sections : []) {
+    const items = section?.itemSectionRenderer?.contents;
+    for (const item of Array.isArray(items) ? items : []) {
+      const runs = item?.videoMetadataRenderer?.owner?.videoOwnerRenderer?.title?.runs;
+      if (runs?.length > 2 && typeof runs[0]?.text === 'string') return runs[0].text.trim();
+    }
+  }
+  return '';
+}
+
+/** The channel of the video on the watch page, a joint one's uploader, or ''. */
+export function titleTrayChannel() {
+  const line = titleTrayLine();
+  const uploader = line && jointUploader();
+  // Only the uploader of the video the tray names.
+  return uploader && line.indexOf(uploader) === 0 ? uploader : line;
+}
+
+/** What tiles name a joint video's channels by, all in one ("DESH and Young Fly"), or ''. */
+export function jointName() {
+  const line = titleTrayLine();
+  return line === titleTrayChannel() ? '' : line;
 }
 
 /** Whether `name` is on Never Skip on These Channels (compared without case). */
