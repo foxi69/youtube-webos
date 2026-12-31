@@ -1824,14 +1824,16 @@ function toggleStatsLogic() {
 function startOverLogic(video) {
   const player = document.getElementById(SELECTORS.PLAYER_ID);
   try {
-    if (isLiveStream(player, video) && !player.getProgressState().allowSeeking) {
+    const live = isLiveStream(player, video) && player.getProgressState();
+    if (live && !live.allowSeeking) {
       showNotification('This live stream cannot go back');
       return;
     }
     // Presses of Fast forward still on their way, and a load for another speed, lead to other places.
     resetPendingSeek();
     moveReload(-Infinity);
-    player.seekTo(0, true);
+    // 0 is no place in a live stream: some go to live then.
+    player.seekTo(live ? Math.max(live.seekableStart || 0, 0.1) : 0, true);
     player.playVideo();
     showNotification('Started over');
   } catch (err) {

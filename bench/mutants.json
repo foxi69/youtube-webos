@@ -385,7 +385,7 @@
   {"id":"start-over-gathered","file":"src/ui.js","from":"    resetPendingSeek();\n    moveReload(-Infinity);\n","to":"    moveReload(-Infinity);\n","why":"Start the video over right after Fast forward: the jump still to come leads on into the video"},
   {"id":"start-over-reload","file":"src/ui.js","from":"    moveReload(-Infinity);\n","to":"","why":"started over while it loads for another speed, the video goes back to where it was"},
   {"id":"start-over-plays","file":"src/ui.js","from":"    player.playVideo();\n","to":"","why":"a paused video started over stays paused"},
-  {"id":"start-over-live","file":"src/ui.js","from":"isLiveStream(player, video) && !player.getProgressState().allowSeeking","to":"false","why":"a live stream that cannot go back says that it started over"},
+  {"id":"start-over-live","file":"src/ui.js","from":"if (live && !live.allowSeeking)","to":"if (false)","why":"a live stream that cannot go back says that it started over"},
   {"id":"end-next-autoplay","file":"src/ui.js","from":"if (isAutoplayOn()) playNextOnceClosed(videoId);","to":"playNextOnceClosed(videoId);","why":"with autoplay off the next video starts once the comments at the end are closed"},
   {"id":"end-next-left","file":"src/ui.js","from":"if (opened && !pressed && openVideoId() === videoId) nextVideoLogic(getVideo());","to":"if (opened && !pressed) nextVideoLogic(getVideo());","why":"left with its comments still open, the next video opens over Home"},
   {"id":"end-next-unopened","file":"src/ui.js","from":"if (opened && !pressed && openVideoId() === videoId) nextVideoLogic(getVideo());","to":"if (!pressed && openVideoId() === videoId) nextVideoLogic(getVideo());","why":"where the comments did not open, the next video starts while the viewer picks one on the end screen"},
@@ -2344,5 +2344,6 @@
   {"id":"inset-known","file":"src/tile-size.js","from":"    if (known.has(section)) inset","to":"    if (false) inset","why":"each scrolled row searches the whole page again"},
   {"id":"dearrow-translated-pic","file":"src/dearrow/constants.js","from":"vi(?:_\\w+)?","to":"vi(?:_webp)?","why":"a tile with a translated picture keeps the title it was drawn with"},
   {"id":"live-station","file":"src/adblock.js","from":"(image?.thumbnailViewModel || image?.collectionThumbnailViewModel?.primaryThumbnail?.thumbnailViewModel)?.overlays","to":"image?.thumbnailViewModel?.overlays","why":"a live radio station stays with Live videos Hidden"},
-  {"id":"next-video-none","file":"src/ui.js","from":"setTimeout(() => { if (isCurrent()) showNotification('YouTube has no next","to":"setTimeout(() => { if (true) showNotification('YouTube has no next","why":"a next video that opened is told as missing"}
+  {"id":"next-video-none","file":"src/ui.js","from":"setTimeout(() => { if (isCurrent()) showNotification('YouTube has no next","to":"setTimeout(() => { if (true) showNotification('YouTube has no next","why":"a next video that opened is told as missing"},
+  {"id":"start-over-oldest","file":"src/ui.js","from":"live ? Math.max(live.seekableStart || 0, 0.1) : 0","to":"0","why":"a live stream stays live with the message Started over"}
 ]

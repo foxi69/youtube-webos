@@ -798,9 +798,10 @@ run(async () => {
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     const asked = [];
     player.getVideoData = () => Object.assign({ video_id: VIDEO_ID, isLive: false }, data);
-    player.getProgressState = () => ({ allowSeeking: back !== null });
+    player.getProgressState = () => ({ allowSeeking: back !== null, seekableStart: back });
     player.getCurrentTime = () => env.vs.time;
-    player.seekTo = (to, ahead) => { asked.push(`${to} ${ahead}`); if (back !== null) env.vs.time = Math.max(back, to); };
+    // To the player, 0 in a live stream can mean live: it stays where it is.
+    player.seekTo = (to, ahead) => { asked.push(`${to} ${ahead}`); if (back !== null && !(data.isLive && to === 0)) env.vs.time = Math.max(back, to); };
     player.playVideo = () => { asked.push('play'); env.vs.paused = false; };
     Object.defineProperty(env.video, 'readyState', { configurable: true, get: () => 4 });
     Object.assign(env.vs, state);
@@ -828,7 +829,8 @@ run(async () => {
     env.win.close();
   }
   for (const [name, back, asked, time, says] of [
-    ['a live stream: as far back as it goes', 40, '0 true,play', 40, 'Started over'],
+    ['a live stream: as far back as it goes', 40, '40 true,play', 40, 'Started over'],
+    ['a live stream that goes back to its first second', 0, '0.1 true,play', 0.1, 'Started over'],
     ['a live stream that cannot go back: only said', null, '', 100, 'This live stream cannot go back']
   ]) {
     const env = await overEnv({ data: { isLive: true }, back });
@@ -865,8 +867,6 @@ run(async () => {
         : sent.length === 1 && sent[0].signalAction.signal === 'PLAYER_PLAY_NEXT' && !/Next video/.test(env.toasts()), JSON.stringify(sent) + env.toasts());
   }
 
-  // Pressed while YouTube's resolver is still looked for.
-  for (const moved of [false, true]) {
   // YouTube sends some guests no next video (its own Next button is gone then too), and its command does nothing.
   for (const goesOn of [false, true]) {
     const env = await boot({ shortcut_key_5: 'next_video' });
@@ -878,6 +878,8 @@ run(async () => {
       /YouTube has no next video here/.test(env.toasts()) === !goesOn, env.toasts());
   }
 
+  // Pressed while YouTube's resolver is still looked for.
+  for (const moved of [false, true]) {
     const env = await boot({ shortcut_key_5: 'next_video' });
     const sent = [];
     await env.press(D(5));
