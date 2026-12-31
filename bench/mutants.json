@@ -2172,7 +2172,7 @@
   {"id":"clock-menus-written","file":"src/watch.js","from":"if (this._watch.style.display !== 'none') this._watch.style.display = 'none';","to":"this._watch.style.display = 'none';","why":"with 'Not in the menus' on, webOS 3 makes a frame for nothing at every focus move"},
   {"id":"clock-menus-look","file":"src/watch.js","from":"if (this._watch.style.display !== 'none') this._watch.style.display = 'none';\n      return;","to":"return;","why":"'Not in the menus' leaves the clock on Home once it was shown"},
   {"id":"clock-no-body","file":"src/watch.js","from":"if (document.body) applyClockMode(","to":"if (true) applyClockMode(","why":"started before <body> is there, the whole app stops at the clock"},
-  {"id":"clock-out-kept","file":"src/watch.js","from":"if (!this._watch || this._out) return;","to":"if (!this._watch) return;","why":"the clock that went out comes back by itself when the next video starts"},
+  {"id":"clock-out-kept","file":"src/watch.js","from":"if (!this._watch || this._out) return;\n    if (/^bottom","to":"if (!this._watch) return;\n    if (/^bottom","why":"the clock that went out comes back by itself when the next video starts"},
   {"id":"clock-out-timer","file":"src/watch.js","from":"    clearTimeout(this._timer);\n    this._watch.style.display = 'none';","to":"    this._watch.style.display = 'none';","why":"the clock that went out is written to each minute"},
   {"id":"clock-out-wait","file":"src/watch.js","from":"  setGoesOut() {\n    if (this._endWait) this._endWait();\n","to":"  setGoesOut() {\n","why":"turned off, the clock goes out all the same after the next key"},
   {"id":"clock-out-gone","file":"src/watch.js","from":"this.setGoesOut);\n    if (this._endWait) this._endWait();\n","to":"this.setGoesOut);\n","why":"the wait of a clock that was taken away goes on"},
@@ -2345,5 +2345,7 @@
   {"id":"dearrow-translated-pic","file":"src/dearrow/constants.js","from":"vi(?:_\\w+)?","to":"vi(?:_webp)?","why":"a tile with a translated picture keeps the title it was drawn with"},
   {"id":"live-station","file":"src/adblock.js","from":"(image?.thumbnailViewModel || image?.collectionThumbnailViewModel?.primaryThumbnail?.thumbnailViewModel)?.overlays","to":"image?.thumbnailViewModel?.overlays","why":"a live radio station stays with Live videos Hidden"},
   {"id":"next-video-none","file":"src/ui.js","from":"setTimeout(() => { if (isCurrent()) showNotification('YouTube has no next","to":"setTimeout(() => { if (true) showNotification('YouTube has no next","why":"a next video that opened is told as missing"},
-  {"id":"start-over-oldest","file":"src/ui.js","from":"live ? Math.max(live.seekableStart || 0, 0.1) : 0","to":"0","why":"a live stream stays live with the message Started over"}
+  {"id":"start-over-oldest","file":"src/ui.js","from":"live ? Math.max(live.seekableStart || 0, 0.1) : 0","to":"0","why":"a live stream stays live with the message Started over"},
+  {"id":"clock-end-paused","file":"src/watch.js","from":"moving ? 1000 : ","to":"","why":"while paused, the end time beside the clock is up to a minute behind the one on the bar"},
+  {"id":"clock-out-pause","file":"src/watch.js","from":"if (!this._watch || this._out) return;\n    this.refreshText();","to":"if (!this._watch) return;\n    this.refreshText();","why":"a pause starts the timer of a clock that went out"}
 ]

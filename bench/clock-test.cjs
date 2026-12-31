@@ -536,6 +536,23 @@ run(async () => {
     t(n('Clock corner: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
 
+  // ---- While paused the end moves on, and its minute turns at another second than the clock's ----
+  {
+    const env = boot({ clockMode: 'time', clockDuringPlayback: true, clockEndTime: true, clockHours: '24h' }, MID);
+    const player = env.doc.createElement('div');
+    player.id = 'ytlr-player__player-container-player';
+    env.doc.querySelector('ytlr-app').appendChild(player);
+    videoOf(env, 570);
+    const video = env.doc.querySelector('video');
+    Object.defineProperty(video, 'paused', { value: true, configurable: true });
+    video.dispatchEvent(new env.win.Event('pause'));
+    await sleep(400);
+    const seen = [env.text()];
+    for (let i = 0; i < 3; i++) { await sleep(12000); seen.push(env.text()); }
+    t(n('paused: the end turns by the second, as on the player\'s bar'), seen.join() === '15:00 \u00b7 ends 15:09,15:00 \u00b7 ends 15:09,15:00 \u00b7 ends 15:10,15:00 \u00b7 ends 15:10', seen.join());
+    env.win.close();
+  }
+
   // ---- When the video ends ----
   {
     const env = boot({ clockMode: 'time', clockDuringPlayback: true, clockEndTime: true, clockHours: '24h' }, MID);
@@ -551,6 +568,7 @@ run(async () => {
     const video = doc.querySelector('video');
     const has = (what) => { for (const key of Object.keys(what)) Object.defineProperty(video, key, { value: what[key], configurable: true }); };
     const tell = async (type, wait = 300) => { video.dispatchEvent(new env.win.Event(type)); await sleep(wait); };
+    has({ paused: false });
     await sleep(400);
     t(n('...on the video\'s page beside the time'), env.text() === '15:00 \u00b7 ends 15:10', env.text());
 
@@ -903,6 +921,21 @@ run(async () => {
     onReady();
     t(n('started before <body> is there: the clock comes with it'), before === 0 && env.shown() && right(env) && env.errors.length === 0,
       `${before} ${env.text()} ${env.errors.join(' | ')}`);
+  }
+  {
+    const env = boot({ clockMode: 'time', clockOnlyAfterKey: true, clockEndTime: true, clockDuringPlayback: true }, MID);
+    const player = env.doc.createElement('div');
+    player.id = 'ytlr-player__player-container-player';
+    env.doc.querySelector('ytlr-app').appendChild(player);
+    videoOf(env, 570);
+    await sleep(2000);
+    press(env);
+    await sleep(10000);
+    const out = env.hidden(), writes = watched(env), video = env.doc.querySelector('video');
+    Object.defineProperty(video, 'paused', { value: true, configurable: true });
+    video.dispatchEvent(new env.win.Event('pause'));
+    await sleep(61000);
+    t(n('...a pause while it is gone does not start it again'), out && writes.length === 0, `${out} ${writes.join()}`);
   }
   {
     // A TV that takes 20 s to show YouTube's first page.
