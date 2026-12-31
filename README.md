@@ -1,7 +1,3 @@
-> [!WARNING]
-> **This is a development branch.** So far, its changes have only been tested in desktop Chromium, not on a TV. If you build the app from it, please be aware that it may contain bugs!
->
-> It will be tested on a TV before it is merged into `main`.
 <p align="center">
   <img src="screenshots/banner.svg" alt="YouTube Foxtended for LG webOS TVs" width="100%">
 </p>
