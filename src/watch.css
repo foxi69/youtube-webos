@@ -21,6 +21,7 @@
   padding: 0.333em;
   font-size: 1.2rem;
   letter-spacing: 0.042em;
+  text-shadow: 0 0 3px #000, 0 0 3px #000;
 }
 
 /* A see-through dark grey, as the Stats for nerds panel: the clock also
@@ -30,6 +31,7 @@ html:not(.oled-theme-active) .webOs-watch:not(.foxtended-clock-faint) .foxtended
   padding: 0.333em 0.625em;
   background-color: rgba(40, 40, 40, 0.8);
   color: #fff;
+  text-shadow: none;
 }
 
 /* A face drawn in the corner, and the smaller box beside it. */
