@@ -1707,7 +1707,7 @@ run(async () => {
       ['OK, held', [13], 700, 'keydown 13,keydown 13,keydown 13,keydown 13,keyup 13', '0,0,0'],
       ['a colour with nothing on it, two codes', [KEY.BLUE, 167], 60, `keydown ${KEY.BLUE},keydown 167,keyup ${KEY.BLUE},keyup 167`, '0,0,0'],
       ['a number with an action', [D(1)], 60, 'keyup 49', '0,1,0'],
-      ['P+ with an action', [33], 60, 'keyup 33', '0,1,0'],
+      ['Channel up with an action', [33], 60, 'keyup 33', '0,1,0'],
       ['P- with none', [34], 60, 'keydown 34,keyup 34', '0,0,0'],
       ['Right with Left and Right jump, held', [39], 700, '', '0,2,0'],
       ['a colour with an action, two codes', [KEY.YELLOW, 170], 60, `keyup ${KEY.YELLOW},keyup 170`, '1,0,0'],
@@ -3735,9 +3735,9 @@ run(async () => {
       `${offered.join()} / ${works.join()}`);
   }
 
-  // ---- P+, P-, Stop, Info, List and Guide, on remotes that have them ----
+  // ---- Channel up, Channel down, Stop, Info, List and Guide, on remotes that have them ----
   {
-    const MORE = { 'P+': 33, 'P-': 34, Stop: 413, Info: 457, List: 1056, Guide: 458 };
+    const MORE = { 'Channel up': 33, 'Channel down': 34, Stop: 413, Info: 457, List: 1056, Guide: 458 };
     const names = Object.keys(MORE);
     const setAll = (action) => names.reduce((cfg, name) => Object.assign(cfg, { ['shortcut_key_' + MORE[name]]: action }), {});
     const more = async (cfg, opts = {}) => {
@@ -3764,7 +3764,7 @@ run(async () => {
       const left = await none.tapAll();
       const set = await more(setAll('sleep_timer'), { page: 'WEB_PAGE_TYPE_' + page });
       const taken = await set.tapAll();
-      t(n(`P+, P-, Stop, Info, List, Guide (${page}): YouTube's as they come, the app's with an action`), left === LEFT && taken === slept(page), `${left} / ${taken}`);
+      t(n(`Channel up, Channel down, Stop, Info, List, Guide (${page}): YouTube's as they come, the app's with an action`), left === LEFT && taken === slept(page), `${left} / ${taken}`);
       if (page !== 'WATCH') continue;
       const again = await set.tapAll({ repeat: true });
       t(n('...held, the action runs once, and YouTube gets no repeat'), again === names.map((name) => `${name}: taken`).join(' | '), again);
@@ -3780,16 +3780,16 @@ run(async () => {
     env.doc.getElementById('box').focus();
     const typed = await env.tapAll();
     env.doc.getElementById('box').blur();
-    t(n('in a text box Page Up and Page Down are the keyboard\'s'), typed === LEFT && await env.tap('P+') === 'taken  Sleep timer: 15 min', typed);
+    t(n('in a text box Page Up and Page Down are the keyboard\'s'), typed === LEFT && await env.tap('Channel up') === 'taken  Sleep timer: 15 min', typed);
 
     env = await more(setAll('next_video'), { page: 'WEB_PAGE_TYPE_BROWSE' });
     t(n('an action for the player, on Home: the key is YouTube\'s'), await env.tapAll() === LEFT);
 
     env = await more({ shortcut_key_33: 'seek_15_fwd' });
-    await env.tap('P+');
-    for (let i = 0; i < 3; i++) await env.tap('P+', { repeat: true });
+    await env.tap('Channel up');
+    for (let i = 0; i < 3; i++) await env.tap('Channel up', { repeat: true });
     await wait(500);
-    t(n('P+ held on Fast forward goes on'), env.vs.jumps.join() === '105,120', env.vs.jumps.join());
+    t(n('Channel up held on Fast forward goes on'), env.vs.jumps.join() === '105,120', env.vs.jumps.join());
 
     // They open and close the settings, but are not the key that has to: the TV may never send them.
     env = await more({ shortcut_key_457: 'config_menu', shortcut_key_green: 'video_zoom' });

@@ -188,7 +188,7 @@ export const shortcutActions = {
 };
 
 /** Buttons only some remotes have, by their key codes. Not every TV passes them on to apps. */
-export const otherKeys = { 33: 'P+', 34: 'P-', 413: 'Stop', 457: 'Info', 1056: 'List', 458: 'Guide' };
+export const otherKeys = { 33: 'Channel up', 34: 'Channel down', 413: 'Stop', 457: 'Info', 1056: 'List', 458: 'Guide' };
 
 /** What a colour key can do outside a video. ui.js adds None and the actions that work there. */
 export const outsideActions = { same: 'Same as in a video' };
