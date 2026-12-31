@@ -1,5 +1,5 @@
 import { configRead, configAddChangeListener, configRemoveChangeListener } from './config';
-import { debounce, isShortsPage, isWatchPage, localTimeFormat } from './utils';
+import { debounce, getVideo, isShortsPage, isWatchPage, localTimeFormat } from './utils';
 import { watchTimeMs, formatWatchTime } from './watch-time.js';
 import { whenLeftAlone } from './viewer-presses.js';
 import { faceAt } from './clock-faces.js';
@@ -127,11 +127,13 @@ class Watch {
     // Re-armed to each minute: a TV coming back from standby does not catch up
     // on timers, so a plain interval would stay off the minute.
     clearTimeout(this._timer);
-    if (!this._watch) return;
+    if (!this._watch || this._out) return;
     this.refreshText();
     // Safety check on the minute mark
     this.updateVisibility();
-    this._timer = setTimeout(() => this.startClock(), (60 - new Date().getSeconds()) * 1000);
+    // While the video is paused its end moves on, and its minute turns at a second of its own.
+    const moving = configRead('clockEndTime') && getVideo()?.paused && endsText();
+    this._timer = setTimeout(() => this.startClock(), moving ? 1000 : (60 - new Date().getSeconds()) * 1000);
   }
 
   /** Runs at each focus move: a style is written only when it changes, as webOS 3 makes a frame for any write. */
@@ -203,7 +205,7 @@ class Watch {
 
   setupGlobalListeners() {
     // Once things are quiet: a held key jumps many times a second.
-    this.followEnd = debounce(() => { if (configRead('clockEndTime')) this.refreshText(); }, 250);
+    this.followEnd = debounce(() => { if (configRead('clockEndTime')) this.startClock(); }, 250);
     window.addEventListener('foxtended-page-update', this.followEnd);
     this.boundStateChange = (e) => {
       this.followEnd();

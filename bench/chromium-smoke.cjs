@@ -14,7 +14,7 @@
  * CI, where that is a failure.
  */
 // The functions given to page.evaluate() and addInitScript() run in the page.
-/* global window, document, getComputedStyle, WheelEvent, Image */
+/* global window, document, getComputedStyle, WheelEvent, Image, requestAnimationFrame */
 const fs = require('fs');
 const path = require('path');
 
@@ -327,6 +327,30 @@ const t = (name, ok, extra) => {
     clock.bg === 'rgba(40, 40, 40, 0.8)' && clock.color === 'rgb(255, 255, 255)' &&
     clock.oled === 'rgba(15, 15, 15, 0.3)' && clock.faint === 'rgba(15, 15, 15, 0.3)', JSON.stringify(clock));
   t(n('on a playlist page the clock sits on the left'), clock.left === '0px' && clock.right !== '0px', JSON.stringify(clock));
+
+  // YouTube focuses a list as soon as it shows it, and focus() on what is still hidden is lost.
+  const stuck = await page.evaluate(async () => {
+    document.documentElement.classList.add('foxtended-no-animations');
+    const app = document.body.appendChild(document.createElement('ytlr-app'));
+    const panel = app.appendChild(document.createElement('div'));
+    panel.style.visibility = 'hidden';
+    let inner = panel;
+    for (let i = 0; i < 6; i++) inner = inner.appendChild(document.createElement('div'));
+    inner.tabIndex = 0;
+    // Drawn hidden first.
+    await new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); });
+    const end = new Promise((r) => { app.addEventListener('transitionend', (e) => r(e.propertyName)); setTimeout(r, 5000, 'none'); });
+    panel.style.visibility = 'visible';
+    panel.style.transform = 'translateX(9px)';
+    inner.focus();
+    const out = { focused: document.activeElement === inner };
+    out.ended = await end;
+    app.remove();
+    document.documentElement.classList.remove('foxtended-no-animations');
+    return out;
+  });
+  t(n('Animations off: a list just shown takes the focus, and YouTube still hears a move end'),
+    stuck.focused && stuck.ended === 'transform', JSON.stringify(stuck));
 
   // Show Video Quality's tag: dark grey and rounded, light grey with OLED-Care.
   const qtag = await page.evaluate(() => {

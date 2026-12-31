@@ -179,7 +179,7 @@ in the [settings](#%EF%B8%8F-settings).
 - The original sound in place of dubbed tracks.
 
 **Remote control**
-- Any of about 40 actions on the four colour buttons, 0-9 and, where the TV passes them on, P+, P-, Stop, Info, List and Guide. A colour button can have another one outside a video, and a second one for when it is held down.
+- Any of about 40 actions on the four colour buttons, 0-9 and, where the TV passes them on, Channel up, Channel down, Stop, Info, List and Guide. A colour button can have another one outside a video, and a second one for when it is held down.
 - Magic Remote wheel seeking, a Left/Right seek step, and a 🦊 button for remotes without colour buttons.
 - More entries in a video's long-press menu: Add to queue, Block channel, Hide row, Not interested, Don't recommend channel.
 - Typing in search with a USB or Bluetooth keyboard, on TVs older than webOS 25 (newer ones do not pass its letters to the app).
@@ -221,14 +221,14 @@ and the [Releases](https://github.com/foxi69/youtube-webos/releases) page.
 | 🟦 Blue | Skip or go to highlight | Just after SponsorBlock has skipped something, it takes the skip back. |
 | 5 | Next chapter | |
 | 0-4, 6-9 | *None* | Can be set to any action. |
-| P+, P-, Stop, Info, List, Guide | *None* | Can be set to any action. Not every remote has them, and not every TV passes them on to apps. With *None* they do what they do in YouTube: Stop leaves the video. |
+| Channel up, Channel down, Stop, Info, List, Guide | *None* | Can be set to any action. Not every remote has them, and not every TV passes them on to apps. With *None* they do what they do in YouTube: Stop leaves the video. |
 | Back | In the settings: a step back, then closes them | Otherwise YouTube's normal Back. Holding it to close the settings does not also go back a page. From a page a button opened over a video, one press leads back to the video. |
 | Left / Right | YouTube's own | With *Left and Right jump* set, they seek by that step while the player controls are hidden. Held down, they go faster and faster (with *Notifications* on, as the message is what shows the place). |
 | Hold OK on a video | YouTube's menu | With *More in the long-press menu* on, it also offers "Add to queue", "Block channel", "Not interested" and "Don't recommend channel", and on Home "Hide row". |
 | Magic Remote wheel | Scrolls | With *Wheel seeks* on, each notch on the focused progress bar seeks 10 s. |
 | Magic Remote pointer | Shows a 🦊 button | Moving the pointer shows a fox button in the top-right corner that opens and closes the settings, for remotes without colour buttons. |
 
-Every colour button and number key, and P+, P-, Stop, Info, List and Guide, can do any of these; pick it under **Remote** in the settings:
+Every colour button and number key, and Channel up, Channel down, Stop, Info, List and Guide, can do any of these; pick it under **Remote** in the settings:
 
 - **Playback:** Play or pause, **Next video** (as the player's own Next button; with videos in the queue both play the next one of those), Fast forward, Rewind (the notice adds up the presses and says where you arrive; held down, they go faster and faster, as Left and Right do; a jump forward stops 5 s before the end of the video, or before what SponsorBlock skips there, and from there the next press goes past the end), **Start the video over** (from its first second, also while it is paused or at its end; a live stream from as far back as it goes), Next chapter, Previous chapter (the notice names the chapter),
   **Show chapters** (a list of the video's chapters with their start times, the one playing marked: Up/Down
@@ -566,7 +566,7 @@ The title over the player changes too, without the logo. The video's Description
 | **Red, held**, **Green, held**, **Yellow, held**, **Blue, held** | A second action for the button, when it is held for 2 seconds | None |
 | **5** | Any action | Next chapter |
 | **0-4, 6-9** | Any action | None |
-| **P+**, **P-**, **Stop**, **Info**, **List**, **Guide** | Any action. Not every remote has these buttons, and not every TV passes them on to apps. With *None*, YouTube's own Stop works: it leaves the video | None |
+| **Channel up**, **Channel down**, **Stop**, **Info**, **List**, **Guide** | Any action. Not every remote has these buttons, and not every TV passes them on to apps. With *None*, YouTube's own Stop works: it leaves the video | None |
 
 The actions are listed under [Remote control](#-remote-control).
 </details>

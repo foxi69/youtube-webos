@@ -1794,6 +1794,10 @@ function nextVideoLogic(video) {
   ResolveCommandRegistry.getInstance()
     .then((registry) => {
       if (isCurrent() && !nextFromQueue()) registry.dispatchCommand({ signalAction: { signal: 'PLAYER_PLAY_NEXT' } });
+      else return;
+      // YouTube sends some guests no next video, without its own Next button: the
+      // command does nothing then. Another one takes over in well under a second.
+      setTimeout(() => { if (isCurrent()) showNotification('YouTube has no next video here'); }, 2000);
     })
     .catch((err) => {
       console.warn('[Shortcut] Next video failed:', err);
@@ -1820,14 +1824,16 @@ function toggleStatsLogic() {
 function startOverLogic(video) {
   const player = document.getElementById(SELECTORS.PLAYER_ID);
   try {
-    if (isLiveStream(player, video) && !player.getProgressState().allowSeeking) {
+    const live = isLiveStream(player, video) && player.getProgressState();
+    if (live && !live.allowSeeking) {
       showNotification('This live stream cannot go back');
       return;
     }
     // Presses of Fast forward still on their way, and a load for another speed, lead to other places.
     resetPendingSeek();
     moveReload(-Infinity);
-    player.seekTo(0, true);
+    // 0 is no place in a live stream: some go to live then.
+    player.seekTo(live ? Math.max(live.seekableStart || 0, 0.1) : 0, true);
     player.playVideo();
     showNotification('Started over');
   } catch (err) {
@@ -2950,11 +2956,15 @@ function initGlobalStyles() {
            settings panel, notifications and the clock (all on <body>) keep
            theirs. Near-zero durations rather than "none", so that a
            transitionend or animationend YouTube waits for still fires.
+           Only what YouTube itself moves, nothing inherited: visibility would
+           reach the inside of a panel level by level, and YouTube's focus() on
+           an item that is still hidden is lost.
            Chrome 38 (webOS 3) only knows the -webkit- animation properties. */
         html.foxtended-no-animations ytlr-app,
         html.foxtended-no-animations ytlr-app *,
         html.foxtended-no-animations ytlr-app *:before,
         html.foxtended-no-animations ytlr-app *:after {
+            transition-property: opacity, transform, max-width !important;
             -webkit-transition-duration: 0.01ms !important;
             transition-duration: 0.01ms !important;
             -webkit-transition-delay: 0s !important;
