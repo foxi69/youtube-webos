@@ -1538,7 +1538,9 @@ function hasWantedBadge(item, want) {
 
   const lockup = item.lockupViewModel;
   if (lockup) {
-    const overlays = lockup.contentImage?.thumbnailViewModel?.overlays;
+    const image = lockup.contentImage;
+    // A radio station's picture is in a stack, as a playlist's.
+    const overlays = (image?.thumbnailViewModel || image?.collectionThumbnailViewModel?.primaryThumbnail?.thumbnailViewModel)?.overlays;
     if (Array.isArray(overlays)) {
       for (let i = 0; i < overlays.length; i++) {
         const overlay = overlays[i];

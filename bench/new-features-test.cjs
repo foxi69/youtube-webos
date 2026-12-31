@@ -183,6 +183,17 @@ reporter.run(async () => {
     t('[live] badge found even when it is not overlays[0]', ids.indexOf('c') === -1);
   }
   {
+    // A radio station's picture is in a stack, as a playlist's.
+    const { win, NS } = boot({ removeLiveVideos: true });
+    await wait(300);
+    const stacked = (id, live) => {
+      const { contentId, contentImage } = lockupItem(id, live).lockupViewModel;
+      return { lockupViewModel: { contentId, contentImage: { collectionThumbnailViewModel: { primaryThumbnail: contentImage } } } };
+    };
+    const ids = shelfItems(win.JSON.parse(NS(browse([stacked('station', true), stacked('playlist', false)])))).map((i) => i.lockupViewModel.contentId);
+    t('[live] a live radio station goes, a playlist stays', ids.join() === 'playlist', ids.join());
+  }
+  {
     const { win, NS } = boot({ removeLiveVideos: false });
     await wait(300);
     const out = win.JSON.parse(NS(browse([lockupItem('a', false), lockupItem('b', true)])));
