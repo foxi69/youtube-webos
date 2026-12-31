@@ -2341,5 +2341,6 @@
   {"id":"refused-status","file":"src/refused-video.js","from":"  if (status && status !== 'OK') why.push(status);\n","to":"","why":"the message does not say what YouTube answered"},
   {"id":"refused-drm","file":"src/refused-video.js","from":"formats.every((f)","to":"formats.some((f)","why":"a video with one protected format counts as protected"},
   {"id":"refused-offline","file":"src/refused-video.js","from":"  if (status === 'LIVE_STREAM_OFFLINE') return;\n","to":"","why":"a stream that has yet to start gets an error message"},
-  {"id":"inset-known","file":"src/tile-size.js","from":"    if (known.has(section)) inset","to":"    if (false) inset","why":"each scrolled row searches the whole page again"}
+  {"id":"inset-known","file":"src/tile-size.js","from":"    if (known.has(section)) inset","to":"    if (false) inset","why":"each scrolled row searches the whole page again"},
+  {"id":"dearrow-translated-pic","file":"src/dearrow/constants.js","from":"vi(?:_\\w+)?","to":"vi(?:_webp)?","why":"a tile with a translated picture keeps the title it was drawn with"}
 ]

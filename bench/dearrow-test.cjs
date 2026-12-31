@@ -683,6 +683,20 @@ run(async () => {
     }
   }
 
+  // ---- A picture YouTube translated has a path of its own: /vi_lc/<id>/hqdefault_hu.jpg ----
+  {
+    const { win, parse } = boot({});
+    const shown = tile('custom00001', 'Clickbait title');
+    shown.tileRenderer.header.tileHeaderRenderer.thumbnail.thumbnails[0].url = 'https://i.ytimg.com/vi_lc/custom00001/hqdefault_hu.jpg';
+    const el = render(win, shown, { onScreen: true });
+    parse(browse([shown]));
+    await waitFor(() => shownTitle(el) === 'the iPhone review', 2000);
+    t('a drawn tile with a translated picture gets the better title', shownTitle(el) === 'the iPhone review', shownTitle(el));
+    setting(win, 'dearrowCrowdTitles').set(false);
+    await waitFor(() => shownTitle(el) === 'Clickbait title', 2000);
+    t('...and YouTube\'s back with Better titles off', shownTitle(el) === 'Clickbait title', shownTitle(el));
+  }
+
   // ---- The videos on screen go first; the background keeps slots free for them ----
   {
     // Eight videos, each under a prefix of its own; only the last has a tile on screen.

@@ -76,6 +76,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 + Playback speed: after another input or app, the video goes on at the speed it had. It fell back to 1×, with "Playback speed not available for this video".
 + *Block this video's channel* and *Never skip on this channel* on a joint video take the channel that uploaded it. They took all its channels as one name, so the uploader's other videos stayed.
++ *DeArrow*: a video whose picture YouTube translated gets the better title, picture and mark on the screen too, and YouTube's own back when you turn them off.
 + *Thumbnail size* (*Settings, Browsing*) under 100%: a row that was scrolled to the side stands in line with the others when you come back to it from another page.
 + Playback speed at 0.25× and 0.5×: a video in VP9 no longer stops there.
 + Playback speed on webOS 23: a video with Opus audio has its sound at every speed, not only at 1×.
