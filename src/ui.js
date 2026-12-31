@@ -2956,11 +2956,15 @@ function initGlobalStyles() {
            settings panel, notifications and the clock (all on <body>) keep
            theirs. Near-zero durations rather than "none", so that a
            transitionend or animationend YouTube waits for still fires.
+           Only what YouTube itself moves, nothing inherited: visibility would
+           reach the inside of a panel level by level, and YouTube's focus() on
+           an item that is still hidden is lost.
            Chrome 38 (webOS 3) only knows the -webkit- animation properties. */
         html.foxtended-no-animations ytlr-app,
         html.foxtended-no-animations ytlr-app *,
         html.foxtended-no-animations ytlr-app *:before,
         html.foxtended-no-animations ytlr-app *:after {
+            transition-property: opacity, transform, max-width !important;
             -webkit-transition-duration: 0.01ms !important;
             transition-duration: 0.01ms !important;
             -webkit-transition-delay: 0s !important;

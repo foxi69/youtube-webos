@@ -77,6 +77,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + Playback speed: after another input or app, the video goes on at the speed it had. It fell back to 1×, with "Playback speed not available for this video".
 + *Block this video's channel* and *Never skip on this channel* on a joint video take the channel that uploaded it. They took all its channels as one name, so the uploader's other videos stayed.
 + *DeArrow*: a video whose picture YouTube translated gets the better title, picture and mark on the screen too, and YouTube's own back when you turn them off.
++ With *Animations* (*Settings, Appearance*) off, YouTube's own side lists (its language list, for one) take the arrow keys again.
 + *Live videos* (*Settings, Home feed*) on *Hidden* takes the live radio stations YouTube marks *Station* out too.
 + The clock with *Clock background* on *Faint*, or with *OLED care* (both *Settings, Appearance*), can be read over a white picture too.
 + *When the video ends* (*Settings, Appearance*) beside the clock keeps up with the player's bar while the video is paused. It could be a minute behind.
