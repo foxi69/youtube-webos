@@ -867,6 +867,17 @@ run(async () => {
 
   // Pressed while YouTube's resolver is still looked for.
   for (const moved of [false, true]) {
+  // YouTube sends some guests no next video (its own Next button is gone then too), and its command does nothing.
+  for (const goesOn of [false, true]) {
+    const env = await boot({ shortcut_key_5: 'next_video' });
+    const resolveCommand = () => { if (goesOn) env.win.location.hash = '#/watch?v=anothervid1'; return true; };
+    env.win._yttv = { resolver: Object.assign(function Resolver() { }, { instance: { resolveCommand } }) };
+    await env.press(D(5));
+    await until(() => /next video/i.test(env.toasts()), 2600);
+    t(n(goesOn ? 'next video: nothing is said when the next one opens' : 'next video: YouTube having none is said'),
+      /YouTube has no next video here/.test(env.toasts()) === !goesOn, env.toasts());
+  }
+
     const env = await boot({ shortcut_key_5: 'next_video' });
     const sent = [];
     await env.press(D(5));

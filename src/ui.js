@@ -1794,6 +1794,10 @@ function nextVideoLogic(video) {
   ResolveCommandRegistry.getInstance()
     .then((registry) => {
       if (isCurrent() && !nextFromQueue()) registry.dispatchCommand({ signalAction: { signal: 'PLAYER_PLAY_NEXT' } });
+      else return;
+      // YouTube sends some guests no next video, without its own Next button: the
+      // command does nothing then. Another one takes over in well under a second.
+      setTimeout(() => { if (isCurrent()) showNotification('YouTube has no next video here'); }, 2000);
     })
     .catch((err) => {
       console.warn('[Shortcut] Next video failed:', err);
