@@ -975,7 +975,7 @@
   {"id":"check-off-offer","file":"src/about.js","from":"!configRead('checkForUpdates') || install.running","to":"install.running","why":"a window that waits opens after the check is switched off"},
   {"id":"check-off-install","file":"src/about.js","from":"    if (install.running) return; // it still needs","to":"    // it still needs","why":"an install that reads the listing again stops without a word as the check is switched off"},
   {"id":"resolver-last-scan","file":"src/app_api/index.ts","from":"const scan = last || waited === scanAt;","to":"const scan = waited === scanAt;","why":"after a long halt at the start the app gives up on the resolver though it is there"},
-  {"id":"resolver-scans-stop","file":"src/app_api/index.ts","from":"const scan = last || waited === scanAt;","to":"const scan = last || (waited === scanAt && waited <= 3008);","why":"a resolver that only a look at all names finds is taken over late"},
+  {"id":"resolver-scans-stop","file":"src/app_api/index.ts","from":"hook = scan ? this.findHookTarget()","to":"hook = scan && (last || waited <= 3008) ? this.findHookTarget()","why":"a resolver that only a look at all names finds is taken over late"},
   {"id":"check-in-memory","file":"src/about.js","from":"  if (!record) {\n","to":"  {\n","why":"with a full storage the update is offered each time the app comes back"},
   {"id":"settings-dead-row-opens","file":"src/settings-panel.js","from":"    if (needOf(r)) return;\n","to":"","why":"OK changes a setting that waits for another one"},
   {"id":"settings-feed-needs-ads","file":"src/settings-data.js","from":"(scene === 'feed' && key !== 'enableAdBlock' && key !== 'aiVideos') || ","to":"","why":"with Ads shown, the feed filters look as if they worked"},
