@@ -473,6 +473,16 @@ run(async () => {
     t(n('a jump made twice, taken back: to where the first one started'), jumps(env) === '63,63.02,30.2', jumps(env));
   }
   {
+    // The first one comes out before the segment.
+    const env = await boot({}, [seg('sponsor', 30, 63)], { land: () => 28 });
+    await env.playTo(10);
+    await env.playTo(30.2);
+    env.state.land = null;
+    await playOn(env, 66);
+    env.sb().undoLastSkip();
+    t(n('a jump that came out before the segment and was made again, taken back'), jumps(env) === '63,63.02,30.2', jumps(env));
+  }
+  {
     // One at the very start, that the TV comes out of where it began.
     const env = await boot({}, [seg('intro', 0, 1.5)], { land: () => 0 });
     await env.playTo(0.1);

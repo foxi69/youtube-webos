@@ -1026,10 +1026,7 @@ class SponsorBlockHandler {
       if (seg.end > chainStart) covered.push(seg.originalIndex);
     }
     // The same skip again (tryJump): counted and said already.
-    if (tries > 1) {
-      if (this.lastAutoSkip) this.lastAutoSkip.landed = false;
-      return true;
-    }
+    if (tries > 1) return true;
     this.noteSkip(chainStart, chain.endTime, covered);
 
     this.requestAF(() => {
@@ -2289,7 +2286,6 @@ class SponsorBlockHandler {
     this.ownSkipTarget = jumpTarget;
     this.video.currentTime = tries > 1 ? jumpTarget + RETRY_NUDGE_S : jumpTarget;
     if (tries === 1) this.noteSkip(currentTime, jumpTarget, segmentsToMark);
-    else if (this.lastAutoSkip) this.lastAutoSkip.landed = false;
 
     if (!this.isLegacyWebOSVer) {
       const timeRemaining = this.video.duration - this.video.currentTime;
