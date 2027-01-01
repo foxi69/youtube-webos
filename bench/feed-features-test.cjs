@@ -479,6 +479,25 @@ run(async () => {
     t('...and goes when it is the one blocked', got === 'shortspam__,shortgood__,shortviews_,shortline__,shortnomenu,lockspam___,lockgood___,ordinary___', got);
     got = left({ blockedChannels: [] }, shorts());
     t('...none blocked: all stay', got === 'shortspam__,shortgood__,shortbullet,shortviews_,shortline__,shortnomenu,lockspam___,lockgood___,ordinary___', got);
+
+    // A search for a channel brings a row of its own, a cluster shelf: its videos, and its podcasts beside them.
+    const cluster = (videos, casts, again) => ({ clusterShelfRenderer: {
+      clusters: [videos, casts].map((items) => ({ clusterRenderer: { items } })), ...(again && { contents: [{ contents: again }] }) } });
+    const rowsLeft = (cfg, ...rows) => {
+      const env = boot(cfg);
+      const { contents } = env.parse({ responseContext: { _pad: pad }, contents: { sectionListRenderer: { contents: rows } } }).contents.sectionListRenderer;
+      return contents.map((row) => (row.clusterShelfRenderer ? row.clusterShelfRenderer.clusters.map((c) => c.clusterRenderer.items.length).join('+') : 'row')).join() + env.errors.join();
+    };
+    const spam = (id) => lockup(id, { channel: 'Spam Channel' });
+    const others = () => ({ shelfRenderer: { content: { horizontalListRenderer: { items: [lockup('searchgood_')] } } } });
+    const blocked = { blockedChannels: ['Spam Channel'] };
+    const channelRow = () => cluster([spam('spamvideo1_'), spam('spamvideo2_')], [spam('spamcast___')], [spam('spamvideo1_')]);
+    got = rowsLeft(blocked, others(), channelRow());
+    t('Blocked channels: the row a search brings of the channel goes whole', got === 'row', got);
+    got = rowsLeft({ blockedChannels: [] }, others(), channelRow());
+    t('...none blocked: it stays', got === 'row,2+1', got);
+    got = rowsLeft(blocked, cluster([spam('spamvideo1_')], [lockup('goodcast___')]), cluster([spam('spamvideo1_')], [], [lockup('goodvideo__')]), cluster([], []));
+    t('...one with anything else in it, in either copy, stays as sent, and so does an empty one', got === '1+1,1+0,0+0', got);
   }
   // ---- Blocked channels: a blocked channel's own page ----
   {
