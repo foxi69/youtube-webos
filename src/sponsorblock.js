@@ -1524,7 +1524,7 @@ class SponsorBlockHandler {
       if (skip && !this.video.seeking) {
         const at = this.video.currentTime;
         // It can come out early, in the segment again (tryJump).
-        if (skip.landed || at > skip.to + 2 || at <= skip.from) this.lastAutoSkip = null;
+        if (skip.landed || at > skip.to + 2 || at < skip.from) this.lastAutoSkip = null;
         else skip.landed = true;
       }
       // Gone back to before a skip, not by the skip itself coming out there: it is made afresh.

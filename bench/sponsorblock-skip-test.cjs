@@ -470,7 +470,17 @@ run(async () => {
     await playOn(env, 66);
     env.state.land = null;
     env.sb().undoLastSkip();
-    t(n('a jump made twice, taken back: to where the first one started'), jumps(env).startsWith('63,63.02,30.2'), jumps(env));
+    t(n('a jump made twice, taken back: to where the first one started'), jumps(env) === '63,63.02,30.2', jumps(env));
+  }
+  {
+    // One at the very start, that the TV comes out of where it began.
+    const env = await boot({}, [seg('intro', 0, 1.5)], { land: () => 0 });
+    await env.playTo(0.1);
+    const made = jumps(env);
+    env.state.land = null;
+    await playOn(env, 3);
+    env.sb().undoLastSkip();
+    t(n('a jump that came out right where it started, taken back'), made !== '' && env.state.time < 1, `${jumps(env)} at ${env.state.time}`);
   }
   {
     const env = await boot({}, [seg('sponsor', 30, 63)], { land: (to) => to - 0.9 });

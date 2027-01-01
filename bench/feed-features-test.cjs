@@ -486,7 +486,8 @@ run(async () => {
     const rowsLeft = (cfg, ...rows) => {
       const env = boot(cfg);
       const { contents } = env.parse({ responseContext: { _pad: pad }, contents: { sectionListRenderer: { contents: rows } } }).contents.sectionListRenderer;
-      return contents.map((row) => (row.clusterShelfRenderer ? row.clusterShelfRenderer.clusters.map((c) => c.clusterRenderer.items.length).join('+') : 'row')).join() + env.errors.join();
+      const names = (items) => items.map((item) => item.lockupViewModel.contentId).join('+');
+      return contents.map(({ clusterShelfRenderer: shelf }) => (shelf ? [...shelf.clusters.map((c) => c.clusterRenderer.items), ...(shelf.contents || []).map((c) => c.contents)].map(names).join('|') : 'row')).join() + env.errors.join();
     };
     const spam = (id) => lockup(id, { channel: 'Spam Channel' });
     const others = () => ({ shelfRenderer: { content: { horizontalListRenderer: { items: [lockup('searchgood_')] } } } });
@@ -495,9 +496,9 @@ run(async () => {
     got = rowsLeft(blocked, others(), channelRow());
     t('Blocked channels: the row a search brings of the channel goes whole', got === 'row', got);
     got = rowsLeft({ blockedChannels: [] }, others(), channelRow());
-    t('...none blocked: it stays', got === 'row,2+1', got);
+    t('...none blocked: it stays', got === 'row,spamvideo1_+spamvideo2_|spamcast___|spamvideo1_', got);
     got = rowsLeft(blocked, cluster([spam('spamvideo1_')], [lockup('goodcast___')]), cluster([spam('spamvideo1_')], [], [lockup('goodvideo__')]), cluster([], []));
-    t('...one with anything else in it, in either copy, stays as sent, and so does an empty one', got === '1+1,1+0,0+0', got);
+    t('...one with anything else in it, in either copy, stays as sent, and so does an empty one', got === 'spamvideo1_|goodcast___,spamvideo1_||goodvideo__,|', got);
   }
   // ---- Blocked channels: a blocked channel's own page ----
   {
