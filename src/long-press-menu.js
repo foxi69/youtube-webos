@@ -384,7 +384,11 @@ function runAction(custom) {
     openChannel({ panelId: String(params.panelId), params: String(params.params) });
   } else if (custom.action === 'feedback') {
     const panel = { panelId: String(params.panelId), params: String(params.params) };
-    sendFeedback(panel, Number(params.index) || 0).then(() => takeOut(params.videoId)).catch((err) => {
+    const page = location.hash;
+    sendFeedback(panel, Number(params.index) || 0).then(() => {
+      // On a page opened since, the same video stays.
+      if (location.hash === page) takeOut(params.videoId);
+    }).catch((err) => {
       console.warn('[LongPress] Feedback failed:', err);
       showNotification('Feedback not available');
     });

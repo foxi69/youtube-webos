@@ -6,6 +6,7 @@
  * The idea is from MickLesk's fork (src/video-queue.ts).
  */
 import { showNotification } from './notifications.js';
+import { getVideo } from './utils.js';
 import { ResolveCommandRegistry } from './app_api/index';
 import { stopsAtEnd } from './repeat-video.js';
 
@@ -41,6 +42,8 @@ const PLAYED_MAX = 10;
 // changes no address, and is forgotten after PREVIOUS_MS.
 let previousAt = 0;
 const PREVIOUS_MS = 5000;
+// Further into a video than about this, in seconds, Previous only starts it over.
+const STARTS_OVER_S = 6;
 
 const isQueued = (videoId) => queue.some((item) => item.videoId === videoId);
 
@@ -99,7 +102,6 @@ function playNext() {
   if (dispatching) queue.unshift(dispatching);
   const item = queue.shift();
   if (!item) return false;
-  previousAt = 0;
   // Each attempt is its own object, so a late answer to an earlier attempt for
   // the same video finds it no longer current and leaves this one alone.
   // `from`: the video the watch page showed when this attempt began, `at`: when that was.
@@ -211,8 +213,14 @@ window.addEventListener('hashchange', () => {
 ResolveCommandRegistry.setHooks({
   signalAction: (resolveCommand, payload, extra) => {
     const signal = payload.signalAction && payload.signalAction.signal;
-    if (signal === 'PLAYER_PLAY_NEXT' && nextFromQueue()) return true;
-    if (signal === 'PLAYER_PLAY_PREVIOUS') previousAt = Date.now();
+    if (signal === 'PLAYER_PLAY_NEXT') {
+      previousAt = 0;
+      if (nextFromQueue()) return true;
+    }
+    if (signal === 'PLAYER_PLAY_PREVIOUS') {
+      const video = opening ? null : getVideo();
+      previousAt = video && video.currentTime > STARTS_OVER_S ? 0 : Date.now();
+    }
     return resolveCommand(payload, extra);
   }
 }).catch((err) => {

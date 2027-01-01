@@ -356,6 +356,14 @@ run(async () => {
     t('...nor does one that is no channel\'s, with a channel\'s header, as a series has', got === 'good__noch_', got);
     got = inRow(parse(row(SPAM, '__again')));
     t('...back on its own page it stays', got === all('__again'), got);
+    // The pages of 50 channels are kept in mind: that of one opened long ago is not.
+    const others = (from, to) => { for (let i = from; i < to; i++) parse(page(`UCanother-channel-page-${i}`, 'Channel ' + i, [])); };
+    others(0, 40);
+    got = inRow(parse(row(SPAM, '__near_')));
+    t('...also after 40 other channels', got === all('__near_'), got);
+    others(40, 90);
+    got = inRow(parse(row(SPAM, '__long_')));
+    t('...after 90 it is forgotten', got === 'good__long_', got);
 
     // In some languages the header has a name of the channel its videos do not have (MrBeast in Japanese, 2026-12-28); both have its @handle.
     const ABROAD = 'UCspam-page-in-Japanese-0';
@@ -1200,6 +1208,14 @@ run(async () => {
     t('long press: the feedback entries send their panel\'s tokens',
       sent === 'TOKEN_NOT_INTERESTED,TOKEN_NO_CHANNEL' && feedback[0].payload.panelId === 'PANEL_ID', sent);
     t('long press: ...and the video goes with each', gone() === 'tilemenu___,lockpanel__,lockpanel__,lockpanel__', gone());
+    // The page left before YouTube has answered: the same video on another page stays there.
+    resolve(builtEndpoint('Not interested'));
+    win.location.hash = '#/browse?c=FEsubscriptions';
+    await wait(20);
+    t('long press: ...but not from a page opened meanwhile', gone() === 'tilemenu___,lockpanel__,lockpanel__,lockpanel__' &&
+      feedback.filter((f) => f.path === '/youtubei/v1/feedback').length === 3, gone());
+    win.location.hash = '#/';
+    await wait(20);
     feedbackListed = false;
     resolve(builtEndpoint('Not interested'));
     await wait(20);

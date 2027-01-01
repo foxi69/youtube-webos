@@ -1903,6 +1903,7 @@ function removePlayerButtons(data, type) {
 const CHAT_BUTTON_RE = /^TRANSPORT_CONTROLS_BUTTON_TYPE_LIVE_CHAT_BUTTON$/;
 // The videos whose chat was taken out (isChatHidden).
 const chatHiddenOn = new Set();
+const CHAT_HIDDEN_MAX = 50;
 
 /**
  * Live chat, Hidden: a live stream's page as YouTube sends it for one whose
@@ -1913,7 +1914,10 @@ function removeLiveChat(data) {
   const page = data.contents.singleColumnWatchNextResults;
   if (page.conversationBar?.liveChatRenderer) {
     delete page.conversationBar;
-    chatHiddenOn.add(data.currentVideoEndpoint?.watchEndpoint?.videoId);
+    const videoId = data.currentVideoEndpoint?.watchEndpoint?.videoId;
+    chatHiddenOn.delete(videoId);
+    if (chatHiddenOn.size >= CHAT_HIDDEN_MAX) chatHiddenOn.delete(chatHiddenOn.values().next().value);
+    chatHiddenOn.add(videoId);
   }
   removePlayerButtons(data, CHAT_BUTTON_RE);
 }
