@@ -23,7 +23,8 @@ const { modern } = flavorFromArgs();
 const bundle = readBundle();
 
 const KEY = 'yt-player-quality';
-const YEAR = 365 * 24 * 60 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000;
+const YEAR = 365 * DAY;
 // webOS 25, in a modern run.
 const UA25 = UA.webos23.replace('webOS.TV-2023', 'webOS.TV-2025');
 
@@ -191,14 +192,39 @@ run(async () => {
   }
 
   // ---- The record ----
-  {
-    // Ours, a week from expiring: renewed for a year.
+  // Ours, left by an earlier start. YouTube counts it for 30 days from its
+  // creation, whatever its expiry: [what, its age, the time left, written again].
+  for (const [name, age, left, renewed] of [
+    ['about to expire', DAY, 7 * DAY, true],
+    ['26 days old, with 339 to its expiry', 26 * DAY, 339 * DAY, true],
+    ['from an hour ahead (the clock was wrong)', -3600000, YEAR, true],
+    ['24 days old', 24 * DAY, 341 * DAY, false]
+  ]) {
     const now = Date.now();
-    const ours = { data: JSON.stringify({ quality: 4320, previousQuality: 4320 }), creation: now - YEAR, expiration: now + 7 * 86400000 };
+    const ours = { data: JSON.stringify({ quality: 4320, previousQuality: 4320 }), creation: now - age, expiration: now + left };
     const { stored } = boot({}, { record: ours });
     await wait(50);
     const r = stored();
-    t('a record of ours about to expire is renewed for a year', r && r.expiration > now + YEAR - 60000, JSON.stringify(r));
+    const age2 = now - r.creation;
+    t(`a record of ours ${name}: ${renewed ? 'written again, for a year' : 'left alone'}`, r.data.quality === 4320 &&
+      (renewed ? age2 <= 0 && age2 >= -50 && r.expiration === r.creation + YEAR : age2 === age && r.expiration === now + left),
+    `${age2 / DAY} days old, ${(r.expiration - now) / DAY} left`);
+  }
+  {
+    // The app left open for weeks: with the next video, once the record is 25 days old.
+    const { win, s, emit, stored } = boot({});
+    await wait(50);
+    const first = stored().creation;
+    const now = win.Date.now;
+    const next = (videoId, days) => {
+      win.Date.now = () => now() + days * DAY;
+      s.videoId = videoId;
+      emit(-1);
+      return (stored().creation - first) / DAY;
+    };
+    const at24 = next('nextvideo01', 24);
+    const at26 = next('nextvideo02', 26);
+    t('open for weeks: not written again after 24 days, but after 26', at24 === 0 && Math.round(at26) === 26, `${at24}, ${at26}`);
   }
   for (const [name, data, kept] of [['ours (left by an older build)', { quality: 4320, previousQuality: 4320 }, false],
     ['the viewer’s', { quality: 720, previousQuality: 1080 }, true]]) {

@@ -19,7 +19,8 @@ function setup(start) {
   const timers = new Map();
   let id = 0;
   let clock = 0;
-  const video = { currentTime: start.vt, seeking: false };
+  // Empty while it loads, as the real one: no picture (readyState 0) until the test gives it one.
+  const video = { currentTime: start.vt, seeking: false, readyState: 0 };
   const player = {
     state: start.state,
     time: start.t,
@@ -117,6 +118,122 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     watchPosition(s.win, s.player, 1, () => { });
     s.run(30000);
     t('the very start of a video is left alone', s.player.seeks.length === 0, s.player.seeks.join());
+  }
+  for (const [name, plays, seeks] of [['started 8 s early: put back', 3.2, '11.2'], ['the viewer jumped on while it loaded: left there', 41, '']]) {
+    // A reload starts before its place, never after it.
+    const s = setup({ state: 3, t: AT, vt: AT });
+    watchPosition(s.win, s.player, AT, () => { });
+    s.run(500);
+    s.player.time = s.video.currentTime = plays;
+    s.player.state = 1;
+    s.run(500);
+    t(name, s.player.seeks.join() === seeks, s.player.seeks.join());
+  }
+  for (const [name, moves, to, seeks] of [['5 s on', [5], '16.2', '16.2'], ['5 s back', [-5], '6.2', '6.2'], ['5 s on, twice', [5, 5], '16.2,21.2', '21.2'],
+    ['20 s back', [-20], '0', '0'], ['on and back', [5, -5], '16.2,11.2', '']]) {
+    // The app's own jumps while the video loads: it has no time yet that they could move.
+    const s = setup({ state: 3, t: 0, vt: 0 });
+    const watch = watchPosition(s.win, s.player, AT, () => { });
+    s.run(500);
+    const places = moves.map((by) => +watch.moveBy(by).toFixed(3)).join();
+    s.player.time = s.video.currentTime = AT;
+    s.player.state = 1;
+    s.run(250);
+    const later = watch.moveBy(5);
+    s.run(1000);
+    t(`moved ${name} while it loads: it goes on from there, once`, places === to && s.player.seeks.map((x) => +x.toFixed(3)).join() === seeks,
+      `${places} / ${s.player.seeks.join()}`);
+    t(`moved ${name}: once it plays, the video is moved itself`, later === null, String(later));
+  }
+  {
+    // YouTube's player has the answer: it names the place asked, and takes another. Play may come long after the check has ended.
+    const s = setup({ state: -1, t: AT, vt: 0 });
+    const watch = watchPosition(s.win, s.player, AT, () => { });
+    s.run(500);
+    watch.moveBy(5);
+    t('moved with the answer there: the player is told at once', s.player.seeks.join() === '16.2', s.player.seeks.join());
+    s.player.time = 16.2;
+    s.run(1000);
+    watch.moveBy(-10);
+    s.player.time = 6.2;
+    t('...moved again: told again', s.player.seeks.map((x) => +x.toFixed(3)).join() === '16.2,6.2', s.player.seeks.join());
+    s.run(30000);
+    t('...once each', !watch.running() && s.player.seeks.length === 2, s.player.seeks.join());
+  }
+  {
+    // Before that it says 0, and a seek would start the video at 0:00.
+    const s = setup({ state: 3, t: 0, vt: 0 });
+    const watch = watchPosition(s.win, s.player, AT, () => { });
+    s.run(500);
+    watch.moveBy(5);
+    s.run(1000);
+    t('moved before the answer: the player is not told yet', s.player.seeks.length === 0, s.player.seeks.join());
+    s.player.state = -1;
+    s.player.time = AT;
+    s.run(250);
+    t('...it is as soon as it names the place', s.player.seeks.join() === '16.2', s.player.seeks.join());
+    s.player.time = 16.2;
+    s.run(500);
+    s.player.state = 1;
+    s.video.readyState = 4;
+    s.run(500);
+    t('...once: it plays from there', s.player.seeks.length === 1, s.player.seeks.join());
+  }
+  {
+    // Left for Home before the answer: the player has the video cued, and a seek would play it there.
+    const s = setup({ state: 3, t: 0, vt: 0 });
+    const watch = watchPosition(s.win, s.player, AT, () => { });
+    watch.moveBy(5);
+    s.player.state = 5;
+    s.player.time = AT;
+    s.run(1000);
+    t('moved, then the video is left: it stays cued', s.player.seeks.length === 0, s.player.seeks.join());
+    s.player.state = -1;
+    s.run(250);
+    t('...control: one that loads is told', s.player.seeks.join() === '16.2', s.player.seeks.join());
+  }
+  {
+    // Opened since the check's last look, that one is no longer its own.
+    const s = setup({ state: 3, t: 60, vt: 0 });
+    const watch = watchPosition(s.win, s.player, AT, () => { }, null, 'abcdefghijk');
+    s.run(250);
+    s.player.videoId = 'bbbbbbbbbbb';
+    t('another video by now: nothing to move', watch.moveBy(5) === null && s.player.seeks.length === 0, s.player.seeks.join());
+  }
+  for (const [name, { state = -1, time, picture = true, by = 0 }, want] of [
+    ['the picture is there, 8 s before the place', { time: 3.2 }, AT], ['...and it plays already', { state: 1, time: 3.2 }, AT],
+    ['the picture is there, at the place', { time: AT + 0.1 }, AT + 0.1],
+    ["no picture, the viewer went back to 0:03 on YouTube's seek bar", { state: 3, time: 3.2, picture: false }, 3.2],
+    ['no picture, no answer yet', { state: 3, time: 0, picture: false }, 0],
+    ['moved 5 s on, no answer yet', { state: 3, time: 0, picture: false, by: 5 }, 16.2],
+    ['moved 5 s on, it starts at the place asked', { state: 1, time: AT, by: 5 }, 16.2]
+  ]) {
+    // Another load of the video right then: where that goes on from.
+    const s = setup({ state: 3, t: 0, vt: 0 });
+    const watch = watchPosition(s.win, s.player, AT, () => { });
+    s.run(500);
+    if (by) watch.moveBy(by);
+    Object.assign(s.player, { state, time });
+    s.video.readyState = picture ? 4 : 0;
+    const at = watch.placeFor(time);
+    t(`loaded again: ${name}: from ${want}`, at === want, String(at));
+  }
+  {
+    const s = setup({ state: 3, t: AT, vt: AT });
+    const watch = watchPosition(s.win, s.player, null, () => { });
+    t('no position to restore: nothing to move', watch.moveBy(5) === null);
+    // Asked from 0 before YouTube had its answer: it goes on where the viewer left it.
+    const opened = setup({ state: 3, t: 0, vt: 0 });
+    const opening = watchPosition(opened.win, opened.player, 0, () => { });
+    const none = opening.moveBy(5);
+    opened.player.time = 60;
+    opened.run(500);
+    t('a video loaded again before its place was known: nothing to move', none === null && opened.player.seeks.length === 0, `${none} ${opened.player.seeks.join()}`);
+    const ended = setup({ state: 3, t: AT, vt: AT });
+    const stopped = watchPosition(ended.win, ended.player, AT, () => { });
+    const before = stopped.moveBy(5);
+    stopped();
+    t('stopped: nothing to move', before === 16.2 && stopped.moveBy(5) === null, `${before}`);
   }
   {
     // No position to restore (a next video's quality check): the viewer seeked
@@ -375,11 +492,11 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     d.player.time = 0;
     d.run(750);
     t('...a seek under way reading near its target is not taken as landed', d.player.seeks.join() === '3,3,3', d.player.seeks.join());
-    // The first play read near the end (58.6 s of 60) and moved back to 10 s:
-    // 0 right after it is the seek under way, not a loop from 58.6 s.
+    // The first play read near the end (58.6 s of 60), and moved back to 10 s (Rewind
+    // while it loaded): 0 right after it is the seek under way, not a loop from 58.6 s.
     const e = setup({ state: 1, t: 58.6, vt: 58.6 });
     e.player.getDuration = () => 60;
-    watchPosition(e.win, e.player, 10, () => true, { isLow: () => false, setCap: () => true, keys: () => 0 }, 'abcdefghijk');
+    watchPosition(e.win, e.player, 58, () => true, { isLow: () => false, setCap: () => true, keys: () => 0 }, 'abcdefghijk').moveBy(-48);
     e.run(250);
     e.player.state = 3;
     e.player.time = 0;

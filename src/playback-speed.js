@@ -4,7 +4,7 @@ import { keepStretchableAudio, keepNonAv1Video, allowSpeedMenuOnSurround, LEGACY
 import { isLegacyWebOS } from './webos-utils.js';
 import { legacyAudioCodecs } from './speed/legacy-decoder.js';
 import { watchPosition } from './speed/position-watch.js';
-import { readCaptions, keepCaptions, readQualityRecord, formatsCutAt, QUALITY_KEY, QUALITY_HEIGHTS, levelUpTo } from './speed/player-state.js';
+import { captionsPicked, captionsToKeep, keepCaptions, noteReload, reloadPlace, moveReloadPlace, readQualityRecord, formatsCutAt, QUALITY_KEY, QUALITY_HEIGHTS, levelUpTo } from './speed/player-state.js';
 import { showNotification } from './notifications.js';
 import { configRead, configWrite, configAddChangeListener, forceQualityLines, forceQualityOn } from './config.js';
 import { openVideoId, playerVideoId, SELECTORS, SYNTHETIC_KEY_FLAG } from './utils.js';
@@ -211,16 +211,12 @@ const IGNORE_AFTER_RELOAD_MS = 3000;
 
 export const SPEEDS = [1, 1.25, 1.5, 1.75, 2];
 
+// The reload after Speed up or down waits this long for the next press.
 export const RELOAD_DELAY_MS = 800;
+// A key that names its speed waits for its notice only, this long at most (a hidden page draws none).
+const NOTICE_SHOWN_MS = 250;
 
 export const RESUME_AFTER_PAGE_MS = 1000;
-
-// Seconds of audio queued ahead on a TV without WebCodecs (webOS 4-6 and 22).
-// Its main thread can stay busy past the engine's 0.4 s (about every 5 s on a
-// webOS 5 TV), and the queue then ran out and clicked (#97). A/V sync reads
-// the scheduled times, not the queue's length; a pause or a seek still stops
-// the queued audio at once. Small drift corrections are heard later.
-const LEGACY_LEAD_S = 1;
 
 // Above this speed the video plays at 1080p at most: the TV cannot decode
 // 2160p fast enough (at 1.5x it dropped 85% of the frames and reached 1.43x; at
@@ -266,7 +262,7 @@ function createSpeedController({
   let stopPositionWatch = null;
   // The video the position watch is on (stopPositionWatch.running() says if it still is).
   let watchedVideoId = null;
-  // The subtitles to put back after a reload: { videoId, captions, landed, keyAt }.
+  // The subtitles to put back after a reload: { videoId, captions, landed }.
   // Kept until the reload plays, so a second speed change meanwhile does not
   // read the subtitles YouTube put on the half-loaded video; dropped when its
   // position check ends without the video having played.
@@ -365,7 +361,7 @@ function createSpeedController({
     }
     if (!id || id === resumedVideoId) return false;
     resumedVideoId = id;
-    scheduleReload(1, true);
+    scheduleReload(1, { immediate: true });
     return true;
   }
 
@@ -377,25 +373,41 @@ function createSpeedController({
     }
   }
 
-  function scheduleReload(fromSpeed, immediate = false) {
+  /** The id of the video the player has; null when it names none (between two videos it can throw). */
+  function idOn(player) {
+    try {
+      return player.getVideoData().video_id || null;
+    } catch {
+      return null;
+    }
+  }
+
+  function scheduleReload(fromSpeed, { immediate = false, afterNotice = false } = {}) {
     const player = getPlayer();
     if (!player) return;
     if (pending) {
       win.clearTimeout(pending.timer);
     } else {
-      pending = { position: position(player), fromSpeed, timer: null };
+      pending = { videoId: idOn(player), position: position(player), fromSpeed, timer: null };
     }
-    if (immediate) {
-      const p = pending;
+    const p = pending;
+    const run = () => {
+      // Made already: of the frames and the timer below the first one makes it.
+      if (pending !== p) return;
       pending = null;
       applyReload(p);
+    };
+    if (immediate) {
+      run();
       return;
     }
-    pending.timer = win.setTimeout(() => {
-      const p = pending;
-      pending = null;
-      applyReload(p);
-    }, RELOAD_DELAY_MS);
+    // A video still opening: the player says 0 for one the viewer left half-watched too. Loaded
+    // again from there at once, it would start over: it gets the time to say where it goes on.
+    const atOnce = afterNotice && !!(p.position || reloadPlace(p.videoId));
+    p.timer = win.setTimeout(run, atOnce ? NOTICE_SHOWN_MS : RELOAD_DELAY_MS);
+    // The notice comes up with the second frame (notifications.js). Letting the old playback
+    // go holds the page (up to 1 s on a webOS 4 TV): done before it, the key seems to do nothing.
+    if (atOnce) win.requestAnimationFrame(() => win.requestAnimationFrame(() => win.setTimeout(run, 0)));
   }
 
   // The quality the viewer picked in YouTube's menu (player-state.js), or null.
@@ -539,10 +551,40 @@ function createSpeedController({
     return 'hd1080';
   }
 
-  function applyReload({ position: pressedAt, fromSpeed, force }) {
-    // Back where the burst started: the playing MediaSource is already right.
-    // Not after an engine error (force): that one plays without sound.
-    if (currentSpeed === fromSpeed && !force) return;
+  /**
+   * The next video, opened while the reload of the one before still waited. It was made at the
+   * speed set by then: loaded again it only started over, or began at the place in the one left.
+   */
+  function leaveNextVideo(player, fromSpeed) {
+    // Back from above 1x, the record YouTube goes by still says the cap. Force
+    // Max Quality sets its level on each video itself.
+    if (fromSpeed > CAP_ABOVE && currentSpeed <= CAP_ABOVE && !forceQualityOn(configRead('forceQuality'))) {
+      try { setRange(player, viewerPick() || 'auto'); } catch { /* it plays on at the quality it has */ }
+    }
+    // One made before the key, at 1x (a Short loaded ahead), does need the speed.
+    resumeOnPlaybackPage();
+  }
+
+  function applyReload({ videoId: pressedOn, position: pressedAt, fromSpeed, force }) {
+    const player = getPlayer();
+    const videoId = player ? idOn(player) : null;
+    const isNext = !!pressedOn && videoId !== pressedOn;
+    // A MediaSource made between two keys, while the video was still loading, has the speed of
+    // that moment: it needs the reload, on the next video and back where the burst started too.
+    const madeBetween = !!activeSink && activeSink.engine.speed !== currentSpeed;
+    if (!force && !madeBetween) {
+      if (isNext) {
+        leaveNextVideo(player, fromSpeed);
+        return;
+      }
+      if (currentSpeed === fromSpeed) {
+        // Back where the burst started: the playing MediaSource is already right, unless
+        // it was made between the keys at 1x, which has no engine to tell.
+        // Not after an engine error (force): that one plays without sound.
+        resumeOnPlaybackPage();
+        return;
+      }
+    }
     // A live stream plays at 1x whatever the remembered speed is: going "back"
     // to 1x there changes nothing, and a reload would only rebuffer it.
     if (!force && isLive()) return;
@@ -551,34 +593,22 @@ function createSpeedController({
     releaseAudioSink();
     // On Home the player still has the video that was left: loading it would play it there.
     if (!onPlaybackPage()) return;
-    const player = getPlayer();
     if (!player) return;
     // From where it plays now: the video went on through the key wait
     // (RELOAD_DELAY_MS), and from the key press the last 0.8 s (1.2 s at 1.5x)
-    // was heard twice. A player that cannot say: the time at the key press.
-    let at = pressedAt;
+    // was heard twice. A player that cannot say: the time at the key press,
+    // which on the next video was another one's.
+    let at = isNext ? 0 : pressedAt;
     try {
       const now = player.getCurrentTime();
       if (Number.isFinite(now) && now > 0) at = now;
     } catch { /* busy: the time at the key press */ }
     // The last reload's checks would put back the subtitles from before it.
     stopCaptions();
-    let videoData = null;
-    try {
-      videoData = player.getVideoData && player.getVideoData();
-    } catch {
-      // The player between two videos: no ID, so no reload below (as in isLive).
-    }
-    const videoId = videoData && videoData.video_id;
+    at = placeOf(videoId, at);
     // Read before the quality range below, which can reload the <video> too.
-    const reused = !!keptCaptions && !keptCaptions.landed && keptCaptions.videoId === videoId;
-    if (reused) {
-      // The keys pressed since the first reload include this speed change:
-      // only a key after this reload is the viewer's own choice of subtitles.
-      keptCaptions.keyAt = userKeyAt();
-    } else {
-      keptCaptions = { videoId, captions: readCaptions(player), landed: false, keyAt: userKeyAt() };
-    }
+    const reused = !!keptCaptions && !keptCaptions.landed && keptCaptions.videoId === videoId && !captionsPicked();
+    if (!reused) keptCaptions = { videoId, captions: captionsToKeep(player, videoId), landed: false };
     qualityPickVideoId = viewerPick() ? videoId : null;
     // The audio sink is gone already: a player that fails on the quality still
     // gets the reload below, or the video would go on without sound.
@@ -598,6 +628,7 @@ function createSpeedController({
         setRange(player, quality);
       }
     } catch { /* the reload goes on at the quality it has */ }
+    // The player between two videos names none: no reload (as in isLive).
     if (!videoId) return;
     lastReloadAt = Date.now();
     player.loadVideoById(videoId, at);
@@ -619,6 +650,11 @@ function createSpeedController({
     }
   }
 
+  /** Where a load of the video goes on from, with the time the player says. */
+  function placeOf(videoId, now) {
+    return reloadPlace(videoId, stopPositionWatch && watchedVideoId === videoId ? stopPositionWatch.placeFor(now) : now);
+  }
+
   /**
    * The video playing loaded again where it is, at `quality` (Force Max
    * Quality raised above the limit its formats were cut at: they have to be
@@ -638,14 +674,13 @@ function createSpeedController({
       return false;
     }
     if (!videoId || !(at >= 0)) return false;
+    at = placeOf(videoId, at);
     releaseAudioSink();
     stopCaptions();
     // A reload of this video that has not played yet keeps its snapshot: the
     // player may show a subtitle track of its own until it does (applyReload).
-    if (keptCaptions && !keptCaptions.landed && keptCaptions.videoId === videoId) {
-      keptCaptions.keyAt = userKeyAt();
-    } else {
-      keptCaptions = { videoId, captions: readCaptions(player), landed: false, keyAt: userKeyAt() };
+    if (!keptCaptions || keptCaptions.landed || keptCaptions.videoId !== videoId || captionsPicked()) {
+      keptCaptions = { videoId, captions: captionsToKeep(player, videoId), landed: false };
     }
     // The audio sink is gone already: a player that fails on the quality
     // still gets the reload, or the video would go on without sound.
@@ -665,6 +700,7 @@ function createSpeedController({
 
   function restorePosition(player, at, videoId, kept) {
     if (stopPositionWatch) stopPositionWatch();
+    noteReload(videoId, at, kept.captions);
     // True when it set a range (the watch then knows the video may reload).
     const setCap = () => {
       if (currentSpeed <= CAP_ABOVE) return false;
@@ -685,7 +721,7 @@ function createSpeedController({
       let capped = false;
       try { capped = setCap(); } catch { /* the video plays on at the quality it has */ }
       kept.landed = true;
-      stopCaptions = keepCaptions(win, player, kept.captions, userKeyAt, kept);
+      stopCaptions = keepCaptions(win, player, kept.captions, videoId);
       return capped;
     };
     watchedVideoId = videoId;
@@ -700,6 +736,13 @@ function createSpeedController({
       // subtitles belong to that reload only, not to a later one of the video.
       if (keptCaptions === kept && !kept.landed) keptCaptions = null;
     });
+  }
+
+  /** A jump of the viewer's while the video loads again: where it goes on from now. Null when none does. */
+  function moveReload(seconds) {
+    const to = stopPositionWatch ? stopPositionWatch.moveBy(seconds) : null;
+    if (to !== null) moveReloadPlace(to);
+    return to;
   }
 
   // The cap, or the highest level the video has below it.
@@ -773,7 +816,8 @@ function createSpeedController({
     }, videoId);
   }
 
-  function setSpeed(speed, { immediate = false } = {}) {
+  // `when`: the reload's start, as scheduleReload() takes it; after the key wait by default.
+  function setSpeed(speed, when) {
     if (speed !== 1 && isSupportedSpeed(speed) && isLive()) {
       refuseLive();
       return;
@@ -804,7 +848,7 @@ function createSpeedController({
     notify(`Playback speed ${speed}×`);
     // The viewer's choice (a key, YouTube's menu): remembered (initPlaybackSpeed).
     try { onSpeed(speed); } catch { /* the speed still applies */ }
-    scheduleReload(pending ? pending.fromSpeed : previousSpeed, immediate);
+    scheduleReload(pending ? pending.fromSpeed : previousSpeed, when);
   }
 
   /**
@@ -853,7 +897,7 @@ function createSpeedController({
       refuseLive();
       return;
     }
-    setSpeed(currentSpeed === speed ? 1 : speed);
+    setSpeed(currentSpeed === speed ? 1 : speed, { afterNotice: true });
   }
 
   function cycle() {
@@ -873,7 +917,7 @@ function createSpeedController({
   }
 
   function reset() {
-    setSpeed(1);
+    setSpeed(1, { afterNotice: true });
   }
 
   // Option turned off mid-video: go back to 1x now, not on the next video.
@@ -881,7 +925,7 @@ function createSpeedController({
     if (currentSpeed === 1) return;
     const previousSpeed = currentSpeed;
     currentSpeed = 1;
-    scheduleReload(pending ? pending.fromSpeed : previousSpeed, true);
+    scheduleReload(pending ? pending.fromSpeed : previousSpeed, { immediate: true });
   }
 
   function onRateRequest() { }
@@ -930,7 +974,7 @@ function createSpeedController({
   function createAudioSink({ speed, element }) {
     releaseAudioSink();
 
-    const engine = new AudioEngine({ win, speed, onError, codecs, leadS: codecs ? LEGACY_LEAD_S : undefined });
+    const engine = new AudioEngine({ win, speed, onError, codecs });
     if (element) {
       engine.attachVideo(element);
       engine.setVolume(element.volume, element.muted);
@@ -974,6 +1018,7 @@ function createSpeedController({
     pickedSince,
     clearQualityPick,
     reloadInPlace,
+    moveReload,
     noteForcedRange,
     leaveVideo,
     dispose
@@ -1013,6 +1058,11 @@ export function noteForcedQuality() {
  */
 export function reloadForQuality(quality) {
   return !!speedInstance && speedInstance.controller.reloadInPlace(quality);
+}
+
+/** Fast forward and Rewind while the video loads again for a speed: where it goes on from now, null when none does. */
+export function moveReload(seconds) {
+  return speedInstance ? speedInstance.controller.moveReload(seconds) : null;
 }
 
 /** Explicitly enabling Force Max Quality releases the previously retained pick. */

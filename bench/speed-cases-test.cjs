@@ -25,6 +25,8 @@ const { modern } = flavorFromArgs();
 
 // RELOAD_DELAY_MS in playback-speed.js, with room.
 const AFTER_DELAY_MS = 800 + 150;
+// NOTICE_SHOWN_MS there: the longest a key that names its speed waits for its notice.
+const NOTICE_MS = 250;
 
 const { t, run } = createReporter();
 stepTime();
@@ -45,7 +47,7 @@ const press = async (win, ...codes) => {
 const allErrors = [];
 
 function boot(cfg = {}, { live = false, page = 'WEB_PAGE_TYPE_WATCH', userAgent } = {}) {
-  const { win, errors, evaluate } = bootPage({
+  const { win, errors, evaluate, frames } = bootPage({
     code: bundle,
     bodyClass: page,
     inner: '<div id="ytlr-player__player-container-player"><video></video></div>',
@@ -78,9 +80,10 @@ function boot(cfg = {}, { live = false, page = 'WEB_PAGE_TYPE_WATCH', userAgent 
   Object.assign(p, {
     live,
     videoId: 'abcdefghijk',
+    time: 42,
     rate: 1,
     getVideoData() { return { video_id: this.videoId, isLive: this.live }; },
-    getCurrentTime: () => 42,
+    getCurrentTime() { return this.time; },
     getPlayerState: () => 1,
     seekTo() { },
     getOption() { return {}; },
@@ -92,11 +95,26 @@ function boot(cfg = {}, { live = false, page = 'WEB_PAGE_TYPE_WATCH', userAgent 
     setPlaybackRate(r) { log.rates.push(r); this.rate = r; },
     getPlaybackRate() { return this.rate; }
   });
+  // YouTube's commands: the CC button sends its own alone; a line of the subtitle list is a list of
+  // them, which YouTube resolves inside, not through the instance (so on its TV page).
+  const resolve = (command) => {
+    if (command.commandExecutorCommand) command.commandExecutorCommand.commands.forEach(resolve);
+    else if (command.selectSubtitlesTrackCommand) p.setOption('captions', 'track', command.selectSubtitlesTrackCommand.subtitlesTrackMetadata || {});
+  };
+  const resolver = { resolveCommand: resolve };
+  win._yttv = { resolver: Object.assign(function Resolver() { }, { instance: resolver }) };
   evaluate();
   const toasts = () => Array.from(win.document.querySelectorAll('.foxtended-notification-container .message')).map((m) => m.textContent);
   const parse = (obj) => win.JSON.parse(win.JSON.stringify(obj));
   const toggle = (on) => setting(win, 'enablePlaybackSpeed').set(on);
-  return { win, p, log, errors, speed: win.foxtendedSpeed, toasts, parse, toggle, quality: (q) => { quality = q; } };
+  // OK on a line of YouTube's list of subtitles, or on its CC button.
+  const pickSubtitles = (track, button = false) => {
+    trustedKey(win, 13);
+    const select = { selectSubtitlesTrackCommand: track ? { subtitlesTrackMetadata: track } : {} };
+    resolver.resolveCommand(button ? select :
+      { commandExecutorCommand: { commands: [select, { openClientOverlayAction: { type: 'CLIENT_OVERLAY_TYPE_CAPTIONS_LANGUAGE', updateAction: true } }] } });
+  };
+  return { win, p, log, errors, frames, speed: win.foxtendedSpeed, toasts, parse, toggle, pickSubtitles, quality: (q) => { quality = q; } };
 }
 
 run(async () => {
@@ -209,10 +227,11 @@ run(async () => {
     speed.setSpeed(1.5, { immediate: true });
     speed.onError(new Error('decoder failed'));
     p.videoId = 'nextvideo01';
+    p.time = 0;
     speed.setSpeed(1.5);
     await wait(AFTER_DELAY_MS);
-    t('an engine error\'s reload, the next video started meanwhile at 1x, reloads that one at the speed picked',
-      log.loads.length === 2 && /^nextvideo01@/.test(log.loads[1]) && speed.getSpeed() === 1.5, `${speed.getSpeed()} ${log.loads.join()}`);
+    t('an engine error\'s reload, the next video started meanwhile at 1x, reloads that one at the speed picked, from its own start',
+      log.loads.join() === 'abcdefghijk@42,nextvideo01@0' && speed.getSpeed() === 1.5, `${speed.getSpeed()} ${log.loads.join()}`);
     win.close();
   }
   {
@@ -224,6 +243,140 @@ run(async () => {
     speed.reset();
     await wait(AFTER_DELAY_MS);
     t('a live stream is not reloaded for going back to 1x', log.loads.length === 1, log.loads.join());
+    win.close();
+  }
+
+  // ---- The next video opened within the wait ----
+  {
+    // Next (or autoplay) after a speed key: the video opens at the speed set by then. Loaded
+    // again it only started over, or from the place in the one left while its own time was 0.
+    const { win, p, speed, log } = boot();
+    const next = () => { p.videoId = 'nextvideo01'; p.time = 0; };
+    speed.step(1);
+    await wait(300);
+    next();
+    await wait(AFTER_DELAY_MS);
+    t('a speed key, then the next video: not loaded again', log.loads.length === 0 && speed.getSpeed() === 1.25, log.loads.join());
+    p.time = 3;
+    speed.step(1);
+    await wait(AFTER_DELAY_MS);
+    t('control, a key on that video: loaded again', log.loads.join() === 'nextvideo01@3' && speed.getSpeed() === 1.5, log.loads.join());
+    win.close();
+  }
+  for (const [name, dir, speedThen, loads] of [
+    ['no further key: it stays as it is', 0, 1.25, ''],
+    ['faster again: loaded again', 1, 1.5, 'nextvideo01@0.6'],
+    ['back at 1x: loaded again', -1, 1, 'nextvideo01@0.6']
+  ]) {
+    // The next video's sound was made between the two keys, at 1.25x (createAudioSink, as its MediaSource asks for it).
+    const { win, p, speed, log } = boot();
+    speed.step(1);
+    await wait(300);
+    p.videoId = 'nextvideo01';
+    p.time = 0.6;
+    speed.createAudioSink({ speed: speed.getSpeed(), element: win.document.querySelector('video') });
+    const engine = speed.activeEngine();
+    if (dir) speed.step(dir);
+    await wait(AFTER_DELAY_MS);
+    t('a speed key, the next video made at 1.25x, ' + name, log.loads.join() === loads && speed.getSpeed() === speedThen &&
+      (speed.activeEngine() === engine && engine.ctx.state === 'running') === !dir, `${speed.getSpeed()} ${log.loads.join()} ${engine.ctx.state}`);
+    win.close();
+  }
+  for (const playing of [true, false]) {
+    // A Short loaded ahead was made before the key, at 1x: it still needs the speed.
+    const name = `a speed key, then a video made before it at 1x, ${playing ? 'playing' : 'not playing yet'} as the wait ends: `;
+    const { win, p, speed, log } = boot();
+    const video = win.document.querySelector('video');
+    let plays = playing;
+    Object.defineProperties(video, { paused: { get: () => !plays }, readyState: { get: () => (plays ? 4 : 1) } });
+    speed.step(1);
+    await wait(300);
+    p.videoId = 'nextvideo01';
+    p.time = 0.5;
+    await wait(AFTER_DELAY_MS);
+    t(name + (playing ? 'loaded again, at its own time' : 'left alone'), log.loads.join() === (playing ? 'nextvideo01@0.5' : ''), log.loads.join());
+    plays = true;
+    video.dispatchEvent(new win.Event('playing'));
+    t(name + 'loaded once', log.loads.join() === 'nextvideo01@0.5', log.loads.join());
+    win.close();
+  }
+  for (const [force, dir, speedThen, ranges, what] of [
+    ['off', -1, 1, 'auto', 'the cap taken back'],
+    ['off', 1, 1.5, '', 'the cap stays'],
+    ['max', -1, 1, '', 'no range set here']
+  ]) {
+    // Back to 1x and on to the next video: YouTube's own record of the quality still says 1080p, the
+    // cap of the speed left. Best quality sets its level on each video itself.
+    const { win, p, speed, log } = boot({ forceQuality: force });
+    speed.setSpeed(1.25, { immediate: true });
+    speed.step(dir);
+    await wait(300);
+    log.ranges.length = 0;
+    p.videoId = 'nextvideo01';
+    p.time = 0;
+    await wait(AFTER_DELAY_MS);
+    t(`from 1.25x to ${speedThen}x, then the next video (Best quality ${force}): not loaded again, ${what}`,
+      log.loads.length === 1 && speed.getSpeed() === speedThen && log.ranges.join() === ranges, `${log.loads.join()} ${log.ranges.join()}`);
+    win.close();
+  }
+  for (const [name, from, keys, made, loads] of [
+    ['1.25x, up, made at 1.5x, down', 1.25, [1, -1], true, 'abcdefghijk@42'],
+    ['1x, up, made at 1.25x, down', 1, [1, -1], true, 'abcdefghijk@42'],
+    ['control, 1.25x, up, down, nothing made between', 1.25, [1, -1], false, '']
+  ]) {
+    // The video was only just loading (a reload, or a new one) at the first key: its sound is made at the
+    // speed of that key. Back at the speed the keys began at, that is the wrong one.
+    const { win, speed, log } = boot();
+    const element = win.document.querySelector('video');
+    const make = () => speed.createAudioSink({ speed: speed.getSpeed(), element });
+    if (from !== 1) {
+      speed.setSpeed(from, { immediate: true });
+      make();
+    }
+    log.loads.length = 0;
+    speed.step(keys[0]);
+    await wait(300);
+    if (made) make();
+    const engine = speed.activeEngine();
+    speed.step(keys[1]);
+    await wait(AFTER_DELAY_MS);
+    t(`${name}: ${loads ? 'loaded again' : 'left as it is'}`, log.loads.join() === loads && speed.getSpeed() === from &&
+      engine.ctx.state === (loads ? 'closed' : 'running'), `${speed.getSpeed()} ${log.loads.join()} ${engine.ctx.state}`);
+    win.close();
+  }
+  for (const playing of [true, false]) {
+    // The same, made at 1x between the keys: no engine tells of it.
+    const { win, speed, log } = boot();
+    const video = win.document.querySelector('video');
+    let plays = playing;
+    Object.defineProperties(video, { paused: { get: () => !plays }, readyState: { get: () => (plays ? 4 : 1) } });
+    speed.setSpeed(1.25, { immediate: true });
+    log.loads.length = 0;
+    speed.step(-1);
+    await wait(300);
+    speed.releaseAudioSink();
+    speed.step(1);
+    await wait(AFTER_DELAY_MS);
+    const name = `1.25x, down, made at 1x, up, ${playing ? 'playing' : 'not playing yet'} as the wait ends: `;
+    t(name + (playing ? 'loaded again' : 'left alone'), log.loads.join() === (playing ? 'abcdefghijk@42' : ''), log.loads.join());
+    plays = true;
+    video.dispatchEvent(new win.Event('playing'));
+    t(name + 'loaded once', log.loads.join() === 'abcdefghijk@42' && speed.getSpeed() === 1.25, log.loads.join());
+    win.close();
+  }
+  {
+    // A player that names no video (between two of them) at the key press, or at the end.
+    const { win, p, speed, log } = boot();
+    const names = p.getVideoData;
+    p.getVideoData = () => { throw new Error('between two videos'); };
+    speed.step(1);
+    p.getVideoData = names;
+    await wait(AFTER_DELAY_MS);
+    t('a video not named at the key press: loaded again as before', log.loads.join() === 'abcdefghijk@42', log.loads.join());
+    speed.step(1);
+    p.getVideoData = () => { throw new Error('between two videos'); };
+    await wait(AFTER_DELAY_MS);
+    t('none named at the end: nothing to load', log.loads.length === 1, log.loads.join());
     win.close();
   }
 
@@ -268,6 +421,527 @@ run(async () => {
     t('Playback Speed 2x at 1.5x: 2x', speed.getSpeed() === 2, String(speed.getSpeed()));
     await press(win, 50);
     t('Playback Speed 2x again: back to 1x', speed.getSpeed() === 1, String(speed.getSpeed()));
+    win.close();
+  }
+  // A key that names its speed goes at once, as soon as its notice is on the screen: letting the
+  // old playback go holds the page for a while. One of up and down waits for the next press.
+  for (const [action, name, from, to] of [
+    ['speed_1_5', 'Speed 1.5x', 1, 1.5],
+    ['speed_toggle', 'Speed 1x or last', 1, 1.5],
+    ['speed_toggle', 'Speed 1x or last', 1.5, 1],
+    ['speed_reset', 'Speed back to 1x', 1.5, 1]
+  ]) {
+    const { win, speed, log, frames } = boot({ shortcut_key_1: action });
+    await wait(600);
+    if (from !== 1) speed.setSpeed(from, { immediate: true });
+    log.loads.length = 0;
+    frames.pump(); frames.pump();
+    const shown = () => Array.from(win.document.querySelectorAll('.message:not(.message-hidden)'))
+      .some((m) => m.textContent === `Playback speed ${to}×`);
+    trustedKey(win, 49);
+    const before = [shown(), log.loads.length];
+    frames.pump();
+    await wait(5);
+    const oneFrame = [shown(), log.loads.length];
+    frames.pump();
+    const twoFrames = [shown(), log.loads.length];
+    await wait(1);
+    t(`${name}, ${from}x to ${to}x: loaded again right after the frame that shows its notice`,
+      before.join() === 'false,0' && oneFrame.join() === 'false,0' && twoFrames.join() === 'true,0' && log.loads.join() === 'abcdefghijk@42' && speed.getSpeed() === to,
+      `${[before, oneFrame, twoFrames].join(' | ')} | ${log.loads.join()} ${speed.getSpeed()}`);
+    await wait(AFTER_DELAY_MS);
+    t(`${name}, ${from}x to ${to}x: once`, log.loads.length === 1, log.loads.join());
+    win.close();
+  }
+  {
+    // The page draws no frame (hidden behind the TV's own menu): not left waiting for one.
+    const { win, log, frames } = boot({ shortcut_key_1: 'speed_1_5' });
+    await wait(600);
+    trustedKey(win, 49);
+    await wait(NOTICE_MS - 1);
+    const early = log.loads.length;
+    await wait(1);
+    t(`Speed 1.5x with no frame drawn: loaded again after ${NOTICE_MS} ms`, early === 0 && log.loads.length === 1, `${early} ${log.loads.join()}`);
+    frames.pump(); frames.pump();
+    await wait(AFTER_DELAY_MS);
+    t('and not again when the frames come', log.loads.length === 1, log.loads.join());
+    win.close();
+  }
+  {
+    const { win, speed, log, frames } = boot({ shortcut_key_1: 'speed_up', shortcut_key_2: 'speed_down', shortcut_key_3: 'speed_1_5' });
+    const drawn = async (ms) => { for (let i = 0; i < 3; i++) { frames.pump(); await wait(1); } await wait(ms - 3); };
+    await wait(600);
+    trustedKey(win, 49);
+    await drawn(799);
+    const early = log.loads.length;
+    await wait(1);
+    t('Speed up waits 0.8 s for the next press, its notice drawn or not', early === 0 && log.loads.length === 1, `${early} ${log.loads.join()}`);
+    trustedKey(win, 50);
+    await drawn(799);
+    t('Speed down as well', log.loads.length === 1, log.loads.join());
+    await wait(1);
+    t('and goes then', log.loads.length === 2 && speed.getSpeed() === 1, `${log.loads.join()} ${speed.getSpeed()}`);
+    // The reload waiting from up is this key's then.
+    trustedKey(win, 49);
+    await drawn(300);
+    trustedKey(win, 51);
+    await drawn(5);
+    t('Speed up, then Speed 1.5x: one reload for both, without the wait', log.loads.length === 3 && speed.getSpeed() === 1.5, `${log.loads.join()} ${speed.getSpeed()}`);
+    await wait(AFTER_DELAY_MS);
+    t('and none after it', log.loads.length === 3, log.loads.join());
+    win.close();
+  }
+  for (const [gap, loads] of [[300, 'abcdefghijk@42,abcdefghijk@42'], [0, 'abcdefghijk@42']]) {
+    // Two of them after each other: the last one holds. The player buffers and says 0 until the
+    // reloaded video is there: the second goes on from where the first was to.
+    const { win, p, speed, log, frames } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_2: 'speed_2' });
+    const load = p.loadVideoById;
+    p.loadVideoById = function (...args) { load.apply(this, args); this.time = 0; };
+    p.getPlayerState = function () { return this.time ? 1 : 3; };
+    await wait(600);
+    for (const code of [49, 50]) {
+      trustedKey(win, code);
+      if (!gap) continue;
+      frames.pump(); frames.pump();
+      await wait(gap);
+    }
+    frames.pump(); frames.pump();
+    await wait(AFTER_DELAY_MS);
+    t(`Speed 1.5x and Speed 2x ${gap ? gap + ' ms apart: two reloads' : 'before a frame: one reload'}, at 2x, from where it was`,
+      log.loads.join() === loads && speed.getSpeed() === 2, `${speed.getSpeed()} ${log.loads.join()}`);
+    win.close();
+  }
+  {
+    // Moved on by the viewer while the first one still loads: the ones after it go on from there.
+    const { win, p, speed, log } = boot();
+    const load = p.loadVideoById;
+    p.loadVideoById = function (...args) { load.apply(this, args); this.time = 0; };
+    p.getPlayerState = () => 3;
+    speed.setSpeed(1.5, { immediate: true });
+    p.time = 100;
+    speed.setSpeed(2, { immediate: true });
+    speed.setSpeed(1.25, { immediate: true });
+    t('three reloads before any has loaded, a seek after the first: the last from where that went',
+      log.loads.join() === 'abcdefghijk@42,abcdefghijk@100,abcdefghijk@100', log.loads.join());
+    win.close();
+  }
+  // What else happens between two loads.
+  const plays = ({ win, p }) => { p.getPlayerState = () => 1; p.querySelector('video').dispatchEvent(new win.Event('playing')); };
+  const meanwhile = {
+    'it plays': plays,
+    'the viewer goes back to its start': () => {},
+    'it plays, and the viewer goes back to its start': plays,
+    'left before it plays, and opened again later': () => wait(25000),
+    'the next video is opened': ({ p }) => { p.videoId = 'lmnopqrstuv'; },
+    // It names the place that load asked for, not the one the viewer went on to since.
+    'right after the answer': ({ p }) => { p.time = 42; },
+    'a higher Best quality': ({ speed }) => speed.reloadInPlace('hd1080')
+  };
+  for (const [steps, loads] of [[[55, 49], '@42,@42'], [[55, 55], '@42,@42'], [[49, 49], '@42,@42'], [[55, 49, 50], '@42,@42,@42'], [[55, 'a higher Best quality'], '@42,@42'],
+    [[55, 'it plays, and the viewer goes back to its start', 49], '@42,@0'], [[55, 'left before it plays, and opened again later', 49], '@42,@0'],
+    // Back at 1x the sound alone comes in a load again.
+    [[55, 49, 49, 56, 55], '@42,@42,@42,@47'], [[55, 49, 49, 56, 'right after the answer', 55], '@42,@42,@42,@47'],
+    [[55, 'the next video is opened', 49], '@42,lmnopqrstuv@0'], [[49, 'it plays', 56, 'the viewer goes back to its start', 50], '@42,@0']]) {
+    // YouTube's player says 0 until it has the answer to a load, whoever asked for it. Taken at its word, the next load started the video over.
+    const env = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_2: 'speed_2', shortcut_key_7: 'audio_only', shortcut_key_8: 'seek_15_fwd', audioOnlyStream: true });
+    const { win, p, log, frames } = env;
+    const load = p.loadVideoById;
+    p.loadVideoById = function (...args) { load.apply(this, args); this.time = 0; };
+    p.getPlayerState = () => 3;
+    await wait(600);
+    for (const step of steps) {
+      if (meanwhile[step]) await meanwhile[step](env);
+      else {
+        trustedKey(win, step);
+        trustedKey(win, step, win.document.body, 'keyup');
+      }
+      frames.pump(); frames.pump();
+      if (step !== 'right after the answer') await wait(300);
+    }
+    await wait(AFTER_DELAY_MS);
+    const names = { 49: 'Speed 1.5x or back', 50: 'Speed 2x', 55: 'Sound only', 56: 'Fast forward' };
+    t(`${steps.map((step) => names[step] || step).join(', ')}, 0.3 s apart: loaded at ${loads}`, log.loads.join().replace(/abcdefghijk/g, '') === loads, log.loads.join());
+    win.close();
+  }
+  for (const [name, opens, loads, again] of [
+    ['the answer 0.3 s after the key', 300, '@0,@60.8', false], ['a slow one', 2000, '@0,@0', false], ['a slow one, and another speed', 2000, '@0,@0,@60', true]
+  ]) {
+    // A video opened where the viewer left it: until the answer is there the player says 0 for it as well. Loaded again from there at once, it started over.
+    const { win, p, log, frames } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_2: 'speed_2' });
+    let state = 3;
+    p.getPlayerState = () => state;
+    const seeks = [];
+    p.seekTo = (to) => { seeks.push(to); };
+    p.loadVideoById('abcdefghijk', 0);
+    p.time = 0;
+    await wait(600);
+    trustedKey(win, 49);
+    trustedKey(win, 49, win.document.body, 'keyup');
+    frames.pump(); frames.pump();
+    await wait(opens);
+    t(`a half-watched video still opening, ${name}: precondition: the speed is set`, win.foxtendedSpeed.getSpeed() === 1.5);
+    p.time = 60;
+    if (again) {
+      trustedKey(win, 50);
+      trustedKey(win, 50, win.document.body, 'keyup');
+      frames.pump(); frames.pump();
+      await wait(300);
+    }
+    state = 1;
+    await wait(300);
+    p.time = 60.8;
+    await wait(AFTER_DELAY_MS);
+    // Loaded again from 0, YouTube goes on where the viewer left it: that stays.
+    t('...it goes on where the viewer left it', log.loads.join().replace(/abcdefghijk/g, '') === loads && seeks.length === 0,
+      `${log.loads.join()} ${seeks.join()}`);
+    win.close();
+  }
+  // The subtitles over a load. YouTube takes its subtitle module away with the old video (no track to read then) and puts on
+  // what it likes once the new one plays: a load of the app's in between, or right after, has no "off" to bring back.
+  const SUBS = {
+    hu: { languageCode: 'hu', vss_id: 't.en.hu' }, en: { languageCode: 'en', vss_id: '.en' }, de: { languageCode: 'de', vss_id: '.de' }, off: {}, 'no module': undefined
+  };
+  for (const [name, { from = 'hu', opens = false, first = false, keys, puts = 'en' }, want] of [
+    ['Sound only, then Speed 1.5x while it still loads', { keys: [55, 49] }, 'hu'],
+    ['Speed 1.5x, played for a second, then Speed 2x', { keys: [49, 'plays', 50] }, 'hu'],
+    ['Speed 1.5x, played for a second without the module, then Speed 2x', { keys: [49, 'plays', 50], puts: 'no module' }, 'hu'],
+    ['subtitles off, Sound only, then Speed 1.5x while it still loads', { from: 'off', keys: [55, 49] }, 'off'],
+    ['a video still opening, Speed 1.5x', { opens: true, keys: [49] }, 'en'],
+    ['a video still opening, Sound only', { opens: true, keys: [55] }, 'en'],
+    ['a video opened a second ago, YouTube has not put them on yet, Speed 1.5x', { opens: true, puts: 'off', keys: ['plays', 49] }, 'en'],
+    ['a video opened a second ago, YouTube has put them on, Speed 1.5x', { opens: true, puts: 'hu', keys: ['plays', 49] }, 'hu'],
+    ['subtitles off for long, Speed 1.5x', { from: 'off', keys: [49] }, 'off'],
+    ['a video opened three seconds ago, subtitles off, Speed 1.5x', { opens: true, puts: 'off', keys: ['plays', 'for two more', 49] }, 'off'],
+    ['subtitles off, Speed 1.5x, turned on, another video, and back: still opening, Speed 2x', { from: 'off', keys: [49, 'plays', 'off and back', 50] }, 'en'],
+    ["the app's first video, still opening, Speed 1.5x", { first: true, keys: [49] }, 'en'],
+    ["the app's first video, still opening, Sound only", { first: true, keys: [55] }, 'en'],
+    ["the app's first video, opened a second ago, YouTube has not put them on yet, Speed 1.5x", { first: true, puts: 'off', keys: ['plays', 49] }, 'en'],
+    // Changed by hand: that stays, however soon the next speed follows.
+    ["Speed 1.5x, played for a second, off in YouTube's menu, Speed 2x", { keys: [49, 'plays', 'menu: off', 50] }, 'off'],
+    ["subtitles off, Speed 1.5x, played for a second, on in YouTube's menu, Speed 2x", { from: 'off', puts: 'off', keys: [49, 'plays', 'menu: hu', 50] }, 'hu'],
+    ['Speed 1.5x, played for a second, off with the Subtitles button, Speed 2x', { keys: [49, 'plays', 'Subtitles', 50] }, 'off'],
+    ["Speed 1.5x, played for a second, off with YouTube's CC button, Speed 2x", { keys: [49, 'plays', 'CC: off', 50] }, 'off'],
+    ["Speed 1.5x, off in YouTube's menu before it plays, Speed 2x", { keys: [49, 'there', 'menu: off', 50] }, 'off'],
+    ["Speed 1.5x, on in another language in YouTube's menu before it plays", { keys: [49, 'there', 'menu: de'] }, 'de'],
+    ["Speed 1.5x, off in YouTube's menu before it plays, a higher Best quality", { keys: [49, 'there', 'menu: off', 'raise'] }, 'off'],
+    ['a video opened a second ago, off with the Subtitles button, Speed 1.5x', { opens: true, puts: 'hu', keys: ['plays', 'Subtitles', 49] }, 'off'],
+    ["on in YouTube's menu, then another video, still opening, Speed 1.5x", { from: 'off', keys: ['menu: hu', 'another', 49] }, 'en'],
+    // Another button is no change of them.
+    ['Speed 1.5x, played for a second without the module, Fast forward, Speed 2x', { keys: [49, 'plays', 'Fast forward', 50], puts: 'no module' }, 'hu'],
+    ['Speed 1.5x, Fast forward before it plays', { keys: [49, 'Fast forward'] }, 'hu'],
+    ['subtitles off, Speed 1.5x, Fast forward before it plays', { from: 'off', keys: [49, 'Fast forward'] }, 'off'],
+    ['a higher Best quality, Fast forward before it plays', { keys: [49, 'plays', 'raise', 'Fast forward'] }, 'hu'],
+    ['Sound only, Fast forward before it plays', { keys: [55, 'Fast forward'] }, 'hu'],
+    ["off in YouTube's menu, then Sound only", { keys: ['menu: off', 55] }, 'off'],
+    ["Sound only, off in YouTube's menu before it plays", { keys: [55, 'there', 'menu: off'] }, 'off']
+  ]) {
+    const { win, p, log, frames, pickSubtitles } = boot({
+      shortcut_key_1: 'speed_1_5', shortcut_key_2: 'speed_2', shortcut_key_7: 'audio_only', audioOnlyStream: true,
+      shortcut_key_4: 'toggle_subs', shortcut_key_8: 'seek_15_fwd'
+    });
+    const video = p.querySelector('video');
+    const load = p.loadVideoById;
+    let state = 1;
+    let track = SUBS[from];
+    p.getPlayerState = () => state;
+    p.getOption = (module, option) => (option === 'track' ? track : []);
+    p.setOption = (module, option, value) => { if (option === 'track' && track) track = value; };
+    p.loadVideoById = function (...args) {
+      load.apply(this, args);
+      this.time = 0;
+      state = 3;
+      track = undefined;
+      win.setTimeout(() => video.dispatchEvent(new win.Event('emptied')), 0);
+    };
+    // YouTube puts on what it likes, unless the viewer has picked (its menu tells it).
+    let picked = null;
+    const plays = async (on) => {
+      p.time = 42;
+      state = 1;
+      track = picked || SUBS[on];
+      video.dispatchEvent(new win.Event('playing'));
+      await wait(1000);
+    };
+    if (first) { state = 3; p.time = 0; track = undefined; } else video.dispatchEvent(new win.Event('playing'));
+    await wait(3000);
+    if (opens) { p.loadVideoById('lmnopqrstuv', 0); p.videoId = 'lmnopqrstuv'; await wait(300); }
+    const before = log.loads.length;
+    for (const key of keys) {
+      if (key === 'plays') { await plays(puts); continue; }
+      if (key === 'for two more') { await wait(2000); continue; }
+      if (key === 'there') { track = SUBS.en; await wait(300); continue; }
+      if (key === 'raise') { win.foxtendedSpeed.reloadInPlace('hd1080'); await wait(300); continue; }
+      if (key === 'another') { p.loadVideoById('lmnopqrstuv', 0); p.videoId = 'lmnopqrstuv'; log.loads.length = before; await wait(300); continue; }
+      if (/^(?:menu|CC)/.test(key)) { picked = SUBS[key.split(': ')[1]]; pickSubtitles(picked, key[0] === 'C'); await wait(300); continue; }
+      if (key === 'Subtitles' || key === 'Fast forward') {
+        const code = key === 'Subtitles' ? 52 : 56;
+        trustedKey(win, code);
+        trustedKey(win, code, win.document.body, 'keyup');
+        await wait(300);
+        continue;
+      }
+      if (key === 'off and back') {
+        for (const id of ['lmnopqrstuv', 'abcdefghijk']) {
+          p.loadVideoById(id, 0);
+          p.videoId = id;
+          await wait(300);
+          if (id === 'lmnopqrstuv') await plays('en');
+        }
+        log.loads.length = before + 1;
+        continue;
+      }
+      trustedKey(win, key);
+      trustedKey(win, key, win.document.body, 'keyup');
+      frames.pump(); frames.pump();
+      await wait(300);
+    }
+    await wait(AFTER_DELAY_MS);
+    t(`${name}: precondition: each key loads the video again`, log.loads.length - before === keys.filter((key) => key > 0 || key === 'raise').length, log.loads.join());
+    // YouTube's own subtitles come on with the picture, and once more a second later. A new video's are not the ones picked before.
+    if (!/^(?:menu|CC)/.test(keys[keys.length - 1])) picked = null;
+    await plays('en');
+    await wait(6000);
+    const now = Object.keys(SUBS).find((id) => track && SUBS[id] && SUBS[id].vss_id === track.vss_id);
+    t(`...the subtitles are ${want}${want === 'en' ? ", YouTube's own" : ' as before'}`, now === want, String(now));
+    win.close();
+  }
+  // Until YouTube has the answer to a load its player says 0, then the place asked for.
+  for (const [button, code, moved, seek, answered] of [
+    ['Fast forward', 56, 'Skipped +5s · 0:47', 47, false], ['Rewind', 57, 'Skipped -5s · 0:37', 37, false],
+    ['Fast forward', 56, 'Skipped +5s · 0:47', 47, true], ['Rewind', 57, 'Skipped -5s · 0:37', 37, true]
+  ]) {
+    // Pressed while the video loads again for the speed: it goes on from there, and so does the next load.
+    const name = `${button}${answered ? ', YouTube has the answer,' : ''}`;
+    const { win, p, log, frames, toasts } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_2: 'speed_2', shortcut_key_8: 'seek_15_fwd', shortcut_key_9: 'seek_15_back' });
+    const seeks = [];
+    // Told where to go once it has the answer, it starts there.
+    p.seekTo = (to) => { seeks.push(to); p.time = to; };
+    const load = p.loadVideoById;
+    p.loadVideoById = function (...args) { load.apply(this, args); this.time = answered ? args[1] : 0; };
+    let state = 3;
+    p.getPlayerState = () => state;
+    await wait(600);
+    const pressed = async (key) => {
+      trustedKey(win, key);
+      trustedKey(win, key, win.document.body, 'keyup');
+      frames.pump(); frames.pump();
+      await wait(300);
+    };
+    await pressed(49);
+    await pressed(code);
+    t(`${name} while the video loads again for a speed: precondition: it says so`, log.loads.join() === 'abcdefghijk@42' && toasts().includes(moved),
+      `${log.loads.join()} ${toasts().join(' | ')}`);
+    await pressed(50);
+    t(`${name} while the video loads again for a speed: another speed goes on from there`, log.loads[1] === 'abcdefghijk@' + seek, log.loads.join());
+    await pressed(code);
+    const then = 2 * seek - 42;
+    const told = seeks.join();
+    // Not told, it plays where the load was asked for.
+    if (!answered) p.time = seek;
+    state = 1;
+    await wait(500);
+    t(`...and once more: it goes there ${answered ? 'at once' : 'once it plays'}`, log.loads.length === 2 && told === (answered ? `${seek},${then}` : '') && seeks.join() === (answered ? told : String(then)),
+      `${log.loads.join()} ${told} | ${seeks.join()}`);
+    win.close();
+  }
+  {
+    // Noted by the check of the load, a jump leaves nothing to wait for: the run of presses is over 1.2 s after it.
+    const { win, p, log, frames, toasts } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_8: 'seek_15_fwd' });
+    const load = p.loadVideoById;
+    p.loadVideoById = function (...args) { load.apply(this, args); this.time = 0; };
+    p.getPlayerState = () => 3;
+    const said = () => toasts().filter((text) => /^Skipped/.test(text)).pop();
+    await wait(600);
+    const messages = [];
+    for (const [key, ms] of [[49, 300], [56, 300], [56, 1500], [56, 100]]) {
+      trustedKey(win, key);
+      trustedKey(win, key, win.document.body, 'keyup');
+      frames.pump(); frames.pump();
+      messages.push(said());
+      await wait(ms);
+    }
+    t('Fast forward twice while the video loads again for a speed, and once more 1.5 s later: that one counts from zero',
+      log.loads.join() === 'abcdefghijk@42' && messages.slice(1).join() === 'Skipped +5s · 0:47,Skipped +10s · 0:52,Skipped +5s · 0:57', messages.join());
+    win.close();
+  }
+  {
+    // The second of two quick presses is gathered for 200 ms: the video may play by then.
+    const { win, p, log, frames } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_8: 'seek_15_fwd' });
+    const video = win.document.querySelector('video');
+    const seeks = [];
+    let at = 0;
+    Object.defineProperty(video, 'currentTime', { configurable: true, get: () => at, set: (to) => { at = to; seeks.push(`video ${to}`); } });
+    p.seekTo = (to) => { at = to; seeks.push(`player ${to}`); };
+    const load = p.loadVideoById;
+    p.loadVideoById = function (...args) { load.apply(this, args); this.time = 0; };
+    let state = 3;
+    p.getPlayerState = () => state;
+    const press = (key) => {
+      trustedKey(win, key);
+      trustedKey(win, key, win.document.body, 'keyup');
+      frames.pump(); frames.pump();
+    };
+    await wait(600);
+    press(49);
+    await wait(300);
+    press(56);
+    await wait(120);
+    press(56);
+    await wait(50);
+    t('Fast forward twice while the video loads again: precondition: nothing has moved yet', log.loads.join() === 'abcdefghijk@42' && seeks.length === 0, `${log.loads.join()} ${seeks.join()}`);
+    at = p.time = 42;
+    state = 1;
+    await wait(600);
+    t('...it plays right then: 10 s further, once', seeks.join() === 'player 52', seeks.join());
+    win.close();
+  }
+  {
+    // The second of two quick presses is gathered for 200 ms: the speed's load may come before.
+    const { win, p, log, frames, toasts } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_8: 'seek_15_fwd' });
+    const video = win.document.querySelector('video');
+    const seeks = [];
+    let source = 'blob:one';
+    let state = 1;
+    Object.defineProperties(video, {
+      currentTime: { configurable: true, get: () => p.time, set: (to) => { p.time = to; seeks.push(`video ${to}`); } },
+      currentSrc: { configurable: true, get: () => source }, readyState: { configurable: true, get: () => (state === 1 ? 4 : 0) }
+    });
+    p.seekTo = (to) => { p.time = to; seeks.push(`player ${to}`); };
+    p.getPlayerState = () => state;
+    const load = p.loadVideoById;
+    p.loadVideoById = function (...args) { load.apply(this, args); this.time = 0; state = 3; source = 'blob:two'; };
+    const press = (key) => {
+      trustedKey(win, key);
+      trustedKey(win, key, win.document.body, 'keyup');
+      frames.pump(); frames.pump();
+    };
+    await wait(600);
+    press(56);
+    await wait(170);
+    press(56);
+    await wait(100);
+    press(49);
+    await wait(20);
+    t('Fast forward twice, then a speed right away: precondition: loaded again before the second jump is made', log.loads.join() === 'abcdefghijk@47' && seeks.join() === 'video 47',
+      `${log.loads.join()} ${seeks.join()}`);
+    await wait(500);
+    const shown = Array.from(win.document.querySelectorAll('.foxtended-notification-container .message:not(.message-hidden)'), (m) => m.textContent);
+    t('...its message stays', shown.some((text) => /^Skipped \+10s/.test(text)), `${shown.join(' | ')} of ${toasts().join(' | ')}`);
+    p.time = 47;
+    state = 1;
+    await wait(500);
+    t('...it goes there once it plays', log.loads.length === 1 && seeks.join() === 'video 47,player 52', `${log.loads.join()} ${seeks.join()}`);
+    win.close();
+  }
+  {
+    // Paused while it loads again (the player says -1 until it has played): Play may come long after the 25 s in which the place is watched.
+    const { win, p, log, frames } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_8: 'seek_15_fwd' });
+    const seeks = [];
+    p.seekTo = (to) => { p.time = to; seeks.push(to); };
+    let state = 3;
+    p.getPlayerState = () => state;
+    const press = async (key) => {
+      trustedKey(win, key);
+      trustedKey(win, key, win.document.body, 'keyup');
+      frames.pump(); frames.pump();
+      await wait(300);
+    };
+    await wait(600);
+    await press(49);
+    state = -1;
+    await wait(1000);
+    t('paused while it loads again for a speed: precondition: loaded where it was, nothing moved', log.loads.join() === 'abcdefghijk@42' && seeks.length === 0, `${log.loads.join()} ${seeks.join()}`);
+    await press(56);
+    t('...Fast forward: the player is told at once', seeks.join() === '47' && p.time === 47, seeks.join());
+    await wait(30000);
+    state = 1;
+    await wait(1000);
+    t('...and Play half a minute later goes on from there', seeks.join() === '47' && p.time === 47 && log.loads.length === 1, `${log.loads.join()} ${seeks.join()}`);
+    win.close();
+  }
+  for (const [name, keys, shows, time, loads] of [
+    ['it starts at 27, and right then Speed 2x', [50], 'plays', 27, '@42,@42'], ['Fast forward, it starts at 27, and right then Speed 2x', [56, 50], 'plays', 27, '@42,@47'],
+    ['it starts there, and right then Speed 2x', [50], 'plays', 42.1, '@42,@42.1'], ['its picture is there, at 27, and right then Speed 2x', [50], 'picture', 27, '@42,@42'],
+    ["still loading, back to 0:27 on YouTube's seek bar, Speed 2x", [50], '', 27, '@42,@27']
+  ]) {
+    // webOS 25 starts a load up to 25 s early, and the video is moved back once it is seen playing, up to 250 ms later: the key comes in between.
+    const { win, p, log, frames } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_2: 'speed_2', shortcut_key_8: 'seek_15_fwd' });
+    const load = p.loadVideoById;
+    let state = 1;
+    p.loadVideoById = function (id, at) { load.call(this, id, at); this.time = at; state = 3; };
+    p.getPlayerState = () => state;
+    const press = (key) => {
+      trustedKey(win, key);
+      trustedKey(win, key, win.document.body, 'keyup');
+      frames.pump(); frames.pump();
+    };
+    await wait(600);
+    press(49);
+    await wait(300);
+    const last = keys.pop();
+    for (const key of keys) press(key);
+    p.time = time;
+    const video = win.document.querySelector('video');
+    Object.defineProperty(video, 'readyState', { configurable: true, get: () => (shows ? 4 : 0) });
+    if (shows === 'plays') {
+      state = 1;
+      video.dispatchEvent(new win.Event('playing'));
+    }
+    press(last);
+    await wait(100);
+    t(`Speed 1.5x at 0:42, ${name}: loaded at ${loads}`, log.loads.join().replace(/abcdefghijk/g, '') === loads, log.loads.join());
+    win.close();
+  }
+  for (const [name, soundOnly, place, loads, to] of [['a half-watched video still opening', false, 60, '@0', 65], ['a video Sound only loads again', true, 42, '@42,@42', 47]]) {
+    // Fast forward waits for YouTube's answer, and before that comes another speed: its load takes the jump along where it has a place itself.
+    const { win, p, log, frames, toasts } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_7: 'audio_only', shortcut_key_8: 'seek_15_fwd', audioOnlyStream: true });
+    const video = win.document.querySelector('video');
+    let [state, picture] = [1, true];
+    const seeks = [];
+    Object.defineProperties(video, {
+      readyState: { configurable: true, get: () => (picture ? 4 : 0) },
+      currentTime: { configurable: true, get: () => (picture ? p.time : 0), set: (at) => { p.time = at; seeks.push(`video ${at}`); } }
+    });
+    p.seekTo = (at) => { p.time = at; seeks.push(`player ${at}`); };
+    p.getPlayerState = () => state;
+    const opens = () => { [state, picture] = [3, false]; p.time = 0; video.dispatchEvent(new win.Event('emptied')); };
+    const load = p.loadVideoById;
+    p.loadVideoById = function (...args) { load.apply(this, args); opens(); };
+    const press = (key) => {
+      trustedKey(win, key);
+      trustedKey(win, key, win.document.body, 'keyup');
+      frames.pump(); frames.pump();
+    };
+    await wait(600);
+    if (soundOnly) press(55);
+    else opens();
+    await wait(300);
+    press(56);
+    await wait(2000);
+    t(`Fast forward on ${name}: precondition: it waits`, !picture && seeks.length === 0 && toasts().includes('Skipped +5s'), `${seeks.join()} ${toasts().join(' | ')}`);
+    press(49);
+    await wait(1300);
+    p.time = place;
+    state = -1;
+    await wait(300);
+    t(`...Speed 1.5x before the answer: loaded at ${loads}, and it starts at ${to}`, log.loads.join().replace(/abcdefghijk/g, '') === loads && seeks.join() === `player ${to}`, `${log.loads.join()} ${seeks.join()}`);
+    [state, picture] = [1, true];
+    video.dispatchEvent(new win.Event('playing'));
+    await wait(3000);
+    press(56);
+    t('...the next press jumps at once, and counts from zero', seeks.join() === `player ${to},video ${to + 5}` && toasts().filter((text) => /^Skipped/.test(text)).pop() === 'Skipped +5s',
+      `${seeks.join()} ${toasts().join(' | ')}`);
+    win.close();
+  }
+  {
+    // Pressed twice before a frame: back where it was, nothing to load.
+    const { win, speed, log, frames } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_2: 'speed_toggle' });
+    await wait(600);
+    trustedKey(win, 49);
+    trustedKey(win, 50);
+    frames.pump(); frames.pump();
+    await wait(AFTER_DELAY_MS);
+    t('Speed 1.5x and Speed 1x or last before a frame: at 1x, no reload', log.loads.length === 0 && speed.getSpeed() === 1, `${speed.getSpeed()} ${log.loads.join()}`);
     win.close();
   }
   {

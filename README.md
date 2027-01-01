@@ -19,12 +19,14 @@
 </p>
 
 <p align="center">
+  <a href="https://foxi69.github.io/youtube-webos/"><b>Website</b></a> ·
   <a href="#-installation"><b>Install</b></a> ·
   <a href="#-troubleshooting"><b>Troubleshooting</b></a> ·
   <a href="#-features"><b>Features</b></a> ·
   <a href="#-remote-control"><b>Remote</b></a> ·
   <a href="#%EF%B8%8F-settings"><b>Settings</b></a> ·
   <a href="#-building"><b>Build</b></a> ·
+  <a href="#-contributing"><b>Contribute</b></a> ·
   <a href="#-support"><b>Support</b></a>
 </p>
 
@@ -126,7 +128,7 @@ webOS 1 and 2 (2014-2015 TVs) are not supported.
 | "Update available" comes back every day after the update | The app from 0.12 or older is still installed, and it is the one you open. Uninstall it, then sign in to the new one, YouTube Foxtended, and set it up again. |
 | The app's own **Update** button does nothing | webOS 25 and newer do not let the app reach the Homebrew Channel. Update from the Homebrew Channel instead. |
 | Installing fails on webOS 26 with "permission denied" | Update the [Device Manager app](https://github.com/webosbrew/dev-manager-desktop) to 1.99.20 or newer, or install with the [webOS TV CLI tools](https://webostv.developer.lge.com/develop/tools/cli-installation). |
-| The app is gone, or will not start (TV in Developer Mode) | LG's developer session ran out. Extend it in the Developer Mode app, see [webosbrew's guide](https://www.webosbrew.org/devmode/), then install the app again if it is gone. |
+| The app is gone, or will not start (TV in Developer Mode) | LG's developer session ran out, and one that has run out cannot be extended. Sign in to the Developer Mode app again and switch it on, see [webosbrew's guide](https://www.webosbrew.org/devmode/), then install the app again if it is gone. |
 | A filter has no effect, or is greyed out | All of them, except *Marked* for AI videos, need **Ads** set to *Hidden*. |
 | A video stays at 1× | On webOS 4-6 and 22 only videos with AAC audio change speed. webOS 3 has no speed control. |
 | Casting from a phone does not work | Turn off **Block LG's own casting** under App and try again (webOS 25 and newer have it). If the app starts freezing after that, turn it back on. |
@@ -241,7 +243,7 @@ Every colour button and number key, and P+, P-, Stop, Info, List and Guide, can 
 - **YouTube's menus:** Subtitles, Comments, Description, Save or Watch later, **Like** (the
   thumbs-up under the player; pressed again, the like is taken back)
 - **Screen:** Black screen, **Stats for nerds** (on and off), **Zoom** (Fit or Fill), **Sound only** (hides the picture and keeps the sound; ends
-  when you leave the video), **Sleep timer** (each press steps 15/30/60/90/120 min, the end of this
+  when you leave the video, not with a page opened over it), **Sleep timer** (each press steps 15/30/60/90/120 min, the end of this
   video unless it repeats, then off; pauses the video when it runs out)
 - **Pages, from anywhere:** Open Subscriptions, Open History, Open Watch later (over a video too: Back then leads to the video, where it was; without
   an account it is YouTube's page to sign in), **Continue the last video** (the one you left last before its end, from where you left it and with its playlist,
@@ -437,7 +439,7 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 | **Ask, Thanks, Shopping** | Three buttons in the player's row. Applies from the next video. | Shown |
 | **Live chat** | The viewers' messages over a live stream. Hidden, the TV does not load them either. Applies from the next video. | Shown |
 | **Shrink beside menus** | The video gets smaller and plays on next to the comments and menus, not behind them. | Off |
-| **Search over the video** | Yellow opens YouTube's search and the video plays on, darkened, behind it and its results. Yellow again returns to the video. Previews of the results stay off meanwhile, and SponsorBlock waits until you are back. | Off |
+| **Search over the video** | Yellow opens YouTube's search and the video plays on, darkened, behind it and its results. Yellow again returns to the video. Previews of the results stay off meanwhile, and SponsorBlock goes on skipping. | Off |
 | **Comments at the end** | Opens the comments when the video is over. Only with autoplay off. | Off |
 | **Remove black text boxes** | Takes away the boxes YouTube puts behind titles and times to save memory. | On |
 
@@ -706,6 +708,17 @@ no code (only documentation, pictures or the Homebrew listing), private forks an
 repositories. Commits left out for changing no code are still listed, folded, at the end of the next issue, if
 one opens within 30 days of the commit; on their own they open none.
 </details>
+
+## 🤝 Contributing
+
+I make this app alone, in my spare time. If you can and want to help, you are welcome, and a clear bug report helps as
+much as code does.
+
+- 🐞 **Found a bug?** Open a [bug report](https://github.com/foxi69/youtube-webos/issues/new?template=bug_report.yml):
+  what happens, on which TV, and the steps that make it happen. A phone video of the screen helps the most.
+- 🔧 **Can you fix something?** Send a pull request. Fix what bothers you, or pick one of the
+  [open issues](https://github.com/foxi69/youtube-webos/issues). For anything bigger than a small fix, ask in an issue
+  first. [AGENTS.md](AGENTS.md) tells you how to build, test and send it, with or without an AI tool.
 
 ## ☕ Support
 

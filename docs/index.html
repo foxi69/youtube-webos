@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>YouTube Foxtended – Ad-Free YouTube for LG webOS TVs</title>
-<meta name="description" content="YouTube Foxtended is a free, open-source YouTube app for LG webOS TVs (webOS 3 to 26+): no ads, SponsorBlock, Return YouTube Dislike, DeArrow, playback speed and a programmable remote.">
+<meta name="description" content="Free ad-free YouTube app for LG webOS TVs (2016 and newer): SponsorBlock, DeArrow, playback speed and Return YouTube Dislike. No root needed, open source.">
+<meta name="robots" content="max-image-preview:large">
 <link rel="canonical" href="https://foxi69.github.io/youtube-webos/">
 <link rel="icon" type="image/png" href="assets/logo.png">
 <meta name="theme-color" content="#120c08">
@@ -24,6 +25,7 @@
 <meta property="og:image" content="https://foxi69.github.io/youtube-webos/assets/social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="YouTube Foxtended on an LG TV">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
 {
@@ -207,6 +209,9 @@
   .changelog .notes { color: var(--muted); font-size: 15px; }
   .changelog .notes.clamp { max-height: 440px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 65%, transparent); mask-image: linear-gradient(#000 65%, transparent); }
   .changelog .show-all { display: flex; width: fit-content; margin: 14px auto 0; cursor: pointer; font: inherit; font-size: 14px; }
+  /* Without scripts the button does nothing: the notes show whole. */
+  html:not(.fade) .changelog .notes.clamp { max-height: none; -webkit-mask-image: none; mask-image: none; }
+  html:not(.fade) .changelog .show-all { display: none; }
   #changelog-list summary::after { position: absolute; right: 22px; top: 22px; }
   .changelog .notes > p:first-child { color: var(--text); font-size: 16px; padding: 12px 16px; border-left: 3px solid var(--a1); background: rgba(var(--rgb), .06); border-radius: 0 10px 10px 0; }
   .changelog .notes h4 { display: inline-block; margin: 20px 0 6px; padding: 2px 12px; border-radius: 8px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
@@ -299,7 +304,7 @@
       <div>
         <div class="eyebrow">For LG webOS TVs · webOS 3 → 26+</div>
         <h1><img class="app-icon" src="assets/app-icon.png" alt="" width="110" height="110"><span>YouTube <span class="grad">Foxtended</span></span></h1>
-        <p class="tagline">The Ultimate Ad-Free YouTube App for LG TVs!</p>
+        <p class="tagline">The ultimate ad-free YouTube app for LG TVs, webOS 3 to 26</p>
         <p class="lead">YouTube on your LG TV without the ads, with SponsorBlock, Return YouTube Dislike, DeArrow, playback speed, a programmable remote and dozens of fixes to YouTube's TV app. Free and open source.</p>
         <div class="cta">
           <a class="btn primary" href="https://github.com/foxi69/youtube-webos/releases/latest">⬇ Download the latest release</a>
@@ -338,11 +343,11 @@
       <p class="lead">Ad blocking and SponsorBlock are on from the start. The rest is a switch away in the settings, on the 🟩 Green button.</p>
     </div>
     <div class="wrap grid">
-      <div class="card reveal"><div class="ic">🚫</div><h3>No ads</h3><p>A schema-based filter engine cleans Home, Search and Shorts, and drops QR-code, shop and "paid promotion" overlays during playback.</p></div>
+      <div class="card reveal"><div class="ic">🚫</div><h3>No ads</h3><p>A built-in ad blocker cleans Home, Search and Shorts, and drops QR-code, shop and "paid promotion" overlays during playback.</p></div>
       <div class="card reveal"><div class="ic">⏭️</div><h3>SponsorBlock</h3><p>Every kind of part, with its own colour on the seek bar. Skip it, be asked first or only see it, and new parts are picked up while you watch.</p></div>
       <div class="card reveal"><div class="ic">🎮</div><h3>Your remote, your rules</h3><p>All four colour buttons and 0-9 can run any action: speed, sleep timer, sound only, jump to live, chapters, subtitles and more. The Magic Remote wheel seeks.</p></div>
       <div class="card reveal"><div class="ic">⏩</div><h3>Playback speed</h3><p>0.25× to 2× with the pitch kept, on webOS 4 and newer: older TVs included, where YouTube's own app offers no speed control.</p></div>
-      <div class="card reveal"><div class="ic">🌍</div><h3>Your subtitle language</h3><p>Auto-translated subtitles in about 30 languages, where the TV app normally offers about 16. Original audio in place of dubbed tracks.</p></div>
+      <div class="card reveal"><div class="ic">🌍</div><h3>Your subtitle language</h3><p>Auto-translated subtitles in 47 languages, where the TV app normally offers about 16. Original audio in place of dubbed tracks.</p></div>
       <div class="card reveal"><div class="ic">🧹</div><h3>A cleaner feed</h3><p>Hide watched, short, old and repeated videos, blocked channels, title keywords, Mixes, Shorts, live and members-only videos. DeArrow replaces clickbait titles and thumbnails.</p></div>
       <div class="card reveal"><div class="ic">🖤</div><h3>OLED care</h3><p>A black screen on 🟥 Red while the sound plays, a true-black look, a sound-only mode and adjustable menu brightness.</p></div>
       <div class="card reveal"><div class="ic">📋</div><h3>A video queue</h3><p>"Add to queue" in the long-press menu of any video: the queued videos play one after another, and a Queue row under the player shows them.</p></div>
@@ -361,7 +366,7 @@
         <button role="tab" aria-selected="true" data-img="home-feed" data-cap="Ads, Shorts, live, members-only and AI videos, watched and repeated videos, blocked channels and words in the title.">Home feed</button>
         <button role="tab" aria-selected="false" data-img="browsing" data-cap="The start page, the left menu, thumbnails and their titles, previews, and what Search shows.">Browsing</button>
         <button role="tab" aria-selected="false" data-img="picture-and-sound" data-cap="The best quality without AI-upscaled ones, or the best up to a limit, the codec, zoom and the original sound.">Picture and sound</button>
-        <button role="tab" aria-selected="false" data-img="subtitles" data-cap="Translated subtitles in about 30 languages, where they sit and how they look: the drawing shows your choice.">Subtitles</button>
+        <button role="tab" aria-selected="false" data-img="subtitles" data-cap="Translated subtitles in 47 languages, where they sit and how they look: the drawing shows your choice.">Subtitles</button>
         <button role="tab" aria-selected="false" data-img="player" data-cap="The speed menu, seeking, time left, the most replayed graph, dislikes, the video beside the comments, and a search over the video.">Player</button>
         <button role="tab" aria-selected="false" data-img="sponsorblock" data-cap="Each kind of part: skipped, asked about first, or only shown on the seek bar, in a colour you pick.">SponsorBlock</button>
         <button role="tab" aria-selected="false" data-img="dearrow" data-cap="Titles and pictures written by viewers, in place of clickbait.">DeArrow</button>
@@ -377,8 +382,8 @@
   <section>
     <div class="wrap split">
       <div class="reveal">
-        <div class="eyebrow">SponsorBlock</div>
-        <h2>Skip the <span class="grad">sponsor talk</span></h2>
+        <div class="eyebrow">Skip the sponsor talk</div>
+        <h2>SponsorBlock on <span class="grad">your LG TV</span></h2>
         <p class="lead">Parts marked by the SponsorBlock community, each kind in its own colour between the video's chapters. Skipped for you, or on a press of 🟦 Blue.</p>
         <ul>
           <li>Sponsor, intro, outro, self-promotion, reminders, filler and more</li>
@@ -394,8 +399,8 @@
     <div class="wrap split">
       <div class="reveal"><img src="assets/remote.svg" alt="An LG remote: Red turns the screen black" width="1280" height="420" loading="lazy"></div>
       <div class="reveal">
-        <div class="eyebrow">Remote control</div>
-        <h2>Your remote, <span class="grad">your rules</span></h2>
+        <div class="eyebrow">Your remote, your rules</div>
+        <h2>Shortcuts on the <span class="grad">LG remote</span></h2>
         <p class="lead">🟩 Green opens the settings, 🟥 Red blacks out the screen while the audio plays, 🟦 Blue skips a part. Every colour button and 0-9 can be given any action you like.</p>
       </div>
     </div>
@@ -403,8 +408,8 @@
 
   <section style="background:var(--bg2)">
     <div class="wrap center reveal">
-      <div class="eyebrow">Look</div>
-      <h2>Make it <span class="grad">yours</span></h2>
+      <div class="eyebrow">Make it yours</div>
+      <h2>Themes, and <span class="grad">true black for OLED TVs</span></h2>
       <p class="lead">The settings in Fox, Blue or Red, or in true black with OLED care, and a Liquid Glass look for YouTube and the settings alike. Try them here: this page takes the theme you pick.</p>
       <div class="look-pick">
         <div class="tabs" role="group" aria-label="Page theme">
@@ -428,8 +433,8 @@
   <section id="install">
     <div class="wrap center reveal">
       <div class="eyebrow">Install</div>
-      <h2>On your TV in <span class="grad">three steps</span></h2>
-      <p class="lead">No root needed: LG's Developer Mode app is enough.</p>
+      <h2>Install on an LG TV <span class="grad">without root</span></h2>
+      <p class="lead">LG's Developer Mode app and a computer are enough. These are the three steps in short; the <a href="install.html">install guide</a> explains each one.</p>
     </div>
     <div class="wrap">
       <div class="note"><b>Coming from version 0.12 or older, or another ad-free YouTube app?</b> Uninstall it first, then sign in to the new app and set it up again. YouTube Foxtended is an app of its own now and installs beside the old one, and uninstalling the old one clears the sign-in and settings of both. YouTube's official app can stay, but a cast from the phone then opens there: if you want it gone, uninstall it before you sign in too.</div>
@@ -456,14 +461,14 @@
           <tr><td><code>io.github.foxi69.foxtended_&lt;version&gt;_all.ipk</code></td><td><b>Every TV</b>, webOS 3 (2016) to webOS 26.</td></tr>
         </tbody>
       </table>
-      <div class="note"><b>Without the Homebrew Channel:</b> install the downloaded <code>.ipk</code> with the <a href="https://github.com/webosbrew/dev-manager-desktop">Device Manager app</a> or the <a href="https://webostv.developer.lge.com/develop/tools/cli-installation">webOS TV CLI tools</a> (<code>ares-install</code>). webOS 1 and 2 (2014-2015 TVs) are not supported. More in the <a href="https://github.com/foxi69/youtube-webos#-installation">full guide</a> and <a href="https://github.com/foxi69/youtube-webos#-troubleshooting">troubleshooting</a>.</div>
+      <div class="note"><b>Without the Homebrew Channel:</b> install the downloaded <code>.ipk</code> with the <a href="https://github.com/webosbrew/dev-manager-desktop">Device Manager app</a> or the <a href="https://webostv.developer.lge.com/develop/tools/cli-installation">webOS TV CLI tools</a> (<code>ares-install</code>). webOS 1 and 2 (2014-2015 TVs) are not supported. More in the <a href="install.html">install guide</a> and in <a href="troubleshooting.html">troubleshooting</a>.</div>
     </div>
   </section>
 
   <section id="changelog" style="background:var(--bg2)">
     <div class="wrap center reveal">
       <div class="eyebrow">Changelog</div>
-      <h2>What's <span class="grad">new</span></h2>
+      <h2>What's new in <span class="grad">YouTube Foxtended</span></h2>
     </div>
     <div class="wrap changelog reveal">
       <div id="changelog-list"></div>
@@ -474,15 +479,27 @@
   <section id="faq">
     <div class="wrap center reveal">
       <div class="eyebrow">FAQ</div>
-      <h2>Questions</h2>
+      <h2>Frequently asked <span class="grad">questions</span></h2>
     </div>
     <div class="wrap faq reveal">
       <details><summary>Is this the official YouTube app?</summary><p>No. YouTube Foxtended is an unofficial, community-made app. It loads YouTube's own TV site and adds its features on top. It is not affiliated with or endorsed by Google, YouTube or LG.</p></details>
-      <details><summary>Does my TV need to be rooted?</summary><p>No. LG's Developer Mode app is enough; on a TV in Developer Mode the developer session has to be extended now and then. On a rooted TV the app stays installed without that.</p></details>
+      <details><summary>Does my TV need to be rooted?</summary><p>No. LG's Developer Mode app and a computer are enough; on a TV in Developer Mode the developer session has to be extended now and then. On a rooted TV the app stays installed without that.</p></details>
       <details><summary>Which TVs does it run on?</summary><p>LG TVs with webOS 3 to webOS 26, that is from 2016 on. One package runs on all of them.</p></details>
       <details><summary>Can I sign in with my account?</summary><p>Yes, like in YouTube's own app, or watch as a guest. Settings can be kept separately for each account on the TV.</p></details>
       <details><summary>Does it cost anything?</summary><p>No. It is free and open source under the GPL-3.0 licence. If it makes your TV nicer to use, you can <a href="https://ko-fi.com/foxi69">buy the developer a coffee on Ko-fi</a>.</p></details>
-      <details><summary>Something does not work. Where do I report it?</summary><p>Check the <a href="https://github.com/foxi69/youtube-webos#-troubleshooting">troubleshooting table</a> first, then open a <a href="https://github.com/foxi69/youtube-webos/issues/new?template=bug_report.yml">bug report</a> with the app version and your webOS version.</p></details>
+      <details><summary>Something does not work. Where do I report it?</summary><p>Check the <a href="troubleshooting.html">troubleshooting page</a> first, then open a <a href="https://github.com/foxi69/youtube-webos/issues/new?template=bug_report.yml">bug report</a> with the app version and your webOS version.</p></details>
+    </div>
+  </section>
+
+  <section id="contribute" style="background:var(--bg2)">
+    <div class="wrap center reveal">
+      <div class="eyebrow">Contribute</div>
+      <h2>Help make it <span class="grad">better</span></h2>
+      <p class="lead">YouTube Foxtended is made by one person in spare time. If you can and want to help, you are welcome: a clear bug report helps as much as code does.</p>
+    </div>
+    <div class="wrap split" style="margin-top:48px">
+      <div class="card reveal"><div class="ic">🐞</div><h3>Report a bug</h3><p>Say what happens, on which TV, and the steps that make it happen. A phone video of the screen helps the most.</p><p style="margin-top:14px"><a href="https://github.com/foxi69/youtube-webos/issues/new?template=bug_report.yml">Open a bug report →</a></p></div>
+      <div class="card reveal"><div class="ic">🔧</div><h3>Send a pull request</h3><p>Fix what bothers you, or pick one of the <a href="https://github.com/foxi69/youtube-webos/issues">open issues</a>. For anything bigger than a small fix, ask in an issue first.</p><p style="margin-top:14px"><a href="https://github.com/foxi69/youtube-webos/blob/main/AGENTS.md">How to build, test and send it →</a></p></div>
     </div>
   </section>
 
@@ -523,6 +540,9 @@
     <div>
       <b style="color:var(--text)">Links</b>
       <ul>
+        <li><a href="install.html">Install guide</a></li>
+        <li><a href="troubleshooting.html">Troubleshooting</a></li>
+        <li><a href="#contribute">Contribute</a></li>
         <li><a href="https://github.com/foxi69/youtube-webos">GitHub</a></li>
         <li><a href="https://github.com/foxi69/youtube-webos/releases">Releases</a></li>
         <li><a href="https://github.com/foxi69/youtube-webos/blob/main/CHANGELOG.md">Changelog</a></li>
@@ -577,10 +597,14 @@
   // Copy buttons for the repo links.
   document.querySelectorAll('[data-copy]').forEach(function (b) {
     b.addEventListener('click', function () {
-      var code = b.previousElementSibling.cloneNode(true);
-      var label = code.querySelector('small'); if (label) label.remove();
-      navigator.clipboard.writeText(code.textContent.trim()).then(function () {
+      // The link comes last, after its label.
+      var link = b.previousElementSibling.lastChild;
+      navigator.clipboard.writeText(link.data.trim()).then(function () {
         b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1500);
+      }, function () {
+        // The browser does not allow it: the link is selected, to be copied by hand.
+        getSelection().setBaseAndExtent(link, 0, link, link.length);
+        b.textContent = 'Press Ctrl+C';
       });
     });
   });

@@ -33,12 +33,17 @@ const pressKey = (win) => trustedKey(win, 0);
 // force: Force Max Quality on (Max), or the mode itself ('up1080').
 // lateRecord: the record follows each range call by 50 ms (true) or that many ms.
 // reloadTrack: the subtitles YouTube's reload turns on (else it toggles them).
-// oldRecord: a height already recorded a minute before the app started: the
+// oldRecord: a height already recorded a minute (or recordAge ms) before the app started: the
 // viewer's pick of an earlier session, or with oldOwn the speed cap that
 // session asked for (stored by the controller) half a second, or that many ms,
 // before.
 // search: Search over the video is on, and the video plays, 10 s in.
-function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = false, reloadTrack, oldRecord, oldOwn = false, search = false } = {}) {
+function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = false, reloadTrack, oldRecord, recordAge = 60000, oldOwn = false, search = false } = {}) {
+  const resolver = {
+    resolveCommand(command) {
+      if (command.selectSubtitlesTrackCommand) p.track = command.selectSubtitlesTrackCommand.subtitlesTrackMetadata;
+    }
+  };
   const { win, frames, errors } = bootPage({
     code: bundle,
     // The whole page: no doctype and no <ytlr-app>.
@@ -60,6 +65,7 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
       win.AudioDecoder = class { };
       win.AudioContext = class { };
       win.MediaSource = class { addSourceBuffer() { } };
+      win._yttv = { resolver: Object.assign(function Resolver() { }, { instance: resolver }) };
       if (search) {
         win.localStorage.setItem('yt.leanback.default::inline-playback-enabled', '{"data":true,"creation":1}');
         Object.defineProperties(win.HTMLMediaElement.prototype, {
@@ -72,7 +78,7 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
       if (oldRecord) {
         win.localStorage.setItem('yt-player-quality', JSON.stringify({
           data: JSON.stringify({ quality: oldRecord, previousQuality: 2160 }),
-          creation: Date.now() - 60000, expiration: Date.now() + 1e9
+          creation: Date.now() - recordAge, expiration: Date.now() + 1e9
         }));
         if (oldOwn) {
           const at = Date.now() - 60000 - (oldOwn === true ? 500 : oldOwn);
@@ -82,6 +88,11 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
     }
   });
   const pump = frames.pump;
+  // The video has played for ten seconds by now.
+  const clock = win.Date.now;
+  win.Date.now = () => clock() - 10000;
+  win.document.querySelector('video').dispatchEvent(new win.Event('playing'));
+  win.Date.now = clock;
   // The viewer's pick in YouTube's menu, made after the app started (Force Max
   // Quality writes its own record at start).
   if (pickHeight) writeQuality(win, pickHeight, 2160);
@@ -131,6 +142,11 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
   return {
     win, p, log, errors, speed: win.foxtendedSpeed, pump,
     emit(next) { state = next; if (onStateChange) onStateChange(next); },
+    // OK on YouTube's own subtitle button, which sends its command.
+    pickSubtitles(track) {
+      pressKey(win);
+      resolver.resolveCommand({ selectSubtitlesTrackCommand: { subtitlesTrackMetadata: track } });
+    },
     // To another page; true when the search lies over the video there.
     async go(page, hash) {
       win.history.replaceState(null, '', hash);
@@ -614,7 +630,7 @@ run(async () => {
     // pick of the viewer's (seen on a webOS 25 TV at 1.5x). paused: chosen
     // while paused, loaded again only once it plays on.
     for (const [at, variant] of [[1, ''], [1.5, ''], [1.5, 'key'], [1, 'paused'], [1.5, 'paused'], [1.5, 'busy'], [1.5, 'nodata'], [1.5, 'paused, no video data']]) {
-      const { win, p, log, speed, emit, pump } = boot(0, { force: at === 1 ? 'up720' : 'up480' });
+      const { win, p, log, speed, emit, pump, pickSubtitles } = boot(0, { force: at === 1 ? 'up720' : 'up480' });
       const name = 'raise at ' + at + 'x' + (variant ? ' (' + variant + ')' : '');
       t(name + ': precondition: the speed feature is installed', !!speed);
       if (!speed) { win.close(); continue; }
@@ -652,8 +668,8 @@ run(async () => {
       const getVideoData = p.getVideoData;
       if (variant === 'nodata') p.getVideoData = () => { throw new Error('between two videos'); };
       // The viewer turns the subtitles on: the reload turns them off (the mock), they come back.
-      pressKey(win);
-      p.track = EN;
+      pickSubtitles(EN);
+      t(name + ': precondition: the subtitles are on', p.track === EN, JSON.stringify(p.track));
       const before = log.reloads;
       log.ranges.length = 0;
       log.loads.length = 0;
@@ -931,12 +947,12 @@ run(async () => {
   {
     const { win, p, speed, emit } = boot(720, { manualPlayback: true });
     speed.setSpeed(1.5, { immediate: true });
-    // A real key during buffering changes the viewer's choice before PLAYING.
+    // A key pressed during buffering says nothing about the subtitles, which YouTube turns on again.
     trustedKey(win, 0);
     p.track = EN;
     emit(1);
     await sleep(600);
-    t('the reload controller preserves a subtitle choice made during buffering', p.track === EN);
+    t('a key pressed during buffering: the subtitles stay off as before', !p.track.languageCode, JSON.stringify(p.track));
     win.close();
   }
   {
@@ -1124,6 +1140,19 @@ run(async () => {
     log.ranges.length = 0;
     speed.setSpeed(1, { immediate: true });
     t('and back at 1x it is kept', log.ranges.join() === 'hd720', log.ranges.join());
+    win.close();
+  }
+  for (const [days, kept] of [[29, true], [31, false]]) {
+    // YouTube plays a pick for 30 days from when it was made: after that the video is at Auto, and the speed leaves it there.
+    const { win, log, speed } = boot(0, { oldRecord: 720, recordAge: days * 24 * 60 * 60 * 1000 });
+    speed.setSpeed(1.5, { immediate: true });
+    await sleep(900);
+    const above = log.ranges.join();
+    log.ranges.length = 0;
+    speed.setSpeed(1, { immediate: true });
+    t(`720p picked ${days} days ago: ${kept ? 'kept at 1.5x and back at 1x' : 'no pick any more'}`,
+      kept ? above === 'hd720,hd720,hd720' && log.ranges.join() === 'hd720' : above === 'hd1080,hd1080,hd1080' && log.ranges.join() === 'auto',
+      above + ' | ' + log.ranges.join());
     win.close();
   }
   {

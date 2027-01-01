@@ -4,8 +4,9 @@
  * The picture is hidden and the sound plays on, for music and podcasts on an
  * OLED panel: a class on <html> rather than a style on the element, so it
  * survives YouTube replacing the <video> (from jesvijonathan's fork via
- * anikettuli's NicholasBly PR #146). It ends with the watch page, so
- * home-screen previews are not left invisible.
+ * anikettuli's NicholasBly PR #146). It ends as the video is left, so
+ * home-screen previews are not left invisible, and waits while a page lies
+ * over the video: Back goes on with the sound alone.
  *
  * With Audio-Only Mode Streams Audio Only (Player) on, the player is also
  * told to play the audio alone: each player response while the mode lasts
@@ -17,9 +18,10 @@
  */
 import { configRead } from './config.js';
 import { showNotification } from './notifications.js';
-import { playerVideoId, SELECTORS } from './utils.js';
+import { isWatchAddress, playerVideoId, SELECTORS, videoIdOf } from './utils.js';
 import { isSearchedVideoBack, isSearchOverVideo } from './search-over-video.js';
-import { readCaptions, keepCaptions } from './speed/player-state.js';
+import { onVideoLeft } from './video-left.js';
+import { captionsToKeep, keepCaptions, noteReload, reloadPlace } from './speed/player-state.js';
 
 const CLASS = 'foxtended-audio-only';
 // The music video type of YouTube's own audio-only playback on TVs.
@@ -32,11 +34,6 @@ let streaming = false;
 // opened from there ends the mode, back on this one it goes on.
 let searchedFrom = null;
 
-// The viewer's last key press: subtitles they change after a reload are theirs (keepCaptions).
-let keyAt = 0;
-if (typeof window !== 'undefined') {
-  window.addEventListener('keydown', (evt) => { if (evt.isTrusted !== false) keyAt = Date.now(); }, true);
-}
 let stopKeepingCaptions = null;
 
 // The TV player plays the sound alone at 1x only: at any other speed it stalls
@@ -93,12 +90,12 @@ function reloadCurrentVideo() {
     const data = typeof player.getVideoData === 'function' ? player.getVideoData() : null;
     const videoId = data && (data.video_id || data.videoId);
     if (!videoId) return false;
-    const at = Math.max(0, Number(player.getCurrentTime && player.getCurrentTime()) || 0);
+    const at = reloadPlace(videoId, Math.max(0, Number(player.getCurrentTime && player.getCurrentTime()) || 0));
     // Paused, or cued by the reload before and not played yet.
     const state = typeof player.getPlayerState === 'function' ? player.getPlayerState() : -1;
     const paused = state === 2 || state === 5;
     // The TV player's reload drops the subtitles: put back as the speed reload does.
-    const captions = readCaptions(player);
+    const captions = captionsToKeep(player, videoId);
     if (stopKeepingCaptions) stopKeepingCaptions();
     // A paused video is cued, not loaded: it waits at its time with nothing
     // to pause again, and the viewer's Play (YouTube's own control too) just
@@ -107,7 +104,8 @@ function reloadCurrentVideo() {
     // to that Play, which never reaches the player's playVideo.
     if (paused && typeof player.cueVideoById === 'function') player.cueVideoById({ videoId, startSeconds: at });
     else player.loadVideoById(videoId, at);
-    stopKeepingCaptions = captions ? keepCaptions(window, player, captions, () => keyAt, { videoId, keyAt }) : null;
+    noteReload(videoId, at, captions);
+    stopKeepingCaptions = captions ? keepCaptions(window, player, captions, videoId) : null;
     return true;
   } catch (e) {
     console.warn('[AudioOnly] Reloading the video failed:', e);
@@ -129,26 +127,56 @@ export function toggleAudioOnly() {
 }
 
 if (typeof window !== 'undefined') {
+  const { classList } = document.documentElement;
+  // The video a page was opened over with the mode on, and whether its stream is the sound alone.
+  let waiting = null;
   const end = () => {
-    document.documentElement.classList.remove(CLASS);
+    classList.remove(CLASS);
     // The next video opened loads with its picture.
     streaming = false;
     searchedFrom = null;
+    waiting = null;
   };
-  const openedFromSearch = () => {
-    const back = searchedFrom && isSearchedVideoBack();
-    if (back === null) return;
-    if (!back) end();
+  const wait = () => {
     searchedFrom = null;
+    // One page after another over the video, or never on.
+    if (!classList.contains(CLASS)) return;
+    const stream = streaming;
+    end();
+    waiting = { id: playerVideoId(), stream };
   };
+  /** On again for the video it was on for, if that is the one now opened. */
+  const goOnWith = (videoId) => {
+    if (waiting.id && waiting.id === videoId) {
+      classList.add(CLASS);
+      streaming = waiting.stream;
+    }
+    waiting = null;
+  };
+  const openedAgain = () => {
+    if (searchedFrom) {
+      const back = isSearchedVideoBack();
+      if (back === null) return;
+      if (!back) end();
+      searchedFrom = null;
+    }
+    if (!waiting || !isWatchAddress(location.hash)) return;
+    // A playlist's address may name none, and the player still has the one before.
+    const videoId = videoIdOf(location.hash);
+    if (videoId) goOnWith(videoId);
+  };
+  window.addEventListener('yt-player-state-change', ({ detail }) => {
+    if (waiting && detail && detail.state === 1 && detail.videoId && isWatchAddress(location.hash)) goOnWith(detail.videoId);
+  });
   window.addEventListener('foxtended-page-update', (e) => {
     if (!e.detail) return;
     if (isSearchOverVideo()) {
       searchedFrom = playerVideoId();
       // Another video could not be told from this one.
       if (!searchedFrom) end();
-    } else if (e.detail.isWatch) openedFromSearch();
-    else if (!e.detail.isShorts || searchedFrom) end();
+    } else if (e.detail.isWatch) openedAgain();
+    else if (!e.detail.isShorts || searchedFrom) wait();
   });
-  window.addEventListener('hashchange', openedFromSearch);
+  window.addEventListener('hashchange', openedAgain);
+  onVideoLeft(end);
 }

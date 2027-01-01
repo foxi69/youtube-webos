@@ -1,3 +1,21 @@
+// The search for the place where the next frame joins best (_bestStart()) goes over
+// the first channel thinned to about COARSE_HZ, then over the samples themselves
+// around the best place found, FINE_HZ of them a second. It was a comparison of every
+// second sample at every second place, ten times the work for frames that joined no
+// better: such a search takes about a fifth of the page's one thread on a TV of 2017
+// (measured by the author of Bolli YouTube, whose player searches in two steps too).
+const COARSE_HZ = 6000;
+const FINE_HZ = 12000;
+
+/**
+ * Moves the samples from `from` to `to` to the start of the array. Not by
+ * copyWithin(): Chromium 53 (webOS 4) copies there one by one in script, which
+ * took longer than all the rest of the stretching.
+ */
+function moveToStart(samples, from, to) {
+  samples.set(samples.subarray(from, to));
+}
+
 /**
  * Changes how long audio lasts without changing its pitch (WSOLA: waveform
  * similarity overlap-add). It cuts the sound into short overlapping windows
@@ -9,15 +27,11 @@ export class WsolaStretcher {
     sampleRate,
     channels,
     frameMs = 46,
-    searchMs = 12,
-    searchStep = 1,
-    corrStep = 1
+    searchMs = 12
   }) {
     this.sampleRate = sampleRate;
     this.channels = channels;
     this.speed = 1;
-    this.searchStep = searchStep;
-    this.corrStep = corrStep;
 
     // Ensure W is even for exact 50% overlap
     this.W = Math.round((frameMs * sampleRate) / 1000);
@@ -25,6 +39,13 @@ export class WsolaStretcher {
 
     this.Hs = this.W / 2;
     this.S = Math.round((searchMs * sampleRate) / 1000);
+
+    // The samples in one of the thinned sound, and how far apart the ones compared
+    // in the second step are. The thinned sounds are kept: a frame comes 43 times a second.
+    this.thin = Math.max(1, Math.round(sampleRate / COARSE_HZ));
+    this.fineStep = Math.max(1, Math.round(sampleRate / FINE_HZ));
+    this.thinTarget = new Float32Array(Math.floor(this.Hs / this.thin));
+    this.thinPlaces = new Float32Array(this.thinTarget.length + Math.floor(this.S / this.thin));
 
     this.window = new Float32Array(this.W);
     for (let i = 0; i < this.W; i++) {
@@ -121,14 +142,9 @@ export class WsolaStretcher {
 
       if (this.isFirstFrame) {
         const start = Math.floor(this.idealInputPos);
-        for (let c = 0; c < this.channels; c++) {
-          const ib = this.inBuffer[c];
-          const ob = this.outBuffer[c];
-          for (let i = 0; i < this.W; i++) {
-            // No OLA for the first half of the first frame, but we just copy with window
-            ob[this.outLen + i] = ib[start + i] * this.window[i];
-          }
-        }
+        // Nothing before it to overlap with: its first half only fades in.
+        for (let c = 0; c < this.channels; c++) this.outBuffer[c].fill(0, this.outLen, this.outLen + this.W);
+        this._addFrame(start);
         this.lastChosenStart = start;
         this.outLen += this.Hs;
         this.idealInputPos += this.Hs * this.speed;
@@ -144,36 +160,10 @@ export class WsolaStretcher {
       if (searchStart < 0) searchStart = 0;
       if (searchEnd + this.W > this.inLen) searchEnd = this.inLen - this.W;
 
-      let bestOffset = searchStart;
-      let maxCorr = -Infinity;
-
-      const targetBuf = this.inBuffer[0];
-      const searchBuf = this.inBuffer[0];
-
-      for (
-        let offset = searchStart;
-        offset <= searchEnd;
-        offset += this.searchStep
-      ) {
-        let corr = 0;
-        for (let i = 0; i < this.Hs; i += this.corrStep) {
-          corr += targetBuf[target + i] * searchBuf[offset + i];
-        }
-        if (corr > maxCorr) {
-          maxCorr = corr;
-          bestOffset = offset;
-        }
-      }
-
+      const bestOffset = this._bestStart(target, searchStart, searchEnd);
       this.lastChosenStart = bestOffset;
 
-      for (let c = 0; c < this.channels; c++) {
-        const ib = this.inBuffer[c];
-        const ob = this.outBuffer[c];
-        for (let i = 0; i < this.W; i++) {
-          ob[this.outLen + i] += ib[bestOffset + i] * this.window[i];
-        }
-      }
+      this._addFrame(bestOffset);
 
       this.outLen += this.Hs;
       this.idealInputPos += this.Hs * this.speed;
@@ -186,12 +176,86 @@ export class WsolaStretcher {
       if (maxKeepStart > this.W) {
         const shift = maxKeepStart - this.W;
         for (let c = 0; c < this.channels; c++) {
-          this.inBuffer[c].copyWithin(0, shift, this.inLen);
+          moveToStart(this.inBuffer[c], shift, this.inLen);
         }
         this.inLen -= shift;
         this.idealInputPos -= shift;
         this.lastChosenStart -= shift;
       }
+    }
+  }
+
+  /** Adds the frame that starts at `start` in the input to the output, faded in and out. */
+  _addFrame(start) {
+    const { W, outLen, window } = this;
+    for (let c = 0; c < this.channels; c++) {
+      const x = this.inBuffer[c];
+      const out = this.outBuffer[c];
+      for (let i = 0; i < W; i++) out[outLen + i] += x[start + i] * window[i];
+    }
+  }
+
+  /**
+   * The place in the input, from `from` to `to`, whose sound is most like the one at
+   * `target` (what followed the last frame), over half a frame. By its shape, whatever
+   * its loudness. By the first channel: the others are cut at the same places.
+   */
+  _bestStart(target, from, to) {
+    const x = this.inBuffer[0];
+    const { Hs, thin, fineStep, thinTarget, thinPlaces } = this;
+    const n = thinTarget.length;
+    const steps = Math.floor((to - from) / thin);
+    this._thinned(target, thinTarget, n);
+    this._thinned(from, thinPlaces, n + steps);
+
+    let best = 0;
+    let top = -Infinity;
+    // The energy of the n thinned samples at the place looked at, kept up from place to place.
+    let energy = 0;
+    for (let i = 0; i < n; i++) energy += thinPlaces[i] * thinPlaces[i];
+    for (let place = 0; place <= steps; place++) {
+      let like = 0;
+      for (let i = 0; i < n; i++) like += thinTarget[i] * thinPlaces[place + i];
+      like /= Math.sqrt(Math.max(energy, 1e-9));
+      if (like > top) {
+        top = like;
+        best = place;
+      }
+      const gone = thinPlaces[place];
+      const come = place < steps ? thinPlaces[place + n] : 0;
+      energy += come * come - gone * gone;
+    }
+
+    const near = from + best * thin;
+    const reach = Math.ceil(thin / 2);
+    const last = Math.min(to, near + reach);
+    let start = near;
+    top = -Infinity;
+    for (let place = Math.max(from, near - reach); place <= last; place++) {
+      let like = 0;
+      let sum = 1e-9;
+      for (let i = 0; i < Hs; i += fineStep) {
+        const v = x[place + i];
+        like += x[target + i] * v;
+        sum += v * v;
+      }
+      like /= Math.sqrt(sum);
+      if (like > top) {
+        top = like;
+        start = place;
+      }
+    }
+    return start;
+  }
+
+  /** The first channel from `at` on, thinned into `out`: `n` sums of `thin` samples each. */
+  _thinned(at, out, n) {
+    const x = this.inBuffer[0];
+    const { thin } = this;
+    for (let i = 0; i < n; i++) {
+      let sum = 0;
+      for (let j = 0; j < thin; j++) sum += x[at++];
+      out[i] = sum;
     }
   }
 
@@ -226,7 +290,7 @@ export class WsolaStretcher {
         this.outBuffer[0].length
       );
       for (let c = 0; c < this.channels; c++) {
-        this.outBuffer[c].copyWithin(0, shift, validEnd);
+        moveToStart(this.outBuffer[c], shift, validEnd);
         this.outBuffer[c].fill(0, validEnd - shift);
       }
       this.outLen -= shift;

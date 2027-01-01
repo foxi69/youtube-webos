@@ -14,10 +14,11 @@
  * The page has a webOS 4 user agent and neither the Chrome 38 nor the
  * Chrome 87 environment: the engine is made in boot().
  */
-const { createReporter, bootPage, wait, UA } = require('./harness.cjs');
+const { createReporter, bootPage, stepTime, wait, UA } = require('./harness.cjs');
 const { webmInit } = require('./speed-fixtures.cjs');
 
 const { t, run } = createReporter();
+stepTime();
 
 function boot({ webCodecs = false } = {}) {
   const appends = [];
@@ -162,14 +163,14 @@ run(async () => {
     }
   }
 
-  // ---- With WebCodecs (webOS 23 and newer) the queue stays as it was ----
+  // ---- With WebCodecs (webOS 23 and newer) ----
   {
     const { win: w } = boot({ webCodecs: true });
     await wait(100);
     w.foxtendedSpeed.setSpeed(1.5);
     new w.MediaSource().addSourceBuffer('audio/mp4; codecs="mp4a.40.2"');
     const e = w.foxtendedSpeed.activeEngine();
-    t('with WebCodecs the engine queues 0.4 s ahead, as before', !!e && e.leadS === 0.4, String(e && e.leadS));
+    t('with WebCodecs the engine queues 1 s ahead too', !!e && e.leadS === 1, String(e && e.leadS));
     w.close();
   }
 });

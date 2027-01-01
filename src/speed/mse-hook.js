@@ -396,8 +396,20 @@ export function installMseHook(
       return (typeof own === 'function' ? own : keptRemove).call(this, start, end);
     };
 
-    const isMp4 = mime.includes('mp4');
-    const isWebm = mime.includes('webm');
+    let isMp4 = mime.includes('mp4');
+    let isWebm = mime.includes('webm');
+
+    // The player goes from WebM to MP4 and back in one SourceBuffer, where the
+    // TV can (webOS 6 and newer; it looks whether the method is there). The next
+    // init is then the other container's. A type refused changes nothing.
+    if (typeof sb.changeType === 'function') {
+      const origChangeType = sb.changeType;
+      sb.changeType = function (type) {
+        origChangeType.call(this, type);
+        isMp4 = type.includes('mp4');
+        isWebm = type.includes('webm');
+      };
+    }
 
     sb.appendBuffer = function (data) {
       const u8 = bytesOf(data);
@@ -508,6 +520,8 @@ export function installMseHook(
   // append; this one kept every chunk of the video (YouTube never calls
   // remove() here), ~75 chunks a second at 1.5x.
   const BACK_BUFFER_S = 60;
+  // A browser counts media times in microseconds: less than one over an edge is rounding.
+  const MICROSECOND = 1e-6;
 
   // new EventTarget() throws before Chromium 64 (webOS 4 and 5): the
   // stand-in from custom-event-target.ts then, which has what this needs.
@@ -531,6 +545,8 @@ export function installMseHook(
       this.isWebm = mime.includes('webm');
       this.updating = false;
       this._timestampOffset = 0;
+      this._windowStart = 0;
+      this._windowEnd = Infinity;
       this.rest = new Uint8Array(0);
       this.initInfo = null;
       this.bufferedRanges = [];
@@ -545,6 +561,35 @@ export function installMseHook(
     }
     set timestampOffset(val) {
       this._timestampOffset = val;
+    }
+
+    // The append window, with a real SourceBuffer's checks. The player also empties a
+    // SourceBuffer by it: all from its start to its end is removed.
+    get appendWindowStart() {
+      return this._windowStart;
+    }
+    set appendWindowStart(val) {
+      this._refuseUpdating();
+      const start = Number(val);
+      if (!(start >= 0 && start < this._windowEnd)) throw new TypeError(`appendWindowStart cannot be ${val}`);
+      this._windowStart = start;
+    }
+
+    get appendWindowEnd() {
+      return this._windowEnd;
+    }
+    set appendWindowEnd(val) {
+      this._refuseUpdating();
+      const end = Number(val);
+      if (!(end > this._windowStart)) throw new TypeError(`appendWindowEnd cannot be ${val}`);
+      this._windowEnd = end;
+    }
+
+    _refuseUpdating() {
+      if (!this.updating) return;
+      const err = new Error('InvalidStateError');
+      err.name = 'InvalidStateError';
+      throw err;
     }
 
     get buffered() {
@@ -585,16 +630,30 @@ export function installMseHook(
       this.bufferedRanges = merged;
     }
 
-    appendBuffer(data) {
-      if (this.updating) {
-        const err = new Error('InvalidStateError');
-        err.name = 'InvalidStateError';
-        throw err;
+    /**
+     * Hands the frames to the engine at their times on the player's timeline, those that reach
+     * into the append window. What of them lies in it is told as buffered, as Chromium 79 and
+     * newer do, which cut a frame at the edge: with that frame left out, the audio would end up to
+     * 23 ms before the video, and the player takes more than 10 ms for not all there.
+     */
+    _take(frames) {
+      const kept = [];
+      for (const f of frames) {
+        f.pts += this._timestampOffset;
+        if (f.pts + f.duration > this._windowStart + MICROSECOND && f.pts < this._windowEnd - MICROSECOND) kept.push(f);
       }
+      if (!kept.length) return;
+      this.sink.push(kept);
+      const last = kept[kept.length - 1];
+      this._addRange(Math.max(kept[0].pts, this._windowStart), Math.min(last.pts + last.duration, this._windowEnd));
+    }
+
+    appendBuffer(data) {
+      this._refuseUpdating();
       this.updating = true;
       this.dispatchEvent(new win.Event('updatestart'));
 
-      const chunk = new Uint8Array(data);
+      const chunk = bytesOf(data);
       const u8 = new Uint8Array(this.rest.length + chunk.length);
       u8.set(this.rest, 0);
       u8.set(chunk, this.rest.length);
@@ -619,18 +678,7 @@ export function installMseHook(
             if (type === 'init+media') {
               const res = demuxFragments(u8, this.initInfo);
               this.rest = res.rest;
-              if (res.samples.length > 0) {
-                const adjusted = res.samples.map((s) => ({
-                  ...s,
-                  pts: s.pts + this._timestampOffset
-                }));
-                this.sink.push(adjusted);
-                const start = adjusted[0].pts;
-                const end =
-                  adjusted[adjusted.length - 1].pts +
-                  adjusted[adjusted.length - 1].duration;
-                this._addRange(start, end);
-              }
+              this._take(res.samples);
             } else {
               let nextBoxOffset = 0;
               const boxes = parseBoxes(u8, 0, u8.length);
@@ -646,18 +694,7 @@ export function installMseHook(
           } else if (type === 'media' && this.initInfo) {
             const res = demuxFragments(u8, this.initInfo);
             this.rest = res.rest;
-            if (res.samples.length > 0) {
-              const adjusted = res.samples.map((s) => ({
-                ...s,
-                pts: s.pts + this._timestampOffset
-              }));
-              this.sink.push(adjusted);
-              const start = adjusted[0].pts;
-              const end =
-                adjusted[adjusted.length - 1].pts +
-                adjusted[adjusted.length - 1].duration;
-              this._addRange(start, end);
-            }
+            this._take(res.samples);
           } else {
             this.rest = u8;
           }
@@ -691,16 +728,7 @@ export function installMseHook(
                         : 0.02;
                   }
                 }
-                const adjusted = res.frames.map((f) => ({
-                  ...f,
-                  pts: f.pts + this._timestampOffset
-                }));
-                this.sink.push(adjusted);
-                const start = adjusted[0].pts;
-                const end =
-                  adjusted[adjusted.length - 1].pts +
-                  adjusted[adjusted.length - 1].duration;
-                this._addRange(start, end);
+                this._take(res.frames);
               }
             } else {
               let nextOffset = 0;
@@ -731,16 +759,7 @@ export function installMseHook(
                       : 0.02;
                 }
               }
-              const adjusted = res.frames.map((f) => ({
-                ...f,
-                pts: f.pts + this._timestampOffset
-              }));
-              this.sink.push(adjusted);
-              const start = adjusted[0].pts;
-              const end =
-                adjusted[adjusted.length - 1].pts +
-                adjusted[adjusted.length - 1].duration;
-              this._addRange(start, end);
+              this._take(res.frames);
             }
           } else {
             this.rest = u8;
@@ -789,11 +808,7 @@ export function installMseHook(
     }
 
     remove(start, end) {
-      if (this.updating) {
-        const err = new Error('InvalidStateError');
-        err.name = 'InvalidStateError';
-        throw err;
-      }
+      this._refuseUpdating();
       this.updating = true;
       this.dispatchEvent(new win.Event('updatestart'));
 
@@ -818,6 +833,8 @@ export function installMseHook(
 
     abort() {
       this.rest = new Uint8Array(0);
+      this._windowStart = 0;
+      this._windowEnd = Infinity;
       if (this.updating) {
         this._gen++;
         this.updating = false;
@@ -830,13 +847,13 @@ export function installMseHook(
       }
     }
 
+    /** Another container from the next append on, which brings its init. What there is stays, as in a real one. */
     changeType(type) {
       this.mime = type;
       this.isMp4 = type.includes('mp4');
       this.isWebm = type.includes('webm');
       this.rest = new Uint8Array(0);
       this.initInfo = null;
-      this.sink.reset();
     }
   }
   return { uninstall };
