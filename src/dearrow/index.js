@@ -17,7 +17,7 @@
 // is the original or voted below zero (a locked one always wins), with the
 // extension's own title formatter (src/vendor/dearrow).
 import { configAddChangeListener } from '../config.js';
-import { CACHE_LIMIT, DEARROW_CONFIG_KEYS, SWEEP_DELAY } from './constants.js';
+import { CACHE_LIMIT, DEARROW_CONFIG_KEYS, FORGOTTEN_LIMIT, SWEEP_DELAY } from './constants.js';
 import { videos, forgotten, nextGeneration, deArrowOn, titlesActive } from './state.js';
 import { forgetThumbs, thumbsFull, prioritizeThumbs, slidePause } from './thumbs.js';
 import { patchResponseTiles, unpatchResponses, applyToVideo, newVideo } from './tiles.js';
@@ -92,6 +92,8 @@ function wipe() {
       excess--;
     }
   });
+  const longest = forgotten.keys();
+  while (forgotten.size > FORGOTTEN_LIMIT) forgotten.delete(longest.next().value);
 }
 
 /**

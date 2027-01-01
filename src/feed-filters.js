@@ -477,6 +477,7 @@ export function namedPage(data) {
 
 // The channels whose pages were opened: their names in lower case and their @handles, by the page's id.
 const pageChannels = new Map();
+const PAGE_CHANNELS_MAX = 50;
 
 /**
  * The channel whose own page a response is of; undefined on any other page.
@@ -490,6 +491,8 @@ export function pageChannel(data) {
   if (page.indexOf('UC') !== 0) return undefined;
   const header = data.contents?.tvBrowseRenderer?.content?.tvSurfaceContentRenderer?.header?.channelHeaderRenderer;
   if (header) {
+    pageChannels.delete(page);
+    if (pageChannels.size >= PAGE_CHANNELS_MAX) pageChannels.delete(pageChannels.keys().next().value);
     pageChannels.set(page, {
       // YouTube's app takes the name from either of the two.
       name: (textOf(header.title) || textOf(header.attributedTitle) || '').toLowerCase(),

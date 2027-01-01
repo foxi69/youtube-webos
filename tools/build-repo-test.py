@@ -21,12 +21,12 @@ APP = 'io.github.foxi69.foxtended'
 DIGEST = 'a' * 64
 # Before each Python step: the API's answer, and a download that still gives the package replaced by this run.
 FAKE_API = f'''
-import io, json, urllib.request
+import io, json, os, urllib.request
 def fake(req, *args, **kwargs):
     url = req if isinstance(req, str) else req.full_url
     if url.startswith('https://api.github.com/'):
         return io.BytesIO(json.dumps({{'tag_name': 'v2.0.0', 'assets': [{{'name': '{APP}_2.0.0_all.ipk',
-            'browser_download_url': 'https://github.com/x.ipk', 'digest': 'sha256:{DIGEST}'}}]}}).encode())
+            'browser_download_url': 'https://github.com/x.ipk', 'digest': json.loads(os.environ['DIGEST'])}}]}}).encode())
     return io.BytesIO(b'the package before')
 urllib.request.urlopen = fake
 urllib.request.urlretrieve = lambda url, path: open(path, 'wb').write(b'the package before')
@@ -62,7 +62,22 @@ def steps():
 root = tempfile.mkdtemp(prefix='build-repo-test-')
 work = os.path.join(root, 'work')
 env = dict(os.environ, GIT_CONFIG_GLOBAL=os.path.join(root, 'gitconfig'), GIT_CONFIG_NOSYSTEM='1', PYTHONUTF8='1',
-           GITHUB_TOKEN='x', REPO_NAME='me/youtube-webos', EVENT='workflow_dispatch', TAG='')
+           GITHUB_TOKEN='x', REPO_NAME='me/youtube-webos', EVENT='workflow_dispatch', TAG='', DIGEST=json.dumps('sha256:' + DIGEST))
+
+
+def run_steps(**changes):
+    """Runs the steps; what the one that failed printed, or ''."""
+    # Not a bare "bash": on Windows that can be another one than the shell this runs under.
+    bash = shutil.which('bash')
+    for script, is_python in steps():
+        if is_python:
+            command = [sys.executable, '-c', FAKE_API + script]
+        else:
+            command = [bash, '-e', '-c', script]
+        done = subprocess.run(command, cwd=work, env=dict(env, **changes), capture_output=True, text=True)
+        if done.returncode:
+            return done.stdout + done.stderr or f'exit {done.returncode}'
+    return ''
 
 
 def git(*args):
@@ -94,18 +109,13 @@ try:
     git('push', '-q', 'origin', 'main')
     git('checkout', '-q', 'v2.0.0')
 
-    # Not a bare "bash": on Windows that can be another one than the shell this runs under.
-    bash = shutil.which('bash')
-    failed = ''
-    for script, is_python in steps():
-        if is_python:
-            command = [sys.executable, '-c', FAKE_API + script]
-        else:
-            command = [bash, '-e', '-c', script]
-        done = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True)
-        if done.returncode:
-            failed = done.stdout + done.stderr or f'exit {done.returncode}'
-            break
+    for digest in ('null', '""', '"md5:0"'):
+        failed = run_steps(DIGEST=digest)
+        check(f'no SHA-256 from GitHub ({digest}): stops with a reason, main keeps its listing',
+              '::error::GitHub has no SHA-256' in failed and git('show', 'origin/main:repo.json') == 'two', failed)
+        git('checkout', '-q', '-f', 'v2.0.0')
+
+    failed = run_steps()
     check('a second run for a release main already names: every step goes through', not failed, failed)
     written = git('show', 'origin/main:repo.json')
     sha = json.loads(written)['packages'][0]['manifest']['ipkHash']['sha256'] if written.startswith('{') else written
