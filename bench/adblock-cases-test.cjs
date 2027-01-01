@@ -393,7 +393,7 @@ run(async () => {
     t(n('...and one without the chat its button'), seen(on.P(button)) === ON, seen(on.P(button)));
     const none = stream();
     none.contents.singleColumnWatchNextResults = null;
-    t(n('...and one whose page is null its button too'), !/LIVE_CHAT/.test(JSON.stringify(on.P(none).transportControls)));
+    t(n('...and one whose page is null its button too'), JSON.stringify(on.P(none).transportControls) === JSON.stringify(stream(['LIKE_BUTTON', 'ADD_TO_PLAYLIST']).transportControls));
     t(n('live chat: no page errors'), on.errors.length === 0 && alone.errors.length === 0, on.errors.concat(alone.errors).join(' | '));
     t(n('live chat: its row reads Hidden'), setting(on.win, 'hideLiveChat').value === 'Hidden', setting(on.win, 'hideLiveChat').value);
     setting(on.win, 'hideLiveChat').set(false);
