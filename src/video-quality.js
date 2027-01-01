@@ -513,8 +513,9 @@ function interceptAndUpgradeQuality(videoId) {
     if (player !== owner) return;
     // No range while the levels are gone (a list being rebuilt): the player may
     // ignore a level it does not list, and the video would count as done. The
-    // next state event tries again.
-    const result = levelsListed() ? setQualityOnPlayer() : { success: false, upgraded: false, rangeSet: false };
+    // next state event tries again. So does the way back from a search opened
+    // over the video meanwhile (catchUpAfterSearch).
+    const result = levelsListed() && !isSearchOverVideo() ? setQualityOnPlayer() : { success: false, upgraded: false, rangeSet: false };
 
     // A range that went through counts too: setting it again on the next state
     // change would reload the video once more.
