@@ -1,12 +1,11 @@
 /**
- * On webOS, when a video element doesn't perfectly fill
- * the entire screen, the screensaver can kick in.
+ * Keeps the TV's screensaver off. On webOS it can start when the <video> does
+ * not fill the whole screen, so the watch page's is kept at full size; on
+ * Shorts a key press is sent now and then. The TV's power service is also asked
+ * not to start it while a video plays, a live stream is about to start or the
+ * Black screen is on (registerScreenSaverRequest).
  *
- * Also asks the TV itself, through its power service, not to start the
- * screensaver while a video plays, a live stream is about to start or the Black
- * screen is on (best effort; see registerScreenSaverRequest), and unfreezes a
- * video that a screensaver started during a pause left without its decoder (see
- * onPlaying).
+ * Also unfreezes a video a screensaver left without its decoder (onPlaying).
  */
 
 import { waitForChildAdd, sendKey, SELECTORS, REMOTE_KEYS, isWatchPage, isShortsPage, getVideo } from './utils';
@@ -38,10 +37,8 @@ function setShortsKeepAlive(enable) {
       const isPlaying = player && typeof player.getPlayerState === 'function' && player.getPlayerState() === STATE_PLAYING;
       if (!isPlaying) return;
 
-      // NOTE: never log the element itself here. console.log(msg, node) makes
-      // the console retain a strong reference to a DOM node that may since
-      // have been removed — a slow leak firing every 30s for the whole
-      // Shorts session on a runtime with no way to drain the buffer.
+      // Never log the element itself here: the console keeps a reference to it,
+      // so a removed node would leak on every tick.
       DEBUG && console.log('[ScreensaverFix] keep-alive tick');
 
       // activeElement is document.body when nothing else has focus, null only pre-load.
@@ -83,15 +80,13 @@ const playerCtrlObs = new MutationObserver((mutations) => {
   if (!video || !(video instanceof HTMLVideoElement) || !video.isConnected) {
     DEBUG && console.warn('[ScreensaverFix] Video element gone, disconnecting observer');
     playerCtrlObs.disconnect();
-    // The page may still be the watch page with a new <video>: look again.
-    // (foxtended-page-update fires on a page-type change only.)
+    // The watch page may have a new <video>, which fires no page update.
     setTimeout(updateState, 0);
     return;
   }
 
-  // Coalesce bursts of style mutations into one rAF — Chrome 38 on webOS 3
-  // pays a heavy reflow cost per write, so we read window dimensions and
-  // diff against current style.* only once per frame.
+  // A burst of style mutations is handled once per frame: each write costs a
+  // reflow, slow on webOS 3.
   rafTargetVideo = video;
   if (rafPending) return;
   rafPending = true;
@@ -107,8 +102,8 @@ const playerCtrlObs = new MutationObserver((mutations) => {
     const tw = `${window.innerWidth}px`;
     const th = `${window.innerHeight}px`;
     try {
-      // Some webOS versions fire a mutation even when assignment is a no-op,
-      // causing an infinite loop — only write when the value actually differs.
+      // Only a value that differs is written: some webOS versions fire a
+      // mutation for a write that changes nothing, which would loop for ever.
       if (style.width !== tw) style.width = tw;
       if (style.height !== th) style.height = th;
       if (style.left !== '0px') style.left = '0px';
@@ -121,14 +116,10 @@ const playerCtrlObs = new MutationObserver((mutations) => {
 });
 
 // --- Keep App Open When Paused ---
-// YouTube's CastLifecycleService closes the app once a video has been paused
-// or has ended for 20 minutes (2 hours with no display): "Exiting app due to
-// playback idleness". A paused video always ends up under the TV's
-// screensaver, so the app was gone when the screensaver ended. That one timer
-// still runs, so YouTube can clear it as before, but the option is read when
-// it fires: on, it does nothing. A switch during a pause counts too. The TV's
-// own power settings still turn it off. Off by default: the exit also clears
-// whatever state was left.
+// YouTube's CastLifecycleService closes the app once a video has been paused or
+// over for 20 minutes (2 hours with no display): "Exiting app due to playback
+// idleness". With the option on, that timer does nothing when it fires. Off by
+// default: the exit also clears whatever state was left.
 const IDLE_EXIT_DELAYS = { 1200000: true, 7200000: true };
 const nativeSetTimeout = window.setTimeout;
 function isIdleExit(fn) {
@@ -150,15 +141,13 @@ window.setTimeout = function (fn, delay) {
 };
 
 // --- webOS screensaver request ---
-// The Yellow-key keep-alive above is ignored by some TVs, so longer Shorts
-// still ended in the screensaver (NicholasBly/youtube-webos#46). The TV's
-// power service announces each screensaver it is about to start to the
-// clients registered for it, and a client answering ack:false holds it off.
-// Best effort: PalmServiceBridge (the webOS service bridge) may be missing or
-// the call refused on a given firmware; the keep-alive stays as the fallback.
+// Some TVs ignore the Yellow-key keep-alive above. The TV's power service
+// announces each screensaver it is about to start to the clients registered for
+// it, and one that answers ack:false holds it off. Where the service bridge is
+// missing or refuses the call, the keep-alive stays as the fallback.
 const TVPOWER_URI = 'luna://com.webos.service.tvpower/power/';
-// Another name at each start: a TV may keep the registration of an app that
-// ended without its beforeunload (for its memory, say), and refuse the name then.
+// Another name at each start: a TV may keep the registration of an app that ended
+// without its beforeunload, and refuse the name then.
 const SCREENSAVER_CLIENT = 'foxtended.' + Date.now().toString(36);
 
 function isVideoPlaying() {
@@ -181,8 +170,8 @@ function registerScreenSaverRequest() {
       screenSaverSubscription = null;
       return;
     }
-    // The first answer only confirms the subscription; each screensaver the
-    // TV is about to start comes with a timestamp to answer.
+    // The first answer only confirms the subscription; each screensaver about
+    // to start comes with a timestamp to answer.
     if (res.timestamp === undefined) return;
     const refuse = isVideoPlaying() || isBlackScreen() || isLiveStartNear();
     DEBUG && console.info(`[ScreensaverFix] Screensaver request: ${refuse ? 'blocked (video playing, about to start or Black screen)' : 'allowed'}`);
@@ -198,8 +187,8 @@ let currentVideoElement = null;
 const holdsVideo = (node) =>
   node instanceof HTMLVideoElement || !!(node.querySelector && node.querySelector('video'));
 
-// waitForChildAdd cancels through an AbortSignal-like object; AbortController
-// is missing on webOS 3 (Chromium 38), so this is the minimal stand-in.
+// A minimal stand-in for AbortController, which webOS 3 does not have:
+// waitForChildAdd cancels through it.
 function createWaitCanceller() {
   let onAbort = null;
   return {
@@ -213,8 +202,7 @@ function createWaitCanceller() {
   };
 }
 
-// The pending wait for a <video> on the watch page, cancelled on a page change
-// so its observer does not outlive the page.
+// The pending wait for the watch page's <video>, cancelled on a page change.
 let videoWait = null;
 
 function unbindVideo() {
@@ -222,11 +210,9 @@ function unbindVideo() {
   currentVideoElement = null;
 }
 
-// The watch page's <video>, waited for when it has not mounted yet; null when
-// it never does (left the page, or the 30s wait ran out).
+// The watch page's <video>, waited for if need be; null when it never mounts.
 async function findWatchVideo() {
   const playerContainer = document.getElementById(SELECTORS.PLAYER_CONTAINER);
-  // If container exists, search inside it. If not, fallback to body.
   const searchRoot = playerContainer || document.body;
 
   // Shared cached lookup (isConnected-guarded, invalidated on page change).
@@ -276,8 +262,7 @@ const updateState = async () => {
   const newPageType = isWatch ? 'WATCH' : (isShorts ? 'SHORTS' : 'OTHER');
 
   if (newPageType === lastPageType) {
-    // Watch to watch: bind a remounted <video>, or one that mounted after the
-    // wait for it ran out; a wait still running is left to find it.
+    // Watch to watch: bind a new <video>, unless a wait for it still runs.
     if (newPageType !== 'WATCH') return;
     if (currentVideoElement ? currentVideoElement.isConnected : videoWait) return;
     unbindVideo();
@@ -301,27 +286,23 @@ window.addEventListener('foxtended-page-update', updateState);
 window.addEventListener('hashchange', updateState);
 
 // --- Frozen picture after a video screensaver ---
-// A video screensaver (Aerial, for example) takes the hardware decoder from
-// the paused <video> without telling the page. On play the element fires
-// 'playing' and reports readyState 4, yet no frame decodes and currentTime
-// stands still until YouTube's own stall watchdog rebuilds the player about
-// 20s later. A seek makes the stale pipeline fail at once, and YouTube
-// rebuilds it right away (about 4s in all on a webOS 8 TV, with a seek in
-// place). (From magicsk's fix, NicholasBly/youtube-webos PR #198, fork watch
-// #51.) It goes a little on: one to the very same time may do nothing
-// (speed/position-watch.js met that on webOS 25).
+// A video screensaver (Aerial, for example) takes the hardware decoder from the
+// paused <video> without telling the page: the element then says it plays, yet
+// no frame decodes and currentTime stands still until YouTube rebuilds the
+// player about 20 s later. A seek makes the stale pipeline fail at once, so
+// YouTube rebuilds it right away. It goes a little on, as one to the very same
+// time may do nothing. From magicsk's fix (NicholasBly/youtube-webos PR #198).
 const NUDGE_S = 0.1;
 const STALL_CHECK_MS = 2000;
-// A screensaver only starts after a long pause, so first plays, seeks,
-// rebuffers and short pauses are left alone: a slow but healthy start must
-// not be seeked, nor use up the cooldown meant for a real stall.
+// A screensaver only starts after a long pause: after a shorter one, a slow but
+// healthy start is left alone.
 const MIN_PAUSE_MS = 30000;
 // One nudge per this long, so a nudge that did not help does not loop.
 const STALL_COOLDOWN_MS = 10000;
 let lastStallNudge = 0;
 
 // Each pause and play of a <video> starts a new generation; a check scheduled
-// for an older one is dropped, so it cannot seek after a later pause or play.
+// for an older one is dropped.
 function nextStallGeneration(video) {
   video._foxtendedStallGen = (video._foxtendedStallGen || 0) + 1;
   return video._foxtendedStallGen;
@@ -336,8 +317,7 @@ function onPause(evt) {
 
 function checkStall(video, generation, startTime) {
   if (video._foxtendedStallGen !== generation || !video.isConnected) return;
-  // Real buffering lowers readyState and fires 'waiting'; this is "ready,
-  // playing, yet the clock never moved".
+  // Real buffering lowers readyState; frozen, it is ready but its clock stands.
   if (video.paused || video.seeking || video.readyState < 3) return;
   if (video.currentTime !== startTime) return;
   const wait = lastStallNudge + STALL_COOLDOWN_MS - Date.now();

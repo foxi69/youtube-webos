@@ -1,21 +1,19 @@
 import { configRead } from './config.js';
 
 /**
- * Hide Left Menu Entries: the entries of YouTube's left menu (Music, Gaming,
- * News, ...) that the settings panel lists, each with its own switch.
+ * Hide Left Menu Entries: takes the entries switched off in the settings out of
+ * YouTube's left menu (Music, Gaming, News...). After MickLesk's fork.
  *
  * The menu comes in the guide response, through the JSON.parse hook
- * (adblock.js). Its fixed entries - the ones without a thumbnail, so not the
- * subscribed channels - are kept in localStorage for the panel; the ones
- * switched off are taken out of the response, and a section left empty with
- * them. YouTube loads the menu when the app starts, so a change applies from
- * the next start. (After MickLesk's fork.)
+ * (adblock.js). Its fixed entries (those without a thumbnail, so not the
+ * subscribed channels) are kept in localStorage for the settings to list.
+ * YouTube loads the menu as the app starts, so a change applies from the next
+ * start.
  */
 
 const ENTRIES_KEY = 'foxtended-sidebar-entries';
 export const SIDEBAR_ENTRIES_EVENT = 'foxtended-sidebar-entries';
-// Home stays: the app opens on it, and without it there is no way back. On
-// webOS 25 Home is FEtopics (its topics are FEtopics_music and so on).
+// Home stays: without it there is no way back. On webOS 25 it is FEtopics.
 const KEEP = { FEwhat_to_watch: true, FEtopics: true };
 
 let entries = null;
@@ -89,8 +87,8 @@ function saveEntries(list) {
 
 /**
  * An entry's name for the panel, in English whatever language YouTube's menu
- * comes in: its id is English words (FEtopics_gaming -> Gaming, search ->
- * Search). YouTube's own title only when the id gives none.
+ * comes in: made from its id (FEtopics_gaming -> Gaming). YouTube's own title
+ * only when the id gives none.
  */
 export function entryName(entry) {
   const words = entry.id.replace(/^FE(topics_)?/, '').replace(/_/g, ' ');
@@ -112,7 +110,7 @@ export function sidebarHookRequired() {
 
 /**
  * Filters a guide response in place and keeps its entries for the panel.
- * Anything else is left alone, at the cost of a look at its first item.
+ * Anything else is left alone.
  */
 export function applySidebar(data) {
   const items = data.items;
@@ -160,8 +158,8 @@ export function applySidebar(data) {
   items.length = w;
 
   if (!seen.length) return;
-  // A menu that comes without a hidden entry (a smaller one) leaves it
-  // listed, or its switch would be gone and it could not be shown again.
+  // A hidden entry missing from this menu stays listed, or it could not be
+  // shown again.
   const known = getSidebarEntries();
   for (let i = 0; i < known.length; i++) {
     if (!seenIds[known[i].id] && hidden.indexOf(known[i].id) !== -1) seen.push(known[i]);

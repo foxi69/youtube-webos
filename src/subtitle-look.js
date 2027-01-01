@@ -1,33 +1,15 @@
 /**
- * Subtitle look (Player): text colour, outline, background and
- * opacity, over the style picked in YouTube's own subtitle settings.
+ * Subtitle look (Player): text colour, outline, background and opacity, over
+ * the style picked in YouTube's own subtitle settings.
  *
- * TEXT COLOUR
- *   White, Light Grey, Grey, Dark Grey, Yellow, Orange, Red or Light Red,
- *   or YouTube's Default.
+ * Of the outlines, soft is a blurred dark ring and sharp a crisp black edge,
+ * the letter grown by a small disk; both are 2/3 as thick in a 720p window.
+ * Bold is 8 black shadows, each a sixteenth of the text size off, and at least
+ * 2 px where the engine knows max() in text-shadow.
  *
- * OUTLINE
- *   Outline (soft) is a soft ring: 8 shadows at ±2.25 px at 1080p, blurred
- *   2.25 px in #222222.
- *   Outline (sharp) is a crisp edge: the letter grown by a 2 px disk at
- *   1080p, with no blur; each whole-pixel offset in the disk gets coverage
- *   r + 1 - distance, so the corners stay round. The edge is #000000.
- *   On a 720p window the soft and sharp outlines are 2/3 as thick.
- *   Outline (bold) uses 8 black shadows at 92% opacity with no blur. Their
- *   offset is one sixteenth of the text size, with a 2 px minimum on engines
- *   that support max() in text-shadow.
- *
- * BACKGROUND
- *   None (no box behind the lines, nor behind the caption window), Black 50%,
- *   75% or 100%, or YouTube's Default.
- *
- * OPACITY
- *   100% down to 5% in 5% steps: the whole line (text, outline and its
- *   background) dimmed.
- *
- * The player styles each caption line (span.ytp-caption-segment) inline, so
- * the rules use !important. Classes on <html>, read by rules in one <style>,
- * so a caption YouTube draws again keeps the look.
+ * The player styles each caption line (span.ytp-caption-segment) inline, so the
+ * rules use !important. They hang on classes on <html>, so a caption YouTube
+ * draws again keeps the look.
  */
 import { configRead, configAddChangeListener } from './config.js';
 
@@ -145,9 +127,9 @@ export function subtitleLookCss() {
   return lines.join('\n');
 }
 
-// A stored value is used as a key only when it is one of the map's own: an
-// edited or foreign record (an object, say) would otherwise throw here, at
-// module load, and stop the modules imported after this one.
+// A stored value is a key only when the map has it: an edited or foreign one
+// (an object, say) would throw here, at module load, and stop the modules
+// imported after this one.
 const isModeKey = (map, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(map, key);
 
 /** The <html> classes for the configured overrides. */

@@ -1,6 +1,5 @@
 // DeArrow's titles: the crowdsourced one when it is trusted, else YouTube's
-// own, either formatted as Title Formatting says by the extension's own
-// formatter (formatter.js; webOS 3 to 5 have Title Case alone).
+// own, either formatted as Title Formatting says (formatter.js).
 import { configRead } from '../config.js';
 import { formatTitleInternal, TitleFormatting } from './formatter.js';
 import { deArrowOn } from './state.js';
@@ -37,9 +36,8 @@ export function keepsOriginal(entry) {
 }
 
 /**
- * `title` formatted as Title Formatting says, the same for a crowdsourced one
- * (`isCustom`, whose ">" markers keep a word as written) as for YouTube's;
- * resolves with the text.
+ * `title` formatted as Title Formatting says. `isCustom`: a crowdsourced one,
+ * whose ">" markers keep a word as written.
  */
 function formatTitle(title, isCustom) {
   const formatting = FORMATTING[configRead('dearrowTitleFormatting')];
@@ -52,11 +50,10 @@ function formatTitle(title, isCustom) {
 }
 
 /**
- * Casual Mode: casual voters said YouTube's own title is fine (funny,
- * creative, clever, descriptive or other: any of them, by at least one vote),
- * for the title the video has now. A vote names the title it was cast for;
- * one for an earlier title does not count. As DeArrow's own Casual mode with
- * its default settings (videoBranding.ts shouldShowCasualOnVideo).
+ * Casual Mode: whether a casual voter found YouTube's own title fine, for the
+ * title the video has now (a vote for an earlier one does not count). As
+ * DeArrow's own Casual mode with its default settings (videoBranding.ts
+ * shouldShowCasualOnVideo).
  */
 function casualKeepsOriginal(video) {
   const votes = video.raw && Array.isArray(video.raw.casualVotes) ? video.raw.casualVotes : null;
@@ -89,9 +86,7 @@ export function uploadedTitleMatters(video) {
 }
 
 /**
- * The title a video's tiles should show, or null for YouTube's own: the top
- * crowdsourced one when it is trusted, else the original when formatting
- * changes it.
+ * The title a video's tiles should show, or null for YouTube's own as it is.
  */
 export async function resolveTitle(video) {
   // Show Original Titles with DeArrow off: the title as uploaded, exactly.

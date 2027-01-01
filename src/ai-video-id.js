@@ -1,5 +1,4 @@
-// A Set rather than an own-property check: Object.hasOwn needs Chrome 93,
-// and the oldest TVs have Chrome 38.
+// A Set, not an own-property check: Object.hasOwn needs Chrome 93.
 const LOCKUP_VIDEO_TYPES = new Set([
   'LOCKUP_CONTENT_TYPE_VIDEO',
   'LOCKUP_CONTENT_TYPE_MUSIC',
@@ -7,7 +6,10 @@ const LOCKUP_VIDEO_TYPES = new Set([
 ]);
 const NON_VIDEO_TILE_RE = /PLAYLIST|MIX|CHANNEL/;
 
-/** Whether a lockupViewModel is a video: in the search results songs and music videos have a type of their own (webOS 26, 2026-12-22). */
+/**
+ * Whether a lockupViewModel is a video: in the search results songs and music videos have a type of their
+ * own.
+ */
 export const isVideoLockup = (lockup) => /^LOCKUP_CONTENT_TYPE_(?:VIDEO|MUSIC)$/.test(lockup.contentType);
 
 function commandVideoId(command) {

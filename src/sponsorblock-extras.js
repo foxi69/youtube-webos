@@ -8,11 +8,10 @@ import { showNotification } from './notifications.js';
 import { isWatchAddress, openVideoId, playerVideoId, SELECTORS, videoIdOf } from './utils.js';
 
 /**
- * The channel name of the video in the player, or '' while it is not known.
- * With `videoID`: also '' while the player still reports another video (the
- * one before, as the next loads). Data without a video ID is taken as it is.
- * webOS 25 leaves the author empty: then the title tray names the channel, but
- * only when the player reports `videoID`, as the tray has no video identity.
+ * The channel name of the video in the player, or '' while it is not known;
+ * with `videoID`, also '' while the player still reports another video. Where
+ * the player names no author (webOS 25), the title tray's channel, but only
+ * when the player reports `videoID`, as the tray does not say whose it is.
  */
 export function currentChannelName(videoID) {
   try {
@@ -54,13 +53,13 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
 });
 
 /**
- * SponsorBlock: Never Skip on This Channel (on/off), a shortcut action: the
- * channel of the video playing goes on the list, or off it.
+ * SponsorBlock: Never Skip on This Channel, a shortcut action: puts the channel
+ * of the video playing on the list, or takes it off.
  */
 export function toggleChannelWhitelist() {
-  // The video being watched: while the player still reports the one before
-  // (the next one loading), its channel is not taken for this one's. With no
-  // video open (a Short without v=) there is nothing to check it by.
+  // The video being watched, so that the channel of the one before is not taken
+  // while the next one loads. With no video open (a Short without v=) there is
+  // nothing to check it by.
   const videoID = openVideoId();
   const name = videoID && videoID !== videoBefore ? currentChannelName(videoID) : '';
   if (!name) {

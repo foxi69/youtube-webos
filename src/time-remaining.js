@@ -5,29 +5,18 @@ import './time-remaining.css';
 
 /**
  * Show Remaining Time / End Time: "-41:58 · ends 21:45" in front of the
- * duration under the seek bar, the end time on the TV's clock and in its
- * locale's format. Either half can be shown alone ("-41:58", "ends 21:45").
- * (Idea from MickLesk's fork; the choice from NicholasBly/youtube-webos#195.)
+ * duration under the seek bar, or either half alone. Idea from MickLesk's fork,
+ * the choice from NicholasBly/youtube-webos#195.
  *
- * It is a ::before on the duration, its text from our data attribute on that
- * element (time-remaining.css: content: attr()): a node added to YouTube's
- * controls would be deleted by incremental-dom, which leaves an attribute it
- * did not set alone. The text changes every second, so it is not written into
- * a <style> (as the once-a-video SponsorBlock readouts are): each stylesheet
- * write restyles every [idomkey] element of the page (the whole page on webOS
- * 3), an attribute only the duration (9x less style work, measured in
- * Chromium on a page of 4000 elements).
+ * The text is in an attribute of the duration element, and time-remaining.css
+ * shows it in a ::before: incremental-dom would delete a node added to
+ * YouTube's controls, and a <style> written every second would restyle much of
+ * the page.
  *
- * The text is refreshed once a second on the watch page, and only while the
- * seek bar is on screen: nobody sees it while the controls are hidden. A
- * duration rebuilt meanwhile gets the last text back at the next tick; and as
- * the controls come up on a key press, the text is looked at again 100 ms
- * after one, so a duration rebuilt as they come up is not left without it for
- * up to a second. A live stream has no end, so it shows nothing.
- *
- * At normal speed the time left is in whole seconds, as YouTube writes the
- * time played and the length beside it, and is made just after the video's own
- * second changes, so the two add up to the length.
+ * It is refreshed once a second on the watch page while the seek bar is on
+ * screen, and just after a key press, which brings the controls up. At normal
+ * speed that is just after the video's own second changes, so the time played
+ * and the time left add up to the length. A live stream shows nothing.
  */
 
 const DURATION_SELECTOR = '[idomkey="time-label"] [idomkey="duration"]';
@@ -141,8 +130,8 @@ configAddChangeListener('clockHours', () => {
   if (timer) tick();
 });
 // A key brings the controls up, and YouTube may rebuild the duration as they
-// come: look again just after, not up to a second later.
-// Still on 100 ms later: the key may have been the one that turned it off.
+// come, so it is looked at again just after. The timer is asked again then: the
+// key may have been the one that turned it off.
 document.addEventListener('keydown', () => {
   if (timer) setTimeout(() => { if (timer) tick(); }, 100);
 }, true);

@@ -1,10 +1,8 @@
 /**
  * YouTube's answers on the "AI" label (youtube-ai-label.js), kept from one start
- * of the app to the next: Home shows much the same videos each time, and without
- * this each of them would be asked about again. A video found to be AI is known
- * for 30 days, so adblock.js can take it out before it is drawn. One that is
- * drawn is asked about again after a week, with the label or without: a label can
- * come and go.
+ * of the app to the next. A video found to be AI is known for 30 days, so
+ * adblock.js can take it out before it is drawn. One that is drawn is asked about
+ * again after a week, as a label can come and go.
  */
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WRITE_DELAY_MS = 3000;

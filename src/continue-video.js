@@ -5,11 +5,10 @@ import { isSearchOverVideo } from './search-over-video.js';
 import { getVideo, isLiveStream, openVideoId, playerVideoId, SELECTORS } from './utils.js';
 
 /**
- * Continue the last video: the one left last before its end, from where it was
- * left, also after a restart of the app. While a video is open it is the one
- * before, so two are kept. The place is only remembered while a video plays; it
- * is stored as the video is left, and as the app goes to the background or
- * closes (webOS does not always tell of the latter).
+ * Continue the last video: opens the one left last before its end, from where
+ * it was left, also after a restart of the app. While a video is open that is
+ * the one before, so two are kept. The place is stored as the video is left,
+ * and as the app goes to the background or closes.
  */
 const STORE_KEY = 'foxtended-last-videos';
 // Left this close to its end a video counts as seen (a short one in its last quarter).

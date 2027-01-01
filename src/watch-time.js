@@ -2,15 +2,11 @@ import { isWatchPage, isShortsPage, getVideo } from './utils.js';
 import { isSearchOverVideo } from './search-over-video.js';
 
 /**
- * Watch time: how long videos have played since the app started, for the
- * clock in the corner ("14:05 · 1h 05m watched"). Asked for in
- * NicholasBly/youtube-webos#203 (fork watch #51).
- *
- * Counted is the wall time a <video> plays on the watch or Shorts page, or
- * behind the search (search-over-video.js): from its 'playing' event to the
- * pause, the end or a stall, so buffering, a paused video, the browse pages and
- * their previews do not count. It lives in memory only and starts again with
- * the app.
+ * Watch time: how long videos have played since the app started, for the clock
+ * in the corner ("14:05 · 1h 05m watched"). Counted is the time a <video> plays
+ * on the watch or Shorts page, or behind the search (search-over-video.js),
+ * from its 'playing' event to the pause, the end or a stall. Kept in memory
+ * only. Idea from NicholasBly/youtube-webos#203.
  */
 
 let totalMs = 0;
@@ -84,7 +80,7 @@ window.addEventListener('foxtended-page-update', () => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) stop();
-  // Back from the background with the video still playing (the TV's own
-  // overlay, say): it sends no 'playing', so the stretch starts here.
+  // A video that played on meanwhile sends no 'playing', so its stretch starts
+  // here.
   else resumeIfPlaying();
 });

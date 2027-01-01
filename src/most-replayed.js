@@ -3,21 +3,12 @@ import { isWatchPage, getVideo, SELECTORS } from './utils.js';
 import { getHeatmap, buildHeatmapUri } from './heatmap-data.js';
 
 /**
- * Most Replayed Graph: YouTube's "most replayed" curve just above the seek
- * bar, whenever the controls are on screen (NicholasBly/youtube-webos#211).
- * The data comes from heatmap-data.js.
- *
- * Like the SponsorBlock readouts it is drawn by one <style>: a pseudo-element
- * on the seek bar with the graph as an SVG background, as a node added to
- * YouTube's controls would be deleted by incremental-dom. The pseudo-element
- * lives in the bar, so it hides and shows with it. Only the geometry is
- * measured here: the graph sits right above the track (the bar's inner
- * line), which may be narrower than the bar and moves when the bar is
- * focused.
- *
- * The geometry is checked four times a second, and only on the watch page
- * while the controls are up; the stylesheet is rewritten only when something
- * changed. Nothing is shown for a video without a heatmap.
+ * Most Replayed Graph: YouTube's "most replayed" curve (heatmap-data.js) just
+ * above the seek bar while the controls are on screen. One <style> draws it as
+ * a pseudo-element of the bar, as incremental-dom would delete a node added to
+ * YouTube's controls. The place of the bar's track is read four times a second
+ * while the controls are up, and the <style> is rewritten only when something
+ * changed. From NicholasBly/youtube-webos #211.
  */
 
 const HOST_SELECTORS = ['ytlr-multi-markers-player-bar-renderer', 'ytlr-progress-bar'];
@@ -100,9 +91,8 @@ export function buildCss(selector, graphUri, geo, height, hostStyle) {
     `left:${geo.left}px;top:${geo.top - height - GAP_PX}px;width:${geo.width}px;height:${height}px;` +
     `background:url("${graphUri}") no-repeat;background-size:100% 100%;` +
     'pointer-events:none;z-index:1;}' +
-    // The graph takes the place of the time labels above the track: they move
-    // up by what it needs. Only the bar's own labels (the seek preview has its
-    // own "time-label"), and only while there is a graph.
+    // The time labels above the track move up by what the graph needs: only the
+    // bar's own, as the seek preview has a "time-label" too.
     `[idomkey="progress-bar"]>[idomkey="time-label"]{transform:translateY(-${height - 10}px);}`;
 }
 
@@ -111,11 +101,9 @@ let lastSig = '';
 let styledHost = null;
 
 /**
- * The host's position and display as the page has them. Read with this
- * module's rule taken out, which would otherwise answer for itself (a host it
- * made relative reads as positioned, and the next rule would leave it out).
- * Read again at each redraw: the page can position the same host meanwhile,
- * and a rule written from an older reading would make it relative and move it.
+ * The host's position and display as the page has them: read with this module's
+ * own rule taken out, which would answer for itself. Read again at each redraw,
+ * as the page can position the same host meanwhile.
  */
 function ownHostStyle(el) {
   const active = !!(css && styleEl && styleEl.isConnected);
@@ -137,6 +125,9 @@ function draw() {
   if (!host) return;
   // Hidden controls: leave the rule as it is, it hides with the bar.
   if (host.el.classList.contains('zylon-hidden') || host.el.style.opacity === '0') return;
+  // On a chaptered bar the class is on ytlr-progress-bar, around the host. A
+  // first graph is still drawn, to be ready when the bar comes up.
+  if (lastSig && host.el === styledHost && host.el.closest('ytlr-progress-bar.zylon-hidden')) return;
 
   const track = findTrack(host.el);
   const hr = host.el.getBoundingClientRect();
@@ -148,12 +139,9 @@ function draw() {
     width: Math.round(tr.width)
   };
   const height = Math.max(16, Math.round(window.innerHeight * HEIGHT_VH));
-  // The bar's class and its inline position and display too: the page can
-  // position the same bar with no change of size, and the rule from the older
-  // reading would keep it relative.
-  // ponytail: a position given by a stylesheet or an ancestor's class with no
-  // change here is not seen; reading the computed style needs the rule taken
-  // out, a style recalculation four times a second.
+  // The bar's class and inline style too, as the page can position the same bar
+  // with no change of size. A position from a stylesheet alone is not seen:
+  // reading the computed style each time would cost too much.
   const own = `${host.el.className}|${host.el.style.position}|${host.el.style.display}`;
   const sig = `${host.selector}|${geo.left}|${geo.top}|${geo.width}|${height}|${uri.length}|${own}`;
   // The same host element too: a new one of the same size may be positioned already.

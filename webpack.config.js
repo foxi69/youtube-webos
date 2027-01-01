@@ -78,6 +78,11 @@ const makeConfig = (env) => {
             }
           },
           {
+            // It reads an answer from memory instead of from a file.
+            test: /[\\/]node_modules[\\/]whatwg-fetch[\\/]fetch\.js$/,
+            loader: path.resolve(__dirname, 'tools/whatwg-fetch-loader.cjs')
+          },
+          {
             test: /\.(png|svg)$/i,
             type: 'asset/inline'
           },

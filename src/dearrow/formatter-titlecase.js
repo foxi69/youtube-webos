@@ -1,17 +1,15 @@
-// What webOS 3 to 5 use in place of DeArrow's own formatter (formatter.js):
-// DeArrow's Title Case from a port of its formatter that
-// needs no \p{...} regular expressions (src/vendor/bolli, from Bolli YouTube),
-// so it runs on Chrome 38 too, at about a quarter of the size. It gives the
-// same text as formatter.js for Title Case; the other formats, language
-// detection and Turkish and Greek casing are in formatter.js only.
+// DeArrow's Title Case for webOS 3 to 5, in place of DeArrow's own formatter
+// (formatter.js): a port that needs no \p{...} regular expressions
+// (src/vendor/bolli, from Bolli YouTube). The other formats, language detection
+// and Turkish and Greek casing are in formatter.js only.
 import { toTitleCase, cleanEmojis, cleanFancyText, unmark } from '../vendor/bolli/title-format.ts';
 
 /** The formatter's modes, as formatter.js names them: the one there is here. */
 export const TitleFormatting = { Disable: -1, TitleCase: 1 };
 
 /**
- * As formatter.js's: `title` with emojis and fancy letters taken out when
- * asked, then in Title Case, or as written with the ">" markers taken out.
+ * As formatter.js's: takes emojis and fancy letters out of `title` when asked,
+ * then puts it in Title Case, or only takes the ">" markers out.
  */
 export function formatTitleInternal(title, isCustom, titleFormatting, shouldCleanEmojis) {
   if (shouldCleanEmojis) title = cleanFancyText(cleanEmojis(title));

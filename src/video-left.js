@@ -2,11 +2,11 @@ import { isSearchOverVideo } from './search-over-video.js';
 import { playerVideoId, SELECTORS } from './utils.js';
 
 /**
- * Tells when a video is left for good. A page opened over it (Subscriptions by its
- * key, a channel) leaves it in YouTube's player, paused, and Back goes on with it.
- * Left for good, YouTube stops its player (5), just before the page changes or a
- * little after. The tiles' previews on such a page play in the same player, under
- * ids of their own, and from Home nothing leads back (youtube.com/tv, 2026-12-28).
+ * Tells when a video is left for good. A page opened over it (a channel,
+ * Subscriptions by its key) keeps it in YouTube's player, paused, and Back goes on
+ * with it. When it is left for good, YouTube stops the player just before the page
+ * changes or a little after. The previews on such a page play in the same player,
+ * under ids of their own, and from Home nothing leads back.
  */
 const STOPPED = 5;
 

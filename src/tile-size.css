@@ -1,5 +1,5 @@
-/* Thumbnail Size (tile-size.js), from NicholasBly/youtube-webos#218.
-   YouTube places its rows and tiles with offsets in rem: zooming the page's
+/* Thumbnail Size (tile-size.js), from NicholasBly/youtube-webos#218. YouTube
+   places its rows and tiles with offsets in rem, so zooming the page's
    vertical list shrinks the offsets with the tiles. Signed out, a page with
    one row has a plain div in the list's place. */
 .foxtended-tile-size .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer > div,
@@ -10,10 +10,10 @@
   width: calc(100vw / var(--foxtended-thumb-scale)) !important;
 }
 
-/* The clipping window still reaches the bottom of the screen while its
-   track is zoomed. It starts at the top of the screen on a signed-in Home and
-   the Library (webOS 26): a window shorter by a header (6.75rem) cut the rows
-   below 85% of the screen at 80%. Lower down it only runs past the bottom. */
+/* The clipping window has to reach the bottom of the screen although its
+   track is zoomed. The full height, as it starts at the top of the screen on
+   some pages (a signed-in Home, the Library); where it starts lower it only
+   runs past the bottom. */
 .foxtended-tile-size .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer > yt-virtual-list {
   min-height: calc(100vh / var(--foxtended-thumb-scale));
 }
@@ -25,9 +25,8 @@
   height: 100% !important;
 }
 
-/* The rows (a shelf's list, a search cluster's list) and what holds them
-   span the zoomed width. Matched by where they sit: YouTube rewrites a row's
-   class attribute when the focus moves. */
+/* The rows and what holds them span the zoomed width. Matched by where they
+   sit, as YouTube rewrites a row's class attribute when the focus moves. */
 .foxtended-tile-size .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer ytlr-shelf-renderer,
 .foxtended-tile-size .WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer ytlr-shelf-renderer,
 .foxtended-tile-size .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer ytlr-horizontal-list-renderer,
@@ -63,11 +62,11 @@
   left: calc(var(--foxtended-inset, 6.5rem) / var(--foxtended-thumb-scale) - var(--foxtended-inset, 6.5rem));
 }
 
-/* Thumbnail Text Size: Full Size. The text is zoomed back to its size at 100%
-   and its box to the height YouTube gives it; the rows are taller by the
-   difference (stretchRows in tile-size.js), and nothing above the text cuts
-   it. A lockup's text box has its tile's width set in rem: it keeps to the
-   tile. A search cluster's text, beside small pictures, stays scaled. */
+/* Thumbnail Text Size: Full Size. The text is zoomed back to its size at
+   100%, the rows are taller by what it grows (stretchRows in tile-size.js),
+   and nothing above the text cuts it. A lockup's text box has its width set
+   in rem, so it is kept to its tile. A search cluster's text, beside small
+   pictures, stays scaled. */
 .foxtended-tile-text-full .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer ytlr-horizontal-list-renderer ytlr-tile-metadata-renderer,
 .foxtended-tile-text-full .WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer ytlr-horizontal-list-renderer ytlr-tile-metadata-renderer,
 .foxtended-tile-text-full .WEB_PAGE_TYPE_BROWSE ytlr-section-list-renderer ytlr-horizontal-list-renderer yt-lockup-metadata-view-model,

@@ -1,9 +1,9 @@
 /**
- * On webOS 26 YouTube's page brings a Cast script that puts its own
- * window.close in place: a message to a Cast runtime, which this app is not
- * in. So Back on "Who's watching?" and YouTube's exit 20 minutes into a pause
- * did nothing (2026-12-22). The browser's own close still closes the app; a
- * frame has it, also when the script was there first.
+ * Makes window.close close the app again on webOS 26, where a Cast script in
+ * YouTube's page replaces it with a message to a Cast runtime this app is not
+ * in (Back on "Who's watching?", YouTube's exit after a long pause). The
+ * browser's own close is taken from a new frame, which has it even when the
+ * script came first.
  */
 const isCasts = (fn) => String(fn).indexOf('windowCloser') !== -1;
 

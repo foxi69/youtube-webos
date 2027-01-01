@@ -24,7 +24,6 @@
   "homepage": "https://github.com/foxi69/youtube-webos#readme",
   "dependencies": {
     "@twemoji/api": "16.0.1",
-    "tiny-sha256": "^1.0.2",
     "whatwg-fetch": "^3.6.20"
   },
   "devDependencies": {

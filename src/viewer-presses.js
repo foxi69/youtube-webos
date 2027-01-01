@@ -3,7 +3,7 @@ import { SYNTHETIC_KEY_FLAG } from './utils.js';
 /**
  * The viewer's presses: a key of the remote, or a click of the Magic Remote's
  * pointer, which sends none. Imported by ui.js, so that it hears of a key before
- * the handler there keeps it from what comes after.
+ * the handler there stops it.
  */
 let count = 0;
 let at = 0;

@@ -8,8 +8,8 @@ import { showNotification } from './notifications.js';
  * ordinary video to YouTube (#/watch) and stays. Idea of
  * webosbrew/youtube-webos#515.
  *
- * YouTube's own back command: history.back() changes the address only, and the
- * Short plays on (youtube.com/tv, 2026-12-18).
+ * YouTube's own back command, as history.back() changes the address only and
+ * the Short plays on.
  */
 const hidden = () => configRead('enableAdBlock') && configRead('removeGlobalShorts');
 let visit = 0;

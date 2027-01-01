@@ -1,25 +1,20 @@
 import { isWatchPage, isShortsPage, SELECTORS } from './utils.js';
 
 /**
- * Preview countdown: while a tile's preview plays, the time on the tile
- * counts down to the end of the video, as on YouTube's web pages. YouTube TV
- * leaves it at the full length. The tile's own text is written back when the
- * preview stops, the focus moves on or a watch page opens.
+ * Preview countdown: while a tile's preview plays, the time on the tile counts
+ * down to the end of the video. Only the focused tile of the playing video is
+ * touched, and only a time it shows ("2:49", "1:02:03", "2.49" in some
+ * languages). Its own text comes back when the preview stops, the focus moves
+ * on or a watch page opens.
  *
- * Only the focused tile whose video is the one playing is touched, and only a
- * time it shows ("2:49", "1:02:03", "2.49" in some languages): a live badge or
- * any other text stays.
- *
- * The time is written into the badge's own text node, not with textContent,
- * which puts a new node in every second: Fix Black Tile Previews counts an
- * added or removed node as a change to the page and looks up what covers the
- * preview again at its next re-check. On a webOS 26 TV this countdown was the
- * only change on Home while a preview played.
+ * The time goes into the badge's own text node: textContent would put a new
+ * node in every second, which Fix Black Tile Previews (preview-fix.js) takes
+ * for a change of the page.
  */
 
 const TIME_RE = /^\d+(?:[:.]\d\d){1,2}$/;
-// The older tile (Home, history) and the lockup of the search results
-// (webOS 25, 2026-11): both carry the video id as props.data.contentId.
+// The older tile (Home, history) and the lockup of the search results: both
+// carry the video id as props.data.contentId.
 const TILE = 'ytlr-tile-renderer, yt-lockup-view-model';
 // The element holding a tile's time; the AI video marking skips its text
 // changes, which the countdown writes every second.
@@ -28,8 +23,8 @@ export const BADGE = 'ytlr-thumbnail-overlay-time-status-renderer yt-formatted-s
 // The badge being counted down and the text it had.
 let current = null;
 
-// h:mm:ss for a video of an hour or more, all the way down (0:59:59), so the
-// layout does not change partway; m:ss for a shorter one.
+// h:mm:ss for a video of an hour or more, all the way down (0:59:59), m:ss for
+// a shorter one.
 function format(seconds, withHours) {
   const s = Math.max(0, Math.floor(seconds));
   const h = Math.floor(s / 3600);
@@ -89,8 +84,8 @@ function onTimeUpdate(evt) {
     restore();
     return;
   }
-  // YouTube wrote the badge anew while it counted down: that text is the
-  // tile's own from now on, and is what comes back when the preview stops.
+  // YouTube wrote the badge anew meanwhile: that text is the tile's own from
+  // now on.
   if (current && current.badge === badge && current.shown !== null && badge.textContent !== current.shown) {
     current = null;
   }

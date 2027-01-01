@@ -1,20 +1,14 @@
 /**
- * "Most replayed" data for a video (NicholasBly/youtube-webos#211).
+ * The "most replayed" data of a video. YouTube's TV responses do not carry it,
+ * so the web's watch page answer (`/youtubei/v1/next`) is asked for; the
+ * `fields` mask keeps it to the two shapes that are read: the
+ * macroMarkersListEntity markers of the type MARKER_TYPE_HEATMAP (current), and
+ * a heatmapRenderer in the older decoratedPlayerBarRenderer markersMap. From
+ * NicholasBly/youtube-webos #211.
  *
- * The TV client's own responses do not carry it; the WEB watch page
- * (`/youtubei/v1/next`) does, like the AI label in youtube-ai-label.js. Two
- * shapes are read:
- *   - frameworkUpdates...macroMarkersListEntity.markersList with markerType
- *     MARKER_TYPE_HEATMAP (current), markers {startMillis, durationMillis,
- *     intensityScoreNormalized};
- *   - the older decoratedPlayerBarRenderer markersMap entry whose value has a
- *     heatmapRenderer, markers {timeRangeStartMillis, markerDurationMillis,
- *     heatMarkerIntensityScoreNormalized}.
- * The `fields` mask keeps the answer to those two parts (about 10 kB).
- *
- * Results: an array of { start, duration, value } (seconds, seconds, 0-1),
- * sorted by start, or null when the video has none (new or little-watched
- * videos, live streams) or the lookup failed. Never rejects.
+ * The result is an array of { start, duration, value } (seconds, seconds, 0-1),
+ * sorted by start, or null when the video has none or the lookup failed. Never
+ * rejects.
  */
 
 import { webNextBody, noteWebAnswer } from './web-client.js';
@@ -163,10 +157,9 @@ const r1 = (n) => Math.round(n * 10) / 10;
 const between = (n, low, high) => r1(Math.max(low, Math.min(high, n)));
 
 /**
- * The graph as an SVG path in a 1000 x 100 box (x along the video, y down):
- * a smooth curve through the middle of each marker, so that a peak is as high
- * as its value, closed along the bottom edge. `total` is the length the bar
- * stands for; it defaults to the end of the last marker.
+ * The graph as an SVG path in a 1000 x 100 box: a smooth curve through the
+ * middle of each marker, closed along the bottom edge. `total` is the length
+ * the bar stands for, by default the end of the last marker.
  */
 export function buildHeatmapPath(markers, total) {
   if (!Array.isArray(markers) || markers.length < 2) return '';
@@ -187,9 +180,8 @@ export function buildHeatmapPath(markers, total) {
   for (let i = 1; i < pts.length; i++) {
     const p = pts[i - 1];
     const q = pts[i];
-    // At each point the curve runs along the line between the two beside it, a
-    // fifth of their distance to either side, as in YouTube's own TV graph; kept
-    // in the box and between p and q.
+    // The curve passes each point along the line between the two beside it, as
+    // in YouTube's own TV graph, and stays in the box.
     const before = pts[i - 2] || p;
     const after = pts[i + 1] || q;
     d += `C${between(p[0] + (q[0] - before[0]) / 5, p[0], q[0])},${between(p[1] + (q[1] - before[1]) / 5, 0, 100)} ` +

@@ -1,17 +1,14 @@
-// Asking DeArrow about videos and deciding what their tiles show: a queue of
-// lookups (four at a time, in screen order), the branding answer per video,
-// then the title and the thumbnail, with each improvement handed to the
-// sweep. A random frame can take the thumbnail server tens of seconds to
-// render, so YouTube's auto-generated start frame stands in until it does, as
-// in the extension.
+// Asks DeArrow about videos and decides what their tiles show: a queue of
+// lookups in screen order, the branding answer per video, then the title and
+// the thumbnail, each handed to the sweep as it improves. YouTube's start frame
+// stands in until a random frame is rendered, as in the extension.
 //
-// Like SponsorBlock, a branding request names only the first four characters
-// of the SHA-256 of a video id, and the answer holds every video under that
-// prefix that has a submission: one request serves every video of the page
-// under the same prefix. A video id is sent only where a frame of it is asked
-// for, which names it anyway: the thumbnail server, and the random frame's
-// time for a video nobody submitted anything for.
-import sha256 from 'tiny-sha256';
+// As with SponsorBlock, a request names only the first four characters of the
+// video id's SHA-256, and the answer holds every video with a submission under
+// that prefix. A video id is sent only where a frame of it is asked for: to the
+// thumbnail server, and for the random frame's time of a video nobody submitted
+// anything for.
+import sha256 from '../sha256.js';
 import { configRead } from '../config.js';
 import { fetchJsonWithTimeout } from '../fetch-timeout.js';
 import {
@@ -36,23 +33,20 @@ import { loadThumb, thumbsEpoch } from './thumbs.js';
 import { isTrusted, keepsOriginal, resolveTitle, crowdsourcedTitle, uploadedTitleMatters } from './titles.js';
 
 const DEBUG = false;
-// A lookup that failed (offline, the server down) is asked again when a
-// response shows the video after this long.
+// A failed lookup (offline, the server down) is asked again when a response
+// shows the video after this long.
 const RETRY_AFTER_MS = 60000;
-// YouTube's own oEmbed answer has a video's title as its uploader wrote it,
-// not the one YouTube translated into the viewer's language. Same origin as
-// the TV app, so no third party sees it.
+// YouTube's own oEmbed answer has a video's title as its uploader wrote it, not
+// translated. Same origin as the TV app, so no third party sees it.
 const OEMBED_URL = 'https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D';
 const OEMBED_TIMEOUT_MS = 8000;
 
 /**
- * Show Original Titles: the title as uploaded, kept on the video as
- * `untranslated` even when this tile already shows it (a later tile of the
- * video may be translated); asked for once per video. An empty answer leaves
- * the title as YouTube shows it; so does a failed request (no connection, a
- * server error), for now: a response that shows the video RETRY_AFTER_MS
- * later looks it up again (untranslatedDue), as a failed DeArrow lookup is.
- * From YouTube Anti Translate (zpix1).
+ * Show Original Titles: asks once per video for the title as uploaded and keeps
+ * it as `untranslated`, even when this tile already shows it (a later one may
+ * be translated). An empty answer leaves the title as YouTube shows it; so does
+ * a failed request, until the video is looked up again, RETRY_AFTER_MS later at
+ * the earliest (untranslatedDue). From YouTube Anti Translate (zpix1).
  */
 async function fetchUntranslated(videoId, video) {
   // Failed and not due yet: the lookup may be one for the random time.
@@ -70,17 +64,16 @@ async function fetchUntranslated(videoId, video) {
   }
 }
 
-// The title as YouTube shows it until the video is looked up again, from
-// RETRY_AFTER_MS on: resolve() leaves it decided (not stale), so without
-// this neither wantsLookup nor lookup would ask again.
+// YouTube's title stays until the video is looked up again, from RETRY_AFTER_MS
+// on. resolve() leaves it decided: without this it would not be asked again.
 function untranslatedFailed(video) {
   video.untranslatedAsked = false;
   video.untranslatedRetryAt = Date.now() + RETRY_AFTER_MS;
 }
 
-// Only while the request would go out again (lookup's own gate): with the
-// setting off since, an expired deadline would never be cleared, and each
-// lookup would bring another sweep of the tiles.
+// Only while the request would go out again (lookup's own gate): with a
+// crowdsourced title since, an expired deadline would never be cleared, and each
+// sweep would decide the video anew.
 const untranslatedDue = (video) => !!video.untranslatedRetryAt && Date.now() >= video.untranslatedRetryAt &&
   !!configRead('dearrowUntranslatedTitles') && uploadedTitleMatters(video);
 
@@ -96,10 +89,10 @@ const outdated = (video) => !!video.askAgainAt && Date.now() >= video.askAgainAt
 // Decided from its answer, however old that is.
 const decided = (video) => video.fetched && video.resolved && !video.stale && !retryDue(video);
 
-// The videos waiting: the ones with a tile on screen first (`onScreen`, in
-// screen order), then the rest in response order (`queue`) and the outdated
-// ones, which show what their old answer says meanwhile (`again`), both on at
-// most BACKGROUND_SLOTS of the MAX_CONCURRENT lookups.
+// The videos waiting: those with a tile on screen (`onScreen`, in screen
+// order), the rest in response order (`queue`), and the outdated ones, which
+// show their old answer meanwhile (`again`). The last two get at most
+// BACKGROUND_SLOTS of the lookups.
 const onScreen = [];
 const queue = [];
 const again = [];
@@ -108,10 +101,8 @@ const known = [];
 let knownTimer = null;
 let active = 0;
 let activeBackground = 0;
-// Whether a sweep has found any tile on screen yet, or a video open (see
-// pump). For the life of the page: only the app's first page is laid out after
-// its lookups start; later pages, and DeArrow switched back on, find their
-// tiles laid out.
+// Whether a sweep has found a tile on screen yet, or a video open (see pump).
+// Never reset: only the app's first page is laid out after its lookups start.
 let screenSeen = false;
 // Hash prefix -> the branding request in flight for it.
 const prefixRequests = new Map();
@@ -130,18 +121,17 @@ export const prefixOf = (videoId) => sha256(videoId).substring(0, 4);
 const thumbnailUrl = (videoId, time) => `${THUMBNAIL_API}?videoID=${videoId}&time=${time}`;
 
 /**
- * Whether a video should be looked up now: not waiting or being looked up,
- * and either answered but decided under settings since changed (stale) or too
- * long ago (outdated), or never answered and its last failure (if any)
- * RETRY_AFTER_MS ago.
+ * Whether a video should be looked up now: not queued or being looked up, and
+ * either answered but outdated or to be decided again, or never answered and
+ * not within RETRY_AFTER_MS of a failure.
  */
 export const wantsLookup = (video) =>
   !video.queued && !video.looking && (video.fetched ? !decided(video) || outdated(video) : Date.now() >= video.retryAt);
 
 /**
- * The branding of every video with a submission under `prefix`: an object by
- * video id ({} for a 404, nothing under it), or null when the request failed.
- * Asked once while in flight, however many videos wait for it.
+ * The branding of every video with a submission under `prefix`, by video id: {}
+ * for a 404 (nothing under it), null when the request failed. Asked once while
+ * in flight, however many videos wait for it.
  */
 function brandingByPrefix(prefix) {
   let request = prefixRequests.get(prefix);
@@ -167,9 +157,8 @@ const saysSomething = (raw) => !!raw && [raw.titles, raw.thumbnails].some((list)
 
 /**
  * Hands an answer to every video under its prefix still waiting for one, so
- * the videos queued behind need no request of their own, and to the ones asked
- * about again. Only those: an answer names about 170 videos, most of them
- * never shown.
+ * those queued behind need no request of their own, and to the ones asked about
+ * again. Only those: most videos in an answer are never shown.
  */
 function settlePrefix(prefix, answer) {
   videos.forEach((video, videoId) => {
@@ -183,7 +172,7 @@ function settlePrefix(prefix, answer) {
     video.askAgainAt = Date.now() + (saysSomething(video.raw) ? BELIEVED_MS : NOTHING_BELIEVED_MS);
     keepAnswer(videoId, video, randomSeconds(video.raw, video));
     // Decided without an answer (its own request failed): decided again. One
-    // being looked up is decided at the end of that.
+    // being looked up is decided at its end.
     if (video.resolved && !video.looking) video.stale = true;
   });
 }
@@ -195,12 +184,10 @@ function randomSeconds(info, video) {
 }
 
 /**
- * The random frame's time in seconds, from the server's random position and
- * the video's length, so the frame is the one other DeArrow users already had
- * rendered; null without them (offline), and the auto-generated frame stays.
- * A video nobody submitted anything for is not in the prefix answer: its
- * random time is asked for by its id, which the frame request names anyway
- * (a 404 there still carries it).
+ * The random frame's time in seconds, from the server's random position and the
+ * video's length, so it is the frame other DeArrow users already had rendered;
+ * null without them. For a video nobody submitted anything for, the position is
+ * asked for by its id (a 404 there still carries it).
  */
 async function randomFrameTime(videoId, video) {
   let info = video.raw && video.raw.randomTime != null ? video.raw : null;
@@ -233,9 +220,8 @@ async function randomFrameTime(videoId, video) {
 }
 
 /**
- * Asks for a frame the server did not give again after the next delay, until
- * it comes or the delays run out. Not awaited: the lookup moves on to the next
- * video meanwhile.
+ * Asks again for a frame the server did not give, after each delay, until it
+ * comes or the delays run out. Not awaited: the lookup goes on with the next.
  */
 function retryThumb(url, videoId, gen, show, delays = THUMB_RETRIES_MS) {
   if (!delays.length) return;
@@ -253,9 +239,8 @@ function retryThumb(url, videoId, gen, show, delays = THUMB_RETRIES_MS) {
 
 /**
  * Decides the thumbnail, calling show(thumb, crowdsourced) with each improvement: a trusted
- * crowdsourced frame, or the fallback the settings pick (YouTube's own, a
- * blank, one of YouTube's auto-generated frames, or a random frame with the
- * start frame standing in until the server has rendered it).
+ * crowdsourced frame, or the fallback the settings pick (YouTube's own, a blank, an
+ * auto-generated frame, or a random frame, with the start frame until it is rendered).
  */
 
 async function resolveThumb(videoId, video, gen, show) {
@@ -266,8 +251,8 @@ async function resolveThumb(videoId, video, gen, show) {
 
   const custom = video.raw && Array.isArray(video.raw.thumbnails) ? video.raw.thumbnails[0] : null;
   if (isTrusted(custom) && typeof custom.timestamp === 'number') {
-    // officialTime: the time is a submitted one, so the server makes the
-    // frame now when it has none cached, instead of answering empty.
+    // officialTime: the time is a submitted one, so the server makes the frame
+    // now instead of answering empty.
     const url = thumbnailUrl(videoId, custom.timestamp) + '&officialTime=true&generateNow=true';
     const drawnIn = thumbsEpoch();
     const ready = await loadThumb(url, videoId);
@@ -314,18 +299,16 @@ async function resolveThumb(videoId, video, gen, show) {
 }
 
 /**
- * Decides `video`'s title, then sets off deciding its thumbnail without
- * waiting for it: the lookup's slot goes to the next video once the title is
- * decided (a thumbnail took up to 2 s while a TV started the app). Output from
- * an older generation is dropped.
+ * Decides `video`'s title, then starts deciding its thumbnail without waiting
+ * for it, so the lookup's slot goes to the next video. Output from an older
+ * generation is dropped.
  */
 async function resolve(videoId, video) {
   if (!titlesActive()) return;
   const gen = currentGeneration();
   const title = await resolveTitle(video);
   if (gen !== currentGeneration()) return;
-  // What the community submitted, as opposed to a random frame or formatting:
-  // what the DeArrow badge marks (tiles.js).
+  // What the community submitted, which the DeArrow badge marks (tiles.js).
   const crowdTitle = !!title && !!crowdsourcedTitle(video);
   // Asked again and nothing new: the tiles have it.
   const known = video.resolved && !video.stale && video.title === title && video.crowdTitle === crowdTitle;
@@ -339,11 +322,9 @@ async function resolve(videoId, video) {
   if (video.playerOnly) return;
 
   video.thumbDecided = false;
-  // A later decision for this video (settlePrefix) takes over: this one's
-  // images, still loading or retried, are then dropped.
+  // A later decision for this video drops this one's images still loading.
   const run = (video.thumbRun = (video.thumbRun || 0) + 1);
-  // Not awaited, so a failure in it (loading an image, writing the stored
-  // responses) is caught here: the thumbnail stays as it was.
+  // Not awaited, so a failure is caught here: the thumbnail stays as it was.
   resolveThumb(videoId, video, gen, (thumb, crowdsourced) => {
     if (gen !== currentGeneration() || run !== video.thumbRun) return;
     video.thumbDecided = true;
@@ -360,9 +341,9 @@ async function resolve(videoId, video) {
 const crowdThumbsOn = () => deArrowOn() && !!configRead('dearrowCrowdThumbnails');
 
 /**
- * YouTube's frame the Without a Crowdsourced Thumbnail setting falls back to
- * (Start, Middle or End; the Start frame stands in for the random one), or
- * null for Original and Blank, and for a video without a tile.
+ * YouTube's frame for the Without a Crowdsourced Thumbnail setting: Start,
+ * Middle or End, and the Start frame in place of the random one. null for
+ * Original and Blank, and for a video without a tile.
  */
 function fallbackFrameUrl(videoId) {
   const fallback = configRead('dearrowThumbnailFallback');
@@ -373,10 +354,8 @@ function fallbackFrameUrl(videoId) {
 
 /**
  * Shows the fallback frame of a video whose answer is still out EARLY_FRAME_MS
- * into its lookup, so a slow server leaves no tile waiting for its picture;
- * the decision once the answer comes (resolveThumb) replaces it, with a
- * crowdsourced thumbnail if there is one. Returns the timer, for the answer
- * that comes in time to cancel.
+ * into its lookup; the decision (resolveThumb) replaces it once the answer
+ * comes. Returns the timer, for an answer that comes in time to cancel.
  */
 function showEarlyFrame(videoId, video) {
   const url = crowdThumbsOn() ? fallbackFrameUrl(videoId) : null;
@@ -397,9 +376,8 @@ function showEarlyFrame(videoId, video) {
 }
 
 /**
- * Starts drawing a video's fallback frame now, alongside its branding request
- * rather than after it: the answer (or the early frame) then finds it ready,
- * unless the answer brings a crowdsourced thumbnail instead.
+ * Starts loading a video's fallback frame alongside its branding request, so
+ * the answer (or the early frame) finds it ready.
  */
 function prefetchFallback(videoId) {
   const url = crowdThumbsOn() ? fallbackFrameUrl(videoId) : null;
@@ -407,9 +385,8 @@ function prefetchFallback(videoId) {
 }
 
 /**
- * Asks about one video (once its prefix answered), then decides what its tiles
- * show. `prefetch`: the video is (likely) on screen, so its fallback frame is
- * fetched while the answer is out.
+ * Asks about one video, then decides what its tiles show. `prefetch`: the video
+ * is (likely) on screen, so its fallback frame is fetched meanwhile.
  */
 async function lookup(videoId, prefetch) {
   const video = videos.get(videoId);
@@ -424,8 +401,7 @@ async function lookup(videoId, prefetch) {
   if (Date.now() >= video.randomRetryAt) video.randomRetryAt = 0;
   try {
     if (!video.fetched && titlesOnly()) {
-      // The original titles alone: DeArrow is not asked. Marked, so it is
-      // asked once DeArrow is switched on (index.js refresh).
+      // The original titles alone: DeArrow is asked once it is on (index.js).
       video.raw = null;
       video.fetched = true;
       video.brandingSkipped = true;
@@ -456,8 +432,7 @@ async function lookup(videoId, prefetch) {
 /**
  * Starts waiting lookups until MAX_CONCURRENT run: the ones on screen first,
  * then the background ones on at most BACKGROUND_SLOTS (the outdated last), so
- * a lookup for what scrolling brings on screen never waits for the rest of the
- * page.
+ * what scrolling brings on screen never waits for the rest of the page.
  */
 function pump() {
   while (active < MAX_CONCURRENT && titlesActive()) {
@@ -479,9 +454,8 @@ function pump() {
       if (background) activeBackground--;
       pump();
     };
-    // Until a sweep has found any tile on screen (the app lays its first page
-    // out a second or more after the response), the first lookups are the
-    // first row's: they prefetch as the ones on screen do.
+    // Until a sweep has found a tile on screen, the first lookups are the first
+    // row's: they prefetch as the ones on screen do.
     lookup(videoId, !background || !screenSeen).then(next, next);
   }
 }
@@ -511,9 +485,9 @@ function decideKnown() {
 }
 
 /**
- * Queues `ids` for a lookup in the background, in order, the ones that are only
- * outdated behind all others, and starts what can start. The first
- * KNOWN_AT_ONCE whose answer is at hand are decided now.
+ * Queues `ids` for a lookup in the background, in order, those that are only
+ * outdated last, and starts what can start. The first KNOWN_AT_ONCE whose
+ * answer is at hand are decided now.
  */
 export function queueLookups(ids) {
   let atOnce = KNOWN_AT_ONCE;
@@ -535,10 +509,8 @@ export function queueLookups(ids) {
 
 /**
  * Puts the videos with a tile on screen (`ids`, in screen order) ahead of the
- * background: the ones waiting there, and the ones a lookup is due for
- * (wantsLookup), unless they are only outdated: those wait in the background.
- * A background lookup already waiting for its answer fetches its fallback
- * frame now. Starts what can start.
+ * background, unless they are only outdated. One already being looked up
+ * fetches its fallback frame now. Starts what can start.
  */
 export function lookUpOnScreen(ids) {
   if (ids.length) screenSeen = true;

@@ -1,9 +1,8 @@
-// DeArrow's thumbnails, downloaded once and drawn as a 16:9 copy as wide as
-// Max Thumbnail Quality makes the tiles around them (COPY_WIDTHS), as a blob
-// URL (a data URL on webOS 3 and 4, where canvas has no toBlob), remembered
-// with the video it belongs to. YouTube's own frames (hq1 to hq3, for Start,
-// Middle and End) are used as they are, like the hqdefault YouTube's tiles
-// already show: drawing them took up to 2 s while a TV started the app.
+// DeArrow's thumbnails: downloaded once, drawn as a 16:9 copy as wide as Max
+// Thumbnail Quality makes the tiles around them (COPY_WIDTHS), and remembered
+// with their video as a blob URL (a data URL on webOS 3, where canvas has no
+// toBlob). YouTube's own frames (hq1 to hq3, for Start, Middle and End) are
+// used as they are.
 import { configRead } from '../config.js';
 import { navPauseLeft } from '../thumbnail-quality.js';
 import { currentGeneration } from './state.js';
@@ -23,13 +22,13 @@ import {
 const copies = new Map();
 // copy's URL -> the video it shows
 const thumbOwners = new Map();
-// The same key -> the download in flight, so a settings change meanwhile does
-// not make a second copy of the same image (only one would ever be revoked).
+// The same key -> the download in flight, so no image gets a second copy (only
+// one would ever be revoked).
 const loadingThumbs = new Map();
 // What the kept copies weigh: blob bytes, or data URL characters.
 let keptWeight = 0;
-// Copies being drawn, and the ones waiting for their turn (MAX_DRAWS), each
-// with the generation (state.js) that last asked for it.
+// Copies being drawn (at most MAX_DRAWS), and the ones waiting for their turn,
+// each with the generation (state.js) that last asked for it.
 let drawing = 0;
 const waitingDraws = [];
 const visibleVideos = new Set();
@@ -43,9 +42,8 @@ function dropDraw(task) {
 }
 
 /**
- * The next free slot takes a visible video before any queued background work.
- * A draw nobody asked for since the settings changed (an older generation) is
- * dropped: its output would be thrown away.
+ * Fills the free slots, visible videos first. A draw nobody asked for since the
+ * settings changed (an older generation) is dropped.
  */
 function pumpDraws() {
   const gen = currentGeneration();
@@ -90,7 +88,7 @@ function whenDrawSlot(key, videoId, draw) {
 /** How long (ms) what would stall a slide of the rows still waits, `waited` ms after it was due; 0 or less: not at all. */
 export const slidePause = (waited) => Math.min(navPauseLeft(), SLIDE_WAIT_MAX_MS - waited);
 
-/** Whether canvas can make blobs here (Chrome 50+); webOS 3 and 4 make data URLs. */
+/** Whether canvas can make blobs here (Chrome 50+, webOS 4); webOS 3 makes data URLs. */
 const canBlob = () =>
   typeof HTMLCanvasElement !== 'undefined' && !!HTMLCanvasElement.prototype.toBlob;
 
@@ -101,15 +99,15 @@ export const thumbOwner = (url) => thumbOwners.get(url);
 const isYouTubeFrame = (url) => url.indexOf('https://i.ytimg.com/') === 0;
 
 /**
- * Whether the kept copies are at their limit: CACHE_LIMIT of them, or their
- * weight at BLOB_BUDGET (DATA_URL_BUDGET for data URLs, on webOS 3 and 4).
+ * Whether the kept copies are at their limit: CACHE_LIMIT of them, or the
+ * weight of BLOB_BUDGET (DATA_URL_BUDGET on webOS 3).
  */
 export const thumbsFull = () =>
   copies.size >= CACHE_LIMIT || keptWeight >= (canBlob() ? BLOB_BUDGET : DATA_URL_BUDGET);
 
 /**
- * How wide copies are drawn now: as wide as Max Thumbnail Quality
- * makes YouTube's tiles (COPY_WIDTHS), DATA_URL_WIDTH for data URLs.
+ * How wide copies are drawn now: by Max Thumbnail Quality (COPY_WIDTHS), or
+ * DATA_URL_WIDTH for data URLs.
  */
 function copyWidth() {
   if (!canBlob()) return DATA_URL_WIDTH;
@@ -118,9 +116,8 @@ function copyWidth() {
 
 /**
  * Downloads `url` and resolves with a copy `width` wide (never wider than the
- * source), cropped to 16:9; null when the image does not load (the thumbnail
- * server answers 204 for a frame it has not rendered yet), takes longer than
- * IMAGE_TIMEOUT_MS, or cannot be drawn.
+ * source), cropped to 16:9; null when the image does not load (204 for a frame
+ * not rendered yet), takes longer than IMAGE_TIMEOUT_MS, or cannot be drawn.
  */
 function drawCopy(url, videoId, width, key) {
   const drawnFor = epoch;
@@ -155,8 +152,8 @@ function drawCopy(url, videoId, width, key) {
       /** Remembers the copy and its weight, if there is one, and resolves with it. */
       const finish = (copy, weight) => {
         if (settled || !configRead('enableDeArrow') || drawnFor !== epoch) {
-          // Timed out during a slide or while toBlob ran, or DeArrow switched off
-          // or every copy dropped meanwhile: nobody takes this copy, and it is not kept.
+          // Timed out, or DeArrow was switched off or every copy dropped meanwhile: the
+          // copy is not kept.
           if (copy && copy.indexOf('blob:') === 0) URL.revokeObjectURL(copy);
           if (!settled) done(null);
           return;
@@ -186,8 +183,8 @@ function drawCopy(url, videoId, width, key) {
             0.85
           );
         } else {
-          // toBlob is Chrome 50+. Two videos with the same frame would share a
-          // data URL, so the copy carries its video (dataUrlFor).
+          // No toBlob before Chrome 50. The data URL carries its video
+          // (dataUrlFor), as two videos with the same frame would share it.
           const copy = dataUrlFor(canvas.toDataURL('image/jpeg', 0.85), videoId);
           finish(copy, copy.length);
         }
@@ -202,10 +199,9 @@ function drawCopy(url, videoId, width, key) {
 }
 
 /**
- * Resolves with YouTube's frame `url` itself once it is known to exist, kept
- * under `key`; null when it does not load or is YouTube's grey 120 x 90
- * placeholder (the 404 body for a frame a live stream or a new upload does
- * not have, which an image loads like any other picture).
+ * Resolves with YouTube's frame `url` itself once it has loaded, kept under
+ * `key`; null when it does not load or is YouTube's grey 120 x 90 placeholder
+ * (the body of a 404, for a frame a live stream or a new upload does not have).
  */
 function checkFrame(url, videoId, key) {
   const checkedFor = epoch;
@@ -263,13 +259,13 @@ export function loadThumb(url, videoId) {
   return started;
 }
 
+/** Changes when the thumbnails are forgotten (DeArrow or its thumbnails off, a wipe): a draw from before was dropped. */
+export const thumbsEpoch = () => epoch;
+
 /**
  * Drops every copy, freeing the blobs, and the draws still waiting for a slot;
  * a copy being drawn now is freed when it is done.
  */
-/** Changes when the thumbnails are forgotten (DeArrow or its thumbnails off, a wipe): a draw from before was dropped. */
-export const thumbsEpoch = () => epoch;
-
 export function forgetThumbs() {
   epoch++;
   waitingDraws.splice(0).forEach(dropDraw);
