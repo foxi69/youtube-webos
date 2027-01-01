@@ -9,11 +9,12 @@ on:
 # Read-only by default; only update-repo, which runs no npm code, can write.
 permissions:
   contents: read
-# One run at a time: the next one waits, and then takes the hash of the package
-# this one has put in the release.
+# One run at a time: the next ones wait (without `queue`, a third would cancel the
+# second), and then take the hash of the package this one has put in the release.
 concurrency:
   group: update-homebrew-repo
   cancel-in-progress: false
+  queue: max
 jobs:
   # A draft and a pre-release show their commit in the settings (App) and in
   # the notes, to tell their builds apart. A full release does not: publishing
