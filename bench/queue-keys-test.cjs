@@ -504,6 +504,11 @@ run(async () => {
     await env.press(KEY.LIST);
     t(n('Show the queue: Clear queue, then the videos, next first, that one selected'), env.rows().join() === '|Clear queue,1|Title aaaaaaaaaaa*,2|Title bbbbbbbbbbb,3|Title ccccccccccc',
       env.rows().join());
+    // YouTube's page runs from the right in Hebrew and Arabic: the English list does not.
+    env.doc.body.setAttribute('dir', 'rtl');
+    const way = (node) => env.win.getComputedStyle(node).direction;
+    t(n('...from the left, also on a page from the right'), way(env.doc.body) === 'rtl' && way(env.list()) === 'ltr', `${way(env.doc.body)} ${way(env.list())}`);
+    env.doc.body.removeAttribute('dir');
     t(n('...under its own title, with how to move one'), Array.from(env.doc.querySelector('.foxtended-chapter-title').children).map((el) => el.textContent).join('|') === 'Queue (3)|Hold OK to move',
       env.doc.querySelector('.foxtended-chapter-title').textContent);
     env.keys.length = 0;

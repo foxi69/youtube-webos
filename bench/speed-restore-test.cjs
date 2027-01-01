@@ -178,6 +178,23 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     s.run(500);
     t('...once: it plays from there', s.player.seeks.length === 1, s.player.seeks.join());
   }
+  for (const [name, now, answer] of [['the answer', 0, true], ['it plays', 0, false], ['nothing: the answer is there', AT, true]]) {
+    // The last place a jump forward goes to is known once the player has the answer.
+    const s = setup({ state: 3, t: now, vt: 0 });
+    const watch = watchPosition(s.win, s.player, AT, () => { });
+    let end = now ? 20 : Infinity;
+    const from = [];
+    const lastPlace = (place) => { from.push(place); return end; };
+    s.run(500);
+    const places = [5, 5, 5].map((by) => watch.moveBy(by, lastPlace)).map((x) => +x.toFixed(3)).join();
+    end = 20;
+    Object.assign(s.player, answer ? { state: -1, time: AT } : { state: 1, time: AT });
+    if (!now) s.run(250);
+    const told = s.player.seeks.join();
+    const back = answer ? +watch.moveBy(-5, lastPlace).toFixed(3) : 15;
+    t(`moved past the last place, waiting for ${name}: it goes on from the last place`, places === (now ? '16.2,20,20' : '16.2,21.2,26.2') &&
+      told === (now ? '16.2,20,20' : '20') && back === 15 && from.every((place) => place === AT), `${places} | ${told} | ${back} | ${from.join()}`);
+  }
   {
     // Left for Home before the answer: the player has the video cued, and a seek would play it there.
     const s = setup({ state: 3, t: 0, vt: 0 });

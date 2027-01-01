@@ -374,6 +374,7 @@
   border-radius: 1.1vh;
   box-shadow: 0 0.5vh 1.4vh rgba(0, 0, 0, 0.5);
   color: white;
+  direction: ltr;
   font-size: 1.85vh;
   padding: 1.1vh 0;
 }

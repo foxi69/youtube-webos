@@ -550,6 +550,23 @@ run(async () => {
         `${env.dispatched.join()} | ${env.notes.join(' / ')}`);
     }
     {
+      // YouTube's resolver is not found at one end, and is at the next.
+      const env = queueEnv();
+      for (const id of ['aaaaaaaaaaa', 'bbbbbbbbbbb']) env.ctx.addToQueue(id, id);
+      env.state(1, 'current0001');
+      env.state(0, 'current0001');
+      env.lookups[0].reject(new Error('timed out'));
+      await flush();
+      const kept = env.stored.shared.map((video) => video.videoId).join();
+      t('queue: a lookup that fails is told, and the video stays first, also in the queue stored', env.notes.pop() === 'Could not play: aaaaaaaaaaa' &&
+        env.queued() === 'aaaaaaaaaaa,bbbbbbbbbbb' && kept === env.queued(), `${env.queued()} | ${kept}`);
+      env.state(1, 'current0002');
+      env.state(0, 'current0002');
+      env.lookups[1].resolve(env.registry);
+      await flush();
+      t('...it plays at the next end', env.dispatched.join() === 'aaaaaaaaaaa' && env.queued() === 'bbbbbbbbbbb', `${env.dispatched.join()} | ${env.queued()}`);
+    }
+    {
       // Another video starts during the lookup, and the player names no id.
       const env = queueEnv();
       env.ctx.addToQueue('aaaaaaaaaaa', 'A');

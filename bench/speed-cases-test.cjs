@@ -738,6 +738,32 @@ run(async () => {
       `${log.loads.join()} ${told} | ${seeks.join()}`);
     win.close();
   }
+  for (const [name, start, live, said, to] of [
+    ['12 s before the end', 588, false, '0:593,0:595,0:595', 595],
+    ['from the last seconds', 596, false, '0:601,0:606,0:611', 611],
+    ['a live stream', 588, true, '0:593,0:598,0:603', 603]
+  ]) {
+    // The <video> has no length while it loads: YouTube's player has.
+    const { win, p, log, frames, toasts } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_8: 'seek_15_fwd' });
+    p.time = start;
+    const seeks = [];
+    p.seekTo = (to) => { seeks.push(to); p.time = to; };
+    p.getDuration = () => 600;
+    p.getPlayerState = () => 3;
+    await wait(600);
+    const places = [];
+    for (const key of [49, 56, 56, 56]) {
+      trustedKey(win, key);
+      trustedKey(win, key, win.document.body, 'keyup');
+      frames.pump(); frames.pump();
+      await wait(300);
+      if (key === 56) places.push((toasts().filter((text) => /^Skipped/.test(text)).pop() || '').replace(/^.* (\d+):(\d+)$/, (all, min, s) => '0:' + (min * 60 + +s)));
+      else p.live = live;
+    }
+    t(`Fast forward three times while the video loads again for a speed, ${name}: ${to === 595 ? 'to 5 s before the end' : 'with no limit'}`,
+      log.loads.join() === 'abcdefghijk@' + start && places.join() === said && seeks[seeks.length - 1] === to, `${log.loads.join()} | ${places.join()} | ${seeks.join()}`);
+    win.close();
+  }
   {
     // Noted by the check of the load, a jump leaves nothing to wait for: the run of presses is over 1.2 s after it.
     const { win, p, log, frames, toasts } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_8: 'seek_15_fwd' });

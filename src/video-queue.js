@@ -184,9 +184,9 @@ function playNext() {
       },
       (err) => {
         // A failed lookup is told only while this attempt is still the current
-        // one.
+        // one. The video stays first in the queue.
         if (dispatching !== next) return;
-        dispatching = null;
+        putBack(next);
         throw err;
       }
     )
