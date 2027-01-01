@@ -14,7 +14,7 @@
  * their delays and fires them itself. The <video> and the API are faked as in
  * sponsorblock-skip-test.
  */
-const { createReporter, flavorFromArgs, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, wait, stepTime } = require('./harness.cjs');
 const { VIDEO_ID, OTHER_ID, BAR_MULTI, seg, bootSponsorBlock } = require('./sponsorblock-fixtures.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
@@ -25,6 +25,7 @@ const MIN = 60 * 1000;
 const REFRESH_DELAYS = [5, 10, 15, 20, 30].map((m) => m * MIN);
 
 const { t, run } = createReporter();
+stepTime();
 
 /**
  * The bundle on a watch page (sponsorblock-fixtures.cjs), with Periodically

@@ -982,6 +982,11 @@ function createSpeedController({
 
 let speedInstance = null;
 
+/** Whether this TV can change the speed: not on webOS 3 (legacyAudioCodecs). */
+export function speedRuns() {
+  return !!speedInstance;
+}
+
 /** Whether the speed caps quality at 1080p now (Force Max Quality then waits). */
 export function speedCapsQuality() {
   return !!speedInstance && speedInstance.controller.getSpeed() > CAP_ABOVE;

@@ -39,6 +39,7 @@ function makeWin() {
     constructor(mime) {
       this.mime = mime;
       this.appends = [];
+      this.given = []; // the very objects appendBuffer was called with
       this.removes = [];
       this._tso = 0;
       this._aws = 0;
@@ -46,6 +47,7 @@ function makeWin() {
       this._buf = [[0, 10]];
     }
     appendBuffer(data) {
+      this.given.push(data);
       this.appends.push(new Uint8Array(data instanceof ArrayBuffer ? data : data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)));
     }
     remove(start, end) { this.removes.push([start, end]); }
@@ -237,6 +239,83 @@ run(async () => {
     ms.duration = 150;
     t('MediaSource: duration in content time', ms._dur === 100 && ms.duration === 150);
     env.hook.uninstall();
+  }
+
+  // ---- 1.5x: every form appendBuffer takes, the bytes in the middle of a larger buffer ----
+  {
+    const { findMdhdTimescale, findTimecodeScale } =
+      await import(pathToFileURL(path.resolve(__dirname, '../src/speed/containers.js')).href);
+    const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+    const BEFORE = 6;
+    const AFTER = 10;
+    /** `content` with other bytes before and after it in its buffer. */
+    const embed = (content) => {
+      const all = new Uint8Array(BEFORE + content.length + AFTER).fill(0x55);
+      all.set(content, BEFORE);
+      return all.buffer;
+    };
+    const forms = {
+      'ArrayBuffer': (c) => Uint8Array.from(c).buffer,
+      'subarray': (c) => new Uint8Array(embed(c)).subarray(BEFORE, BEFORE + c.length),
+      'DataView': (c) => new DataView(embed(c), BEFORE, c.length),
+      'Uint16Array': (c) => new Uint16Array(embed(c), BEFORE, c.length / 2)
+    };
+    const whole = (data) => new Uint8Array(ArrayBuffer.isView(data) ? data.buffer : data);
+    // A Uint16Array holds an even number of bytes: padded where it is odd.
+    const evenWebm = webmInit().length % 2 ? webmInit({ infoPad: 1 }) : webmInit();
+    const evenMedia = (make) => {
+      const m = Uint8Array.from(make(4));
+      return m.length % 2 ? Uint8Array.from(make(5)) : m;
+    };
+    const kinds = [
+      { name: 'MP4', mime: VIDEO_MP4, init: videoInit(), scale: (u8) => findMdhdTimescale(u8).timescale, from: 90000, to: 135000,
+        media: evenMedia((n) => mp4Fragment([frameBytes(0, n)], 0, 1)) },
+      { name: 'WebM', mime: 'video/webm; codecs="vp9"', init: evenWebm, scale: (u8) => findTimecodeScale(u8).value, from: 1000000, to: 666667,
+        media: evenMedia((n) => cluster(0, [{ rel: 0, data: frameBytes(0, n) }])) }
+    ];
+    for (const { name, mime, init, scale, from, to, media } of kinds) {
+      t(`${name}: the init and media to append are an even number of bytes, the init at its own scale`,
+        init.length % 2 === 0 && media.length % 2 === 0 && scale(init) === from, `${init.length} ${media.length} ${scale(init)}`);
+      let plain = null;
+      for (const form of Object.keys(forms)) {
+        const env = await setup(() => 1.5);
+        const sb = env.open().ms.addSourceBuffer(mime);
+
+        const initData = forms[form](init);
+        const initBefore = whole(initData).slice();
+        const mediaData = forms[form](media);
+        const mediaBefore = whole(mediaData).slice();
+        // The bytes copied from one array to a new one, by the app's code.
+        const RealUint8Array = Uint8Array;
+        const copied = [0, 0];
+        let step = 0;
+        global.Uint8Array = new Proxy(RealUint8Array, {
+          construct(target, args) {
+            if (ArrayBuffer.isView(args[0])) copied[step] += args[0].byteLength;
+            return Reflect.construct(target, args);
+          }
+        });
+        try {
+          sb.appendBuffer(initData);
+          step = 1;
+          sb.appendBuffer(mediaData);
+        } finally {
+          global.Uint8Array = RealUint8Array;
+        }
+
+        const out = sb.appends[0];
+        if (!plain) plain = out;
+        t(`${name} init as ${form}: its scale is ${to}, its length kept, the same bytes as from an ArrayBuffer`,
+          env.errors.length === 0 && sb.appends.length === 2 && scale(out) === to && out.length === init.length && same(out, plain),
+          `${scale(out)}, ${out.length} of ${init.length} bytes, ${env.errors.map((e) => e.message).join(' | ')}`);
+        t(`${name} init as ${form}: copied once, the player's own bytes unchanged`,
+          copied[0] === init.length && same(whole(initData), initBefore), `${copied[0]} of ${init.length} bytes copied`);
+        t(`${name} media as ${form}: the very object goes on, its bytes unchanged and not copied`,
+          sb.given[1] === mediaData && same(sb.appends[1], media) && same(whole(mediaData), mediaBefore) && copied[1] === 0,
+          `${copied[1]} bytes copied`);
+        env.hook.uninstall();
+      }
+    }
   }
 
   // ---- 1.5x: the audio stand-in ----

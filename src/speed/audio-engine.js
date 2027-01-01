@@ -116,10 +116,7 @@ export class AudioEngine {
       // Decoded again around the new position anyway: kept, the blocks ahead
       // of the playhead pile up with every seek back.
       this.pcm = [];
-      if (this.decoder && this.decoder.state === 'configured') {
-        this.decoder.reset();
-        this.decoder.configure(this.cfg);
-      }
+      this.restartDecoder();
     };
     this.onPlaying = () => {
       this.lastVideoTime = this.video.currentTime;
@@ -165,11 +162,7 @@ export class AudioEngine {
           );
           return;
         }
-        this.decoder = new this.codecs.AudioDecoder({
-          output: (data) => this.onAudioData(data),
-          error: (e) => this.reportError(e)
-        });
-        this.decoder.configure(cfg);
+        this.startDecoder();
         this.decodeGen++;
         this.sentToDecoder.clear();
         this.pumpDecoder();
@@ -179,6 +172,38 @@ export class AudioEngine {
       .catch((e) => {
         if (this.cfg === cfg && !this.destroyed) this.reportError(e);
       });
+  }
+
+  /** A new decoder for the configuration; what an earlier one still gives is dropped. */
+  startDecoder() {
+    const decoder = new this.codecs.AudioDecoder({
+      output: (data) => {
+        if (decoder === this.decoder) this.onAudioData(data);
+        else data.close();
+      },
+      error: (e) => {
+        if (decoder === this.decoder) this.reportError(e);
+      }
+    });
+    this.decoder = decoder;
+    decoder.configure(this.cfg);
+  }
+
+  /**
+   * Drops all the decoder was given (a seek, a reset). The stand-in tells its
+   * own old output apart (legacy-decoder.js); WebCodecs' cannot be told from the
+   * new by its decoder, so a new decoder takes over (startDecoder()).
+   */
+  restartDecoder() {
+    const old = this.decoder;
+    if (!old || old.state !== 'configured') return;
+    if (typeof old.discard === 'function') {
+      old.reset();
+      old.configure(this.cfg);
+      return;
+    }
+    this.startDecoder();
+    old.close();
   }
 
   isSameCfg(c1, c2) {
@@ -205,6 +230,7 @@ export class AudioEngine {
 
   push(chunks) {
     if (this.failed) return;
+    let late = false;
     for (const c of chunks) {
       const ptsUs = Math.round(c.pts * 1e6);
       const durUs = Math.round(c.duration * 1e6);
@@ -218,11 +244,72 @@ export class AudioEngine {
       // archive, and a linear search + full sort per append grows quadratically.
       const entry = { pts: ptsUs, chunk: eac, dur: durUs };
       const i = this.lowerBound(ptsUs);
-      if (i < this.chunks.length && this.chunks[i].pts === ptsUs)
+      const old = this.chunks[i];
+      if (old && old.pts === ptsUs) {
+        // Other audio for a time already sent: decoded again, in its place.
+        // The same audio again is not: a frame decoded out of turn can click.
+        if (this.sentToDecoder.has(this.keyOf(old)) && !this.sameAudio(old.chunk, eac)) {
+          if (this.forgetSent(old)) late = true;
+          // Its middle only: rounded, its ends can touch the frames beside it.
+          const mid = ptsUs + old.dur / 2;
+          if (this.decoder && typeof this.decoder.discard === 'function') this.decoder.discard(mid, mid + 1);
+        }
         this.chunks[i] = entry;
-      else this.chunks.splice(i, 0, entry);
+      } else this.chunks.splice(i, 0, entry);
     }
+    if (late) this.dropLateOutput();
     this.pumpDecoder();
+  }
+
+  /** Whether two encoded chunks hold the same bytes. */
+  sameAudio(a, b) {
+    if (a.byteLength !== b.byteLength) return false;
+    const [x, y] = [a, b].map((chunk) => {
+      // legacy-decoder.js's chunks show their bytes, WebCodecs' copy them out.
+      if (chunk.data) return chunk.data;
+      const bytes = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(bytes);
+      return bytes;
+    });
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+    return true;
+  }
+
+  keyOf(c) {
+    return `${this.decodeGen}:${c.pts}`;
+  }
+
+  /**
+   * Whether the chunk was sent and its audio has not come out yet. Sending it
+   * clears its time in the PCM (pumpDecoder()), so audio there is its own.
+   */
+  isDecoding(c) {
+    if (!this.sentToDecoder.has(this.keyOf(c))) return false;
+    const mid = (c.pts + c.dur / 2) / 1e6;
+    return !this.pcm.some((p) => p.t <= mid && p.t + p.n / p.rate > mid);
+  }
+
+  /** Lets the chunk's time be decoded again; true when its old audio is still to come out. */
+  forgetSent(c) {
+    const decoding = this.isDecoding(c);
+    this.sentToDecoder.delete(this.keyOf(c));
+    return decoding;
+  }
+
+  /**
+   * The decoder still has audio that must not be heard any more. The stand-in
+   * leaves it out itself (its discard()); WebCodecs cannot take one frame back,
+   * so a new decoder takes over. The other frames the old one had not given yet
+   * go to the new one, in order, at the next pumpDecoder().
+   */
+  dropLateOutput() {
+    const old = this.decoder;
+    if (!old || old.state !== 'configured' || typeof old.discard === 'function') return;
+    this.chunks.forEach((c) => {
+      if (this.isDecoding(c)) this.sentToDecoder.delete(this.keyOf(c));
+    });
+    this.startDecoder();
+    old.close();
   }
 
   lowerBound(ptsUs) {
@@ -253,15 +340,28 @@ export class AudioEngine {
     const bUs = Math.round(b * 1e6);
     // Audio still being decoded must not bring the range back (legacy-decoder.js).
     if (this.decoder && typeof this.decoder.discard === 'function') this.decoder.discard(aUs, bUs);
+    let late = false;
     this.chunks = this.chunks.filter((c) => {
       const cEnd = c.pts + c.dur;
-      return !(cEnd > aUs && c.pts < bUs);
+      if (!(cEnd > aUs && c.pts < bUs)) return true;
+      // The same time may be sent again, with other audio.
+      if (this.forgetSent(c)) late = true;
+      return false;
     });
+    this.cutPcm(a, b);
+    if (late) this.dropLateOutput();
+  }
+
+  /** Takes [a, b) out of the decoded audio. */
+  cutPcm(a, b) {
+    // Times are rounded to the microsecond: under a sample is no overlap.
+    const clear = (p) => p.t >= b - 1 / p.rate || p.t + p.n / p.rate <= a + 1 / p.rate;
+    if (this.pcm.every(clear)) return;
     // A loop rather than flatMap, which Chromium 53-68 (webOS 4 and 5) lack.
     const kept = [];
     this.pcm.forEach((p) => {
       const pEnd = p.t + p.n / p.rate;
-      if (p.t >= b || pEnd <= a) {
+      if (clear(p)) {
         kept.push(p);
         return;
       }
@@ -297,10 +397,7 @@ export class AudioEngine {
     this.pcm = [];
     this.sentToDecoder.clear();
     this.decodeGen++;
-    if (this.decoder && this.decoder.state === 'configured') {
-      this.decoder.reset();
-      this.decoder.configure(this.cfg);
-    }
+    this.restartDecoder();
   }
 
   destroy() {
@@ -314,6 +411,8 @@ export class AudioEngine {
     }
     this.stopFuture();
     if (this.decoder && this.decoder.state !== 'closed') this.decoder.close();
+    // What it still gives, audio or an error, is no longer this engine's (startDecoder()).
+    this.decoder = null;
     if (this.ctx.state !== 'closed') this.ctx.close();
     // Free the compressed and decoded audio even if something still
     // references the engine.
@@ -374,9 +473,11 @@ export class AudioEngine {
     ) {
       const c = this.chunks[i];
       if (c.pts > endUs) break;
-      const key = `${this.decodeGen}:${c.pts}`;
+      const key = this.keyOf(c);
       if (!this.sentToDecoder.has(key)) {
         this.sentToDecoder.add(key);
+        // What is left there of the audio it replaces would be held twice.
+        this.cutPcm(c.pts / 1e6, (c.pts + c.dur) / 1e6);
         this.decoder.decode(c.chunk);
       }
     }

@@ -6,7 +6,7 @@
  * Usage: node bench/whats-new-test.cjs [bundle] [legacy|modern]
  */
 const fs = require('fs');
-const { createReporter, bootPage, trustedKey, wait: sleep, until } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, wait: sleep, stepTime, until } = require('./harness.cjs');
 
 const INSTALLED = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
 const SEEN = 'foxtended-seen-version';
@@ -19,8 +19,7 @@ function boot(bodyClass, storage, setup) {
     storage,
     // The legacy environment has no Element#remove here.
     restoreRemove: false,
-    // No frame ever runs; a request for one gets the id 1.
-    raf: () => 1,
+    raf: 'timer',
     setup
   }).win;
 }
@@ -30,6 +29,7 @@ const seen = (win) => win.localStorage.getItem(SEEN);
 const CONFIG = JSON.stringify({ enableAdBlock: true });
 
 const { t, run } = createReporter();
+stepTime();
 
 run(async () => {
   // An update, still on "Who's watching".
@@ -41,6 +41,10 @@ run(async () => {
   await sleep(2500);
   t('the window opens on the browse page', open(picker));
   t('and the version counts as seen then', seen(picker) === INSTALLED, seen(picker));
+  // Held since before it came: the picker's OK, or Back.
+  trustedKey(picker, 13, undefined, 'keydown', { repeat: true });
+  trustedKey(picker, 461, undefined, 'keydown', { repeat: true });
+  t('a held OK or Back does not close it unread', open(picker));
   // YouTube adds an OK of its own to a press with the pointer (webOS 26); the chosen button is not what was pressed.
   trustedKey(picker, 13, picker.document.querySelector('.foxtended-dialog-title'), 'keydown', { isTrusted: false });
   t('OK with the pointer beside the buttons presses none', open(picker));
@@ -79,6 +83,8 @@ run(async () => {
     }, (win) => {
       const realTimeout = win.setTimeout.bind(win);
       win.setTimeout = (fn, ms, ...args) => realTimeout(fn, ms === 3000 ? 350 : (ms || 0) / 10, ...args);
+      const clock = win.performance.now;
+      win.performance.now = () => clock() * 10;
       win.PalmServiceBridge = function () {
         this.call = (uri) => {
           const hb = /getAppInfo/.test(uri);
@@ -110,6 +116,7 @@ run(async () => {
     t('and the Update window comes once What\'s New closes',
       updateOpen && titles().length === 1 && /Update/.test(titles()[0]), JSON.stringify(titles()));
     const button = Array.from(update.document.querySelectorAll('.foxtended-dialog-btn')).find((b) => b.textContent === 'Update');
+    await sleep(100); // its first 0.7 s take no press
     if (button) button.click();
     await sleep(100);
     t('an installer answer that is not an object throws nothing', !!button && bridgeErrors.length === 0, button ? bridgeErrors.join(' | ') : 'no Update button');

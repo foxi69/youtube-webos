@@ -106,11 +106,12 @@ class Watch {
     this._timer = setTimeout(() => this.startClock(), (60 - new Date().getSeconds()) * 1000);
   }
 
+  /** Runs at each focus move: a style is written only when it changes, as webOS 3 makes a frame for any write. */
   updateVisibility() {
     if (!this._watch) return;
 
     if (configRead('clockHiddenInMenus') && !isWatchPage() && !isShortsPage()) {
-      this._watch.style.display = 'none';
+      if (this._watch.style.display !== 'none') this._watch.style.display = 'none';
       return;
     }
 

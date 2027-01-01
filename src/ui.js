@@ -310,6 +310,10 @@ function endOledBlackout() {
   return true;
 }
 
+// Left on, the app would come back black: with Quick Start+ it keeps running
+// while the TV is off, or behind another app. LG's voice search only blurs it.
+document.addEventListener('visibilitychange', () => { if (document.hidden) endOledBlackout(); });
+
 function showOptionsPanel(visible) {
   if (panelInitBlock) {
     return;
@@ -1351,7 +1355,8 @@ function jumpToLiveLogic(video) {
 // --- Sleep Timer ---
 // Each press steps to the next duration; past the last one it switches off.
 // When it runs out the video is paused, so the TV's own idle timer and
-// screensaver take over as if the viewer had stopped watching.
+// screensaver take over as if the viewer had stopped watching (the screensaver
+// not over the Black screen: screensaver-fix.js).
 const SLEEP_TIMER_STEPS_MIN = [15, 30, 60, 90, 120];
 let sleepTimerStep = -1;
 let sleepTimerId = null;
@@ -1423,8 +1428,8 @@ function handleShortcutAction(action) {
       // time (window._lact, from its key listeners) fresh, so "Are you
       // still watching?" does not pause the video under the overlay with
       // Bypass Nag Screens off (an untrusted key moves it: measured on
-      // webOS 25). They do not reset the TV's idle timer; while a video
-      // plays the screensaver is held off by screensaver-fix.js.
+      // webOS 25). They do not reset the TV's idle timer; the screensaver
+      // is held off by screensaver-fix.js.
       oledKeepAliveTimer = setInterval(() => {
         sendKey(REMOTE_KEYS.UP);
         setTimeout(() => sendKey(REMOTE_KEYS.UP), 250);

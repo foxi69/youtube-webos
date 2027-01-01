@@ -15,7 +15,7 @@
  * Usage: node bench/dearrow-test.cjs [bundle] [legacy|modern]
  */
 const crypto = require('crypto');
-const { createReporter, bootPage, flavorFromArgs, wait, setting, settingRows } = require('./harness.cjs');
+const { createReporter, bootPage, flavorFromArgs, wait, stepTime, setting, settingRows } = require('./harness.cjs');
 
 const { modern } = flavorFromArgs();
 const pad = 'z'.repeat(600);
@@ -35,6 +35,7 @@ const allQueued = async (answer, images, count) => {
 };
 
 const { t, run } = createReporter();
+stepTime();
 /**
  * Resolves once `fn()` holds, or after `ms` with whatever it says then (the
  * harness's until() answers true or false instead).
@@ -561,7 +562,7 @@ run(async () => {
     const { images, parse } = boot({ dearrowThumbnailFallback: 'start' });
     const r = parse(browse([tile('livestream1', 'A live stream')]));
     await waitFor(() => images.some((u) => u.indexOf('/vi/livestream1/hq1.jpg') !== -1), 2000);
-    await new Promise((f) => setTimeout(f, 200));
+    await wait(200);
     t('the grey placeholder of a missing frame is not used',
       tileThumb(itemsOf(r)[0]) === 'https://i.ytimg.com/vi/livestream1/hqdefault.jpg', tileThumb(itemsOf(r)[0]));
   }

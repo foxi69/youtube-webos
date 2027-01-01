@@ -16,12 +16,13 @@
  * Usage: node bench/review-fixes-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
 const {
-  createReporter, bootPage, failingXHR, dispatchTrusted, wait: sleep, until, setting
+  createReporter, bootPage, failingXHR, dispatchTrusted, wait: sleep, stepTime, until, setting
 } = require('./harness.cjs');
 
 const VIDEO = 'abcdefghijk';
 
 const { t, run } = createReporter();
+stepTime();
 
 /**
  * Boots the bundle once the page has loaded (readyState 'complete'), as on a

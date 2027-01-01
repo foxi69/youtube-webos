@@ -16,7 +16,7 @@
  * A legacy run has the Chrome 38 environment, a modern one the Chrome 87 one. Each page gets the user agent
  * of its row in the matrix instead of the harness's own two.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, wait, settingRows } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, stepTime, settingRows } = require('./harness.cjs');
 
 const { flavor } = flavorFromArgs();
 const code = readBundle();
@@ -63,6 +63,7 @@ const HTML = `<!doctype html><html><head></head><body class="WEB_PAGE_TYPE_BROWS
 </ytlr-app></body></html>`;
 
 const { t, run } = createReporter();
+stepTime();
 
 function load(entry) {
   const info = [];

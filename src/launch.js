@@ -51,6 +51,20 @@ function sameOriginURL(candidate, expectedOrigin) {
   return parsed.origin === expectedOrigin ? parsed : null;
 }
 
+// A video's address as phones and other apps hand it over; none of these pages is the TV app's.
+// A list's (/embed/videoseries) and a channel's (/embed/live_stream) have words as long as an id there.
+const VIDEO_ADDRESS = /^(?:(?:https?:\/\/)?(?:(?:(?:www|m|music)\.)?youtube\.com\/(?:watch\/?\?(?:[^#]*&)?v=|(?:shorts|live|embed|v)\/(?!videoseries|live_stream))|youtu\.be\/)|vnd\.youtube(?:\.launch)?:(?:\/\/)?)([\w-]{11})(?![\w-])/i;
+const TV_ADDRESS = /^(?:https?:\/\/)?(?:www\.)?youtube\.com\/tv(?=[?#/]|$)/i;
+
+/** A launch's address the way the TV app takes it: a video with its list and start as bare parameters, the app's own page in full. */
+function forTV(address) {
+  const video = VIDEO_ADDRESS.exec(address);
+  if (!video) return address.replace(TV_ADDRESS, 'https://www.youtube.com/tv');
+  const list = /[?&]list=([\w-]+)/.exec(address);
+  const start = /[?&#](?:t|start)=(\d[\dhms]*)/.exec(address); // 90, 90s or 1m30s: YouTube reads each
+  return 'v=' + video[1] + (list ? '&list=' + list[1] : '') + (start ? '&t=' + start[1] : '');
+}
+
 export function handleLaunch(params) {
   // Only the names: the values can hold a search, a voice query or a cast
   // pairing code.
@@ -59,6 +73,7 @@ export function handleLaunch(params) {
   let { target, contentTarget = target } = params ?? {};
 
   if (typeof contentTarget === 'string') {
+    contentTarget = forTV(contentTarget);
     const sameOrigin = sameOriginURL(contentTarget, ytURL.origin);
     if (sameOrigin) {
       // A YouTube address (LG's deeplinkingParams, voice search) keeps its own

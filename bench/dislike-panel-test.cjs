@@ -13,7 +13,7 @@
  * Chrome 87 (webOS 22) does, so the modern run gets a stand-in the test
  * drives, and the legacy run (Chrome 38, none) injects without one.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -24,6 +24,7 @@ const API = 'https://returnyoutubedislikeapi.com/votes?videoId=';
 const DASH = '—';
 
 const { t, run } = createReporter();
+stepTime();
 
 /**
  * The bundle on a watch page. `answer(id, n)` says what the API does with the

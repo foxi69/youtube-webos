@@ -5,9 +5,10 @@
  *
  * Usage: node bench/shorts-leave-test.cjs [bundle] [legacy|modern]
  */
-const { createReporter, bootPage, wait, UA } = require('./harness.cjs');
+const { createReporter, bootPage, wait, stepTime, UA } = require('./harness.cjs');
 
 const { t, run } = createReporter();
+stepTime();
 
 async function backs(cfg, pages, late) {
   const sent = [];

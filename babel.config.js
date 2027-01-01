@@ -18,6 +18,8 @@
  * every file that awaits.
  */
 
+import pkgJson from './package.json' with { type: 'json' };
+
 /** @type {import('@babel/core').ConfigFunction} */
 function makeConfig(api) {
   api.cache.forever();
@@ -33,8 +35,10 @@ function makeConfig(api) {
     plugins: [
       ['@babel/plugin-transform-typescript', { strictMode: true }],
       // Dedupe Babel's helper functions into a shared runtime instead of
-      // re-emitting them per module.
-      ['@babel/plugin-transform-runtime', {}]
+      // re-emitting them per module. Told no version, the plugin takes the
+      // runtime for 7.0.0 and still copies every later helper (async
+      // functions, for...of, private fields) into each module that uses it.
+      ['@babel/plugin-transform-runtime', { version: pkgJson.devDependencies['@babel/runtime'] }]
     ],
     presets: [
       [

@@ -10,7 +10,7 @@
  *
  * Usage: node bench/per-account-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey: key, wait, setting } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey: key, wait, stepTime, setting } = require('./harness.cjs');
 
 const GREEN = 404;
 const CONFIG_KEY = 'foxtended-configuration';
@@ -81,6 +81,7 @@ async function chooseAccount(win, identity, resolve) {
 }
 
 const { t, run } = createReporter();
+stepTime();
 
 const ACCOUNT_A = { identityType: 'SIGNED_IN', obfuscatedGaiaId: '1111', accessToken: 'tok-a1' };
 const ACCOUNT_B = { identityType: 'SIGNED_IN', obfuscatedGaiaId: '2222', accessToken: 'tok-b1' };

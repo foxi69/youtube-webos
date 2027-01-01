@@ -14,7 +14,9 @@ import {
   videoQualityDisplayModes, videoZoomModes
 } from './config.js';
 import { titleFormatChoices } from './dearrow/index.js';
+import { canForceCodec } from './force-codec.js';
 import { GUIDE_FIT_SUPPORTED } from './guide-fit.js';
+import { speedRuns } from './playback-speed.js';
 import { subtitleTranslateLanguages } from './subtitle-translate.js';
 import { tileSizeSupported } from './tile-size.js';
 import { isWebOS25, simulatorMode } from './webos-utils.js';
@@ -218,7 +220,7 @@ export const TOPICS = [
       ['blockWebosCast', "LG's casting service gets in the way of casting to the app."],
       'Updates',
       ['@update', ''],
-      ['checkForUpdates', 'Once at every start.'],
+      ['checkForUpdates', 'Once a day, when you open the app.'],
       ['showWhatsNew', 'A list of the changes, once after an update.'],
       'Start again',
       ['@reset', 'Sets every setting back to its default. Settings per account and the time saved stay as they are.'],
@@ -308,6 +310,11 @@ function makeChoices(key) {
   return [off, on];
 }
 
+/** Why a choice of a setting cannot be made on this TV, or ''. */
+export function refusalOf(key, value) {
+  return key === 'forceVideoCodec' && !canForceCodec(value) ? 'Not on this TV' : '';
+}
+
 /** What a row is: 'names' (a list to add to and take from), 'menu' (YouTube's left menu), 'do' (an @ row) or 'choice'. */
 export function kindOf(key) {
   if (key.charAt(0) === '@') return 'do';
@@ -321,7 +328,7 @@ export function colourKeyOf(key) {
   return key === 'sbMode_highlight' ? 'poi_highlightColor' : key.slice(7) + 'Color';
 }
 
-/** What has to be set first for the row to do anything, or ''. */
+/** What has to be set first for the row to do anything, or that this TV cannot do it; '' for a row that works. */
 export function needOf(row) {
   const { key, scene } = row;
   if (((scene === 'feed' && key !== 'enableAdBlock' && key !== 'aiVideos') || key === 'enableTrackingBlock') && !configRead('enableAdBlock')) return 'Set Ads to Hidden first.';
@@ -330,6 +337,7 @@ export function needOf(row) {
   if (scene === 'dearrow' && key !== 'enableDeArrow' && !configRead('enableDeArrow')) return 'Turn on DeArrow first.';
   if (key === 'dearrowThumbnailFallback' && !configRead('dearrowCrowdThumbnails')) return 'Turn on Better pictures first.';
   if (['clockDuringPlayback', 'clockHiddenInMenus', 'showWatchTime', 'clockBackground'].indexOf(key) !== -1 && configRead('clockMode') === 'off') return 'Turn on the clock first.';
+  if ((key === 'enablePlaybackSpeed' || key === 'rememberPlaybackSpeed') && !speedRuns()) return 'Not on this TV.';
   if (key === 'rememberPlaybackSpeed' && !configRead('enablePlaybackSpeed')) return 'Turn on the speed menu first.';
   if (key === 'videoShelfOpacity' && !configRead('enableOledCareMode')) return 'Turn on OLED care first.';
   if (key === 'fixBlackPreviews' && configRead('enableOledCareMode')) return 'Always on with OLED care.';

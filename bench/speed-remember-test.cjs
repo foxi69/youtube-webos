@@ -6,10 +6,11 @@
  *
  * Usage: node bench/speed-remember-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait, until, setting } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, wait, stepTime, until, setting } = require('./harness.cjs');
 const { hashString } = require('./fake-indexeddb.cjs');
 
 const { t, run } = createReporter();
+stepTime();
 
 function boot(config, opts = {}) {
   // opts.live, opts.id: whether the video playing is live, and its id; read on each call, so a test can change them.

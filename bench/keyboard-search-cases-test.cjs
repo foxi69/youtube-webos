@@ -13,7 +13,7 @@
  * on-screen keyboard whose keys type into it only when pressed the way the
  * case says. Key presses are dispatched as trusted, as the remote's are.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -26,8 +26,39 @@ const until = async (fn, max = 4000) => {
 };
 
 const { t, run } = createReporter();
+stepTime();
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789,'.split('');
+// What stands on three keys of YouTube's keyboards, from the TV app's own code: in capitals, which
+// the engine makes. From Chromium 68 on (webOS 5) Greek ones have no accents.
+const KEY_WORDS = [
+  { language: 'ar', space: 'مسافة', clear: 'محو', search: 'بحث' },
+  { language: 'da', space: 'MELLEMRUM', clear: 'RYD', search: 'SØG' },
+  { language: 'de', space: 'LEERZEICHEN', clear: 'LÖSCHEN', search: 'SUCHEN' },
+  { language: 'el', space: 'ΚΕΝΟ ΔΙΑΣΤΗΜΑ', clear: 'ΔΙΑΓΡΑΦΗ', search: 'ΑΝΑΖΗΤΗΣΗ' },
+  { language: 'el on webOS 3 and 4', space: 'ΚΕΝΌ ΔΙΆΣΤΗΜΑ', clear: 'ΔΙΑΓΡΑΦΉ', search: 'ΑΝΑΖΉΤΗΣΗ' },
+  { language: 'en', space: 'SPACE', clear: 'CLEAR', search: 'SEARCH' },
+  { language: 'es, es-419, es-US', space: 'ESPACIO', clear: 'BORRAR', search: 'BUSCAR' },
+  { language: 'fr, fr-CA', space: 'ESPACE', clear: 'EFFACER', search: 'RECHERCHER' },
+  { language: 'hu', space: 'SZÓKÖZ', clear: 'TÖRLÉS', search: 'KERESÉS' },
+  { language: 'it', space: 'SPAZIO', clear: 'CANCELLA', search: 'CERCA' },
+  { language: 'iw', space: 'רווח', clear: 'ניקוי', search: 'חיפוש' },
+  { language: 'ja', space: 'スペース', clear: '削除', search: '検索' },
+  { language: 'ko', space: '스페이스', clear: '지우기', search: '검색' },
+  { language: 'nl', space: 'SPATIE', clear: 'WISSEN', search: 'ZOEKEN' },
+  { language: 'no', space: 'MELLOMROM', clear: 'TØM', search: 'SØK' },
+  { language: 'pl', space: 'SPACJA', clear: 'WYCZYŚĆ', search: 'SZUKAJ' },
+  { language: 'pt, pt-PT', space: 'ESPAÇO', clear: 'LIMPAR', search: 'PESQUISAR' },
+  { language: 'ru', space: 'ПРОБЕЛ', clear: 'ОЧИСТИТЬ', search: 'ПОИСК' },
+  { language: 'sv', space: 'MELLANSLAG', clear: 'RENSA', search: 'SÖK' },
+  { language: 'th', space: 'ช่องว่าง', clear: 'ล้าง', search: 'ค้นหา' },
+  { language: 'tr', space: 'BOŞLUK', clear: 'TEMİZLE', search: 'ARA' },
+  { language: 'uk', space: 'ПРОБІЛ', clear: 'ОЧИСТИТИ', search: 'ПОШУК' },
+  { language: 'vi', space: 'DẤU CÁCH', clear: 'XÓA', search: 'TÌM KIẾM' },
+  { language: 'zh-CN', space: '空格', clear: '清除', search: '搜索' },
+  { language: 'zh-HK', space: '空格', clear: '清除', search: '搜尋' },
+  { language: 'zh-TW', space: '空白鍵', clear: '清除', search: '搜尋' }
+];
 
 /**
  * The bundle on the search page. `yt.press` is how an on-screen key reacts:
@@ -241,6 +272,41 @@ run(async () => {
     t(n('...and none of those typed anything'), b.query() === before && state.ytSaw.length === 7, state.ytSaw.join());
     t(n('a letter after a pause is typed straight away'), b.press('z') === false && b.query() === before + 'z');
     t(n('no console errors'), !b.errors.length, b.errors[0]);
+  }
+
+  // ---- The keys' words in every language YouTube has a keyboard for ----
+  {
+    const b = await boot({ press: 'click' });
+    b.press('a');
+    await until(() => b.query() === 'a');
+    await wait(500); // the press that worked is kept 400 ms after it
+    t(n('precondition: from here on a key is typed at once'), b.press('b') === false && b.query() === 'ab', b.query());
+    const [space, search] = ['Space', 'Search'].map((name) => b.doc.querySelector(`[aria-label="${name}"]`));
+    // Clear comes first here: a word of its that passed for another key's would be pressed.
+    const clear = space.cloneNode(true);
+    let cleared = 0;
+    clear.addEventListener('click', () => cleared++);
+    space.parentNode.insertBefore(clear, space);
+    // As in YouTube's: the word alone, no aria-label.
+    for (const key of [space, clear, search]) key.removeAttribute('aria-label');
+    for (const words of KEY_WORDS) {
+      space.textContent = words.space;
+      clear.textContent = words.clear;
+      search.textContent = words.search;
+      const query = b.query() + 'b ';
+      b.state.submitted.length = 0;
+      b.typeAll('b ');
+      b.press('Enter');
+      t(n(`${words.language}: Space presses ${words.space}, Enter ${words.search}`),
+        b.query() === query && b.state.submitted.join() === query && cleared === 0,
+        `${JSON.stringify(b.query())} searched for ${JSON.stringify(b.state.submitted)} cleared ${cleared}`);
+    }
+    space.textContent = search.textContent = 'XYZ';
+    const typed = b.press('b') === false;
+    const pressed = b.state.presses.length;
+    const through = [b.press(' '), b.press('Enter')];
+    t(n('...with neither word there, nothing is pressed and both keys are YouTube\'s'),
+      typed && through.join() === 'true,true' && b.state.presses.length === pressed && cleared === 0, `${typed} ${through} ${b.state.presses.slice(-2)} ${cleared}`);
   }
 
   // ---- Keys that only react to pointer events ----

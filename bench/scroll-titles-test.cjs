@@ -9,9 +9,10 @@
  *
  * Usage: node bench/scroll-titles-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait, setting } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, wait, stepTime, setting } = require('./harness.cjs');
 
 const { t, run } = createReporter();
+stepTime();
 const CLASS = 'foxtended-title-scroll';
 
 // Heights jsdom does not lay out: the title box is 96px, two lines of 48px,

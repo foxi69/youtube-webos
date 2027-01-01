@@ -14,7 +14,7 @@
  * is counted. The sleep timer's and the keep-alive's long timers are held by
  * the test and run when it says.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, until } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime, until } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -26,6 +26,7 @@ const digit = (n) => 48 + n;
 const VIDEO_ID = 'abcdefghijk';
 
 const { t, run } = createReporter();
+stepTime();
 
 // Which number key runs which action in these tests.
 const BINDINGS = {
@@ -1155,6 +1156,28 @@ run(async () => {
     t(n('red again: the blackout ends, with a toast'), !env.doc.getElementById('oled-black-overlay') &&
       !env.doc.documentElement.classList.contains('foxtended-oled-blackout') && /Black screen off/.test(env.toasts()), env.toasts());
     t(n('...and the keep-alive stops'), env.long.filter((h) => h.kind === 'interval').length === 0);
+  }
+  {
+    // Quick Start+ keeps the app running while the TV is off, or behind
+    // another app: come back to, it is not black. LG's voice search only
+    // takes the focus: the screen stays black under it.
+    const env = await boot({}, { page: 'WEB_PAGE_TYPE_BROWSE' });
+    let hidden = false;
+    Object.defineProperty(env.doc, 'hidden', { configurable: true, get: () => hidden });
+    const visibility = (now) => { hidden = now; env.doc.dispatchEvent(new env.win.Event('visibilitychange')); };
+    const state = () => [!!env.doc.getElementById('oled-black-overlay'),
+      env.doc.documentElement.classList.contains('foxtended-oled-blackout'),
+      env.long.filter((h) => h.kind === 'interval').length].join();
+    await env.press(KEY.RED);
+    env.win.dispatchEvent(new env.win.Event('blur'));
+    visibility(false);
+    t(n('blackout, the app still on the screen: it stays'), state() === 'true,true,1', state());
+    visibility(true);
+    t(n('blackout, the app left: the layer, its mark and its keep-alive go'), state() === 'false,false,0', state());
+    visibility(false);
+    await env.press(KEY.RED);
+    t(n('...back in the app: red turns it on, not off'), state() === 'true,true,1' && /Black screen on/.test(env.toasts()),
+      `${state()} ${env.toasts()}`);
   }
 
   // ---- Play / Pause: the controls YouTube shows on a pause ----

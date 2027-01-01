@@ -56,6 +56,7 @@ import { initAiContentFilter } from './ai-content-filter.js';
 import { initBufferLimit } from './hooks/buffer-limit.js';
 import { initPreviewFix } from './preview-fix.js';
 import { initAbout } from './about.js';
+import { WAITING_ID } from './wait-for-network.js';
 
 initPreviewFix();
 initAbout();
@@ -77,6 +78,9 @@ document.addEventListener(
   (evt) => {
     // Only the names, as handleLaunch logs them.
     console.info('RELAUNCH:', evt.detail && typeof evt.detail === 'object' ? Object.keys(evt.detail) : typeof evt.detail);
+    // By LG's open source, webOS runs this script in the launcher page too. While that waits for a network it keeps
+    // the relaunch itself (index.js): opened now, it would end on YouTube's error page.
+    if (document.getElementById(WAITING_ID)) return;
     resetActiveBypass();
     if (document.body && document.body.classList.contains(SELECTORS.ACCOUNT_SELECTOR)) {
       console.info('[Main] Relaunch detected on Account Selector. Triggering bypass.');

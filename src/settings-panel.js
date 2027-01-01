@@ -13,7 +13,7 @@ import {
   configAddChangeListener, configGetDefault, configGetDesc, configGetProfileStatus, configRead, configResetAll,
   configResetCounters, configWrite
 } from './config.js';
-import { COLOURS, TOPICS, choicesOf, colourKeyOf, kindOf, needOf } from './settings-data.js';
+import { COLOURS, TOPICS, choicesOf, colourKeyOf, kindOf, needOf, refusalOf } from './settings-data.js';
 import { escapeText as esc, fillWith } from './markup.js';
 import { picture } from './settings-pictures.js';
 import { aboutRows } from './about.js';
@@ -112,7 +112,9 @@ export function createSettingsPanel(app) {
   // Where the viewer is: a topic, the topics / its rows / the choices of one, and the chosen one of each.
   let topic = 0;
   let zone = 'topics';
-  let at = 1;
+  // A topic opens on the row it was left on.
+  const atOf = TOPICS.map((t) => (isRow(t.rows[0]) ? 0 : 1));
+  let at = atOf[topic];
   let optAt = 0;
   // The pointer is on this topic (-1: on none): it is the chosen one, and its page opens with a press,
   // not on the pointer's way to a row.
@@ -215,7 +217,10 @@ export function createSettingsPanel(app) {
       return [{ box: true }].concat(channel && !blocked ? [{ channel, text: 'Block this video\'s channel: ' + channel }] : [],
         names.map((name, index) => ({ text: String(name), index })));
     }
-    const list = choicesOf(key).map(({ value, text }) => ({ value, text }));
+    const list = choicesOf(key).map(({ value, text }) => {
+      const note = refusalOf(key, value);
+      return { value, text, note, dead: !!note };
+    });
     const colourKey = colourKeyOf(key);
     if (!colourKey) return list;
     const now = configRead(colourKey);
@@ -236,7 +241,7 @@ export function createSettingsPanel(app) {
       } else {
         if (option.index === 0) h += '<div class="grp">OK takes one out</div>';
         const current = 'value' in option && option.value === configRead(key);
-        h += `<button tabindex="-1" class="opt${current ? ' cur' : ''}" data-opt="${i}">${option.colour ? dot(option.colour) : TICK}<span>${esc(option.text)}</span>` +
+        h += `<button tabindex="-1" class="opt${current ? ' cur' : ''}${option.dead ? ' dead' : ''}" data-opt="${i}">${option.colour ? dot(option.colour) : TICK}<span>${esc(option.text)}</span>` +
           ('shown' in option ? `<span class="tip">${option.shown ? 'Shown' : 'Hidden'}${toggle(option.shown)}</span>` : option.note ? `<span class="tip">${esc(option.note)}</span>` : '') + '</button>';
       }
     });
@@ -269,7 +274,7 @@ export function createSettingsPanel(app) {
   function choose() {
     const { key } = row();
     const option = options(row())[optAt];
-    if (!option) return;
+    if (!option || option.dead) return;
     if (option.box) addName(key);
     else if (option.channel) { blockChannel(option.channel); optAt = 0; } else if ('index' in option) {
       const names = configRead(key).slice();
@@ -366,6 +371,9 @@ export function createSettingsPanel(app) {
   /** @param {boolean} [pointing] the pointer chose it: the list stays where it is under it. */
   function draw(pointing) {
     if (!isOpen()) return;
+    // A change made here told refresh() too: this is its drawing.
+    clearTimeout(due);
+    due = 0;
     dress();
     const list = rows();
     const now = row();
@@ -396,7 +404,7 @@ export function createSettingsPanel(app) {
     let ok = 'Change';
     const line = lines[optAt];
     if (zone === 'topics' || over !== -1) ok = 'Open';
-    else if (opts) ok = !line || now.key === '@segments' ? '' : line.box ? 'Add' : 'index' in line ? 'Take out' : line.channel ? 'Block' : 'id' in line ? 'Change' : 'Choose';
+    else if (opts) ok = !line || line.dead || now.key === '@segments' ? '' : line.box ? 'Add' : 'index' in line ? 'Take out' : line.channel ? 'Block' : 'id' in line ? 'Change' : 'Choose';
     else if (now.key === '@segments') ok = 'Open';
     else if (DO[now.key]) ok = DO[now.key].run ? 'Do it' : '';
     const key = app.menuKey();
@@ -524,9 +532,10 @@ export function createSettingsPanel(app) {
   function openTopic(index) {
     calm();
     trial = {};
+    atOf[topic] = at;
     topic = index;
     held = {};
-    at = isRow(rows()[0]) ? 0 : 1;
+    at = atOf[topic];
   }
 
   function step(by) {

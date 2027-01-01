@@ -13,7 +13,7 @@
  * XMLHttpRequest the test answers); the bar's and track's boxes are set by
  * the test, as jsdom lays nothing out.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, stepTime, setting } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -26,6 +26,7 @@ const A = 'vidAAAAAAAA', B = 'vidBBBBBBBB', C = 'vidCCCCCCCC', D = 'vidDDDDDDDD'
 const E = 'vidEEEEEEEE', F = 'vidFFFFFFFF';
 
 const { t, run } = createReporter();
+stepTime();
 
 // A `next` answer with the heatmap in its current shape: ten 10 s markers.
 const heatmap = (values) => ({

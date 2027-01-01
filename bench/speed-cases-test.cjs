@@ -15,7 +15,7 @@
  *
  * Usage: node bench/speed-cases-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, readBundle, bootPage, failingXHR, trustedKey, wait, flavorFromArgs, UA, setting } = require('./harness.cjs');
+const { createReporter, readBundle, bootPage, failingXHR, trustedKey, wait, stepTime, flavorFromArgs, UA, setting } = require('./harness.cjs');
 
 // With `modern`, bootPage runs the bundle in a
 // Chrome 87 environment with a webOS 23 user agent, instead of a Chrome 38
@@ -27,6 +27,7 @@ const { modern } = flavorFromArgs();
 const AFTER_DELAY_MS = 800 + 150;
 
 const { t, run } = createReporter();
+stepTime();
 // One remote press: keydown then keyup of each code (a colour button sends two
 // at once). Says whether the page kept the key from YouTube.
 const press = async (win, ...codes) => {

@@ -257,7 +257,9 @@ does, and a drawing shows what you are about to choose.
 - **Magic Remote:** what you point at is the chosen one, as with the arrows (a topic's page opens with a click). Click anything, the wheel rolls the list, and the X in the corner closes the settings.
 - 🟥 **Red** sets the chosen row back to its default; a list of channels or words asks for a second press first. The value of a row you have
   changed is in bold. If Red is set to *Open settings*, it closes them instead: click **Default** at the bottom with the Magic Remote.
-- A greyed-out row says what to turn on first.
+- A greyed-out row says what to turn on first, or that this TV cannot do it. So does a video codec this TV cannot play, in its list.
+
+Feature availability and behavior may differ between legacy webOS (3–6) and modern webOS (22+). Some settings or features may be unavailable or have limited functionality depending on the platform. Actual compatibility may vary by device and should be confirmed by user feedback.
 
 <p align="center">
   <img src="docs/assets/settings-overview.jpg" alt="The settings of YouTube Foxtended: topics on the left, the most used settings on the right" width="100%">
@@ -269,7 +271,7 @@ does, and a drawing shows what you are about to choose.
 <p align="center"><img src="docs/assets/settings-home-feed.jpg" alt="The Home feed topic of the settings" width="640"></p>
 
 | Setting | What it does | Default |
-|---|---|---|
+| ------- | ------------ | ------- |
 | **Ads** | Takes the ads out of Home, Search and Shorts, and stops them in videos. | Hidden |
 | **Shorts** | Takes out the Shorts rows and every Short, on all pages. One that opens all the same is closed. | Shown |
 | **Live videos** | Takes out streams that are live now, on all pages. | Shown |
@@ -307,7 +309,7 @@ library, playlists and search alone.
 <p align="center"><img src="docs/assets/settings-browsing.jpg" alt="The Browsing topic of the settings" width="640"></p>
 
 | Setting | What it does | Default |
-|---|---|---|
+| ------- | ------------ | ------- |
 | **Start page** | The page the app opens on. Applies from the next start. *Home, Subscriptions, Library, History* | Home |
 | **Left menu** | Pick what the left menu shows. Home always stays. Applies from the next start. | All shown |
 | **More in the long-press menu** | Adds Add to queue, Not interested, Don't recommend channel and Block channel. | Off |
@@ -348,7 +350,7 @@ buttons play no preview, as YouTube opens its video 8 s into one.
 <p align="center"><img src="docs/assets/settings-picture-and-sound.jpg" alt="The Picture and sound topic of the settings" width="640"></p>
 
 | Setting | What it does | Default |
-|---|---|---|
+| ------- | ------------ | ------- |
 | **Best quality** | Plays the best quality there is, up to this size. One you pick in the player still wins. *Off, Max, Up to 2160p, Up to 1440p, Up to 1080p, Up to 720p, Up to 480p* | Off |
 | **Skip AI-upscaled** | Leaves out YouTube's Super resolution levels, made from a smaller video. | On |
 | **Show the quality** | Tells you which quality is playing. *Off, At start, Under the title, Both* | Off |
@@ -378,7 +380,7 @@ bars.
 <p align="center"><img src="docs/assets/settings-subtitles.jpg" alt="The Subtitles topic of the settings" width="640"></p>
 
 | Setting | What it does | Default |
-|---|---|---|
+| ------- | ------------ | ------- |
 | **When a video starts** | Translated turns on only subtitles in the language below. Applies from the next video. *As in YouTube, Off, Translated* | As in YouTube |
 | **Translate to** | Adds subtitles in this language when the video has none. YouTube translates them. Applies from the next video. *32 languages, see below* | Off |
 | **None if it is spoken** | With Translated: a video already in that language starts without subtitles. Applies from the next video. | Off |
@@ -404,7 +406,7 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 <p align="center"><img src="docs/assets/settings-player.jpg" alt="The Player topic of the settings" width="640"></p>
 
 | Setting | What it does | Default |
-|---|---|---|
+| ------- | ------------ | ------- |
 | **Speed menu** | Adds speeds from 0.25x to 2x to the player. Needs webOS 4 or newer. | On |
 | **Remember the speed** | Starts the app at the speed you last picked, not at 1x. | Off |
 | **Left and Right jump** | How far one press jumps while the controls are hidden. *As in YouTube, 5 s, 10 s, 15 s, 30 s, 60 s* | As in YouTube |
@@ -435,7 +437,7 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 <p align="center"><img src="docs/assets/settings-sponsorblock.jpg" alt="The SponsorBlock topic of the settings" width="640"></p>
 
 | Setting | What it does | Default |
-|---|---|---|
+| ------- | ------------ | ------- |
 | **SponsorBlock** | Skips the parts other viewers have marked, such as paid promotion. | On |
 | **Sponsor** | Paid promotion inside the video. *Skip, Ask first, Show in seek bar, Off* | Skip |
 | **Intro** | An opening or a pause with nothing in it. *Skip, Ask first, Show in seek bar, Off* | Skip |
@@ -447,7 +449,7 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 | **Hook or greeting** | The teaser at the start, and hellos and goodbyes. *Skip, Ask first, Show in seek bar, Off* | Show in seek bar |
 | **Preview or recap** | What is coming up, or what happened last time. *Skip, Ask first, Show in seek bar, Off* | Show in seek bar |
 | **Highlight** | The one moment most people came for. *Go straight to it, Ask when it loads, Show in seek bar, Off* | Show in seek bar |
-| **Parts in this video** | The parts marked in the video that is open: name, time and colour. |  |
+| **Parts in this video** | The parts marked in the video that is open: name, time and colour. | n/a (not a setting) |
 | **Leave parts under** | Parts shorter than this are played, not skipped. *1, 2, 3, 5 or 10 s* | Off |
 | **Skip only once** | If you go back to a skipped part, it plays. | Off |
 | **Parts that only mute** | Some parts turn the sound off and let the picture play. | Off |
@@ -457,7 +459,7 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 | **Viewers' chapters** | Next and Previous chapter use these when the video has none of its own. | On |
 | **Never skip on** | Nothing is skipped on the videos of these channels. | None |
 | **Count my skips** | Tells SponsorBlock which parts were skipped, for the people who marked them. | Off |
-| **Time saved** | What skipping has saved you. OK starts the count again. |  |
+| **Time saved** | What skipping has saved you. OK starts the count again. | n/a (not a setting) |
 
 Each kind of part has its own colour on the seek bar: it is under the choices of its row. 🟦 Blue within 8 s of a skip takes it back.
 
@@ -470,7 +472,7 @@ Each kind of part has its own colour on the seek bar: it is under the choices of
 <p align="center"><img src="docs/assets/settings-dearrow.jpg" alt="The DeArrow topic of the settings" width="640"></p>
 
 | Setting | What it does | Default |
-|---|---|---|
+| ------- | ------------ | ------- |
 | **DeArrow** | Swaps clickbait titles and pictures for ones written by viewers. | Off |
 | **Mark what it changed** | Puts the DeArrow logo on those titles and pictures. | On |
 | **Better titles** | Uses the title viewers voted for. | On |
@@ -488,8 +490,8 @@ DeArrow asks sponsor.ajay.app by hash prefix, like SponsorBlock; a picture it sh
 <br>
 <p align="center"><img src="docs/assets/settings-remote.jpg" alt="The Remote topic of the settings" width="640"></p>
 
-| Key | What it does | Default |
-|---|---|---|
+| Setting | What it does | Default |
+| ------- | ------------ | ------- |
 | **Red** | Any action | Black screen |
 | **Green** | Any action. Some key has to open the settings | Open settings |
 | **Yellow** | Any action. With *None*, YouTube's own search key works | None |
@@ -506,7 +508,7 @@ The actions are listed under [Remote control](#-remote-control).
 <p align="center"><img src="docs/assets/settings-appearance.jpg" alt="The Appearance topic of the settings" width="640"></p>
 
 | Setting | What it does | Default |
-|---|---|---|
+| ------- | ------------ | ------- |
 | **Colours** | The colours of this settings screen. *Fox, Blue, Red* | Fox |
 | **Liquid Glass** | YouTube's buttons and this screen look like glass. With OLED care this screen stays black. | Off |
 | **OLED care** | True black everywhere, to spare an OLED screen. | Off |
@@ -527,7 +529,7 @@ The actions are listed under [Remote control](#-remote-control).
 <p align="center"><img src="docs/assets/settings-app.jpg" alt="The App topic of the settings" width="640"></p>
 
 | Setting | What it does | Default |
-|---|---|---|
+| ------- | ------------ | ------- |
 | **Skip the questions** | Goes past the screens YouTube stops you with at the start. Applies from the next start. | On |
 | **Sign in by itself** | Goes straight to your account, without asking who is watching. Applies from the next start. | On |
 | **Settings per account** | Each account keeps its own choices. | Off |
@@ -536,13 +538,13 @@ The actions are listed under [Remote control](#-remote-control).
 | **Fox button** | A button in the corner that the Magic Remote's pointer can click to open this screen. | On |
 | **Stay open when paused** | YouTube closes itself 20 minutes after you pause. This stops that. | Off |
 | **Block LG's own casting** | LG's casting service gets in the way of casting to the app. webOS 25 and newer | On |
-| **App version** | The version you have. OK looks for a newer one, and installs it where the TV lets the app do that. |  |
-| **Look by itself** | Once at every start. | On |
+| **App version** | The version you have. OK looks for a newer one, and installs it where the TV lets the app do that. | n/a (not a setting) |
+| **Look by itself** | Once a day, when you open the app. | On |
 | **Show what is new** | A list of the changes, once after an update. | On |
-| **All settings** | Sets every setting back to its default. Settings per account and the time saved stay as they are. |  |
-| **YouTube's player data** | For a TV that gets only low quality or keeps loading. Your settings and accounts stay, and the app restarts. |  |
-| **Support on Ko-fi** | The app is free and stays free. If you would like to support it, scan the code with your phone. |  |
-| **Project on GitHub** | The list of changes, and the place to report a problem. |  |
+| **All settings** | Sets every setting back to its default. Settings per account and the time saved stay as they are. | n/a (not a setting) |
+| **YouTube's player data** | For a TV that gets only low quality or keeps loading. Your settings and accounts stay, and the app restarts. | n/a (not a setting) |
+| **Support on Ko-fi** | The app is free and stays free. If you would like to support it, scan the code with your phone. | n/a (not a setting) |
+| **Project on GitHub** | The list of changes, and the place to report a problem. | n/a (not a setting) |
 
 **Sign in by itself** needs *Skip the questions*; off, the app always asks who is watching.
 

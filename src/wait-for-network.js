@@ -7,6 +7,10 @@
  * ponytail: trusts navigator.onLine. If a TV says online before it has a route,
  * add an image probe of youtube.com (fetch is a CORS-bound polyfill on webOS 3).
  */
+
+/** The note's id: in the page for just as long as it waits. */
+export const WAITING_ID = 'foxtended-waiting';
+
 export function whenOnline(go) {
   const nav = window.navigator;
   if (!nav || nav.onLine !== false) {
@@ -15,6 +19,7 @@ export function whenOnline(go) {
   }
 
   const note = document.createElement('p');
+  note.id = WAITING_ID;
   note.textContent = 'Waiting for an internet connection. YouTube opens by itself. Press OK to open it now.';
   note.style.cssText = 'position:fixed;top:40%;left:10%;right:10%;margin:0;color:#eee;font:28px sans-serif;text-align:center';
   document.documentElement.style.background = '#111';

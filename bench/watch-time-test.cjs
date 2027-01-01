@@ -24,8 +24,6 @@ const { win, doc, errors } = bootPage({
     clockMode: 'time', showWatchTime: true
   },
   consoleErrors: false,
-  // The legacy environment has no Element#remove here.
-  restoreRemove: false,
   setup: (w) => {
     const RealDate = w.Date;
     class FakeDate extends RealDate {

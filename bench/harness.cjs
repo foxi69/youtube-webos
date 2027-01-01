@@ -47,6 +47,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { mock } = require('node:test');
 const jsdom = require('jsdom');
 const {
   applyChrome38Downgrade, applyChrome87Downgrade, UA, setUserAgent, dispatchTrusted
@@ -339,6 +340,12 @@ function bootPage(opts = {}) {
     pretendToBeVisual: true
   });
   const win = dom.window;
+  if (stepped) {
+    // The page's timers are node's; its clocks are its own.
+    const start = Date.now();
+    win.Date.now = () => Date.now();
+    win.performance.now = () => Date.now() - start;
+  }
 
   // 2. the user agent
   setUserAgent(win, opts.userAgent || (modern ? UA.webos23 : UA.webos3));
@@ -430,8 +437,32 @@ function trustedKey(win, code, target, type = 'keydown', init) {
   return event;
 }
 
-/** Resolves after `ms` (node's timer, not the page's). */
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let stepped = false;
+
+/**
+ * From here on time moves only in wait() and until(), for the test and every
+ * page booted after: no wait takes real time, and a slow machine changes
+ * nothing. Call it once, before the first bootPage().
+ */
+function stepTime() {
+  stepped = true;
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: Date.now() });
+}
+
+async function step(ms) {
+  // What a timer or the test started (promises, mutation records) runs on in between.
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const end = Date.now() + ms;
+  await settle();
+  // By the clock, not by a count: two waits at once are over in the longer one's time.
+  while (Date.now() < end) {
+    mock.timers.tick(1);
+    await settle();
+  }
+}
+
+/** Resolves after `ms` (node's timer, not the page's; with stepTime(), once the clock has moved that far). */
+const wait = (ms) => (stepped ? step(ms) : new Promise((resolve) => setTimeout(resolve, ms)));
 
 /**
  * Polls cond() every `step` ms: resolves true as soon as it is truthy, false
@@ -611,6 +642,7 @@ module.exports = {
   restoreRemove,
   bootPage,
   trustedKey,
+  stepTime,
   wait,
   until,
   // chrome38-env.cjs, for a test that sets its page up itself.

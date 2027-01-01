@@ -125,6 +125,7 @@ run release-bump-test
 run release-notes-test
 run appinfo-test
 run harness-test
+run fox-clock-diag-test
 run yt-tv-snapshot-test
 run smoke "$B" legacy
 run webos-version-test "$B" legacy

@@ -6,9 +6,10 @@
  *
  * Usage: node bench/audio-only-test.cjs [bundle] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, wait, stepTime } = require('./harness.cjs');
 
 const { t, run } = createReporter();
+stepTime();
 const KEY_7 = 55;
 const pad = 'z'.repeat(600);
 

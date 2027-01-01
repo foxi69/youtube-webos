@@ -6,11 +6,12 @@
  *
  *   node bench/settings-dependencies-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting, settingRows } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, stepTime, setting, settingRows } = require('./harness.cjs');
 
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const { t, run } = createReporter();
+stepTime();
 
 // [the setting the others wait for, what they say, some of them]
 const NEEDS = [
@@ -21,6 +22,8 @@ const NEEDS = [
   ['enablePlaybackSpeed', 'Turn on the speed menu first.', ['rememberPlaybackSpeed']],
   ['enableOledCareMode', 'Turn on OLED care first.', ['videoShelfOpacity']]
 ];
+// The rows that need what webOS 3 has not (playback-speed.js).
+const SPEED = ['enablePlaybackSpeed', 'rememberPlaybackSpeed'];
 // Never waiting for Ads or SponsorBlock, though they stand beside rows that do.
 const FREE = ['enableAdBlock', 'aiVideos', 'enableSponsorBlock', '@saved', '@segments', 'enableDeArrow'];
 // Kept by the app itself, with no row: marks and counters, the speed last picked, the emoji fix of old
@@ -39,12 +42,31 @@ run(async () => {
       enableDeArrow: true, dearrowCrowdThumbnails: true, enablePlaybackSpeed: true, thumbnailQuality: 'off', enableAutoLogin: true,
       enableOledCareMode: true, checkForUpdates: false, showWhatsNew: false, enableLegacyEmojiFix: false
     },
-    fetch: 'pending'
+    fetch: 'pending',
+    // Web Audio and MSE on both; WebCodecs from webOS 23 on, and before Chromium 45 no
+    // slice() and fill() of a Float32Array, which decoding without WebCodecs needs.
+    setup(w) {
+      Object.assign(w, { AudioContext: class { }, OfflineAudioContext: class { }, MediaSource: class { addSourceBuffer() { } } });
+      if (modern) w.AudioDecoder = class { };
+      else for (const name of ['slice', 'fill']) delete Object.getPrototypeOf(w.Float32Array.prototype)[name];
+    }
   });
   await wait(20);
   win.foxtended_showOptionsPanel(true);
 
+  t(n('precondition: the speed control is there on webOS 23, not on webOS 3'), !!win.foxtendedSpeed === modern);
+  const speed = SPEED.map((key) => setting(win, key));
+  if (modern) t(n('it runs: the speed menu can be changed'), !speed[0].dead);
+  else {
+    t(n('it does not: both rows are greyed out and say so'), speed.every((s) => s.dead && s.text.indexOf('Not on this TV.') === 0),
+      speed.map((s) => s.dead + ' ' + s.text).join(' | '));
+    const values = speed.map((s) => s.value).join();
+    for (const row of speed) row.click();
+    t(n('...and OK on them changes nothing'), speed.map((s) => s.value).join() === values, speed.map((s) => s.value).join());
+  }
+
   for (const [first, says, keys] of NEEDS) {
+    if (SPEED.includes(first) && !modern) continue;
     const parent = setting(win, first);
     const values = keys.map((key) => setting(win, key).value);
     t(n(`${first} on: ${keys.join(', ')} can be changed`), parent.checked && keys.every((key) => !setting(win, key).dead));

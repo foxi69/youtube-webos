@@ -3,15 +3,17 @@
  * the entire screen, the screensaver can kick in.
  *
  * Also asks the TV itself, through its power service, not to start the
- * screensaver while a video plays (best effort; see registerScreenSaverRequest),
- * and unfreezes a video that a screensaver started during a pause left without
- * its decoder (see onPlaying).
+ * screensaver while a video plays, a live stream is about to start or the Black
+ * screen is on (best effort; see registerScreenSaverRequest), and unfreezes a
+ * video that a screensaver started during a pause left without its decoder (see
+ * onPlaying).
  */
 
 import { waitForChildAdd, sendKey, SELECTORS, REMOTE_KEYS, isWatchPage, isShortsPage, getVideo } from './utils';
 import { lunaCall } from './webos-utils.js';
 import { configRead } from './config.js';
 import { isSearchOverVideo } from './search-over-video.js';
+import { isLiveStartNear } from './live-start.js';
 
 // Set to true when debugging the keep-alive / player-sizing logic.
 const DEBUG = false;
@@ -155,13 +157,18 @@ window.setTimeout = function (fn, delay) {
 // Best effort: PalmServiceBridge (the webOS service bridge) may be missing or
 // the call refused on a given firmware; the keep-alive stays as the fallback.
 const TVPOWER_URI = 'luna://com.webos.service.tvpower/power/';
-const SCREENSAVER_CLIENT = 'youtube-webos';
+// Another name at each start: a TV may keep the registration of an app that
+// ended without its beforeunload (for its memory, say), and refuse the name then.
+const SCREENSAVER_CLIENT = 'foxtended.' + Date.now().toString(36);
 
 function isVideoPlaying() {
   if (lastPageType !== 'WATCH' && lastPageType !== 'SHORTS') return false;
   const video = getVideo();
   return !!(video && !video.paused && !video.ended);
 }
+
+// The Black screen (ui.js) is wanted black, also with the video paused or over.
+const isBlackScreen = () => !!document.getElementById('oled-black-overlay');
 
 // Held for the session: the subscription lasts as long as its bridge.
 let screenSaverSubscription = null;
@@ -177,9 +184,9 @@ function registerScreenSaverRequest() {
     // The first answer only confirms the subscription; each screensaver the
     // TV is about to start comes with a timestamp to answer.
     if (res.timestamp === undefined) return;
-    const playing = isVideoPlaying();
-    DEBUG && console.info(`[ScreensaverFix] Screensaver request: ${playing ? 'blocked (video playing)' : 'allowed'}`);
-    lunaCall(TVPOWER_URI + 'responseScreenSaverRequest', { clientName: SCREENSAVER_CLIENT, ack: !playing, timestamp: res.timestamp });
+    const refuse = isVideoPlaying() || isBlackScreen() || isLiveStartNear();
+    DEBUG && console.info(`[ScreensaverFix] Screensaver request: ${refuse ? 'blocked (video playing, about to start or Black screen)' : 'allowed'}`);
+    lunaCall(TVPOWER_URI + 'responseScreenSaverRequest', { clientName: SCREENSAVER_CLIENT, ack: !refuse, timestamp: res.timestamp });
   }, (res) => res.returnValue !== false);
 }
 
@@ -298,9 +305,12 @@ window.addEventListener('hashchange', updateState);
 // the paused <video> without telling the page. On play the element fires
 // 'playing' and reports readyState 4, yet no frame decodes and currentTime
 // stands still until YouTube's own stall watchdog rebuilds the player about
-// 20s later. A seek in place makes the stale pipeline fail at once, and
-// YouTube rebuilds it right away (about 4s in all on a webOS 8 TV). (From
-// magicsk's fix, NicholasBly/youtube-webos PR #198, fork watch #51.)
+// 20s later. A seek makes the stale pipeline fail at once, and YouTube
+// rebuilds it right away (about 4s in all on a webOS 8 TV, with a seek in
+// place). (From magicsk's fix, NicholasBly/youtube-webos PR #198, fork watch
+// #51.) It goes a little on: one to the very same time may do nothing
+// (speed/position-watch.js met that on webOS 25).
+const NUDGE_S = 0.1;
 const STALL_CHECK_MS = 2000;
 // A screensaver only starts after a long pause, so first plays, seeks,
 // rebuffers and short pauses are left alone: a slow but healthy start must
@@ -337,8 +347,10 @@ function checkStall(video, generation, startTime) {
     return;
   }
   lastStallNudge = Date.now();
-  DEBUG && console.info('[ScreensaverFix] Playback frozen after a long pause, seeking in place at', startTime);
-  video.currentTime = startTime;
+  DEBUG && console.info('[ScreensaverFix] Playback frozen after a long pause, seeking at', startTime);
+  // Not to its end, which would end it. A length not known (NaN) stops nothing.
+  const to = startTime + NUDGE_S;
+  video.currentTime = to >= video.duration ? startTime : to;
 }
 
 function onPlaying(evt) {
