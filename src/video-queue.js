@@ -120,7 +120,9 @@ export function orderQueue(videoIds) {
 export function clearQueue() {
   queue.length = 0;
   played.length = 0;
-  // A video whose command still waits goes too; one already sent plays on.
+  // A video whose command still waits goes too; one already sent plays on, but
+  // Previous puts it back no more.
+  if (opening) opening.cleared = true;
   if (dispatching) {
     if (opening === dispatching) opening = null;
     dispatching = null;
@@ -253,6 +255,7 @@ export function noteQueuePlayability(status) {
 
 /** A queued video plays: it is not played again at the next end. */
 function noteTurn(item) {
+  if (item.cleared) return;
   played.push(item);
   if (played.length > PLAYED_MAX) played.shift();
 }
@@ -266,7 +269,7 @@ window.addEventListener('hashchange', () => {
   previousAt = 0;
   if (opening) opening = null;
   else played.pop();
-  if (isQueued(left.videoId)) return;
+  if (left.cleared || isQueued(left.videoId)) return;
   queue.unshift(left);
   store();
 });

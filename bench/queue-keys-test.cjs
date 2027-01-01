@@ -421,6 +421,19 @@ run(async () => {
     const order = await env.rest();
     t(n('...leaves it empty'), order === 'recommend01', order);
   }
+  for (const starts of [true, false]) {
+    // Cleared as a queued video still loads: it plays on, and Previous puts it back no more.
+    const env = await boot();
+    env.add('aaaaaaaaaaa', 'bbbbbbbbbbb');
+    env.command({ signalAction: { signal: 'PLAYER_PLAY_NEXT' } });
+    await wait(50);
+    env.command({ playlistEditEndpoint: { foxtendedAction: { action: 'clearQueue', params: {} } } });
+    if (starts) await env.load();
+    const how = `the queue cleared as a queued video loads, then Previous ${starts ? 'once it plays' : 'at once'}`;
+    t(n(how), env.tv.id === 'aaaaaaaaaaa' && await env.button('PLAYER_PLAY_PREVIOUS') === START, env.tv.id);
+    const order = await env.rest();
+    t(n('...leaves it empty as well'), order === 'recommend01', order);
+  }
   {
     // Left by hand while it loads, it is on its way no more.
     const env = await boot();

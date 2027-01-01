@@ -91,6 +91,8 @@ function boot(cfg, { copySize = 1000, kept = null, storage = null, offline = fal
   const times = new Map();
   // With `held.on` an answer waits in held.list for the test to give it.
   const held = { on: false, list: [] };
+  // How long an image takes to load.
+  const slow = { ms: 0 };
   // Casual votes by video id: [{ id, count, title }] in the branding answer.
   const casual = new Map();
   // Crowdsourced titles other than "Calm <id>", by video id.
@@ -136,7 +138,7 @@ function boot(cfg, { copySize = 1000, kept = null, storage = null, offline = fal
         set(url) {
           images.push(url);
           img._src = url;
-          setTimeout(() => img.onload && img.onload(), 0);
+          setTimeout(() => img.onload && img.onload(), slow.ms);
         },
         get: () => img._src
       },
@@ -173,7 +175,7 @@ function boot(cfg, { copySize = 1000, kept = null, storage = null, offline = fal
   const toggle = (key, on) => setting(win, key).set(on);
   /** Runs the animation frames asked for so far. */
   const frame = () => { const q = rafQ; rafQ = []; for (const cb of q) cb(0); };
-  return { win, errors, fetched, images, parse, toggle, known, bare, custom, times, held, casual, crowd, uploaded, oembedFails, frame };
+  return { win, errors, fetched, images, parse, toggle, known, bare, custom, times, held, slow, casual, crowd, uploaded, oembedFails, frame };
 }
 
 function tile(id, title) {
@@ -675,6 +677,19 @@ run(async () => {
       t('...a new one as soon as its answer is in, its picture not drawn yet', tileTitle(items[1]) === 'Calm slidevideo2' && drawn.length === 0, `${tileTitle(items[1])} ${drawn.join()}`);
       await wait(1000);
       t('...but once the slide is over', drawn.join() === '350', drawn.join());
+      win.close();
+    }
+    {
+      // There 0.1 s before its time is up, in the middle of a slide: given up, it is not drawn after all.
+      const { win, parse, drawn, start, hold, slow } = await ready();
+      start();
+      slow.ms = 14900;
+      parse(browse([tile('slidevideo2', 'Loud slidevideo2')]));
+      await wait(14500);
+      const before = drawn.length;
+      await hold(DOWN, 1000);
+      await wait(2000);
+      t('a picture given up during a slide is not drawn when the slide is over', before === 0 && drawn.length === 0, drawn.join());
       win.close();
     }
     {

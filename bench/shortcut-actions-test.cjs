@@ -1567,6 +1567,17 @@ run(async () => {
     };
     let r = await over(async (tv) => { await tv.cover(); await tv.back(); });
     t(n(`${name}: a page opened over the video and Back, and it is still on`), r.now === atEnd, r.now);
+    // YouTube's player gone from under the page, and the video opened anew.
+    r = await over(async (tv, env) => {
+      await tv.cover();
+      const { getPlayerState, getVideoData } = env.player;
+      env.player.getPlayerState = () => { throw new TypeError('no player'); };
+      env.player.getVideoData = () => null;
+      tv.unload();
+      Object.assign(env.player, { getPlayerState, getVideoData });
+      await tv.back();
+    });
+    t(n('...with the player gone meanwhile it is off'), r.now !== atEnd, r.now);
     // Sound only on a paused video cues it: stopped, unloaded, under its own id.
     r = await over(async (tv) => { await tv.cover(); await tv.back(); tv.stop(); tv.unload(); tv.load(VIDEO_ID); });
     t(n('...and after Sound only there, too'), r.now === atEnd, r.now);
