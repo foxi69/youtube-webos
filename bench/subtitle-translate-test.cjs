@@ -1406,12 +1406,13 @@ run(async () => {
     tv.load(enDe(), VIDEO2);
     await tv.start(15000);
     const before = tv.said.length;
+    const answered = tv.read.length;
     tv.win.document.getElementById(PLAYER_ID).setOption('captions', 'track', tv.listed('t.en.hu'));
     await wait(20);
     dispatchTrusted(tv.win.document.body, new tv.win.KeyboardEvent('keydown', { keyCode: 38, bubbles: true }));
     await wait(300);
     t(n('in the hour, a key pressed while a translation is asked for: refused, and not said again'), before === 1 &&
-      tv.read[tv.read.length - 1] === 'en 200' && tv.said.length === 1, `${tv.read} | ${tv.said}`);
+      tv.read.slice(answered).join() === 'en>hu 429,en 200' && tv.on.vssId === '.en' && tv.said.length === 1, `${tv.read} | ${tv.said}`);
   }
 
   // The first refusal of the hour in a preview on Home, which asks for the track last picked in YouTube's
