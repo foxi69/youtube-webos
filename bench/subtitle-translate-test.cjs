@@ -926,6 +926,26 @@ run(async () => {
     env.p.videoId = VIDEO2;
     env.win.location.hash = '#/watch?v=' + VIDEO2;
     t(n('...and again on the next one'), await ask('&tlang=hu&fmt=json3') === 2, said.join(' | '));
+    // The answer belongs to the video it was asked for, wherever the viewer is by then.
+    const late = async (videoId, then) => {
+      for (let i = 0; i < 300 && showing(); i++) await wait(10);
+      env.p.videoId = videoId;
+      env.win.location.hash = '#/watch?v=' + videoId;
+      const request = new env.win.XMLHttpRequest();
+      request.open('GET', `https://www.youtube.com/api/timedtext?v=${videoId}&lang=en&tlang=hu&fmt=json3`);
+      env.win.location.hash = then;
+      request.send();
+      await wait(30);
+      return said.length;
+    };
+    t(n('...with the search open by the time the answer comes'), await late('lateVideo01', '#/search') === 3, said.join(' | '));
+    t(n('...with the next video open by then'), await late('lateVideo02', '#/watch?v=nextVideo01') === 4, said.join(' | '));
+    for (let i = 0; i < 300 && showing(); i++) await wait(10);
+    t(n('...which still has its own message'), !showing() && await ask('&tlang=hu&fmt=json3') === 5, said.join(' | '));
+    // A preview's, on Home, is not said.
+    for (let i = 0; i < 300 && showing(); i++) await wait(10);
+    env.win.location.hash = '#/';
+    t(n('...and a preview has none'), !showing() && await ask('&tlang=hu&fmt=json3') === 5, said.join(' | '));
     t(n('...no page errors'), env.errors.length === 0, env.errors.join(' | '));
     env.win.close();
   }

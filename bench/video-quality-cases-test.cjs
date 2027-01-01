@@ -882,6 +882,17 @@ run(async () => {
     t('and the style that hid them meanwhile is gone again',
       !Array.from(win.document.querySelectorAll('style')).some((st) => /^\.GLc3cc \{ opacity: 0/.test(st.textContent)));
   }
+  if (modern) {
+    // Force Max Quality switched off meanwhile: YouTube starts the video as it likes.
+    const { log, emit, toggle } = boot({}, { ua: UA25, state: -1, quality: 'hd2160' });
+    const plays = () => log.calls.filter((c) => c === 'play').length;
+    emit(-1);
+    const began = await until(() => plays() > 0, 2000);
+    toggle(false);
+    const then = plays();
+    await wait(1200);
+    t('webOS 25: with Best quality switched off, the first video is no longer told to play', began && plays() === then, `${began} ${then} ${plays()}`);
+  }
   // ---- webOS 25: a tile's preview on Home before any video ----
   if (modern) {
     const { win, log, emit } = boot({}, { ua: UA25, state: -1, quality: 'hd2160', page: 'BROWSE' });

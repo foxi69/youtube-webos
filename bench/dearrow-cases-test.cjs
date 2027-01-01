@@ -267,6 +267,28 @@ run(async () => {
     win.close();
   }
 
+  // ---- More videos let go than are kept in mind ----
+  {
+    const { win, parse, known } = boot({});
+    known.add('lastdropped');
+    known.add('firstinmind');
+    const page = (n) => Array.from({ length: 1000 }, (_, i) => tile(`page${n}v${String(i).padStart(5, '0')}`, 'Filler'));
+    const first = page(0);
+    first[499] = tile('lastdropped', 'Loud dropped');
+    first[500] = tile('firstinmind', 'Loud in mind');
+    parse(browse(first));
+    // The second response lets 500 videos go, each later one 1000: 5500 in all.
+    for (let n = 1; n <= 6; n++) parse(browse(page(n)));
+    const dropped = render(win, 'lastdropped', 'Loud dropped');
+    const inMind = render(win, 'firstinmind', 'Loud in mind');
+    win.document.dispatchEvent(new win.KeyboardEvent('keydown', { bubbles: true }));
+    await waitFor(() => shownTitle(inMind) === 'Calm firstinmind', 2000);
+    t('5500 videos let go: of the last 5000, the first still gets DeArrow\'s title', shownTitle(inMind) === 'Calm firstinmind', shownTitle(inMind));
+    await waitFor(() => shownTitle(dropped) !== 'Loud dropped', 2000);
+    t('...and the one before it is no longer remembered', shownTitle(dropped) === 'Loud dropped', shownTitle(dropped));
+    win.close();
+  }
+
   // ---- Emoji on webOS 3 and 4 (Emoji Fix) ----
   {
     const { win, parse, known, crowd, frame } = boot({ enableLegacyEmojiFix: true, dearrowCleanEmojis: false });

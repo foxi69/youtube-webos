@@ -5,7 +5,7 @@
  */
 import { configRead, configWrite } from './config.js';
 import { showNotification } from './notifications.js';
-import { openVideoId, SELECTORS } from './utils.js';
+import { isWatchAddress, openVideoId, playerVideoId, SELECTORS, videoIdOf } from './utils.js';
 
 /**
  * The channel name of the video in the player, or '' while it is not known.
@@ -43,6 +43,18 @@ export function isChannelWhitelisted(name) {
   return list.some(entry => typeof entry === 'string' && entry.trim().toLowerCase() === lower);
 }
 
+// The video the player had as an address with none in it opened (a playlist's):
+// the player still names it until that playlist's loads.
+let videoBefore = null;
+let openedAt = 0;
+window.addEventListener('hashchange', () => {
+  videoBefore = isWatchAddress(location.hash) && !videoIdOf(location.hash) ? playerVideoId() : null;
+  openedAt = Date.now();
+});
+
+/** Whether `videoID` can be the video before. After 10 s it is the playlist's own, which began with the same one. */
+const isVideoBefore = (videoID) => videoID === videoBefore && Date.now() - openedAt < 10000;
+
 /**
  * SponsorBlock: Never Skip on This Channel (on/off), a shortcut action: the
  * channel of the video playing goes on the list, or off it.
@@ -52,7 +64,7 @@ export function toggleChannelWhitelist() {
   // (the next one loading), its channel is not taken for this one's. With no
   // video open (a Short without v=) there is nothing to check it by.
   const videoID = openVideoId();
-  const name = videoID ? currentChannelName(videoID) : '';
+  const name = videoID && !isVideoBefore(videoID) ? currentChannelName(videoID) : '';
   if (!name) {
     // No video open: trying again finds none either.
     showNotification(videoID && currentChannelName() ? 'The channel is not known yet: try again in a moment' : 'No channel to add');

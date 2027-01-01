@@ -488,6 +488,14 @@ run(async () => {
       t('the page loaded again is whole, also with a part of it in the same answer', got === 'aaaaaaaaaaa,ooooooooooo,uuuuuuuuuuu', got);
       got = part(HOME, 'aaaaaaaaaaa', 'qqqqqqqqqqq');
       t('...which counts on from there', got === 'qqqqqqqqqqq', got);
+      // The part that came in the page's own answer, asked for again: only what it brought is let go.
+      page(HOME, 'zzzzzzzzzz0');
+      feed(Object.assign(browse([tile('aaaaaaaaaaa'), tile('bbbbbbbbbbb')], HOME),
+        { continuationContents: { sectionListContinuation: { contents: [row([tile('ppppppppppp'), tile('qqqqqqqqqqq')])] } } }));
+      got = part(HOME, 'ppppppppppp', 'qqqqqqqqqqq');
+      t('a part that came with the page, asked for again, keeps its videos', got === 'ppppppppppp,qqqqqqqqqqq', got);
+      got = part(HOME, 'aaaaaaaaaaa', 'ppppppppppp', 'yyyyyyyyyyy');
+      t('...and the page\'s own still count', got === 'yyyyyyyyyyy', got);
       // Chips over a row: the one chosen puts another list in the row's place, in an answer like more of the row.
       const chips = { chipCloudRenderer: { chips: [] } };
       const withChips = browse([tile('aaaaaaaaaaa'), tile('bbbbbbbbbbb')], HOME);
@@ -839,6 +847,19 @@ run(async () => {
     await wait(20);
     const said = win.document.querySelector('.foxtended-notification-container').textContent;
     t('...and says so when the panel names none', passed().length === before + 1 && /Could not open the channel/.test(said), said);
+    // YouTube's answer comes with a video opened meanwhile: that one is not left, and nothing is said over it.
+    for (const listed of [true, false]) {
+      channelListed = listed;
+      const messages = win.document.querySelector('.foxtended-notification-container');
+      messages.textContent = '';
+      resolve(builtEndpoint('Go to channel'));
+      win.location.hash = '#/watch?v=openedvideo';
+      await wait(20);
+      t(`...a video opened before the answer ${listed ? 'stays open' : 'without a channel: no message'}`,
+        passed().length === before + 1 && messages.textContent === '', JSON.stringify(passed().slice(before + 1)) + messages.textContent);
+      win.location.hash = '#/';
+      await wait(20);
+    }
 
     const off = boot({ extendLongPressMenu: false });
     const r2 = off.parse(browse([tile('tilemenu___', { channel: 'Chan', longPress: menu })]));
