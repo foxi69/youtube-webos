@@ -1166,6 +1166,7 @@ function applySchemaFilters(data, responseType, config) {
   // continuation inlined); those get their filters too, or their ads and
   // Shorts got through.
   if (responseType !== 'CONTINUATION' && data.continuationContents) {
+    if (config.hideDuplicates && listsFilterHere) countRepeatsInPart(namedPage(data), data.continuationContents);
     filterContinuation(data, config);
   }
   if (responseType !== 'ACTION' && (data.onResponseReceivedActions || data.onResponseReceivedEndpoints)) {
@@ -1557,6 +1558,11 @@ function countRepeatsIn(data, text) {
     seenOn.set(page, seenVideos);
     return;
   }
+  countRepeatsInPart(page, more);
+}
+
+/** The same for a part of the page: `more` is its continuationContents. */
+function countRepeatsInPart(page, more) {
   const rows = more.sectionListContinuation?.contents;
   // More of the page: of its grid, of a row, or whole rows.
   const items = [more.gridContinuation?.items, more.horizontalListContinuation?.items,

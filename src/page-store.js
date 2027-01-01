@@ -5,7 +5,7 @@
  * are dropped when one changes, and the page on screen is loaded again.
  */
 import { ResolveCommandRegistry } from './app_api/index';
-import { isSearchPage } from './utils.js';
+import { isSearchPage, isShortsPage, isWatchPage } from './utils.js';
 
 /** Drops the pages YouTube keeps, and with `reload` loads the open one again. */
 export function dropKeptPages(reload) {
@@ -13,7 +13,8 @@ export function dropKeptPages(reload) {
     for (const kind of ['clearAllBrowseIds', 'clearAllSearchIds', 'clearAllWatchNextIds']) {
       registry.dispatchCommand({ clearPersistentCacheAction: { [kind]: true } });
     }
-    if (!reload) return;
+    // A video can have opened before YouTube was ready for this: it plays on.
+    if (!reload || isWatchPage() || isShortsPage()) return;
     // YouTube's reload does nothing on a search: that is made again.
     const query = isSearchPage() && /[?&]q=([^&]+)/.exec(location.hash);
     registry.dispatchCommand(query ? { searchEndpoint: { query: decodeURIComponent(query[1]) } } : { signalAction: { signal: 'SOFT_RELOAD_PAGE' } });
