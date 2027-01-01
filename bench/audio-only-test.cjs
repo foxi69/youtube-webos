@@ -249,6 +249,8 @@ run(async () => {
       await tv.back();
     });
     t(n('...and so has the first one, opened again after it'), r.now === 'picture', r.now);
+    r = await over(async (tv) => { await tv.cover(); await tv.page('SHORTS', '#/shorts?v=shortSHORT1'); tv.load('shortSHORT1'); await tv.back(); tv.load('aaaaaaaaaaa'); });
+    t(n('a Short opened from that page, then Back on the video: Sound only is still on'), r.now === 'sound only', r.now);
     // A playlist's address can name no video: the player says which one it is, once that plays.
     const list = async (tv, env, id) => {
       const says = (state, videoId) => env.win.dispatchEvent(new env.win.CustomEvent('yt-player-state-change', { detail: { state, videoId } }));
