@@ -2297,13 +2297,16 @@ run(async () => {
 
     // Its length is known to YouTube's player alone.
     player.getDuration = () => 600;
-    for (const [name, place, stream, asks, says] of [
+    for (const [name, place, stream, asks, says, length = NaN] of [
       ['12 s before the end: to 5 s before it', 588, false, '593,595', 'Skipped +7s · 9:55'],
+      // webOS 26: the length is there before the rest of the metadata.
+      ['12 s before the end, its length known to the TV as well', 588, false, '593,595', 'Skipped +7s · 9:55', 600],
       ['from the last seconds: past the end', 596, false, '601,611', 'Skipped +15s · 10:11'],
       ['a live stream: no limit', 588, true, '593,603', 'Skipped +15s']
     ]) {
       opens();
       live = stream;
+      env.vs.duration = length;
       answered(place);
       for (let i = 0; i < 3; i++) await env.press(D(1));
       const told = messages();

@@ -1142,7 +1142,8 @@ function loadingLength(video) {
 
 /** Where the presses lead on one that loads and would start at `start`. */
 function loadingTarget(video, start) {
-  if (!seekLength) {
+  // The TV can know the length of one that loads as well: what is missing is the last place.
+  if (seekEnd === Infinity) {
     seekLength = loadingLength(video);
     seekEnd = lastPlace(video, start);
   }

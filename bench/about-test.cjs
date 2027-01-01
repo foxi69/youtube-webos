@@ -514,8 +514,11 @@ run(async () => {
   {
     const env = boot({ bodyClass: 'WEB_PAGE_TYPE_WATCH' });
     await settle(env, () => env.listings().length === 1);
+    // After a failed install the listing is read again.
+    (await env.about()).click();
+    callsTo(env, INSTALL)[0].answer({ returnValue: false, errorText: 'Not found' });
+    env.win.foxtended_showOptionsPanel(false);
     env.routes[LISTING_URL] = listing(INSTALLED);
-    env.later(21 * HOUR);
     env.comeBack();
     await waitFor(() => env.listings().length === 2);
     await sleep(20);
