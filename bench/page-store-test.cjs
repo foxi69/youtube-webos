@@ -136,9 +136,9 @@ run(async () => {
     await until(() => late.length > 0, 3000);
     await wait(20);
     const reloads = late.filter((cmd) => cmd.signalAction && cmd.signalAction.signal === 'SOFT_RELOAD_PAGE').length;
-    const emptied = late.filter((cmd) => cmd.clearPersistentCacheAction).length;
+    const emptied = late.filter((cmd) => cmd.clearPersistentCacheAction).map((cmd) => Object.keys(cmd.clearPersistentCacheAction)[0]).join();
     t(n(`the key for Reload the page before YouTube is ready, then ${page === 'BROWSE' ? 'still Home: loaded again' : 'a video (' + page + '): that one is left alone'}`),
-      sent === '' && emptied === 3 && reloads === (page === 'BROWSE' ? 1 : 0), JSON.stringify(late));
+      sent === '' && emptied === EMPTIED && reloads === (page === 'BROWSE' ? 1 : 0), JSON.stringify(late));
   }
   {
     const env = await boot({ resolver: false });
