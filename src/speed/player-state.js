@@ -23,6 +23,10 @@ let startedAt = null;
 const CAPTIONS_ON_MS = 2500;
 // The viewer picked subtitles in it: what the player has is theirs, however new it is.
 let picked = false;
+// How often they have, in any video.
+let picks = 0;
+// What the last reload's caller still does for it ends with the next one.
+let takenOver = null;
 if (typeof document !== 'undefined') {
   document.addEventListener('emptied', () => {
     startedAt = null;
@@ -37,10 +41,16 @@ if (typeof document !== 'undefined') {
 
 const reloadOf = (videoId) => (reload && reload.videoId === videoId && Date.now() < reload.until ? reload : null);
 
-/** Notes that a video is loaded again, to go on from `at` (seconds) with the subtitles it had (captionsToKeep). */
-export function noteReload(videoId, at, captions) {
+/**
+ * Notes that a video is loaded again, to go on from `at` (seconds) with the subtitles it had
+ * (captionsToKeep). `onNext` runs at the next one. Returns the picks so far, for keepCaptions.
+ */
+export function noteReload(videoId, at, captions, onNext = null) {
+  if (takenOver) takenOver();
+  takenOver = onNext;
   reload = { videoId, at, moved: false, captions, played: false, until: Date.now() + LOADING_MS };
   picked = false;
+  return picks;
 }
 
 /** The viewer jumped meanwhile: it goes on from there. One that plays already says so itself. */
@@ -63,6 +73,7 @@ export function reloadPlace(videoId, told = 0) {
 /** The viewer turned the subtitles on or off, or picked others. */
 export function noteCaptionsPicked() {
   picked = true;
+  picks++;
 }
 
 /** Whether they did since the video was loaded. */
@@ -173,10 +184,10 @@ function applyCaptions(player, saved) {
 
 /**
  * Puts this reload's subtitles back while the captions module settles. Another
- * video, others picked by the viewer since that reload (noteReload) or a call of
- * the function it returns ends that.
+ * video, others picked by the viewer since that reload (`before`, from noteReload) or a
+ * call of the function it returns ends that.
  */
-export function keepCaptions(win, player, saved, videoId) {
+export function keepCaptions(win, player, saved, videoId, before = picks) {
   if (!saved || !videoId) return () => { };
   let stopped = false;
   const timers = [];
@@ -187,7 +198,7 @@ export function keepCaptions(win, player, saved, videoId) {
   };
   const check = (final) => {
     if (stopped) return;
-    if (picked || player.isConnected === false) {
+    if (picks !== before || player.isConnected === false) {
       stop();
       return;
     }

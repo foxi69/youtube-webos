@@ -105,6 +105,23 @@ assert.strictEqual(published(three, 'v0.1.0'), three);
   }
 }
 
+// A browser without a clipboard for pages (the TV's own on webOS 4): Copy selects the link, to be copied by hand.
+{
+  const { JSDOM } = require('jsdom');
+  for (const name of ['index.html', 'install.html']) {
+    const { window } = new JSDOM(fs.readFileSync(path.join(__dirname, '..', 'docs', name), 'utf8'), {
+      runScripts: 'dangerously',
+      url: 'https://localhost/',
+      beforeParse(win) { win.fetch = () => new Promise(() => { }); win.matchMedia = () => ({ matches: false, addEventListener() { } }); }
+    });
+    const copy = window.document.querySelector('[data-copy]');
+    copy.click();
+    assert.strictEqual(copy.textContent, 'Press Ctrl+C', name);
+    assert.match(String(window.getSelection()).trim(), /^https:\/\/\S+$/, name);
+    window.close();
+  }
+}
+
 // ---- The pages as they go out: tools/site-static.mjs writes the newest releases and the README's help
 // table into them, for whoever runs no scripts ----
 async function staticPages() {
