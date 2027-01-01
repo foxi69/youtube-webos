@@ -414,6 +414,31 @@ run(async () => {
     await sleep(500);
     t(n('switched off while its window waits, then Check now: no window'), found && env.dialogs().length === 0, `${found} ${env.dialogs().length}`);
   }
+  {
+    // The same before the TV told of the Homebrew Channel, so that no window waits yet.
+    const env = boot({ holdHomebrew: true });
+    await settle(env, () => callsTo(env, HB_INFO).length === 1);
+    const a = await env.about();
+    setting(env.win, 'checkForUpdates').set(false);
+    a.click();
+    const found = await waitFor(() => / Version 99\.0\.0 is available\.$/.test(a.text));
+    env.win.foxtended_showOptionsPanel(false);
+    env.answerHomebrew('yes');
+    await sleep(500);
+    t(n('...nor as the Homebrew Channel answers later'), found && env.dialogs().length === 0, `${found} ${env.dialogs().length}`);
+  }
+  {
+    // An install reads an old listing again first.
+    const env = boot({ holdListing: true, storage: { 'foxtended-update-check': JSON.stringify({ at: Date.now() - HOUR, latest: '99.0.0', ipk: { url: IPK, sha256: SHA } }) } });
+    await settle(env, () => env.dialogs().length === 1);
+    const a = await env.about();
+    a.click();
+    const asked = env.listingReads.length === 1 && callsTo(env, INSTALL).length === 0;
+    setting(env.win, 'checkForUpdates').set(false);
+    env.listingReads[0].answer(listing('99.0.0'));
+    await sleep(50);
+    t(n('switched off as an install begins: it goes on'), asked && callsTo(env, INSTALL).length === 1, `${asked} ${callsTo(env, INSTALL).length} installs, ${a.text}`);
+  }
 
   // ---- The app back on the screen ----
   const HALF_MINUTE = 30 * 1000 / SCALE;
@@ -485,6 +510,18 @@ run(async () => {
     env.press(KEY.BACK);
     await sleep(6000 / SCALE);
     t(n('...and one window opens'), opened === 1 && env.dialogs().length === 0, `${opened}, ${env.dialogs().length} windows`);
+  }
+  {
+    const env = boot({ bodyClass: 'WEB_PAGE_TYPE_WATCH' });
+    await settle(env, () => env.listings().length === 1);
+    env.routes[LISTING_URL] = listing(INSTALLED);
+    env.later(21 * HOUR);
+    env.comeBack();
+    await waitFor(() => env.listings().length === 2);
+    await sleep(20);
+    env.doc.body.className = 'WEB_PAGE_TYPE_BROWSE';
+    await sleep(500);
+    t(n('a release taken back while its window waits is not offered'), env.listings().length === 2 && env.dialogs().length === 0, `${env.listings().length} listings, ${env.dialogs().length} windows`);
   }
   {
     const env = boot({ full: true });

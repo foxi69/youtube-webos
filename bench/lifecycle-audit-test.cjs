@@ -161,7 +161,7 @@ run(async () => {
 
   // The resolveCommand lookup, with a clock and timers in the test's hands.
   const resolver = () => {
-    const env = { now: 0, next: 0, timers: new Map(), looks: [] };
+    const env = { now: 0, next: 0, timers: new Map(), looks: [], scans: [] };
     const ctx = {
       exports: {}, window: {}, console: { debug() { }, warn() { } }, Date: { now: () => env.now },
       setTimeout(fn, ms = 0) { env.timers.set(++env.next, { fn, at: env.now + ms }); return env.next; }
@@ -169,6 +169,8 @@ run(async () => {
     vm.runInNewContext(transpile('app_api/index.ts'), ctx);
     env.ctx = ctx;
     env.Registry = ctx.exports.ResolveCommandRegistry;
+    const scan = env.Registry.findHookTarget;
+    env.Registry.findHookTarget = function () { env.scans.push(env.now); return scan.call(this); };
     // Moves the clock to `to`, running each timer due by then at its own time,
     // also one that a timer has set.
     env.advance = (to) => {
@@ -448,8 +450,21 @@ run(async () => {
     t('resolver: looked for every 50 ms at most in the first 10 s, then once a second',
       Math.max(...first) === 50 && first.length < 230 && rest.length === 19 && rest.every((gap) => gap === 1000),
       `${first.length} looks, ${Math.max(...first)} ms apart at most, then ${rest.join()}`);
-    const whole = [16, 48, 112, 240, 496, 1008, 2008, 3008, 9008, 10008, 11008];
-    t('...with the looks at all names where they were', whole.every((at) => env.looks.includes(at)), whole.filter((at) => !env.looks.includes(at)).join());
+    const whole = [16, 48, 112, 240, 496, 1008, 2008, 3008, 4008, 5008, 6008, 7008, 8008, 9008, 10008, 11008];
+    const scans = env.scans.filter((at) => at && at <= 11008);
+    t('...with the looks at all names where they were', scans.join() === whole.join(), scans.join());
+  }
+  {
+    // The TV halts the app between two quick looks, past the 30 s; the resolver is one that only a look at all names finds.
+    const env = resolver();
+    let outcome = 'waiting';
+    env.Registry.getInstance().then(() => { outcome = 'found'; }, (e) => { outcome = 'rejected: ' + e.message; });
+    env.advance(2100);
+    env.ready();
+    env.now = 60000;
+    env.advance(60000);
+    await flush(); await flush();
+    t('resolver: after a long halt the last look is at all names', outcome === 'found', outcome);
   }
 
   {
