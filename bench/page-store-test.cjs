@@ -7,7 +7,7 @@
  *
  *   node bench/page-store-test.cjs <bundle> [legacy|modern]
  */
-const { createReporter, flavorFromArgs, bootPage, dispatchTrusted, wait, stepTime, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, bootPage, dispatchTrusted, wait, until, stepTime, setting } = require('./harness.cjs');
 
 const { modern } = flavorFromArgs();
 const { t, run } = createReporter();
@@ -154,6 +154,20 @@ run(async () => {
     t(n('a row hidden from there: the page is loaded again without it; hidden already: nothing'), hidden[0] === RELOADED && hidden[1] === '', hidden.join(' | '));
     const sent2 = await env.after(() => { setting(env.win, 'hiddenRows').open(); Array.from(env.win.document.querySelectorAll('.opt')).pop().click(); });
     t(n('...taken off the list in the settings: loaded again once they close'), sent2 === RELOADED, sent2);
+  }
+  // The command resolver comes late, with a video opened by then.
+  for (const page of ['BROWSE', 'WATCH', 'SHORTS']) {
+    const env = await boot({ resolver: false });
+    const sent = await env.reload();
+    env.win.document.body.className = 'WEB_PAGE_TYPE_' + page;
+    const late = [];
+    env.win._yttv = { resolver: Object.assign(function Resolver() { }, { instance: { resolveCommand: (cmd) => { late.push(cmd); } } }) };
+    await until(() => late.length > 0, 3000);
+    await wait(20);
+    const reloads = late.filter((cmd) => cmd.signalAction && cmd.signalAction.signal === 'SOFT_RELOAD_PAGE').length;
+    const emptied = late.filter((cmd) => cmd.clearPersistentCacheAction).length;
+    t(n(`the key for Reload the page before YouTube is ready, then ${page === 'BROWSE' ? 'still Home: loaded again' : 'a video (' + page + '): that one is left alone'}`),
+      sent === '' && emptied === 3 && reloads === (page === 'BROWSE' ? 1 : 0), JSON.stringify(late));
   }
   {
     const env = await boot({ resolver: false });

@@ -10,10 +10,11 @@
  * environment: the engine is made in boot().
  */
 const { parseSync } = require('@babel/core');
-const { createReporter, readBundle, bootPage, wait, UA } = require('./harness.cjs');
+const { createReporter, readBundle, bootPage, stepTime, wait, UA } = require('./harness.cjs');
 const { webmInit } = require('./speed-fixtures.cjs');
 
 const { t, run } = createReporter();
+stepTime();
 
 function boot({ webCodecs = false, webos3 = false } = {}) {
   const appends = [];

@@ -250,6 +250,24 @@ run(async () => {
       await tv.back();
     });
     t(n('...and so has the first one, opened again after it'), r.now === 'picture', r.now);
+    // A playlist's address can name no video: the player says which one it is, once that plays.
+    const list = async (tv, env, id) => {
+      const says = (state, videoId) => env.win.dispatchEvent(new env.win.CustomEvent('yt-player-state-change', { detail: { state, videoId } }));
+      await tv.cover();
+      tv.preview();
+      says(1, 'previewPREV');
+      tv.load('aaaaaaaaaaa', 2);
+      await tv.page('WATCH', '#/watch?list=PL0123456789A');
+      const before = picture(env);
+      says(-1, 'aaaaaaaaaaa');
+      tv.load(id);
+      says(1, id);
+      return before;
+    };
+    r = await over((tv, env) => list(tv, env, 'bbbbbbbbbbb'));
+    t(n('a playlist opened from that page, with no video in its address, has its picture'), r.said === true && r.now === 'picture', `${r.said} ${r.now}`);
+    r = await over((tv, env) => list(tv, env, 'aaaaaaaaaaa'));
+    t(n('...and Back on one the video was played from, Sound only goes on as it plays'), r.said === true && r.now === 'sound only', `${r.said} ${r.now}`);
     for (const [way, how] of [
       ['left for Home', async (tv) => { tv.stop(); await tv.page('BROWSE', '#/'); }],
       ['left, its player stopped only a moment after', async (tv) => { await tv.page('BROWSE', '#/browse?c=FEsubscriptions'); await wait(600); tv.stop(); }],

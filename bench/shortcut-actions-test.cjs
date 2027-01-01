@@ -261,6 +261,15 @@ run(async () => {
     stream('nextstream1');
     await env.press(D(K.comments));
     t(n('...also after the answer of the next stream has come'), env.toasts() === 'Live chat is hidden in the settings' && env.clicks.join() === 'save', env.toasts());
+    // 50 of them are kept in mind.
+    for (let i = 10; i < 58; i++) stream('laterstre' + i);
+    await env.press(D(K.comments));
+    const near = env.toasts();
+    for (let i = 58; i < 60; i++) stream('laterstre' + i);
+    await env.press(D(K.comments));
+    t(n('...of the last 50 streams, not of one opened before those'), near === 'Live chat is hidden in the settings' && env.toasts() === '' && env.clicks.join() === 'save,save', `${near} | ${env.toasts()} ${env.clicks.join()}`);
+    env.clicks.length = 1;
+    stream(VIDEO_ID);
     // Set back to Shown over the stream: its chat comes with the next video.
     const hidden = async (on) => {
       setting(env.win, 'hideLiveChat').set(on);
@@ -2285,6 +2294,31 @@ run(async () => {
     await wait(210);
     t(n('...a second press goes on from there'), did() === 'asked 55,50 | video ' && messages() === 'Skipped -10s · 0:50', `${did()} ${messages()}`);
     await wait(1300);
+
+    // Its length is known to YouTube's player alone.
+    player.getDuration = () => 600;
+    for (const [name, place, stream, asks, says] of [
+      ['12 s before the end: to 5 s before it', 588, false, '593,595', 'Skipped +15s · 9:55'],
+      ['from the last seconds: past the end', 596, false, '601,611', 'Skipped +15s · 10:11'],
+      ['a live stream: no limit', 588, true, '593,603', 'Skipped +15s']
+    ]) {
+      opens();
+      live = stream;
+      answered(place);
+      for (let i = 0; i < 3; i++) await env.press(D(1));
+      const told = messages();
+      await wait(210);
+      t(n(`Fast forward three times while a video opens ${name}`), did() === `asked ${asks} | video ` && told === says, `${did()} ${told}`);
+      await wait(1300);
+    }
+    live = false;
+    opens();
+    answered(588);
+    for (const key of [1, 1, 1, 2]) await env.press(D(key));
+    await wait(210);
+    t(n('...and one press back goes on from the last place'), did() === 'asked 593,590 | video ', did());
+    await wait(1300);
+    delete player.getDuration;
 
     opens();
     await env.press(D(1));

@@ -14,7 +14,7 @@
  */
 import { configRead } from './config.js';
 import { showNotification } from './notifications.js';
-import { isWatchAddress, isWatchPage, openVideoId, playerVideoId, SELECTORS } from './utils.js';
+import { isWatchAddress, isWatchPage, playerVideoId, SELECTORS, videoIdOf } from './utils.js';
 import { isSearchedVideoBack, isSearchOverVideo } from './search-over-video.js';
 import { onVideoLeft } from './video-left.js';
 import { captionsToKeep, keepCaptions, noteReload, reloadPlace } from './speed/player-state.js';
@@ -33,11 +33,6 @@ let streaming = false;
 // another one from there ends the mode.
 let searchedFrom = null;
 
-// The viewer's last key press: subtitles they change after a reload are theirs (keepCaptions).
-let keyAt = 0;
-if (typeof window !== 'undefined') {
-  window.addEventListener('keydown', (evt) => { if (evt.isTrusted !== false) keyAt = Date.now(); }, true);
-}
 let stopKeepingCaptions = null;
 
 // The TV player plays the sound alone at 1x only: at any other speed it stalls.
@@ -109,7 +104,7 @@ function reloadCurrentVideo() {
     if (paused && typeof player.cueVideoById === 'function') player.cueVideoById({ videoId, startSeconds: at });
     else player.loadVideoById(videoId, at);
     noteReload(videoId, at, captions);
-    stopKeepingCaptions = captions ? keepCaptions(window, player, captions, () => keyAt, { videoId, keyAt }) : null;
+    stopKeepingCaptions = captions ? keepCaptions(window, player, captions, videoId) : null;
     return true;
   } catch (e) {
     console.warn('[AudioOnly] Reloading the video failed:', e);
@@ -150,6 +145,14 @@ if (typeof window !== 'undefined') {
     end();
     waiting = { id: playerVideoId(), stream };
   };
+  /** On again for the video it was on for, if that is the one now opened. */
+  const goOnWith = (videoId) => {
+    if (waiting.id && waiting.id === videoId) {
+      classList.add(CLASS);
+      streaming = waiting.stream;
+    }
+    waiting = null;
+  };
   const openedAgain = () => {
     if (searchedFrom) {
       const back = isSearchedVideoBack();
@@ -158,12 +161,13 @@ if (typeof window !== 'undefined') {
       searchedFrom = null;
     }
     if (!waiting || !isWatchAddress(location.hash)) return;
-    if (waiting.id && waiting.id === openVideoId()) {
-      classList.add(CLASS);
-      streaming = waiting.stream;
-    }
-    waiting = null;
+    // A playlist's address may name none, and the player still has the one before.
+    const videoId = videoIdOf(location.hash);
+    if (videoId) goOnWith(videoId);
   };
+  window.addEventListener('yt-player-state-change', ({ detail }) => {
+    if (waiting && detail && detail.state === 1 && detail.videoId && isWatchAddress(location.hash)) goOnWith(detail.videoId);
+  });
   window.addEventListener('foxtended-page-update', (e) => {
     if (!e.detail) return;
     if (isSearchOverVideo()) {

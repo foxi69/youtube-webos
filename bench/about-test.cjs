@@ -59,25 +59,32 @@ const CHANGELOG = [
  * service bridge), throwOn (services whose call throws), holdHomebrew (the
  * Homebrew Channel's app info waits for answerHomebrew()), scale (how many
  * times faster the page's timers run), full (no room in the storage for what
- * the last check found), holdFrames (nothing is drawn until draw()).
+ * the last check found), holdFrames (nothing is drawn until draw()), holdListing
+ * (each read of the listing waits in listingReads for its answer(route)).
  */
 function boot(opts = {}) {
   const scale = opts.scale || SCALE;
   const routes = { [LISTING_URL]: 'listing' in opts ? opts.listing : listing('99.0.0'), [CHANGELOG_URL]: opts.changelog || CHANGELOG };
   const requests = [];
+  const listingReads = [];
   const GitHub = class {
     open(method, url) { this.url = String(url); }
     send() {
       requests.push(this.url);
       if (!(this.url in routes)) return; // anything else: never answers
-      const route = routes[this.url];
-      setTimeout(() => {
+      const answer = (route) => {
         if (route && route.network) { if (this.onerror) this.onerror(); return; }
         if (route && route.timeout) { if (this.ontimeout) this.ontimeout(); return; }
         this.status = route && route.status ? route.status : 200;
         this.responseText = typeof route === 'string' ? route : '';
         if (this.onload) this.onload();
-      }, 5);
+      };
+      if (opts.holdListing && this.url === LISTING_URL) {
+        listingReads.push({ answer });
+        return;
+      }
+      const route = routes[this.url];
+      setTimeout(() => answer(route), 5);
     }
     setRequestHeader() { } getResponseHeader() { return null; } getAllResponseHeaders() { return ''; }
     addEventListener() { } abort() { }
@@ -192,7 +199,7 @@ function boot(opts = {}) {
   };
   return {
     win, doc, errors, requests, calls, routes, pageKeys, press, tap, hold, show, comeBack, later, dialogs, text, buttons, focused, versions,
-    reader, note, status, listings, changelogs, toasts, stored, about, answerHomebrew, draw
+    reader, note, status, listings, listingReads, changelogs, toasts, stored, about, answerHomebrew, draw
   };
 }
 
@@ -366,6 +373,46 @@ run(async () => {
     t(n('switched on: checked at once'), env.listings().length === 1 && / Version 99\.0\.0 is available\.$/.test(a.text), a.text);
     box.set(false);
     t(n('switched off again: off'), / Update check is off\.$/.test(a.text), a.text);
+  }
+
+  // ---- Two reads of the listing at once, or the check switched off during one ----
+  for (const [route, how] of [[{ timeout: true }, 'no answer'], [listing('98.0.0'), 'an older answer']]) {
+    const env = boot({ holdListing: true });
+    await settle(env, () => env.listingReads.length === 1);
+    const a = await env.about();
+    a.click();
+    env.listingReads[1].answer(listing('99.0.0'));
+    await waitFor(() => a.value === 'Install 99.0.0');
+    env.listingReads[0].answer(route);
+    await sleep(100);
+    t(n(`Check now during the day's check, which gets ${how} after it: what Check now found stays`),
+      env.listingReads.length === 2 && a.value === 'Install 99.0.0' && / Version 99\.0\.0 is available\.$/.test(a.text), `${env.listingReads.length} ${a.value} ${a.text}`);
+  }
+  for (const off of [false, true]) {
+    const env = boot({ holdListing: true });
+    await settle(env, () => env.listingReads.length === 1);
+    const a = await env.about();
+    if (off) setting(env.win, 'checkForUpdates').set(false);
+    env.listingReads[0].answer(listing('99.0.0'));
+    await sleep(100);
+    const text = a.text;
+    env.win.foxtended_showOptionsPanel(false);
+    await sleep(500);
+    t(n(`${off ? 'switched off during a check: its answer is not shown' : '...left on (control): its answer is shown'} and ${off ? 'no' : 'the'} window opens`),
+      env.dialogs().length === (off ? 0 : 1) && (off ? / Update check is off\.$/ : / Version 99\.0\.0 is available\.$/).test(text), `${env.dialogs().length} windows, ${text}`);
+  }
+  {
+    // Switched off with a window waiting, then Check now: only the settings tell of it.
+    const env = boot({ bodyClass: 'WEB_PAGE_TYPE_WATCH' });
+    await settle(env, () => env.listings().length === 1);
+    const a = await env.about();
+    setting(env.win, 'checkForUpdates').set(false);
+    a.click();
+    const found = await waitFor(() => a.value === 'Install 99.0.0');
+    env.win.foxtended_showOptionsPanel(false);
+    env.doc.body.className = 'WEB_PAGE_TYPE_BROWSE';
+    await sleep(500);
+    t(n('switched off while its window waits, then Check now: no window'), found && env.dialogs().length === 0, `${found} ${env.dialogs().length}`);
   }
 
   // ---- The app back on the screen ----

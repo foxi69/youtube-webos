@@ -1236,6 +1236,7 @@ function applySchemaFilters(data, responseType, config) {
   // A response is typed by its main content, but can carry a continuation or
   // received actions beside it: those get their filters too.
   if (responseType !== 'CONTINUATION' && data.continuationContents) {
+    if (config.hideDuplicates && listsFilterHere) countRepeatsInPart(namedPage(data), data.continuationContents);
     filterContinuation(data, config);
   }
   if (responseType !== 'ACTION' && (data.onResponseReceivedActions || data.onResponseReceivedEndpoints)) {
@@ -1691,6 +1692,11 @@ function countRepeatsIn(data, text) {
     seenOn.set(page, seenVideos);
     return;
   }
+  countRepeatsInPart(page, more);
+}
+
+/** The same for a part of the page: `more` is its continuationContents. */
+function countRepeatsInPart(page, more) {
   const rows = more.sectionListContinuation?.contents;
   // More of the page: of its grid, of a row, or whole rows.
   const items = [more.gridContinuation?.items, more.horizontalListContinuation?.items,
@@ -2020,6 +2026,7 @@ function removePlayerButtons(data, type) {
 const CHAT_BUTTON_RE = /^TRANSPORT_CONTROLS_BUTTON_TYPE_LIVE_CHAT_BUTTON$/;
 // The videos whose chat was taken out (isChatHidden).
 const chatHiddenOn = new Set();
+const CHAT_HIDDEN_MAX = 50;
 
 /**
  * Live chat, Hidden: takes the chat and its button out of a live stream's page,
@@ -2030,7 +2037,10 @@ function removeLiveChat(data) {
   const page = data.contents.singleColumnWatchNextResults;
   if (page.conversationBar?.liveChatRenderer) {
     delete page.conversationBar;
-    chatHiddenOn.add(data.currentVideoEndpoint?.watchEndpoint?.videoId);
+    const videoId = data.currentVideoEndpoint?.watchEndpoint?.videoId;
+    chatHiddenOn.delete(videoId);
+    if (chatHiddenOn.size >= CHAT_HIDDEN_MAX) chatHiddenOn.delete(chatHiddenOn.values().next().value);
+    chatHiddenOn.add(videoId);
   }
   removePlayerButtons(data, CHAT_BUTTON_RE);
 }

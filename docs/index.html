@@ -597,10 +597,14 @@
   // Copy buttons for the repo links.
   document.querySelectorAll('[data-copy]').forEach(function (b) {
     b.addEventListener('click', function () {
-      var code = b.previousElementSibling.cloneNode(true);
-      var label = code.querySelector('small'); if (label) label.remove();
-      navigator.clipboard.writeText(code.textContent.trim()).then(function () {
+      // The link comes last, after its label.
+      var link = b.previousElementSibling.lastChild;
+      navigator.clipboard.writeText(link.data.trim()).then(function () {
         b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1500);
+      }, function () {
+        // The browser does not allow it: the link is selected, to be copied by hand.
+        getSelection().setBaseAndExtent(link, 0, link, link.length);
+        b.textContent = 'Press Ctrl+C';
       });
     });
   });

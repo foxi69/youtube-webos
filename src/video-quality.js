@@ -97,7 +97,7 @@ async function ensurePlaybackStarts() {
     // Its player was let go meanwhile: the in-progress flag belongs to the next
     // one.
     if (generation !== attachGeneration) return;
-    if (isDestroyed || !player || hasKickstarted) {
+    if (isDestroyed || !player || hasKickstarted || !_shouldForce) {
       kickstartInProgress = false;
       return;
     }

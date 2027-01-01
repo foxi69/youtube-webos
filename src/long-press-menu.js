@@ -324,10 +324,15 @@ function readPanel(panel, pick) {
   });
 }
 
+/** Opens the channel the panel names, unless the viewer has left the page by the time YouTube answers. */
 function openChannel(panel) {
+  const page = location.hash;
   return readPanel(panel, (node) => (/^UC/.test(node.browseEndpoint?.browseId) ? node.browseEndpoint : null)).then(([browseEndpoint]) => {
     if (!browseEndpoint) throw new Error('no channel in the panel');
-    return ResolveCommandRegistry.getInstance().then((registry) => { registry.dispatchCommand({ browseEndpoint }); });
+    return ResolveCommandRegistry.getInstance().then((registry) => { if (location.hash === page) registry.dispatchCommand({ browseEndpoint }); });
+  }).catch((err) => {
+    console.warn('[LongPress] The channel did not open:', err);
+    if (location.hash === page) showNotification('Could not open the channel');
   });
 }
 
@@ -389,13 +394,14 @@ function runAction(custom) {
   } else if (custom.action === 'clearQueue') {
     clearQueue();
   } else if (custom.action === 'openChannel') {
-    openChannel({ panelId: String(params.panelId), params: String(params.params) }).catch((err) => {
-      console.warn('[LongPress] The channel did not open:', err);
-      showNotification('Could not open the channel');
-    });
+    openChannel({ panelId: String(params.panelId), params: String(params.params) });
   } else if (custom.action === 'feedback') {
     const panel = { panelId: String(params.panelId), params: String(params.params) };
-    sendFeedback(panel, Number(params.index) || 0).then(() => takeOut(params.videoId)).catch((err) => {
+    const page = location.hash;
+    sendFeedback(panel, Number(params.index) || 0).then(() => {
+      // On a page opened since, the same video stays.
+      if (location.hash === page) takeOut(params.videoId);
+    }).catch((err) => {
       console.warn('[LongPress] Feedback failed:', err);
       showNotification('Feedback not available');
     });

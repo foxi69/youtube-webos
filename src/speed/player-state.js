@@ -40,6 +40,7 @@ const reloadOf = (videoId) => (reload && reload.videoId === videoId && Date.now(
 /** Notes that a video is loaded again, to go on from `at` (seconds) with the subtitles it had (captionsToKeep). */
 export function noteReload(videoId, at, captions) {
   reload = { videoId, at, moved: false, captions, played: false, until: Date.now() + LOADING_MS };
+  picked = false;
 }
 
 /** The viewer jumped meanwhile: it goes on from there. One that plays already says so itself. */
@@ -172,10 +173,10 @@ function applyCaptions(player, saved) {
 
 /**
  * Puts this reload's subtitles back while the captions module settles. Another
- * video, a key pressed since before the reload (`keyAt`) or a call of the
- * function it returns ends that.
+ * video, others picked by the viewer since that reload (noteReload) or a call of
+ * the function it returns ends that.
  */
-export function keepCaptions(win, player, saved, userKeyAt, { videoId, keyAt }) {
+export function keepCaptions(win, player, saved, videoId) {
   if (!saved || !videoId) return () => { };
   let stopped = false;
   const timers = [];
@@ -186,7 +187,7 @@ export function keepCaptions(win, player, saved, userKeyAt, { videoId, keyAt }) 
   };
   const check = (final) => {
     if (stopped) return;
-    if (userKeyAt() !== keyAt || player.isConnected === false) {
+    if (picked || player.isConnected === false) {
       stop();
       return;
     }

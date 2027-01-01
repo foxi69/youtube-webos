@@ -258,7 +258,7 @@ function createSpeedController({
   let stopPositionWatch = null;
   // The video the position watch is on (stopPositionWatch.running() says if it still is).
   let watchedVideoId = null;
-  // The subtitles to put back after a reload: { videoId, captions, landed, keyAt }.
+  // The subtitles to put back after a reload: { videoId, captions, landed }.
   // Kept until the video plays, so that a second speed change meanwhile does not
   // take over the ones YouTube put on the half-loaded video.
   let keptCaptions = null;
@@ -592,13 +592,7 @@ function createSpeedController({
     at = placeOf(videoId, at);
     // Read before the quality range below, which can reload the <video> too.
     const reused = !!keptCaptions && !keptCaptions.landed && keptCaptions.videoId === videoId && !captionsPicked();
-    if (reused) {
-      // Only a key after this reload is the viewer's own choice of subtitles:
-      // the ones before it include this speed change.
-      keptCaptions.keyAt = userKeyAt();
-    } else {
-      keptCaptions = { videoId, captions: captionsToKeep(player, videoId), landed: false, keyAt: userKeyAt() };
-    }
+    if (!reused) keptCaptions = { videoId, captions: captionsToKeep(player, videoId), landed: false };
     qualityPickVideoId = viewerPick() ? videoId : null;
     // A player that fails on the quality still gets the reload below, or the
     // video would go on without sound.
@@ -669,10 +663,8 @@ function createSpeedController({
     stopCaptions();
     // A reload of this video that has not played yet keeps the subtitles it
     // noted (as in applyReload).
-    if (keptCaptions && !keptCaptions.landed && keptCaptions.videoId === videoId && !captionsPicked()) {
-      keptCaptions.keyAt = userKeyAt();
-    } else {
-      keptCaptions = { videoId, captions: captionsToKeep(player, videoId), landed: false, keyAt: userKeyAt() };
+    if (!keptCaptions || keptCaptions.landed || keptCaptions.videoId !== videoId || captionsPicked()) {
+      keptCaptions = { videoId, captions: captionsToKeep(player, videoId), landed: false };
     }
     // A player that fails on the quality still gets the reload, or the video
     // would go on without sound.
@@ -712,7 +704,7 @@ function createSpeedController({
       let capped = false;
       try { capped = setCap(); } catch { /* the video plays on at the quality it has */ }
       kept.landed = true;
-      stopCaptions = keepCaptions(win, player, kept.captions, userKeyAt, kept);
+      stopCaptions = keepCaptions(win, player, kept.captions, videoId);
       return capped;
     };
     watchedVideoId = videoId;
@@ -729,8 +721,8 @@ function createSpeedController({
   }
 
   /** A jump of the viewer's while the video loads again: where it goes on from now. Null when none does. */
-  function moveReload(seconds) {
-    const to = stopPositionWatch ? stopPositionWatch.moveBy(seconds) : null;
+  function moveReload(seconds, lastPlace) {
+    const to = stopPositionWatch ? stopPositionWatch.moveBy(seconds, lastPlace) : null;
     if (to !== null) moveReloadPlace(to);
     return to;
   }
@@ -1045,8 +1037,8 @@ export function reloadForQuality(quality) {
 }
 
 /** Fast forward and Rewind while the video loads again for a speed: where it goes on from now, null when none does. */
-export function moveReload(seconds) {
-  return speedInstance ? speedInstance.controller.moveReload(seconds) : null;
+export function moveReload(seconds, lastPlace) {
+  return speedInstance ? speedInstance.controller.moveReload(seconds, lastPlace) : null;
 }
 
 /** Switching Force Max Quality on releases the viewer's pick kept so far. */

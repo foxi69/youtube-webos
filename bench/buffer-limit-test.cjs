@@ -64,11 +64,11 @@ function installGlobals() {
       this.updating = true;
       this._removing = true;
     }
-    // As a real one: refused while a remove runs, ends a running append.
+    // As a real one: ends a running append or remove at once, its updateend comes later (announce()). A closed source refuses it.
     abort() {
-      if (this._removing) throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' });
+      if (this._source && this._source.readyState === 'closed') throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' });
       this.aborts = (this.aborts || 0) + 1;
-      if (this.updating) this.finish();
+      if (this.updating) this.settle();
     }
     // As in a browser, a listener added mid-dispatch does not hear that event.
     addEventListener(type, fn, options) {
@@ -550,11 +550,66 @@ run(async () => {
     let threw = null;
     try { sb.abort(); } catch (e) { threw = e.name; }
     t('abort: a round during the seek leaves no remove for it to fail on', threw === null && sb.aborts === 2, threw);
+    sb.announce();
     v.seeking = false;
     g.round();
-    try { sb.abort(); } catch (e) { threw = e.name; }
-    t('abort: during a trim it is refused by the browser, as before', sb.removed.length === 1 && threw === 'InvalidStateError' &&
-      sb.aborts === 2, `${sb.removed.length} ${threw} ${sb.aborts}`);
+    t('abort: still the browser\'s own during a trim nothing waits for', sb.removed.length === 1 && sb.updating && sb.abort === abort);
+    sb.abort();
+    t('abort: ...it ends the trim at once', !sb.updating && sb.aborts === 3, `${sb.updating} ${sb.aborts}`);
+  }
+
+  // ---- abort() with the player's calls held back behind a trim: its old pieces go, what it wrote stays ----
+  {
+    const setup = async () => {
+      const g = installGlobals();
+      const abort = g.SourceBuffer.prototype.abort;
+      const { initBufferLimit } = await loadLimit();
+      initBufferLimit();
+      const ms = new globalThis.MediaSource();
+      g.video(100, URL.createObjectURL(ms));
+      const sb = ms.addSourceBuffer('video/mp4');
+      sb.appendUpdates = true;
+      g.round();
+      sb.appendBuffer('old 1');
+      sb.timestampOffset = 7;
+      sb.appendBuffer('old 2');
+      return { g, ms, sb, abort, seen: () => `${sb.appended.join()} @${sb._timestampOffset || 0} updating ${sb.updating}` };
+    };
+    {
+      const { g, sb, abort, seen } = await setup();
+      t('abort with pieces held back: they wait for the trim (precondition)', seen() === ' @0 updating true' && sb.removed.length === 1, seen());
+      sb.abort();
+      t('...the trim ends, the write among them is done', seen() === ' @7 updating false', seen());
+      t('...and it is the browser\'s own again', sb.abort === abort);
+      sb.appendBuffer('new');
+      sb.announce(); // the trim's updateend, late
+      sb.finish();
+      g.round();
+      sb.finish();
+      t('...the old pieces never go in, the next one does', seen() === 'new @7 updating false', seen());
+    }
+    {
+      // A remove held back as well: abort() ends it, as it would one that runs.
+      const { sb, seen } = await setup();
+      sb.remove(100, 120);
+      sb.abort();
+      t('abort with a remove held back: it is begun, and ended with the rest', JSON.stringify(sb.removed) === '[[0,70],[100,120]]' && seen() === ' @7 updating false', `${JSON.stringify(sb.removed)} ${seen()}`);
+      sb.announce();
+      sb.appendBuffer('new');
+      t('...the next piece goes in', seen() === 'new @7 updating true', seen());
+    }
+    {
+      const { ms, sb, abort, seen } = await setup();
+      ms.readyState = 'closed';
+      let threw = null;
+      try { sb.abort(); } catch (e) { threw = e.name; }
+      t('an abort() the browser refuses is refused to the player', threw === 'InvalidStateError' && seen() === ' @0 updating true', `${threw} ${seen()}`);
+      ms.readyState = 'open';
+      sb.finish();
+      sb.finish();
+      sb.finish();
+      t('...and changes nothing: what was held back goes in, in its order', seen() === 'old 1,old 2 @7 updating false' && sb.abort === abort, seen());
+    }
   }
 
   // ---- The player's own remove() and endOfStream() during the trim wait for it too ----
@@ -1075,7 +1130,7 @@ run(async () => {
       sb.timestampOffset = 5;
       t('full: a write waits behind the piece, and reads back as written', sb.timestampOffset === 5 && !sb._timestampOffset, String(sb._timestampOffset));
       sb.abort();
-      t('full: abort() drops the piece and those behind it, and lets the write in', sb.aborts === 1 && sb.tries === 1 && sb._timestampOffset === 5 && sb.timestampOffset === 5,
+      t('full: abort() drops the piece and those behind it, and lets the write in', sb.aborts > 0 && sb.tries === 1 && sb._timestampOffset === 5 && sb.timestampOffset === 5,
         `${sb.aborts} ${sb._timestampOffset}`);
       t('full: ...and is the browser\'s own again', sb.abort === protoAbort);
       sb.full = false;
@@ -1083,13 +1138,27 @@ run(async () => {
       sb.finish();
       g.round();
       t('full: ...the old pieces never go in', told[0] === null && inside.join() === 'fresh@5' && sb.tries === 2, `${told} ${seen()}`);
+      const before = sb.aborts;
       sb.abort();
-      t('full: a later abort() goes straight through', sb.aborts === 2);
+      t('full: a later abort() goes straight through', sb.aborts === before + 1);
     }
     {
-      const { sb, inside, ask, seen, protoAbort } = await setup();
+      // The remove the player made room with is still running.
+      const { sb, inside, ask, seen } = await setup();
       sb.remove(70, 90);
       const threw = ask(() => sb.abort());
+      sb.full = false;
+      sb.announce();
+      sb.appendBuffer('fresh');
+      sb.finish();
+      t('full: abort() while the player\'s own remove runs drops the piece too', threw === null && sb.tries === 2 && inside.join() === 'fresh@0' && !sb.updating, `${threw} ${seen()}`);
+    }
+    {
+      const { ms, sb, inside, ask, seen, protoAbort } = await setup();
+      sb.remove(70, 90);
+      ms.readyState = 'closed';
+      const threw = ask(() => sb.abort());
+      ms.readyState = 'open';
       sb.full = false;
       sb.finish();
       t('full: an abort() the browser refuses leaves the piece waiting', threw !== null && threw.name === 'InvalidStateError' &&

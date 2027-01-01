@@ -64,6 +64,8 @@ export function watchPosition(win, player, at, onPlaying, quality, targetId, onE
   // By the viewer while the video loads, and whether YouTube's player knows.
   let moved = false;
   let told = true;
+  // No further than the last place for jumps forward, once the player knows it.
+  let within = (place) => place;
   let low = 0;
   let caps = 0;
   // Where the cap was last set, while its reload may still come (null: none).
@@ -128,13 +130,15 @@ export function watchPosition(win, player, at, onPlaying, quality, targetId, onE
   const tellPlace = (state, now) => {
     if (told || played || state === 1 || state === 5 || !(now > 0)) return;
     told = true;
+    at = within(at);
     player.seekTo(at, true);
   };
 
   let running = true;
   const stop = () => { running = false; win.clearInterval(timer); };
   stop.running = () => running;
-  stop.moveBy = (seconds) => {
+  // lastPlace(from): the last place for jumps forward from there.
+  stop.moveBy = (seconds, lastPlace = () => Infinity) => {
     // Loaded again from 0 before YouTube had its answer, it goes on where the
     // viewer left it: a place nobody knows yet.
     if (!running || played || at === null || (!at && !moved)) return null;
@@ -142,7 +146,11 @@ export function watchPosition(win, player, at, onPlaying, quality, targetId, onE
       const id = idOf();
       if (videoId && id && id !== videoId) return null;
     } catch { /* busy: still this one */ }
-    at = Math.max(0, at + seconds);
+    if (!moved) {
+      const from = at;
+      within = (place) => Math.min(place, lastPlace(from));
+    }
+    at = within(Math.max(0, at + seconds));
     moved = true;
     told = false;
     try { tellPlace(player.getPlayerState(), player.getCurrentTime()); } catch { /* there once it plays */ }
@@ -213,6 +221,7 @@ export function watchPosition(win, player, at, onPlaying, quality, targetId, onE
       stalled = 0;
       if (!played) {
         played = true;
+        if (moved) at = within(at);
         const target = at !== null && isOff(now) ? at : null;
         if (target !== null) {
           player.seekTo(target, true);

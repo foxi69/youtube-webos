@@ -19,11 +19,12 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 // mse-hook.js imports '../custom-event-target' (a .ts file) without its extension.
 require('./ts-resolve.cjs');
 
-const { createReporter, wait } = require('./harness.cjs');
+const { createReporter, stepTime, wait } = require('./harness.cjs');
 
 const MODULE = pathToFileURL(path.resolve(__dirname, '../src/playback-speed.js')).href;
 
 const { t, run } = createReporter();
+stepTime();
 
 const EN = { languageCode: 'en', vss_id: '.en', kind: '' };
 

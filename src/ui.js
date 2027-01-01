@@ -1080,10 +1080,10 @@ const LEFT_TO_SEE_S = 5;
  * The last place for jumps forward from `from`: LEFT_TO_SEE_S before the end, or before
  * what SponsorBlock skips up to the end. None from behind it: those go past the end.
  */
-function lastPlace(video, from) {
-  if (!seekLength) return Infinity;
+function lastPlace(video, from, length = seekLength) {
+  if (!length) return Infinity;
   const left = LEFT_TO_SEE_S * Math.max(1, video.playbackRate || 1);
-  const place = window.sponsorblock ? window.sponsorblock.placeBeforeEnd(left, seekLength) : seekLength - left;
+  const place = window.sponsorblock ? window.sponsorblock.placeBeforeEnd(left, length) : length - left;
   return from + 1 > place ? Infinity : place;
 }
 
@@ -1133,6 +1133,27 @@ function startingPlace(video) {
   catch { return null; }
 }
 
+/** The length of a video that loads, from YouTube's player: 0 for a live stream, or before it has the answer. */
+function loadingLength(video) {
+  const player = document.getElementById(SELECTORS.PLAYER_ID);
+  try { return isLiveStream(player, video) === false ? Number(player.getDuration()) || 0 : 0; }
+  catch { return 0; }
+}
+
+/** Where the presses lead on one that loads and would start at `start`. */
+function loadingTarget(video, start) {
+  if (!seekLength) {
+    seekLength = loadingLength(video);
+    seekEnd = lastPlace(video, start);
+  }
+  // As on one that plays, a press the other way counts from the last place, or from 0:00.
+  pendingSeekOffset = Math.max(-start, Math.min(seekEnd - start, pendingSeekOffset));
+  return start + pendingSeekOffset;
+}
+
+/** Moves the place a video that loads again for another speed goes on from; null when none does. */
+const moveLoading = (video, seconds) => moveReload(seconds, (from) => lastPlace(video, from, loadingLength(video)));
+
 /** Has it start at `place` instead. A cued one (Sound only, while paused) waits for Play, which a seek would be. */
 function startFrom(place) {
   const player = document.getElementById(SELECTORS.PLAYER_ID);
@@ -1151,7 +1172,7 @@ function seekPlace(video, reloadTo) {
   const start = startingPlace(video);
   if (start === null ? !isFinite(video.duration) : !start) return '';
   if (isLiveStream(document.getElementById(SELECTORS.PLAYER_ID), video)) return '';
-  const place = start === null ? Math.min(video.duration, seekTarget(video)) : start + pendingSeekOffset;
+  const place = start === null ? Math.min(video.duration, seekTarget(video)) : loadingTarget(video, start);
   return ` · ${formatTime(Math.floor(place))}`;
 }
 
@@ -1159,7 +1180,7 @@ function seekPlace(video, reloadTo) {
 function applyPendingSeek(video, seekUntil, openUntil) {
   seekApplyTimer = null;
   // Loading again for another speed since the press: it goes on from there once it plays.
-  if (pendingSeekOffset !== 0 && moveReload(pendingSeekOffset) !== null) pendingSeekOffset = 0;
+  if (pendingSeekOffset !== 0 && moveLoading(video, pendingSeekOffset) !== null) pendingSeekOffset = 0;
   if (pendingSeekOffset === 0) {
     if (!seekResetTimer) endSeekRun();
     return;
@@ -1186,7 +1207,7 @@ function applyPendingSeek(video, seekUntil, openUntil) {
   if (start === null) {
     video.currentTime = seekTarget(video);
     seekedTo = video.currentTime;
-  } else startFrom(Math.max(0, start + pendingSeekOffset));
+  } else startFrom(loadingTarget(video, start));
   pendingSeekOffset = 0;
   seekedAt = Date.now();
   if (!seekResetTimer) endSeekRun();
@@ -1233,7 +1254,7 @@ function performBurstSeek(seconds, video, held) {
   seekAccumulator += seconds;
   // Only added up here. A video that loads again for another speed has no time
   // to add to: it goes on from there once it plays.
-  const reloadTo = moveReload(seconds);
+  const reloadTo = moveLoading(video, seconds);
   if (reloadTo === null) pendingSeekOffset += seconds;
 
   // The run is over 1.2 s after its last press.
