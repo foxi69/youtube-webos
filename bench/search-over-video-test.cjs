@@ -257,6 +257,22 @@ run(async () => {
       await wait(50);
       t(n(`...still low after the ${label} search: raised ${count} times`), calls.length === count, calls.join());
     }
+    // The search opened in the one frame between the pause and the raise.
+    player.getVideoData = () => ({ video_id: 'heldframe01', isLive: false });
+    await go('WATCH', '#/watch?v=heldframe01');
+    calls.length = 0;
+    const realFrame = env.win.requestAnimationFrame;
+    const frames = [];
+    env.win.requestAnimationFrame = (fn) => frames.push(fn);
+    onState(1);
+    const held = frames.length;
+    await go('SEARCH', '#/search');
+    while (frames.length) frames.shift()(0);
+    env.win.requestAnimationFrame = realFrame;
+    const during = calls.join();
+    await go('WATCH', '#/watch?v=heldframe01');
+    for (let i = 0; i < 100 && !calls.length; i++) await wait(30);
+    t(n('a raise begun just before the search waits until it is over'), held > 0 && during === '' && calls.join() === 'range:hd1080', `${held} | ${during} | ${calls.join()}`);
     // A result opened while the player still has the video before it: that one is left alone.
     player.getVideoData = () => ({ video_id: 'thirdvideo1', isLive: false });
     calls.length = 0;
