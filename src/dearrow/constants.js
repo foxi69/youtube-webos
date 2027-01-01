@@ -40,6 +40,9 @@ export const IMAGE_TIMEOUT_MS = 15000;
 // Videos (and thumbnail copies) remembered before everything is dropped and
 // the originals are put back: a session rarely sees this many.
 export const CACHE_LIMIT = 1000;
+// Videos let go of then, remembered for a cached page gone back to: without a
+// limit, an app left open for days would gather them without end.
+export const FORGOTTEN_LIMIT = 5000;
 // How wide DeArrow's copies of thumbnails are drawn (16:9, never wider than the
 // source), following Max Thumbnail Quality so they match the tiles around
 // them: hqdefault's 480 while it is off, sddefault's 640 in Smooth (SD),
