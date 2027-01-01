@@ -255,7 +255,6 @@ export function noteQueuePlayability(status) {
 
 /** A queued video plays: it is not played again at the next end. */
 function noteTurn(item) {
-  if (item.cleared) return;
   played.push(item);
   if (played.length > PLAYED_MAX) played.shift();
 }
