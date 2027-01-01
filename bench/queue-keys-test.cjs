@@ -77,6 +77,7 @@ async function boot(cfg = {}, opts = {}) {
   });
   const { doc } = page;
   Object.defineProperty(doc.querySelector('video'), 'duration', { configurable: true, get: () => 600 });
+  Object.defineProperty(doc.querySelector('video'), 'currentTime', { configurable: true, get: () => tv.time, set: (to) => { tv.time = to; } });
   // The keys that reach YouTube, whose listener sits on window behind the app's.
   const keys = [];
   for (const type of ['keydown', 'keyup']) win.addEventListener(type, (e) => { if (e.isTrusted) keys.push(`${type} ${e.keyCode}`); }, true);
@@ -366,6 +367,23 @@ run(async () => {
     await env.load();
     const order = await env.rest();
     t(n('...and one opened by hand: that Previous is forgotten'), order === 'ccccccccccc,recommend01', order);
+  }
+  // Started over with Previous, the last queued video is left for another one: it has had its turn.
+  for (const [how, at] of [['with Next, for one YouTube recommends', 5.5], ['by hand', 60]]) {
+    const env = await boot();
+    env.add('aaaaaaaaaaa');
+    await env.button('PLAYER_PLAY_NEXT');
+    env.tv.time = at;
+    env.command({ signalAction: { signal: 'PLAYER_PLAY_PREVIOUS' } });
+    await wait(500);
+    const over = env.tv.id === 'aaaaaaaaaaa' && env.tv.time === 0;
+    if (how === 'by hand') {
+      env.open('byhand00001');
+      await env.load();
+    } else await env.button('PLAYER_PLAY_NEXT');
+    await env.press(KEY.LIST);
+    t(n(`the last queued video started over with Previous, then left ${how}: the queue stays empty`),
+      over && env.tv.id === (how === 'by hand' ? 'byhand00001' : 'recommend01') && !env.rows().join().includes('aaaaaaaaaaa'), `${env.tv.id} ${env.rows().join()}`);
   }
   {
     // Cleared as a queued video plays: Previous from it puts nothing back.

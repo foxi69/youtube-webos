@@ -686,6 +686,48 @@ run(async () => {
     env.win.close();
   }
 
+  // A tile's preview started, then the video opened from it with OK while the preview's start-up
+  // wait runs: the OK opened it, and is no reason to leave its subtitles alone.
+  for (const [how, okAfter] of [['which carries on', 400], ['loaded again', 400], ['loaded again', 1300]]) {
+    const env = await boot(AUTO, { tracklist: [huHuman] });
+    const { win, p } = env;
+    const clock = manualClock(win);
+    const page = async (cls, hash) => {
+      win.history.replaceState(null, '', hash);
+      win.document.body.className = cls;
+      await wait(30);
+    };
+    p.emit(1);
+    await wait(30);
+    await clock.advance(3500);
+    const first = p.sets.length;
+    p.track = {};
+    p.state = 0;
+    await page('WEB_PAGE_TYPE_BROWSE', '#/');
+    await clock.advance(6000);
+    win.document.querySelector('video').dispatchEvent(new win.Event('emptied'));
+    p.videoId = VIDEO2;
+    p.emit(3);
+    p.emit(1);
+    await wait(30);
+    await clock.advance(okAfter);
+    const before = p.sets.length;
+    dispatchTrusted(win.document.body, new win.KeyboardEvent('keydown', { keyCode: 13, bubbles: true }));
+    await clock.advance(50);
+    await page('WEB_PAGE_TYPE_WATCH', '#/watch?v=' + VIDEO2);
+    if (how === 'loaded again') {
+      p.started = null;
+      for (const state of [-1, 3]) p.emit(state);
+      await clock.advance(300);
+      p.emit(1);
+      await wait(30);
+    }
+    await clock.advance(4000);
+    t(n(`opened from its preview (${how}) ${okAfter} ms after that started: the track goes on`), first === 1 && p.sets.length === before + 1 && p.track === huHuman,
+      `${first} ${before} ${JSON.stringify(p.sets)}`);
+    win.close();
+  }
+
   // Off: subtitles the app turns on a second after the start are turned off
   // again, unless a key was pressed.
   for (const key of [false, true]) {
@@ -1354,6 +1396,22 @@ run(async () => {
     await wait(30);
     t(n('...refused again there: said again'), tv.on.vssId === '.en' && tv.said.length === 3, `${tv.asked} | ${tv.said}`);
     tv.win.close();
+  }
+
+  {
+    // YouTube's own request for a translation is out, in the hour: a key pressed meanwhile (the bar shown, say) is no pick.
+    const tv = await bootTv(AUTO, REFUSING, 100);
+    tv.load(enDe());
+    await tv.start(8000);
+    tv.load(enDe(), VIDEO2);
+    await tv.start(15000);
+    const before = tv.said.length;
+    tv.win.document.getElementById(PLAYER_ID).setOption('captions', 'track', tv.listed('t.en.hu'));
+    await wait(20);
+    dispatchTrusted(tv.win.document.body, new tv.win.KeyboardEvent('keydown', { keyCode: 38, bubbles: true }));
+    await wait(300);
+    t(n('in the hour, a key pressed while a translation is asked for: refused, and not said again'), before === 1 &&
+      tv.read[tv.read.length - 1] === 'en 200' && tv.said.length === 1, `${tv.read} | ${tv.said}`);
   }
 
   // The first refusal of the hour in a preview on Home, which asks for the track last picked in YouTube's

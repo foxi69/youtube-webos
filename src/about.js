@@ -162,11 +162,16 @@ function setInstall(text, running, failed) {
   redraw();
 }
 
+// The checks begun, and the times they were switched off: the answer of any but the last is dropped.
+let checks = 0;
+
 /** Reads the newest released version; resolves to it, or null on failure. `quietly`: only what it found is shown. */
 export function checkForUpdates(quietly) {
+  const check = ++checks;
   if (!quietly) setUpdateState(Object.assign({}, updateState, { status: 'checking' }));
   return get(REPO_JSON_URL)
     .then((text) => {
+      if (check !== checks) return null;
       const data = JSON.parse(text);
       const pkg = data && data.packages && data.packages[0];
       const manifest = (pkg && pkg.manifest) || {};
@@ -180,7 +185,7 @@ export function checkForUpdates(quietly) {
       return latest;
     })
     .catch(() => {
-      if (!quietly) setUpdateState(Object.assign({}, updateState, { status: 'error' }));
+      if (check === checks && (!quietly || updateState.status === 'checking')) setUpdateState(Object.assign({}, updateState, { status: 'error' }));
       return null;
     });
 }
@@ -697,8 +702,13 @@ export function initAbout() {
     if (!document.hidden) timer = setTimeout(dailyCheck, BACK_DELAY_MS);
   });
   configAddChangeListener('checkForUpdates', (evt) => {
-    if (evt.detail.newValue) checkForUpdates();
-    else setUpdateState({ status: 'off', latest: null });
+    if (evt.detail.newValue) {
+      checkForUpdates();
+      return;
+    }
+    checks++;
+    dropOffer();
+    setUpdateState({ status: 'off', latest: null });
   });
   whatsNewAfterUpdate();
 }

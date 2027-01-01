@@ -393,6 +393,61 @@ run(async () => {
     t(n('...then all eight are known, the ninth from the end is not'), again.join() === '1 8,1 8,1 9', again.join());
   }
 
+  // ---- A video opened again: the player has the one before for a moment longer ----
+  // Its parts are known at once, but the picture, the time and the sound are still the other video's.
+  for (const [what, cfg, parts, at, wanted] of [
+    ['the highlight', { sbMode_highlight: 'auto_skip' }, [seg('poi_highlight', 200, 200, 'poi')], 50, '200'],
+    ['a part', { skipSegmentsOnce: true }, [seg('sponsor', 100, 130)], 105, '130'],
+    ['a part at the start', {}, [seg('intro', 0, 20)], 1, '20'],
+    ['a muted part', { enableMutedSegments: true }, [seg('sponsor', 100, 130, 'mute')], 105, '']
+  ]) {
+    const env = await boot(cfg, parts);
+    let named = VIDEO_ID;
+    env.player.getVideoData = () => ({ video_id: named, author: '' });
+    env.net.other = [seg('selfpromo', 300, 360)];
+    // YouTube's player names the opened video first, and empties the <video> for it a little later.
+    const open = async (id, before = async () => { }) => {
+      env.win.location.hash = `#/watch?v=${id}`;
+      await wait(50);
+      await before();
+      named = id;
+      await wait(50);
+      env.state.time = 0;
+      env.state.ready = 0;
+      env.video.dispatchEvent(new env.win.Event('emptied'));
+      await wait(100);
+      env.state.seeks.length = 0;
+      env.state.ready = 4;
+      for (const type of ['loadedmetadata', 'playing']) env.video.dispatchEvent(new env.win.Event(type));
+      await wait(100);
+    };
+    await open(OTHER_ID);
+    let during = '';
+    const toasts = env.toasts();
+    await env.playTo(at);
+    env.state.seeks.length = 0;
+    await open(VIDEO_ID, async () => {
+      await env.playTo(at + 0.2);
+      env.video.dispatchEvent(new env.win.Event('playing'));
+      await wait(40);
+      during = `${env.state.seeks.join()}|${env.state.muted}|${env.toasts() === toasts ? '' : env.toasts()}`;
+    });
+    t(n(`opened again, ${what}: nothing is done to the video before`), during === '|false|' && env.sb().videoID === VIDEO_ID, during);
+    for (const time of [20.5, 99.9, 100.2, 100.4]) if (time > env.state.time) await env.playTo(time);
+    const muted = what === 'a muted part';
+    t(n('...and it comes in its own'), env.state.seeks.join() === wanted && env.state.muted === muted, `${env.state.seeks.join()} ${env.state.muted}`);
+  }
+  {
+    // A player that goes on naming another video than the address does holds nothing up for good.
+    const env = await boot({}, [seg('sponsor', 100, 130), seg('selfpromo', 200, 230)], { author: 'X', videoId: 'elsewhere01' });
+    await env.playTo(100.2);
+    const early = env.state.seeks.join();
+    await wait(10000);
+    await env.playTo(199.9);
+    await env.playTo(200.2);
+    t(n('a player that names another video than the address: its parts are skipped after 10 s'), early === '' && env.state.seeks.join() === '230', `${early} ${env.state.seeks.join()}`);
+  }
+
   // ---- Another video ----
   {
     const env = await boot({ enableMutedSegments: true, sbShowTimeWithSkips: true },

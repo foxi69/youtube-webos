@@ -262,7 +262,7 @@ function createSpeedController({
   let stopPositionWatch = null;
   // The video the position watch is on (stopPositionWatch.running() says if it still is).
   let watchedVideoId = null;
-  // The subtitles to put back after a reload: { videoId, captions, landed, keyAt }.
+  // The subtitles to put back after a reload: { videoId, captions, landed }.
   // Kept until the reload plays, so a second speed change meanwhile does not
   // read the subtitles YouTube put on the half-loaded video; dropped when its
   // position check ends without the video having played.
@@ -608,13 +608,7 @@ function createSpeedController({
     at = placeOf(videoId, at);
     // Read before the quality range below, which can reload the <video> too.
     const reused = !!keptCaptions && !keptCaptions.landed && keptCaptions.videoId === videoId && !captionsPicked();
-    if (reused) {
-      // The keys pressed since the first reload include this speed change:
-      // only a key after this reload is the viewer's own choice of subtitles.
-      keptCaptions.keyAt = userKeyAt();
-    } else {
-      keptCaptions = { videoId, captions: captionsToKeep(player, videoId), landed: false, keyAt: userKeyAt() };
-    }
+    if (!reused) keptCaptions = { videoId, captions: captionsToKeep(player, videoId), landed: false };
     qualityPickVideoId = viewerPick() ? videoId : null;
     // The audio sink is gone already: a player that fails on the quality still
     // gets the reload below, or the video would go on without sound.
@@ -685,10 +679,8 @@ function createSpeedController({
     stopCaptions();
     // A reload of this video that has not played yet keeps its snapshot: the
     // player may show a subtitle track of its own until it does (applyReload).
-    if (keptCaptions && !keptCaptions.landed && keptCaptions.videoId === videoId && !captionsPicked()) {
-      keptCaptions.keyAt = userKeyAt();
-    } else {
-      keptCaptions = { videoId, captions: captionsToKeep(player, videoId), landed: false, keyAt: userKeyAt() };
+    if (!keptCaptions || keptCaptions.landed || keptCaptions.videoId !== videoId || captionsPicked()) {
+      keptCaptions = { videoId, captions: captionsToKeep(player, videoId), landed: false };
     }
     // The audio sink is gone already: a player that fails on the quality
     // still gets the reload, or the video would go on without sound.
@@ -729,7 +721,7 @@ function createSpeedController({
       let capped = false;
       try { capped = setCap(); } catch { /* the video plays on at the quality it has */ }
       kept.landed = true;
-      stopCaptions = keepCaptions(win, player, kept.captions, userKeyAt, kept);
+      stopCaptions = keepCaptions(win, player, kept.captions, videoId);
       return capped;
     };
     watchedVideoId = videoId;

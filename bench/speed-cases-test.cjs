@@ -627,7 +627,13 @@ run(async () => {
     ['a video opened a second ago, off with the Subtitles button, Speed 1.5x', { opens: true, puts: 'hu', keys: ['plays', 'Subtitles', 49] }, 'off'],
     ["on in YouTube's menu, then another video, still opening, Speed 1.5x", { from: 'off', keys: ['menu: hu', 'another', 49] }, 'en'],
     // Another button is no change of them.
-    ['Speed 1.5x, played for a second without the module, Fast forward, Speed 2x', { keys: [49, 'plays', 'Fast forward', 50], puts: 'no module' }, 'hu']
+    ['Speed 1.5x, played for a second without the module, Fast forward, Speed 2x', { keys: [49, 'plays', 'Fast forward', 50], puts: 'no module' }, 'hu'],
+    ['Speed 1.5x, Fast forward before it plays', { keys: [49, 'Fast forward'] }, 'hu'],
+    ['subtitles off, Speed 1.5x, Fast forward before it plays', { from: 'off', keys: [49, 'Fast forward'] }, 'off'],
+    ['a higher Best quality, Fast forward before it plays', { keys: [49, 'plays', 'raise', 'Fast forward'] }, 'hu'],
+    ['Sound only, Fast forward before it plays', { keys: [55, 'Fast forward'] }, 'hu'],
+    ["off in YouTube's menu, then Sound only", { keys: ['menu: off', 55] }, 'off'],
+    ["Sound only, off in YouTube's menu before it plays", { keys: [55, 'there', 'menu: off'] }, 'off']
   ]) {
     const { win, p, log, frames, pickSubtitles } = boot({
       shortcut_key_1: 'speed_1_5', shortcut_key_2: 'speed_2', shortcut_key_7: 'audio_only', audioOnlyStream: true,

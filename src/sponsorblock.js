@@ -4,7 +4,7 @@ import { showNotification } from './notifications.js';
 import { setMarkedParts } from './sponsorblock-parts.js';
 import sponsorBlockLabels, { isFullVideoSegment, shorterThan } from './sponsorblock-labels.js';
 import { isLegacyWebOS } from './webos-utils.js';
-import { getVideo, isWatchAddress, openVideoId, rendererChapterStarts, videoIdOf } from './utils.js';
+import { getVideo, isWatchAddress, openVideoId, playerVideoId, rendererChapterStarts, videoIdOf } from './utils.js';
 import { currentChannelName, isChannelWhitelisted } from './sponsorblock-extras.js';
 import { fetchJsonWithTimeout } from './fetch-timeout.js';
 import { showSkipButton, skipKeyName } from './sponsorblock-skip-button.js';
@@ -51,6 +51,8 @@ const CHAIN_SKIP_CONSTANTS = {
 const MIN_JUMP_S = 0.5;
 // How much further on a skip is made the second time (tryJump), in seconds.
 const RETRY_NUDGE_S = 0.02;
+// How long a player that names another video than the one opened is waited for (hasItsVideo).
+const OTHER_VIDEO_MS = 10000;
 
 // By the API's names: the settings' 'musicofftopic' is 'music_offtopic' there,
 // and normalizeSegments() maps the answer back. exclusive_access has no mode
@@ -238,6 +240,8 @@ class SponsorBlockHandler {
     this.jumps = null;
     this.jumpLanding = false;
     this.jumpPresses = 0;
+    this.madeAt = Date.now();
+    this.itsVideo = false;
     // The video has played to its end, and not from its start again yet (_playedAgain).
     this.hasEnded = false;
     this._highlightGuard = null;
@@ -675,7 +679,7 @@ class SponsorBlockHandler {
 
   checkMutedSegment() {
     const video = this.video;
-    if (!video || this.isDestroyed) return;
+    if (!video || this.isDestroyed || !this.hasItsVideo()) return;
     if (!this.muteSegments || this.muteSegments.length === 0) {
       this.leaveMutedSegment();
       return;
@@ -906,6 +910,19 @@ class SponsorBlockHandler {
   }
 
   /**
+   * Whether the <video> has the video these segments are of. On opening one, the
+   * player has the one before for a moment longer, or the preview of a tile.
+   * A player that names none has it, and one that goes on naming another as well.
+   */
+  hasItsVideo() {
+    if (this.itsVideo) return true;
+    const playing = playerVideoId();
+    if (playing && playing !== this.videoID && Date.now() - this.madeAt < OTHER_VIDEO_MS) return false;
+    if (playing) this.itsVideo = true;
+    return true;
+  }
+
+  /**
    * Whether an automatic skip from `from` to `to` is to be made, counted as one more try.
    * A decoder starts at a key frame, so a TV can come out of a jump seconds before its
    * place, in the segment again. Such a skip is made once more, where that still saves a
@@ -916,8 +933,13 @@ class SponsorBlockHandler {
   tryJump(from, to) {
     if (!this.jumps) this.jumps = [];
     let jump = this.jumps.find((made) => Math.abs(made.to - to) < 0.5);
-    if (!jump) this.jumps.push(jump = { from, to, tries: 0 });
+    if (!jump) this.jumps.push(jump = { from, to, tries: 0, skip: null });
     else if (jump.tries > 1 || to - from < 1) return 0;
+    // Made once more, it can be taken back as before.
+    if (jump.skip) {
+      jump.skip.landed = false;
+      this.lastAutoSkip = jump.skip;
+    }
     this.jumpLanding = true;
     this.jumpPresses = viewerPresses();
     return ++jump.tries;
@@ -927,6 +949,7 @@ class SponsorBlockHandler {
   startOver() {
     this.hasEnded = false;
     this.jumps = null;
+    this.clearUndone();
     // The seek to the start takes the place of a skip to the end: its 'seeked' is not that skip's own.
     this.isSkipping = false;
     if (this.skippedSegmentIndices) this.skippedSegmentIndices.clear();
@@ -940,7 +963,7 @@ class SponsorBlockHandler {
   executeChainSkip(video) {
     if (!video || this.hasPerformedChainSkip || this.isDestroyed) return false;
 
-    if (video.readyState === 0) {
+    if (video.readyState === 0 || !this.hasItsVideo()) {
       if (this.boundChainSkipRetry && this.chainSkipVideo) {
         this.chainSkipVideo.removeEventListener('loadedmetadata', this.boundChainSkipRetry);
       }
@@ -1101,6 +1124,8 @@ class SponsorBlockHandler {
     if (!(saved > 0)) return;
     // The profile whose totals the skip went to (null: none loaded yet).
     this.lastAutoSkip = { from, to, keys: indices.map(i => this.segmentKey(i)), at: Date.now(), profile: configActiveProfile() };
+    const jump = this.jumps && this.jumps[this.jumps.length - 1];
+    if (jump && jump.to === to) jump.skip = this.lastAutoSkip;
     try {
       configWrite('sbTimeSaved', (Number(configRead('sbTimeSaved')) || 0) + saved);
       configWrite('sbSkipCount', (Number(configRead('sbSkipCount')) || 0) + 1);
@@ -2056,7 +2081,7 @@ class SponsorBlockHandler {
       this.toggleTimeListener(false);
       return;
     }
-    if (this.isDestroyed || !this.video || this.video.seeking || this.video.readyState === 0) return;
+    if (this.isDestroyed || !this.video || this.video.seeking || this.video.readyState === 0 || !this.hasItsVideo()) return;
 
     const currentTime = this.video.currentTime;
 
@@ -2312,7 +2337,7 @@ class SponsorBlockHandler {
    * 'playing', as a TV can lose the 'seeked'.
    */
   _jumpIfPending() {
-    if (!this.highlightPending || !hasMedia(this.video) || this.video.seeking) return;
+    if (!this.highlightPending || !hasMedia(this.video) || this.video.seeking || !this.hasItsVideo()) return;
     this.highlightPending = false;
     // Switched away from Auto Skip to Start while it waited: no jump.
     if (configGetAll().sbMode_highlight === 'auto_skip') this.autoJumpToHighlight();

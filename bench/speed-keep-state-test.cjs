@@ -2,7 +2,7 @@
  * Behaviour test for what a speed change keeps across its reload
  * (src/speed/player-state.js), with a fake player and timers: the subtitles
  * in use before it (off stays off, a track stays on), until the viewer
- * presses a key; and the quality the viewer picked in YouTube's menu.
+ * picks others; and the quality the viewer picked in YouTube's menu.
  *
  * Usage: node bench/speed-keep-state-test.cjs
  */
@@ -59,14 +59,14 @@ function storage(data, expiration = Date.now() + 1e9, creation = WRITTEN) {
 }
 
 runTest(() => Promise.all([import(source('speed/player-state.js')), import(source('translated-tracks.js'))]).then(([
-  { readCaptions, keepCaptions, readQualityRecord }, { noteTranslation }
+  { readCaptions, keepCaptions, noteCaptionsPicked, noteReload, readQualityRecord }, { noteTranslation }
 ]) => {
   {
     // Turned off by hand, then the reload turns the default track back on.
     const s = setup({});
     const saved = readCaptions(s.player);
     s.player.track = EN;
-    keepCaptions(s.win, s.player, saved, () => 0, { videoId: 'abcdefghijk', keyAt: 0 });
+    keepCaptions(s.win, s.player, saved, 'abcdefghijk');
     t('subtitles turned off stay off after the reload', readCaptions(s.player).languageCode === undefined,
       JSON.stringify(s.player.track));
     // The captions module settles and turns them on once more.
@@ -80,7 +80,7 @@ runTest(() => Promise.all([import(source('speed/player-state.js')), import(sourc
     const s = setup(EN);
     const saved = readCaptions(s.player);
     s.player.track = {};
-    keepCaptions(s.win, s.player, saved, () => 0, { videoId: 'abcdefghijk', keyAt: 0 });
+    keepCaptions(s.win, s.player, saved, 'abcdefghijk');
     t('subtitles that were on come back with the same track', s.player.track === EN, JSON.stringify(s.player.track));
   }
   {
@@ -88,23 +88,25 @@ runTest(() => Promise.all([import(source('speed/player-state.js')), import(sourc
     const s = setup(EN);
     const saved = readCaptions(s.player);
     s.player.track = EN_AUTO;
-    keepCaptions(s.win, s.player, saved, () => 0, { videoId: 'abcdefghijk', keyAt: 0 });
+    keepCaptions(s.win, s.player, saved, 'abcdefghijk');
     t('the auto-generated track is not taken for the chosen one', s.player.track === EN, JSON.stringify(s.player.track));
   }
   {
     // Already right: nothing is set.
     const s = setup({});
-    keepCaptions(s.win, s.player, readCaptions(s.player), () => 0, { videoId: 'abcdefghijk', keyAt: 0 });
+    keepCaptions(s.win, s.player, readCaptions(s.player), 'abcdefghijk');
     s.run();
     t('nothing is set when the subtitles are already right', s.player.sets.length === 0, s.player.sets.length);
   }
   {
     // The viewer turns them on by hand after the reload.
     const s = setup({});
-    keepCaptions(s.win, s.player, readCaptions(s.player), () => 1, { videoId: 'abcdefghijk', keyAt: 0 });
+    keepCaptions(s.win, s.player, readCaptions(s.player), 'abcdefghijk');
+    noteCaptionsPicked();
     s.player.track = EN;
     s.run();
-    t('a key pressed after the reload leaves the viewer\'s change alone', s.player.track === EN, JSON.stringify(s.player.track));
+    noteReload('abcdefghijk', 0, null);
+    t('subtitles picked after the reload: it leaves the viewer\'s change alone', s.player.track === EN, JSON.stringify(s.player.track));
   }
   {
     // Unreadable before the reload: on or off cannot be told, so nothing is forced.
@@ -113,7 +115,7 @@ runTest(() => Promise.all([import(source('speed/player-state.js')), import(sourc
     s.player.getOption = () => { throw new Error('captions module not ready'); };
     const saved = readCaptions(s.player);
     s.player.getOption = getOption;
-    keepCaptions(s.win, s.player, saved, () => 0, { videoId: 'abcdefghijk', keyAt: 0 });
+    keepCaptions(s.win, s.player, saved, 'abcdefghijk');
     s.run();
     t('unreadable subtitles before the reload are left to the player', saved === null && s.player.sets.length === 0 &&
       s.player.track === EN, JSON.stringify({ saved, sets: s.player.sets }));
@@ -124,19 +126,21 @@ runTest(() => Promise.all([import(source('speed/player-state.js')), import(sourc
     const s = setup(EN);
     const saved = readCaptions(s.player);
     s.player.getOption = () => { throw new Error('captions module not loaded'); };
-    keepCaptions(s.win, s.player, saved, () => 0, { videoId: 'abcdefghijk', keyAt: 0 });
+    keepCaptions(s.win, s.player, saved, 'abcdefghijk');
     t('subtitles that were on are turned on while the module still loads', s.player.sets[0] === EN,
       JSON.stringify(s.player.sets));
   }
   {
     const s = setup(EN);
-    keepCaptions(s.win, s.player, {}, () => 2, { videoId: 'abcdefghijk', keyAt: 1 });
+    noteCaptionsPicked();
+    keepCaptions(s.win, s.player, {}, 'abcdefghijk');
     s.run();
-    t('input during buffering prevents even the first restoration', s.player.track === EN && s.player.sets.length === 0);
+    noteReload('abcdefghijk', 0, null);
+    t('subtitles picked during buffering prevent even the first restoration', s.player.track === EN && s.player.sets.length === 0);
   }
   {
     const s = setup({});
-    keepCaptions(s.win, s.player, {}, () => 0, { videoId: 'abcdefghijk', keyAt: 0 });
+    keepCaptions(s.win, s.player, {}, 'abcdefghijk');
     s.player.videoId = 'nextvideo01';
     s.player.track = EN;
     s.run();
@@ -144,7 +148,7 @@ runTest(() => Promise.all([import(source('speed/player-state.js')), import(sourc
   }
   {
     const s = setup(EN);
-    const stop = keepCaptions(s.win, s.player, EN, () => 0, { videoId: 'abcdefghijk', keyAt: 0 });
+    const stop = keepCaptions(s.win, s.player, EN, 'abcdefghijk');
     stop();
     const cancelled = s.timers.every((timer) => timer.cancelled);
     s.player.track = {};
@@ -159,7 +163,7 @@ runTest(() => Promise.all([import(source('speed/player-state.js')), import(sourc
     console.warn = (...args) => warnings.push(args);
     try {
       s.player.setOption = () => { throw new Error('captions unavailable'); };
-      keepCaptions(s.win, s.player, EN, () => 0, { videoId: 'abcdefghijk', keyAt: 0 });
+      keepCaptions(s.win, s.player, EN, 'abcdefghijk');
       t('transient caption errors are silent while restoration can retry', warnings.length === 0);
       s.run();
       t('a failed caption restoration warns once after the last attempt', warnings.length === 1);
@@ -168,7 +172,7 @@ runTest(() => Promise.all([import(source('speed/player-state.js')), import(sourc
   {
     const s = setup(EN);
     s.player.videoId = null;
-    keepCaptions(s.win, s.player, {}, () => 0, { videoId: 'abcdefghijk', keyAt: 0 });
+    keepCaptions(s.win, s.player, {}, 'abcdefghijk');
     s.run();
     t('an unknown video id never receives the previous video subtitles', s.player.track === EN && s.player.sets.length === 0);
   }
@@ -180,7 +184,7 @@ runTest(() => Promise.all([import(source('speed/player-state.js')), import(sourc
     try {
       const setOption = s.player.setOption;
       s.player.setOption = () => { throw new Error('still loading'); };
-      keepCaptions(s.win, s.player, EN, () => 0, { videoId: 'abcdefghijk', keyAt: 0 });
+      keepCaptions(s.win, s.player, EN, 'abcdefghijk');
       s.player.setOption = setOption;
       s.run();
       t('a transient caption failure that recovers does not warn', s.player.track === EN && warnings.length === 0);
@@ -198,7 +202,7 @@ runTest(() => Promise.all([import(source('speed/player-state.js')), import(sourc
         const saved = readCaptions(s.player);
         s.player.track = original;
         then(s);
-        keepCaptions(s.win, s.player, saved, () => 0, { videoId: 'abcdefghijk', keyAt: 0 });
+        keepCaptions(s.win, s.player, saved, 'abcdefghijk');
         s.run();
       } finally { console.warn = warn; }
       return `${s.player.sets.map((x) => x.vss_id + (x.translationLanguage ? ' translated' : ''))} | ${warnings.length}`;

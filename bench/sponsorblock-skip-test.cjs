@@ -477,6 +477,22 @@ run(async () => {
     t(n('one jump over two parts that comes out in the second: made once more, said once'), jumps(env) === '63,63.02' &&
       said(env) === 1 && env.toasts().includes('Skipped sponsored and intro segment'), `${jumps(env)} | ${env.toasts()}`);
   }
+  // Blue takes back a skip that was made twice as well, to where the first one began.
+  for (const [short, seeks] of [[0, '60'], [1.5, '60,60.02'], [3, '60,60.02'], [5, '60,60.02']]) {
+    let late = short;
+    const env = await boot({ sbMode_highlight: 'ask' }, [seg('sponsor', 30, 60), seg('poi_highlight', 400, 400, 'poi')],
+      { land: (to) => { const at = to - late; late = 0; return at; } });
+    await env.playTo(10);
+    await env.playTo(30.2);
+    await playOn(env, 61);
+    const made = jumps(env);
+    trustedKey(env.win, 406);
+    trustedKey(env.win, 406, env.doc.body, 'keyup');
+    await wait(40);
+    const total = await counted(env);
+    t(n(`Blue after a jump that came out ${short} s early${short ? ' and was made again' : ' (control)'}: the skip is taken back`), made === seeks && jumps(env) === seeks + ',30.2' &&
+      /Skip undone/.test(env.toasts()) && total === '0 skips, 0 s', `${jumps(env)} | ${env.toasts()} | ${total}`);
+  }
   {
     const env = await boot({}, [seg('intro', 0, 3)], { land: keyframe });
     await playOn(env, 6);
@@ -769,6 +785,24 @@ run(async () => {
     for (let i = 0; i < 2; i++) for (const at of [10, 30.2, 62, 300, 580.2]) await env.playTo(at);
     const round = `60,${modern ? 600 : 599.75},0`;
     t(n('repeat, no part at the start: skipped in both rounds'), jumps(env) === `${round},${round}`, jumps(env));
+  }
+  {
+    // The outro's skip taken back in the first round: that holds for this round.
+    const env = await boot({ shortcut_key_5: 'repeat_video' }, [seg('sponsor', 30, 60), seg('outro', 580, 600)], { author: 'Some Channel' });
+    env.player.getVideoData = () => ({ video_id: VIDEO_ID, author: 'Some Channel', isLive: false });
+    for (const at of [10, 30.2, 62, 300, 580.2]) await env.playTo(at);
+    trustedKey(env.win, 406);
+    trustedKey(env.win, 406, env.doc.body, 'keyup');
+    await wait(40);
+    trustedKey(env.win, 53, env.doc.body, 'keydown');
+    await wait(40);
+    const end = modern ? 600 : 599.75;
+    const undone = jumps(env);
+    for (const at of [585, 599.9]) await env.playTo(at);
+    await wait(150);
+    t(n('repeat, the outro\'s skip taken back: it plays, then the video starts over'), undone === `60,${end},580.2` && jumps(env) === `${undone},0`, jumps(env));
+    for (const at of [10, 30.2, 62, 300, 580.2]) await env.playTo(at);
+    t(n('...and in the next round it is skipped'), jumps(env) === `${undone},0,60,${end},0`, jumps(env));
   }
   // ---- Stop after this video: an outro up to the end is skipped to where the video plays on to the stop, in one jump ----
   for (const on of [true, false]) {

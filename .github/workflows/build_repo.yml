@@ -9,6 +9,11 @@ on:
 # Read-only by default; only update-repo, which runs no npm code, can write.
 permissions:
   contents: read
+# One run at a time: the next one waits, and then takes the hash of the package
+# this one has put in the release.
+concurrency:
+  group: update-homebrew-repo
+  cancel-in-progress: false
 jobs:
   # A draft and a pre-release show their commit in the settings (App) and in
   # the notes, to tell their builds apart. A full release does not: publishing
@@ -147,7 +152,11 @@ jobs:
               ipk_url = asset['browser_download_url']
               # GitHub's own hash of the upload: the download address can still
               # serve the package this run has just replaced.
-              sha256_hash = asset['digest'].split(':', 1)[1]
+              digest = asset.get('digest') or ''
+              if not digest.startswith('sha256:'):
+                  print("::error::GitHub has no SHA-256 for the package yet: run this workflow again")
+                  sys.exit(1)
+              sha256_hash = digest.split(':', 1)[1]
               print(f"SHA256: {sha256_hash}")
               
               # Default values
