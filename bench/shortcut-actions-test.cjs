@@ -2298,7 +2298,7 @@ run(async () => {
     // Its length is known to YouTube's player alone.
     player.getDuration = () => 600;
     for (const [name, place, stream, asks, says] of [
-      ['12 s before the end: to 5 s before it', 588, false, '593,595', 'Skipped +15s · 9:55'],
+      ['12 s before the end: to 5 s before it', 588, false, '593,595', 'Skipped +7s · 9:55'],
       ['from the last seconds: past the end', 596, false, '601,611', 'Skipped +15s · 10:11'],
       ['a live stream: no limit', 588, true, '593,603', 'Skipped +15s']
     ]) {

@@ -762,9 +762,9 @@ run(async () => {
     win.close();
   }
   for (const [name, start, live, said, to] of [
-    ['12 s before the end', 588, false, '0:593,0:595,0:595', 595],
-    ['from the last seconds', 596, false, '0:601,0:606,0:611', 611],
-    ['a live stream', 588, true, '0:593,0:598,0:603', 603]
+    ['12 s before the end', 588, false, '+5s 593,+7s 595,+7s 595', 595],
+    ['from the last seconds', 596, false, '+5s 601,+10s 606,+15s 611', 611],
+    ['a live stream', 588, true, '+5s 593,+10s 598,+15s 603', 603]
   ]) {
     // The <video> has no length while it loads: YouTube's player has.
     const { win, p, log, frames, toasts } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_8: 'seek_15_fwd' });
@@ -780,7 +780,7 @@ run(async () => {
       trustedKey(win, key, win.document.body, 'keyup');
       frames.pump(); frames.pump();
       await wait(300);
-      if (key === 56) places.push((toasts().filter((text) => /^Skipped/.test(text)).pop() || '').replace(/^.* (\d+):(\d+)$/, (all, min, s) => '0:' + (min * 60 + +s)));
+      if (key === 56) places.push((toasts().filter((text) => /^Skipped/.test(text)).pop() || '').replace(/^Skipped (\S+) · (\d+):(\d+)$/, (all, by, min, s) => by + ' ' + (min * 60 + +s)));
       else p.live = live;
     }
     t(`Fast forward three times while the video loads again for a speed, ${name}: ${to === 595 ? 'to 5 s before the end' : 'with no limit'}`,

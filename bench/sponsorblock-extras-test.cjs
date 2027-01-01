@@ -176,18 +176,22 @@ run(async () => {
       JSON.stringify(stored(env.win).sbWhitelistChannels) === '["List Channel"]', JSON.stringify(stored(env.win).sbWhitelistChannels));
   }
   {
-    // It can begin with the video that was open before.
+    // It can begin with the video that was open before, and take long to load.
     const clock = {};
     const env = await boot({ shortcut_key_8: 'sb_whitelist_channel' }, [seg('sponsor', 30, 60)], { clock });
+    const says = (state) => env.win.dispatchEvent(new env.win.CustomEvent('yt-player-state-change', { detail: { state, videoId: VIDEO_ID } }));
     env.win.location.hash = '#/watch?list=PL0123456789A';
     await wait(50);
-    clock.now += 9000;
+    clock.now += 60000;
+    says(3);
     await press(env.win, 56);
     const early = JSON.stringify(stored(env.win).sbWhitelistChannels || []);
+    t(n('...a minute later too, as long as the playlist has not played'), early === '[]' && /not known yet/.test(env.toasts()), `${early} ${env.toasts()}`);
+    says(1);
     clock.now += 1000;
     await press(env.win, 56);
-    t(n('...or after ten seconds with the same video: the playlist began with it'),
-      early === '[]' && JSON.stringify(stored(env.win).sbWhitelistChannels) === '["Some Channel"]', `${early} ${JSON.stringify(stored(env.win).sbWhitelistChannels)}`);
+    t(n('...and once it plays with the same video: the playlist began with it'),
+      JSON.stringify(stored(env.win).sbWhitelistChannels) === '["Some Channel"]', JSON.stringify(stored(env.win).sbWhitelistChannels));
   }
   {
     // webOS 25: the player has no author, the title tray names the channel.
