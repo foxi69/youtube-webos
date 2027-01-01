@@ -11,6 +11,7 @@
 import { waitForChildAdd, sendKey, SELECTORS, REMOTE_KEYS, isWatchPage, isShortsPage, getVideo } from './utils';
 import { lunaCall } from './webos-utils.js';
 import { configRead } from './config.js';
+import { isSearchOverVideo } from './search-over-video.js';
 
 // Set to true when debugging the keep-alive / player-sizing logic.
 const DEBUG = false;
@@ -261,7 +262,8 @@ async function bindWatchVideo() {
 }
 
 const updateState = async () => {
-  const isWatch = isWatchPage();
+  // The video plays on behind the search: its page's guards go on.
+  const isWatch = isWatchPage() || isSearchOverVideo();
   const isShorts = isShortsPage();
 
   const newPageType = isWatch ? 'WATCH' : (isShorts ? 'SHORTS' : 'OTHER');

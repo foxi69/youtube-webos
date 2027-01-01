@@ -422,4 +422,44 @@ run(async () => {
     })).contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.gridRenderer.items;
     t('browse grid: ad and Shorts tile removed', grid.length === 1, 'got ' + grid.length + ' items');
   }
+
+  // The Library: its tabs carry a bare grid too, the first one in the page's
+  // own answer, one opened later in a continuation.
+  {
+    const surface = () => ({
+      content: {
+        gridRenderer: {
+          items: [
+            { tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT', contentId: 'stays' } },
+            { tileRenderer: { style: 'TILE_STYLE_YTLR_SHORTS', contentId: 'short' } },
+            { adSlotRenderer: {} }
+          ]
+        }
+      }
+    });
+    const left = (from) => from.content.gridRenderer.items.map((item) => item.tileRenderer?.contentId).join();
+    const tabs = P(nativeStringify({
+      responseContext: { _pad: pad },
+      contents: {
+        tvBrowseRenderer: {
+          content: {
+            tvSecondaryNavRenderer: {
+              sections: [{
+                tvSecondaryNavSectionRenderer: {
+                  tabs: [{ tabRenderer: { content: { tvSurfaceContentRenderer: surface() } } }]
+                }
+              }]
+            }
+          }
+        }
+      }
+    })).contents.tvBrowseRenderer.content.tvSecondaryNavRenderer.sections[0].tvSecondaryNavSectionRenderer.tabs;
+    t('grid in a tab: ad and Shorts tile removed', left(tabs[0].tabRenderer.content.tvSurfaceContentRenderer) === 'stays',
+      left(tabs[0].tabRenderer.content.tvSurfaceContentRenderer));
+    const later = P(nativeStringify({
+      responseContext: { _pad: pad },
+      continuationContents: { tvSurfaceContentContinuation: surface() }
+    })).continuationContents.tvSurfaceContentContinuation;
+    t('grid in a tab opened later: ad and Shorts tile removed', left(later) === 'stays', left(later));
+  }
 });

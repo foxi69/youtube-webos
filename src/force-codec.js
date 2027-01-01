@@ -44,10 +44,10 @@ import { showNotification } from './notifications.js';
  *     hardware, so that selection will usually be refused here with a message
  *     rather than producing a black screen.
  *
- * TAKES EFFECT ON RELOAD
- *   The player probes codecs once, at startup, and caches the answer. Changing
- *   this setting mid-session therefore does nothing until the app is reloaded,
- *   so the change handler says so rather than letting the setting look broken.
+ * TAKES EFFECT FROM THE NEXT VIDEO
+ *   The video playing keeps its codec. The third lever reads the offer of every
+ *   video, so the next one has the new choice with no reload (webOS 26,
+ *   2026-12-22), and the change handler says so.
  */
 
 const DEBUG = false;
@@ -324,7 +324,7 @@ function installHooks() {
  *
  * @param {boolean} interactive true when the user just changed it, which is the
  *   only time there is a DOM to put a notification in and the only time a
- *   "reload to apply" message is worth showing.
+ *   message about it is worth showing.
  */
 function applyMode(interactive) {
   let wanted = configRead('forceVideoCodec');
@@ -335,7 +335,7 @@ function applyMode(interactive) {
   if (wanted === 'auto') {
     mode = 'auto';
     unsatisfiable = false;
-    if (interactive) showNotification('Video codec: Auto — reload to apply');
+    if (interactive) showNotification('Video codec: Auto, from the next video');
     return;
   }
 
@@ -357,7 +357,7 @@ function applyMode(interactive) {
 
   if (interactive) {
     const label = mode === 'no_av1' ? 'Avoid AV1' : mode.toUpperCase();
-    showNotification(`Video codec: ${label} — reload to apply`);
+    showNotification(`Video codec: ${label}, from the next video`);
   }
 }
 

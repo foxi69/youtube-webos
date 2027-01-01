@@ -7,14 +7,16 @@ import './perf_mon.js';
 // otherwise sent as "[object Object]".
 import './polyfills.js';
 import 'whatwg-fetch';
+import './app-exit.js';
 // Before YouTube reads its player data (see the module).
 import './clear-player-data.js';
 // Early: YouTube's caption style record is renewed before the player reads it.
 import './caption-style.js';
 import './subtitle-look.js';
 import './video-zoom.js';
-// Before adblock.js, see the module.
+// Before adblock.js, see the modules.
 import './preview-history.js';
+import './subtitle-refused.js';
 import './playback-speed.js';
 import './adblock.js';
 import './player-animation.js';
@@ -27,7 +29,7 @@ import './scroll-titles.js';
 
 import { SELECTORS } from './utils';
 import { handleLaunch, extractLaunchParams } from './launch.js';
-import { attemptActiveBypass, resetActiveBypass } from './auto-login.js';
+import { attemptActiveBypass, resetActiveBypass, askOnNextPage } from './auto-login.js';
 import { getWebOSVersion, isWebOS25, simulatorMode } from './webos-utils.js';
 import { initBlockWebOSCast } from './block-webos-cast';
 import './app_api/index';
@@ -83,7 +85,10 @@ document.addEventListener(
     // A plain relaunch (the app icon, `ares-launch`) brings only
     // displayAffinity: the app stays where it is instead of reloading Home.
     const detail = evt.detail;
-    if (detail && typeof detail === 'object' && (detail.target || detail.contentTarget)) handleLaunch(detail);
+    if (detail && typeof detail === 'object' && (detail.target || detail.contentTarget)) {
+      askOnNextPage();
+      handleLaunch(detail);
+    }
   },
   true
 );

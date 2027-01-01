@@ -15,10 +15,11 @@ import { uiLang } from './utils.js';
 // Our own emoji sentinels (adblock.js) and the other invisible marks a title
 // can carry; they must not stop a keyword or a channel name from matching.
 const INVISIBLE_RE = /[\u200B\u200C\u2060\uFEFF]/g;
-const DURATION_RE = /^\d{1,2}(?::\d{2}){1,2}$/;
+// "2.30" in Danish, Finnish, Indonesian and Sinhala.
+const DURATION_RE = /^\d{1,2}(?:[:.]\d{2}){1,2}$/;
 
 /** The text of simpleText, runs, a view model's content, or a plain string. */
-function textOf(value) {
+export function textOf(value) {
   if (!value) return null;
   let text = null;
   if (typeof value === 'string') text = value;
@@ -75,7 +76,7 @@ export function itemChannel(item) {
 
 function parseDuration(text) {
   if (!text || !DURATION_RE.test(text)) return null;
-  const parts = text.split(':');
+  const parts = text.split(/[:.]/);
   let seconds = 0;
   for (let i = 0; i < parts.length; i++) seconds = seconds * 60 + Number(parts[i]);
   return seconds;
@@ -143,49 +144,52 @@ export function itemWatchedPercent(item) {
   return video ? resumePercent(video.thumbnailOverlays) : 0;
 }
 
+/** An hour in days: the search's Last hour needs them told apart. */
+const HOUR = 1 / 24;
+
 /**
  * How old a video is, from the "2 years ago" its tile shows, where
  * intlAgePatterns() below has no answer (an engine without
  * Intl.RelativeTimeFormat, or the web's wording): [pattern, [[unit stem, days], ...]]. The first group
  * is the number, the second the unit; a unit is matched by the first stem it
  * starts with, so longer stems come before the shorter ones they begin with.
- * Seconds, minutes and hours count as 0 days. (Idea from MickLesk's fork,
- * which reads English and German.)
+ * Seconds and minutes count as 0 days. (Idea from MickLesk's fork, which reads
+ * English and German.)
  */
 const AGE_PATTERNS = [
   [/(\d+)\s*(second|minute|hour|day|week|month|year)s?\s+ago/i,
-    [['second', 0], ['minute', 0], ['hour', 0], ['day', 1], ['week', 7], ['month', 30], ['year', 365]]],
+    [['second', 0], ['minute', 0], ['hour', HOUR], ['day', 1], ['week', 7], ['month', 30], ['year', 365]]],
   [/(\d+)\s*(másodperce|perce|órája|napja|hete|hónapja|éve)/i,
-    [['másodperc', 0], ['perc', 0], ['órá', 0], ['nap', 1], ['het', 7], ['hónap', 30], ['év', 365]]],
+    [['másodperc', 0], ['perc', 0], ['órá', HOUR], ['nap', 1], ['het', 7], ['hónap', 30], ['év', 365]]],
   // The TV app's Hungarian: "2 évvel ezelőtt", "3 héttel ezelőtt".
   [/(\d+)\s*(másodperc|perc|órá|nap|hét|hónap|év)\S*\s+ezelőtt/i,
-    [['másodperc', 0], ['perc', 0], ['órá', 0], ['nap', 1], ['hét', 7], ['hónap', 30], ['év', 365]]],
+    [['másodperc', 0], ['perc', 0], ['órá', HOUR], ['nap', 1], ['hét', 7], ['hónap', 30], ['év', 365]]],
   [/vor\s+(\d+)\s*(Sekunde|Minute|Stunde|Tag|Woche|Monat|Jahr)/i,
-    [['sek', 0], ['min', 0], ['stu', 0], ['tag', 1], ['woc', 7], ['mon', 30], ['jah', 365]]],
+    [['sek', 0], ['min', 0], ['stu', HOUR], ['tag', 1], ['woc', 7], ['mon', 30], ['jah', 365]]],
   [/hace\s+(\d+)\s*(segundo|minuto|hora|d[ií]a|semana|mes|a[ñn]o)/i,
-    [['seg', 0], ['min', 0], ['hor', 0], ['d', 1], ['sem', 7], ['mes', 30], ['a', 365]]],
+    [['seg', 0], ['min', 0], ['hor', HOUR], ['d', 1], ['sem', 7], ['mes', 30], ['a', 365]]],
   [/il y a\s+(\d+)\s*(seconde|minute|heure|jour|semaine|mois|an)/i,
-    [['sec', 0], ['min', 0], ['heu', 0], ['jou', 1], ['sem', 7], ['moi', 30], ['an', 365]]],
+    [['sec', 0], ['min', 0], ['heu', HOUR], ['jou', 1], ['sem', 7], ['moi', 30], ['an', 365]]],
   [/(\d+)\s*(second[oi]|minut[oi]|or[ae]|giorn[oi]|settiman[ae]|mes[ei]|ann[oi])\s+fa/i,
-    [['sec', 0], ['min', 0], ['or', 0], ['gio', 1], ['set', 7], ['mes', 30], ['ann', 365]]],
+    [['sec', 0], ['min', 0], ['or', HOUR], ['gio', 1], ['set', 7], ['mes', 30], ['ann', 365]]],
   [/há\s+(\d+)\s*(segundo|minuto|hora|dia|semana|m[eê]s|ano)/i,
-    [['seg', 0], ['min', 0], ['hor', 0], ['dia', 1], ['sem', 7], ['m', 30], ['ano', 365]]],
+    [['seg', 0], ['min', 0], ['hor', HOUR], ['dia', 1], ['sem', 7], ['m', 30], ['ano', 365]]],
   [/(\d+)\s*(seconde|minu|uur|dag|we+k|maand|jaar)\S*\s+geleden/i,
-    [['sec', 0], ['min', 0], ['uur', 0], ['dag', 1], ['we', 7], ['maa', 30], ['jaa', 365]]],
+    [['sec', 0], ['min', 0], ['uur', HOUR], ['dag', 1], ['we', 7], ['maa', 30], ['jaa', 365]]],
   [/(\d+)\s*(sekund|minut|godzin|dzie|dni|tydzie|tygodni|miesi|rok|lat)\S*\s+temu/i,
-    [['sek', 0], ['min', 0], ['god', 0], ['dzie', 1], ['dni', 1], ['tyd', 7], ['tyg', 7], ['mie', 30], ['rok', 365], ['lat', 365]]],
+    [['sek', 0], ['min', 0], ['god', HOUR], ['dzie', 1], ['dni', 1], ['tyd', 7], ['tyg', 7], ['mie', 30], ['rok', 365], ['lat', 365]]],
   [/(\d+)\s*(секунд|минут|час|дн|день|недел|месяц|год|лет)\S*\s+назад/i,
-    [['сек', 0], ['мин', 0], ['час', 0], ['дн', 1], ['ден', 1], ['нед', 7], ['мес', 30], ['год', 365], ['лет', 365]]],
+    [['сек', 0], ['мин', 0], ['час', HOUR], ['дн', 1], ['ден', 1], ['нед', 7], ['мес', 30], ['год', 365], ['лет', 365]]],
   [/(\d+)\s*(секунд|хвилин|годин|дн|день|тиж|місяц|рік|рок)\S*\s+тому/i,
-    [['сек', 0], ['хви', 0], ['год', 0], ['дн', 1], ['ден', 1], ['тиж', 7], ['міс', 30], ['рік', 365], ['рок', 365]]],
+    [['сек', 0], ['хви', 0], ['год', HOUR], ['дн', 1], ['ден', 1], ['тиж', 7], ['міс', 30], ['рік', 365], ['рок', 365]]],
   [/(\d+)\s*(saniye|dakika|saat|gün|hafta|ay|yıl)\s+önce/i,
-    [['san', 0], ['dak', 0], ['saa', 0], ['gün', 1], ['haf', 7], ['ay', 30], ['yıl', 365]]],
+    [['san', 0], ['dak', 0], ['saa', HOUR], ['gün', 1], ['haf', 7], ['ay', 30], ['yıl', 365]]],
   [/(\d+)\s*(分钟|分鐘|小时|小時|个月|個月|[秒天周週年])前/,
-    [['秒', 0], ['分', 0], ['小', 0], ['天', 1], ['周', 7], ['週', 7], ['个', 30], ['個', 30], ['年', 365]]],
+    [['秒', 0], ['分', 0], ['小', HOUR], ['天', 1], ['周', 7], ['週', 7], ['个', 30], ['個', 30], ['年', 365]]],
   [/(\d+)\s*(時間|週間|か月|ヶ月|[秒分日年])前/,
-    [['秒', 0], ['分', 0], ['時', 0], ['日', 1], ['週', 7], ['か', 30], ['ヶ', 30], ['年', 365]]],
+    [['秒', 0], ['分', 0], ['時', HOUR], ['日', 1], ['週', 7], ['か', 30], ['ヶ', 30], ['年', 365]]],
   [/(\d+)\s*(시간|개월|[초분일주년])\s*전/,
-    [['초', 0], ['분', 0], ['시', 0], ['일', 1], ['주', 7], ['개', 30], ['년', 365]]]
+    [['초', 0], ['분', 0], ['시', HOUR], ['일', 1], ['주', 7], ['개', 30], ['년', 365]]]
 ];
 
 function collectStrings(value, out, depth, skip) {
@@ -222,7 +226,7 @@ function ageTexts(item) {
   return out;
 }
 
-const INTL_UNITS = [['second', 0], ['minute', 0], ['hour', 0], ['day', 1], ['week', 7], ['month', 30], ['year', 365]];
+const INTL_UNITS = [['second', 0], ['minute', 0], ['hour', HOUR], ['day', 1], ['week', 7], ['month', 30], ['year', 365]];
 // Numbers that reach every plural form ("1 год", "2 года", "5 лет", "21 год").
 const INTL_SAMPLES = [1, 2, 3, 5, 11, 21, 22, 25];
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -390,11 +394,11 @@ export function isMixItem(item) {
 }
 
 /**
- * The browse page a response belongs to: the browse_id the response names in
- * its tracking parameters, else the page in the address (`#/browse?c=FE...`).
- * A continuation names no page of its own, so the address is what tells it.
+ * The browse page a response names, in its tracking parameters (its
+ * continuations too, webOS 26, 2026-12-22); '' for one that names none, as a
+ * video's or a search's.
  */
-function browseIdOf(data) {
+export function namedPage(data) {
   const services = data && data.responseContext && data.responseContext.serviceTrackingParams;
   if (Array.isArray(services)) {
     for (let i = 0; i < services.length; i++) {
@@ -405,6 +409,13 @@ function browseIdOf(data) {
       }
     }
   }
+  return '';
+}
+
+/** The browse page a response belongs to: the one it names, else the one in the address (`#/browse?c=FE...`). */
+function browseIdOf(data) {
+  const named = namedPage(data);
+  if (named) return named;
   const match = /[?&]c=([^&]+)/.exec(window.location.hash || '');
   if (!match) return '';
   try {

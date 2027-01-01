@@ -6,7 +6,9 @@ export const SELECTORS = {
   WATCH_PAGE_CLASS: 'WEB_PAGE_TYPE_WATCH',
   SHORTS_PAGE_CLASS: 'WEB_PAGE_TYPE_SHORTS',
   ACCOUNT_SELECTOR: 'WEB_PAGE_TYPE_ACCOUNT_SELECTOR',
-  SEARCH_PAGE_CLASS: 'WEB_PAGE_TYPE_SEARCH'
+  SEARCH_PAGE_CLASS: 'WEB_PAGE_TYPE_SEARCH',
+  // On <html> while the search lies over the video (search-over-video.js).
+  SEARCH_OVER_VIDEO: 'foxtended-search-over-video'
 };
 
 export const REMOTE_KEYS = {
@@ -68,7 +70,11 @@ function updatePageState() {
   _isShortsPage = newShorts;
   _isAccountSelectorPage = newAccountSelector;
   _isSearchPage = newSearch;
+  announcePage();
+}
 
+/** Tells every module what page is open: as it changes, or again when what they kept for it is over. */
+export function announcePage() {
   window.dispatchEvent(new CustomEvent('foxtended-page-update', {
     detail: {
       isWatch: _isWatchPage,
@@ -154,6 +160,28 @@ export function rendererChapters(drawnOnly = false) {
   return out;
 }
 
+/** The id of the video the player has, or null when it cannot say. */
+export function playerVideoId() {
+  try { return document.getElementById(SELECTORS.PLAYER_ID).getVideoData().video_id || null; } catch { return null; }
+}
+
+export const isWatchAddress = (hash) => /^#\/watch\b/.test(hash);
+
+/** The video id in an address of YouTube's (#/watch?v=ID), or null. */
+export function videoIdOf(hash) {
+  const m = /[?&]v=([\w-]{11})/.exec(hash);
+  return m ? m[1] : null;
+}
+
+/**
+ * The id of the video open on the watch page, or null on another page's address.
+ * A playlist's address can name none (#/watch?list=ID, youtube.com/tv,
+ * 2026-12-22): then the player says, for a moment still with the video before.
+ */
+export function openVideoId(hash = location.hash) {
+  return videoIdOf(hash) || (isWatchAddress(hash) ? playerVideoId() : null);
+}
+
 // Cached <video> lookup. Several shortcut handlers re-query
 // document.querySelector('video') per keypress; cache it for the lifetime of
 // a watch/shorts session and invalidate when the page state changes.
@@ -180,36 +208,18 @@ export function debounce(func, wait) {
   };
 }
 
-let cachedGuestMode = null;
-
-export function invalidateGuestModeCache() {
-  cachedGuestMode = null;
-}
-
+/** Whether a guest watches. Read each time: another account can be picked while the app runs. */
 export function isGuestMode() {
-  if (cachedGuestMode !== null) return cachedGuestMode;
-
   try {
     const lastIdentity = window.localStorage.getItem('yt.leanback.default::last-identity-used');
     if (lastIdentity) {
-      const parsed = JSON.parse(lastIdentity);
-      if (parsed?.data?.identityType === 'UNAUTHENTICATED_IDENTITY_TYPE_GUEST') {
-        return (cachedGuestMode = true);
-      }
-      return (cachedGuestMode = false);
+      return JSON.parse(lastIdentity)?.data?.identityType === 'UNAUTHENTICATED_IDENTITY_TYPE_GUEST';
     }
 
     const autoNav = window.localStorage.getItem('yt.leanback.default::AUTONAV_FOR_LIVING_ROOM');
-    if (autoNav) {
-      const parsed = JSON.parse(autoNav);
-      if (parsed?.data?.guest === true) {
-        return (cachedGuestMode = true);
-      }
-    }
-
-    return (cachedGuestMode = false);
+    return !!autoNav && JSON.parse(autoNav)?.data?.guest === true;
   } catch {
-    return (cachedGuestMode = false);
+    return false;
   }
 }
 

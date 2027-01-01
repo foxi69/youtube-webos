@@ -228,9 +228,10 @@ console.log('\nswitching at runtime');
   m.set('vp9');
   eq('becomes active', m.active(), 'vp9');
   eq('av1 now declined', m.isTypeSupported('video/mp4; codecs="av01.0.08M.08"'), false);
-  check('told the user to reload', /reload/i.test(m.notifications.join(' ')), m.notifications.join(' '));
+  eq('says it starts with the next video', m.notifications.pop(), 'Video codec: VP9, from the next video');
   m.set('auto');
   eq('back to inactive', m.active(), null);
+  eq('...from the next video too', m.notifications.pop(), 'Video codec: Auto, from the next video');
   eq('av1 allowed again', m.isTypeSupported('video/mp4; codecs="av01.0.08M.08"'), true);
 }
 

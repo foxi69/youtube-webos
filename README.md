@@ -315,13 +315,13 @@ library, playlists and search alone.
 | **Sharper thumbnails** | Original is the safest, Fast is the sharpest, Smooth is the lightest for the TV. *Off, Original, Fast, Smooth* | Off |
 | **Thumbnail size** | Smaller ones, so more fit in a row. *100% to 60%* webOS 6 and newer | 100% |
 | **Text under them** | Full size keeps the titles as big as at 100%. Needs a smaller Thumbnail size. *With the thumbnail, Full size* webOS 6 and newer | With the thumbnail |
-| **Keep the chosen row's size** | YouTube draws the chosen row bigger on Home. This keeps it like the others. Applies from the next start. | Off |
+| **Keep the chosen row's size** | YouTube draws the chosen row bigger on Home. This keeps it like the others. | Off |
 | **Scroll long titles** | A title that is cut off scrolls after 2 seconds on it. | Off |
 | **Original titles** | Shows titles as the uploader wrote them, not translated into your language. | Off |
 | **Video previews** | What plays when you stop on a video in the feed. *As in YouTube, Off, Without sound, With sound* | As in YouTube |
 | **Carry the preview on** | OK on a playing preview goes on with it full screen, without loading again. | Off |
-| **Preview opens the video** | A preview left playing opens its video after about 40 seconds. Applies from the next start. | Off |
-| **Previews in playlists** | Also in Watch later. Some webOS 25 TVs play only their sound. Applies from the next start. | Off |
+| **Preview opens the video** | A preview left playing opens its video after about 40 seconds. | Off |
+| **Previews in playlists** | Also in Watch later. Some webOS 25 TVs play only their sound. | Off |
 | **Fix black previews** | For a preview that has sound but shows a black tile. | On |
 | **Uploaded** | Search shows only videos this new. *Any time, Last hour, Today, This week, This month, This year* | Any time |
 | **Length** | Search shows only videos this long. *Any, Under 4 min, 4 to 20 min, Over 20 min* | Any |
@@ -337,8 +337,7 @@ and the original is written as *Title style* says.
 
 **Video previews:** *Off* and the two sound choices set YouTube's own setting. A preview that opens its video by itself is loaded again at the
 full quality when *Best quality* is on, unless *Carry the preview on* is on too. With *Preview opens the video* off, a channel page's header
-buttons play no preview, as YouTube opens its video 8 s into one. With *Settings per account* on, a guest loses a change that waits for the
-next start.
+buttons play no preview, as YouTube opens its video 8 s into one.
 
 **Text under them** at *Full size* leaves more room between the rows, so fewer of them fit on the screen.
 </details>
@@ -407,7 +406,7 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 | Setting | What it does | Default |
 |---|---|---|
 | **Speed menu** | Adds speeds from 0.25x to 2x to the player. Needs webOS 4 or newer. | On |
-| **Remember the speed** | Starts the next video at the speed you last picked. | Off |
+| **Remember the speed** | Starts the app at the speed you last picked, not at 1x. | Off |
 | **Left and Right jump** | How far one press jumps while the controls are hidden. *As in YouTube, 5 s, 10 s, 15 s, 30 s, 60 s* | As in YouTube |
 | **Wheel seeks** | The Magic Remote's wheel moves the video when the seek bar is chosen. | Off |
 | **Time left** | Shows how much is left, or when the video will end. *Off, Time left, Ends at, Both* | Off |

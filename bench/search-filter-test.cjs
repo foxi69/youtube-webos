@@ -2,11 +2,13 @@
  * Search: Upload Date (hooks/json-stringify.ts): an InnerTube search body
  * with no params of its own gets the chosen upload date filter, on a copy;
  * one that carries params, other request bodies and Any Time are left alone,
- * and player requests still get isInlinePlaybackNoAd.
+ * and player requests still get isInlinePlaybackNoAd. An upload date goes out
+ * with the type Videos, and the older videos YouTube still mixes into the
+ * answer are dropped from it (adblock.js).
  *
  * Usage: node bench/search-filter-test.cjs [bundle] [legacy|modern]
  */
-const { createReporter, bootPage } = require('./harness.cjs');
+const { createReporter, bootPage, wait } = require('./harness.cjs');
 
 const { t, done } = createReporter();
 
@@ -32,14 +34,14 @@ const context = { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00
 
 {
   const { send } = boot('week', false);
-  t('Ad Blocking off: the search still gets the week filter', send({ context, query: 'nasa' }).params === 'EgIIAw==');
+  t('Ad Blocking off: the search still gets the week filter', send({ context, query: 'nasa' }).params === 'EgQIAxAB');
 }
 
 {
   const { send, errors } = boot('week');
   const search = { context, query: 'nasa' };
   const sent = send(search);
-  t('This Week: the search gets the week filter', sent.params === 'EgIIAw==', JSON.stringify(sent));
+  t('This Week: the search gets the week filter, for videos', sent.params === 'EgQIAxAB', JSON.stringify(sent));
   t('the query and context go out unchanged', sent.query === 'nasa' && sent.context.client.clientName === 'TVHTML5');
   t("YouTube's own object is not written", !('params' in search));
 
@@ -58,7 +60,11 @@ const context = { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00
 }
 {
   const { send } = boot('today');
-  t('Today: the today filter', send({ context, query: 'nasa' }).params === 'EgIIAg==');
+  t('Today: the today filter, for videos', send({ context, query: 'nasa' }).params === 'EgQIAhAB');
+}
+{
+  const { send } = boot('week', true, { searchType: 'channel' });
+  t('This Week with a type of its own: that type', send({ context, query: 'nasa' }).params === 'EgQIAxAC', send({ context, query: 'nasa' }).params);
 }
 {
   const { send } = boot('any');
@@ -96,8 +102,65 @@ const context = { client: { clientName: 'TVHTML5', clientVersion: '7.20250101.00
       JSON.stringify(send({ context, query: 'nasa' })));
   }
   const { send } = boot('week', true, { searchFeature: 'constructor' });
-  t('...beside This Week, "constructor" as Only: the week filter alone', send({ context, query: 'nasa' }).params === 'EgIIAw==',
+  t('...beside This Week, "constructor" as Only: the week filter alone', send({ context, query: 'nasa' }).params === 'EgQIAxAB',
     send({ context, query: 'nasa' }).params);
 }
 
-done();
+// ---- The answer: the videos too old for the upload date go ----
+(async () => {
+  const AGES = ['59 minutes ago', '1 hour ago', '2 hours ago', '23 hours ago', '1 day ago', '7 days ago', '8 days ago', '4 weeks ago',
+    '1 month ago', '11 months ago', '1 year ago', 'Channel only'];
+  const items = (title = 'Title') => AGES.map((age, i) => ({
+    lockupViewModel: {
+      contentId: 'video' + String(i).padStart(6, '0'), contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
+      metadata: {
+        lockupMetadataViewModel: {
+          title: { content: title },
+          metadata: { contentMetadataViewModel: { metadataRows: [{ metadataParts: [{ text: { content: '3 years ago TV' } }, { text: { content: age } }] }] } }
+        }
+      }
+    }
+  }));
+  const shelf = (title) => [{ shelfRenderer: { content: { horizontalListRenderer: { items: items(title) } } } }];
+  const pad = 'x'.repeat(600);
+  const left = (contents) => (contents.length ? contents[0].shelfRenderer.content.horizontalListRenderer.items : [])
+    .map((item) => item.lockupViewModel.metadata.lockupMetadataViewModel.metadata.contentMetadataViewModel.metadataRows[0].metadataParts[1].text.content).join();
+  const answer = (win) => left(win.JSON.parse(JSON.stringify({ responseContext: { pad }, contents: { sectionListRenderer: { contents: shelf() } } })).contents.sectionListRenderer.contents);
+  const more = (win, rest) => left(win.JSON.parse(JSON.stringify(Object.assign({ pad, continuationContents: { sectionListContinuation: { contents: shelf() } } }, rest)))
+    .continuationContents.sectionListContinuation.contents);
+  const upTo = (n) => AGES.slice(0, n).concat('Channel only').join();
+  for (const [date, kept] of [['hour', upTo(2)], ['today', upTo(4)], ['week', upTo(6)], ['month', upTo(8)], ['year', upTo(10)], ['any', upTo(11)]]) {
+    const { win, send, errors } = boot(date, date !== 'today');
+    send({ context, query: 'nasa' });
+    t(`${date}: the answer keeps the videos that new, and those with no age`, answer(win) === kept, answer(win));
+    t('...and so does its next part', more(win) === kept, more(win));
+    t('...no page errors', errors.length === 0, errors.join(' | '));
+  }
+  const { win, send } = boot('week');
+  t('This Week before any search was sent: nothing is dropped', answer(win) === upTo(11), answer(win));
+  send({ context, query: 'nasa', params: 'EgZzZWFyY2g=' });
+  t('...nor from the answer to a search with params of its own', answer(win) === upTo(11), answer(win));
+  send({ context, query: 'nasa' });
+  t('...the next one of ours drops them', answer(win) === upTo(6), answer(win));
+  win.document.body.className = 'WEB_PAGE_TYPE_BROWSE';
+  await wait(50);
+  t('...the next part of another page keeps them', more(win) === upTo(11), more(win));
+  win.document.body.className = 'WEB_PAGE_TYPE_SEARCH';
+  await wait(50);
+  const home = { responseContext: { serviceTrackingParams: [{ service: 'GFEEDBACK', params: [{ key: 'browse_id', value: 'FEtopics' }] }] } };
+  t('...also one of Home that comes once the search is open', more(win, home) === upTo(11), more(win, home));
+  t('...the next part of the search drops them', more(win) === upTo(6), more(win));
+  {
+    // Searched from a Short, whose page still shows when the answer comes: webOS 3 and 4 wrap its emoji then, and drop nothing.
+    const { win, send } = boot('week', true, { enableLegacyEmojiFix: true });
+    send({ context, query: 'nasa' });
+    win.document.body.className = 'WEB_PAGE_TYPE_SHORTS';
+    await wait(50);
+    const sent = 'Title \u{1F600}';
+    const { contents } = win.JSON.parse(JSON.stringify({ responseContext: { pad }, contents: { sectionListRenderer: { contents: items(sent) } } })).contents.sectionListRenderer;
+    t('...an answer that comes while a Short still shows keeps them', contents.length === AGES.length, contents.length);
+    const title = contents.length && contents[0].lockupViewModel.metadata.lockupMetadataViewModel.title.content;
+    t('...with its emoji wrapped on webOS 3 and 4', (title !== sent) === (process.argv[3] !== 'modern'), title);
+  }
+  done();
+})();

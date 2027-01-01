@@ -1,5 +1,5 @@
-import { configRead, configAddChangeListener } from './config.js';
-import { SELECTORS, REMOTE_KEYS, isGuestMode, sendKey, invalidateGuestModeCache } from './utils';
+import { configRead, configAddChangeListener, noteSelectorPick } from './config.js';
+import { SELECTORS, REMOTE_KEYS, isGuestMode, sendKey } from './utils';
 import { ResolveCommandRegistry } from './app_api/index';
 import { hasCastParams } from './block-webos-cast';
 import './auto-login.css';
@@ -353,14 +353,16 @@ function holdVideoUntilChosen() {
     }
     // YouTube may have turned ?v= into its own route before this runs.
     const route = /^#\/watch\?/.test(url.hash) ? new URLSearchParams(url.hash.slice(url.hash.indexOf('?') + 1)) : null;
-    if (!url.searchParams.get('v') && !(route && route.get('v'))) return;
+    // A playlist alone (a link from another app) plays its first video.
+    const plays = (params) => params.get('v') || params.get('list');
+    if (!plays(url.searchParams) && !(route && plays(route))) return;
     // Kept whole (start time, playlist); Home is the address without the video.
     sessionStorage.setItem(PENDING_VIDEO_KEY, url.href);
     const later = new URL(url.href);
     for (const key of ['v', 't', 'list', 'index']) later.searchParams.delete(key);
     later.hash = '#/';
     const home = later.href;
-    if (url.searchParams.has('v')) window.history.replaceState(window.history.state, '', home);
+    if (plays(url.searchParams)) window.history.replaceState(window.history.state, '', home);
     // Only the route changes (no reload): YouTube shows Home under the selector.
     if (route) window.location.replace('#/');
     // The player started on the route keeps playing, unseen: stopped while
@@ -405,6 +407,16 @@ function askAfterBackground() {
   window.location.reload();
 }
 
+/** A relaunch that brings a video: asked on the page it loads, which holds the video back. */
+export function askOnNextPage() {
+  if (!wasHidden) return;
+  wasHidden = false;
+  if (configRead('autoSelectAccount')) return;
+  try {
+    sessionStorage.removeItem(SESSION_KEY);
+  } catch { /* no storage */ }
+}
+
 document.addEventListener('visibilitychange', askAfterBackground);
 
 // An account switch reloads the page: the video held back opens on this one.
@@ -418,6 +430,8 @@ function noteAccountChosen(resolveCommand, payload, extra) {
   try {
     sessionStorage.setItem(SESSION_KEY, String(Date.now()));
   } catch { /* no storage */ }
+  // Not the app's own pick, which carries on with whoever was watching.
+  if (!document.body || !document.body.classList.contains(BYPASS_BODY_CLASS)) noteSelectorPick();
   const result = resolveCommand(payload, extra);
   setTimeout(openPendingVideo, 1000);
   return result;
@@ -504,8 +518,6 @@ export function attemptActiveBypass(force = false) {
 /** A relaunch: the window opens again, from now. */
 export function resetActiveBypass() {
   bypassUntil = Date.now() + BYPASS_WINDOW_MS;
-  // Identity may have changed between launches (sign-in/out); drop the cached guest flag.
-  invalidateGuestModeCache();
 }
 
 function setupActiveBypassListener() {

@@ -4,10 +4,11 @@ import { showNotification } from './notifications.js';
 import { setMarkedParts } from './sponsorblock-parts.js';
 import sponsorBlockLabels, { isFullVideoSegment, shorterThan } from './sponsorblock-labels.js';
 import { isLegacyWebOS } from './webos-utils.js';
-import { getVideo, rendererChapterStarts } from './utils.js';
-import { currentChannelName, isChannelWhitelisted, videoIdFromHash } from './sponsorblock-extras.js';
+import { getVideo, isWatchAddress, openVideoId, rendererChapterStarts, videoIdOf } from './utils.js';
+import { currentChannelName, isChannelWhitelisted } from './sponsorblock-extras.js';
 import { fetchJsonWithTimeout } from './fetch-timeout.js';
 import { showSkipButton } from './sponsorblock-skip-button.js';
+import { isSearchOverVideo } from './search-over-video.js';
 import './sponsorblock.css';
 
 // The official server first. The community mirror is only asked when the
@@ -2588,10 +2589,16 @@ if (typeof window !== 'undefined') {
 
   const initSB = () => {
     // A hash change within the same video keeps the handler: its segments
-    // and what Skip Segments Once remembers stay.
+    // and what Skip Segments Once remembers stay. So does the search over the
+    // video, whose address names none: the video plays on behind it.
     const current = window.sponsorblock;
+    const id = openVideoId();
     if (current && !current.isDestroyed && configGetAll().enableSponsorBlock &&
-      current.videoID === videoIdFromHash()) return;
+      (id ? current.videoID === id : isSearchOverVideo())) {
+      // After the search the watch page can have a new seek bar.
+      current._ensureObserverAlive();
+      return;
+    }
 
     if (window.sponsorblock) {
       window.sponsorblock.destroy();
@@ -2600,7 +2607,7 @@ if (typeof window !== 'undefined') {
     if (initTimeout) clearTimeout(initTimeout);
 
     const run = () => {
-      const videoID = videoIdFromHash();
+      const videoID = openVideoId();
       const config = configGetAll();
       if (videoID && config.enableSponsorBlock) {
         window.sponsorblock = new SponsorBlockHandler(videoID);
@@ -2614,6 +2621,10 @@ if (typeof window !== 'undefined') {
 
   window.__foxtended_sb_init = initSB;
   window.addEventListener('hashchange', initSB);
+  // A playlist's address can name no video: the player says which one it opened.
+  window.addEventListener('yt-player-state-change', () => { if (isWatchAddress(location.hash) && !videoIdOf(location.hash)) initSB(); });
+  // The search left for another page, or still open once its video is over: what plays there next is a preview.
+  window.addEventListener('foxtended-page-update', ({ detail }) => { if (!detail.isWatch) initSB(); });
   // The switch applies at once, not from the next video.
   configAddChangeListener('enableSponsorBlock', initSB);
 

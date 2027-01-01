@@ -125,6 +125,14 @@ run(async () => {
   win.document.body.className = 'WEB_PAGE_TYPE_BROWSE';
   await wait(30);
 
+  // Some languages write 2.49: counted down the same way.
+  const dotted = addTile(win, 'dddddddddd1', '2.49');
+  state.id = 'dddddddddd1';
+  state.duration = 169;
+  dotted.focus();
+  tick(100);
+  t('a time written with a dot counts down with a dot: 1.09', badgeOf(dotted) === '1.09', badgeOf(dotted));
+
   // A live badge or any other text stays.
   const live = addTile(win, 'llllllllll1', 'ÉLŐ');
   state.id = 'llllllllll1';

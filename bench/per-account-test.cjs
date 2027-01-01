@@ -21,6 +21,8 @@ function boot(shared, identity, extraStorage = {}) {
   // With `holdRechecks.on`, the account rechecks the selector schedules after
   // a choice (at 1500 and 5000 ms, config.js) are held here for the test to run.
   const holdRechecks = { on: false, held: [] };
+  const Resolver = function Resolver() { };
+  Resolver.instance = { resolveCommand: () => 'app' };
   const { win, errors, frames } = bootPage({
     raf: 'manual',
     consoleErrors: false,
@@ -30,6 +32,8 @@ function boot(shared, identity, extraStorage = {}) {
     // this fetch is taken away with jsdom's, and the bundle's polyfill runs.
     setup: (w) => {
       w.fetch = () => Promise.reject(new Error('offline'));
+      // YouTube's command resolver, which a pick on the selector goes through.
+      w._yttv = { resolver: Resolver };
       const realSetTimeout = w.setTimeout;
       w.setTimeout = function (fn, ms, ...rest) {
         if (holdRechecks.on && (ms === 1500 || ms === 5000)) {
@@ -49,7 +53,7 @@ function boot(shared, identity, extraStorage = {}) {
     }
   });
   const pump = () => { for (let i = 0; i < 10; i++) frames.pump(); };
-  return { win, NS, errors, pump, holdRechecks };
+  return { win, NS, errors, pump, holdRechecks, resolve: (command) => Resolver.instance.resolveCommand(command) };
 }
 
 const dislikes = (win) => setting(win, 'enableReturnYouTubeDislike');
@@ -66,9 +70,11 @@ const profileKeys = (win) => {
 };
 const read = (win, k) => JSON.parse(win.localStorage.getItem(k));
 
-async function chooseAccount(win, identity) {
+// resolve: the pick itself is sent too, as YouTube does; without it the selector is only left (Back).
+async function chooseAccount(win, identity, resolve) {
   win.document.body.className = 'WEB_PAGE_TYPE_ACCOUNT_SELECTOR';
   await wait(20);
+  if (resolve) resolve({ onIdentityChanged: { isSameIdentity: true } });
   win.localStorage.setItem(IDENTITY_KEY, JSON.stringify({ data: identity }));
   win.document.body.className = 'WEB_PAGE_TYPE_BROWSE';
   await wait(20);
@@ -171,7 +177,7 @@ run(async () => {
     // the defaults, not from the shared settings (some account's), with the
     // TV's device settings, and what it changes is not kept.
     const GUEST = { identityType: 'UNAUTHENTICATED_IDENTITY_TYPE_GUEST' };
-    const { win, errors, pump, holdRechecks } = boot({ perAccountSettings: true, enableReturnYouTubeDislike: true, keyboardSearch: false },
+    const { win, errors, pump, holdRechecks, resolve } = boot({ perAccountSettings: true, enableReturnYouTubeDislike: true, keyboardSearch: false },
       GUEST, { [CONFIG_KEY + '::guest']: { enableReturnYouTubeDislike: false } });
     await wait(300);
     t('guest: an old guest profile is removed', win.localStorage.getItem(CONFIG_KEY + '::guest') === null);
@@ -190,8 +196,8 @@ run(async () => {
     t('guest: a change is not stored', profileKeys(win).length === 0 && read(win, CONFIG_KEY).enableReturnYouTubeDislike === true,
       profileKeys(win).join() + ' shared=' + read(win, CONFIG_KEY).enableReturnYouTubeDislike);
 
-    // The guest chosen again on the selector: the same session goes on, with
-    // its change, and no profile change is told.
+    // The selector left with nothing chosen (Back): the same session goes on,
+    // with its change, and no profile change is told.
     // The selector's rechecks of the account chosen (1500 and 5000 ms) are
     // held and run by the test, so they are part of what is counted.
     const runRechecks = () => {
@@ -203,12 +209,35 @@ run(async () => {
     win.addEventListener('foxtended-profile-change', () => { profileChanges++; });
     holdRechecks.on = true;
     await chooseAccount(win, GUEST);
-    t('guest chosen again: at once, the session keeps its change and no profile change is told',
+    t('selector left as guest: at once, the session keeps its change and no profile change is told',
       ryd.checked === true && profileChanges === 0, 'checked=' + ryd.checked + ' profile changes=' + profileChanges);
     const guestRechecks = runRechecks();
-    t('guest chosen again: the session keeps its change, also after the selector\'s two rechecks',
+    t('selector left as guest: the session keeps its change, also after the selector\'s two rechecks',
       guestRechecks === '1500,5000' && ryd.checked === true && profileChanges === 0,
       'rechecks=' + guestRechecks + ' checked=' + ryd.checked + ' profile changes=' + profileChanges);
+    // The app picking the guest by itself (its skip of the selector) is no new guest either.
+    win.document.body.className = 'WEB_PAGE_TYPE_ACCOUNT_SELECTOR foxtended-bypassing-login';
+    await wait(20);
+    resolve({ onIdentityChanged: { isSameIdentity: true } });
+    win.document.body.className = 'WEB_PAGE_TYPE_BROWSE';
+    await wait(20);
+    runRechecks();
+    t('guest picked by the app itself: the session keeps its change', ryd.checked === true && profileChanges === 0,
+      'checked=' + ryd.checked + ' profile changes=' + profileChanges);
+    // "Guest" picked on the selector: someone new, from the defaults, the TV's
+    // device settings kept. Once: the rechecks leave what the new guest changes.
+    await chooseAccount(win, GUEST, resolve);
+    t('guest picked again: the defaults again, told once', ryd.checked === false && typing.checked === false && profileChanges === 1 && says(GUEST_TEXT),
+      'checked=' + ryd.checked + ' typing=' + typing.checked + ' profile changes=' + profileChanges);
+    ryd.click();
+    const pickRechecks = runRechecks();
+    t('guest picked again: the two rechecks leave the new guest\'s change', pickRechecks === '1500,5000' && ryd.checked === true && profileChanges === 1,
+      'rechecks=' + pickRechecks + ' checked=' + ryd.checked + ' profile changes=' + profileChanges);
+    await chooseAccount(win, GUEST);
+    runRechecks();
+    t('guest picked again: a later Back from the selector is no pick', ryd.checked === true && profileChanges === 1,
+      'checked=' + ryd.checked + ' profile changes=' + profileChanges);
+    profileChanges = 0;
     // The guest's change back to the default, so the account's value shows.
     ryd.click();
     await wait(50);

@@ -306,6 +306,32 @@ runTest(async () => {
     env.engine.destroy();
   }
 
+  // ---- Two jumps in quick succession ----
+  // The browser sends 'waiting' for the first only: the picture still stands
+  // on the new position, waiting for data, when 'seeking' comes again.
+  {
+    const env = setup(AudioEngine);
+    env.engine.configure(CFG);
+    await tick();
+    env.push(0, 90);
+    env.run(2);
+    env.video.currentTime = 40;
+    env.video.fire('seeking');
+    env.video.fire('waiting');
+    env.run(0.1, { frozen: true });
+    env.video.currentTime = 60;
+    env.video.fire('seeking');
+    const count = env.ctx.sources.length;
+    env.run(0.5, { frozen: true });
+    t('two quick jumps: nothing is played before the picture moves', env.ctx.sources.length === count, String(env.ctx.sources.length - count));
+    const c0 = env.ctx.currentTime;
+    env.run(2);
+    const q = live(env.ctx).filter((s) => s.when >= c0);
+    const off = offsets(q, (T) => 60 + (T - c0) * 1.5);
+    t('two quick jumps: the audio starts in step with the picture', q.length > 5 && within(off, 0.12), `max ${max(off).toFixed(3)} s`);
+    env.engine.destroy();
+  }
+
   // ---- A stall without a pause event ----
   {
     const env = setup(AudioEngine);

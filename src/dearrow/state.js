@@ -38,6 +38,10 @@ export const titlesActive = () => deArrowOn() || !!configRead('dearrowUntranslat
  */
 export const videos = new Map();
 
+// The older videos once there are too many, each as not looked up yet and without its
+// tiles in the responses: small, and enough for a cached page gone back to (sweep.js).
+export const forgotten = new Map();
+
 /**
  * Whether a video shows something the community submitted: what the badge
  * marks. Only that, not every change: with the Random frame fallback nearly

@@ -1,20 +1,24 @@
 import { isWatchPage, isShortsPage, getVideo } from './utils.js';
+import { isSearchOverVideo } from './search-over-video.js';
 
 /**
  * Watch time: how long videos have played since the app started, for the
  * clock in the corner ("14:05 · 1h 05m watched"). Asked for in
  * NicholasBly/youtube-webos#203 (fork watch #51).
  *
- * Counted is the wall time a <video> plays on the watch or Shorts page: from
- * its 'playing' event to the pause, the end or a stall, so buffering, a
- * paused video, the browse pages and their previews do not count. It lives in
- * memory only and starts again with the app.
+ * Counted is the wall time a <video> plays on the watch or Shorts page, or
+ * behind the search (search-over-video.js): from its 'playing' event to the
+ * pause, the end or a stall, so buffering, a paused video, the browse pages and
+ * their previews do not count. It lives in memory only and starts again with
+ * the app.
  */
 
 let totalMs = 0;
 // The <video> being counted, and since when.
 let playingVideo = null;
 let playingSince = 0;
+
+const isVideoOpen = () => isWatchPage() || isShortsPage() || isSearchOverVideo();
 
 function start(video) {
   if (playingVideo === video) return;
@@ -32,7 +36,7 @@ function stop() {
 function onPlaying(evt) {
   const video = evt.target;
   if (!(video instanceof HTMLVideoElement)) return;
-  if ((isWatchPage() || isShortsPage()) && !document.hidden) start(video);
+  if (isVideoOpen() && !document.hidden) start(video);
 }
 
 function onStopped(evt) {
@@ -63,7 +67,7 @@ const CAN_PLAY = 3;
 
 /** Starts a stretch for a video already playing, which sends no new 'playing'; not one that buffers. */
 function resumeIfPlaying() {
-  if (document.hidden || (!isWatchPage() && !isShortsPage())) return;
+  if (document.hidden || !isVideoOpen()) return;
   const video = getVideo();
   if (video && !video.paused && !video.ended && video.readyState >= CAN_PLAY) start(video);
 }
@@ -71,7 +75,7 @@ function resumeIfPlaying() {
 // Leaving the player, or the app going to the background, ends a stretch;
 // the next 'playing' starts one, or coming back to a video that plays on.
 window.addEventListener('foxtended-page-update', () => {
-  if (!isWatchPage() && !isShortsPage()) {
+  if (!isVideoOpen()) {
     stop();
     return;
   }

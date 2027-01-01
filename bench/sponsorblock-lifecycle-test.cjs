@@ -298,6 +298,126 @@ run(async () => {
     t(n('another video: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
 
+  // ---- A playlist opened with no video in its address: the player says which plays ----
+  {
+    const env = await boot({}, [seg('sponsor', 30, 60)]);
+    env.net.other = [seg('selfpromo', 300, 360)];
+    let playing = '';
+    env.player.getVideoData = () => ({ video_id: playing, author: '' });
+    const plays = async (id) => {
+      playing = id;
+      env.win.dispatchEvent(new env.win.CustomEvent('yt-player-state-change', { detail: { state: 1, videoId: id } }));
+      await wait(100);
+    };
+    env.win.location.hash = '#/watch?list=PL0123456789A';
+    await wait(100);
+    t(n('a playlist with no video in its address: no handler while the player has none'), !env.sb());
+    await plays(OTHER_ID);
+    const listed = env.sb();
+    t(n('...once the player has one, it gets its handler'), !!listed && listed.videoID === OTHER_ID);
+    await env.playTo(300.2);
+    t(n('...and its segment is skipped'), env.state.time === 360, env.state.seeks.join(','));
+    await plays(OTHER_ID);
+    t(n('...the same video\'s next state keeps it'), env.sb() === listed && !listed.isDestroyed && env.net.asked.length === 2,
+      String(env.net.asked.length));
+    await plays(VIDEO_ID);
+    t(n('...another video under that address gets its own'), listed.isDestroyed === true && !!env.sb() && env.sb().videoID === VIDEO_ID);
+    env.win.location.hash = '#/';
+    await wait(100);
+    await plays(OTHER_ID);
+    t(n('...on Home the player\'s video is a preview: no handler'), !env.sb());
+    t(n('a playlist with no video in its address: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+  }
+
+  // ---- The search over the video: it plays on behind, and SponsorBlock with it ----
+  {
+    const n0 = n;
+    // To another page; true when the search lies over the video there. addressFirst: the address before the page.
+    const go = async (env, page, hash, addressFirst) => {
+      const oldURL = env.win.location.href;
+      const turn = async () => { env.doc.body.className = `WEB_PAGE_TYPE_${page}`; await wait(30); };
+      env.win.history.replaceState(null, '', hash);
+      if (!addressFirst) await turn();
+      env.win.dispatchEvent(new env.win.HashChangeEvent('hashchange', { oldURL, newURL: env.win.location.href }));
+      await wait(30);
+      if (addressFirst) await turn();
+      return env.doc.documentElement.classList.contains('foxtended-search-over-video');
+    };
+    const PARTS = [seg('poi_highlight', 90, 90, 'poi'), seg('sponsor', 300, 330)];
+    const open = (cfg, segments = PARTS) => boot(Object.assign({ searchOverVideo: true, sbMode_highlight: 'auto_skip' }, cfg), segments, {
+      author: 'Some Channel', storage: { 'yt.leanback.default::inline-playback-enabled': '{"data":true,"creation":1}' }
+    });
+    {
+      const n = (name) => n0('search over the video: ' + name);
+      const env = await open();
+      const first = env.sb();
+      await env.playTo(200);
+      t(n('precondition: opened after the jump to the highlight'), await go(env, 'SEARCH', '#/search') && env.state.seeks.join() === '90', env.state.seeks.join());
+      await env.playTo(300.2);
+      t(n('a segment is skipped behind it'), env.state.time === 330, env.state.seeks.join());
+      // Back: YouTube has built the watch page again, with a new seek bar.
+      const holder = env.doc.createElement('div');
+      holder.innerHTML = BAR_MULTI;
+      const bar = holder.firstChild;
+      const old = env.doc.querySelector('.bar-host');
+      old.parentNode.replaceChild(bar, old);
+      await go(env, 'WATCH', `#/watch?v=${VIDEO_ID}`);
+      await wait(300);
+      t(n('...back on the video, it does not jump to the highlight again'), env.sb() === first && env.state.seeks.join() === '90,330', env.state.seeks.join());
+      t(n('...and its parts are marked on the new seek bar'), bar.querySelectorAll('.previewbar').length === 2, String(bar.querySelectorAll('.previewbar').length));
+      t(n('no page errors'), env.errors.length === 0, env.errors.join(' | '));
+    }
+    for (const addressFirst of [false, true]) {
+      const n = (name) => n0(`result opened from the search${addressFirst ? ', address first' : ''}: ` + name);
+      const env = await open();
+      env.net.other = [seg('selfpromo', 400, 430)];
+      const first = env.sb();
+      t(n('precondition: the handler is kept behind the search'), await go(env, 'SEARCH', '#/search') && env.sb() === first && !first.isDestroyed);
+      await go(env, 'WATCH', `#/watch?v=${OTHER_ID}`, addressFirst);
+      await wait(100);
+      t(n('it gets its own'), first.isDestroyed === true && !!env.sb() && env.sb().videoID === OTHER_ID);
+    }
+    {
+      const n = (name) => n0('video over behind the search: ' + name);
+      const env = await open();
+      const first = env.sb();
+      t(n('precondition: the handler is kept'), await go(env, 'SEARCH', '#/search') && env.sb() === first && !first.isDestroyed);
+      Object.defineProperty(env.video, 'ended', { configurable: true, get: () => true });
+      env.video.dispatchEvent(new env.win.Event('ended'));
+      await wait(400);
+      t(n('it goes: a preview can play there now'), first.isDestroyed === true && !env.sb());
+    }
+    for (const addressFirst of [false, true]) {
+      const n = (name) => n0(`Home opened from the search${addressFirst ? ', address first' : ''}: ` + name);
+      const env = await open();
+      const first = env.sb();
+      t(n('precondition: the handler is kept behind the search'), await go(env, 'SEARCH', '#/search') && env.sb() === first && !first.isDestroyed);
+      await go(env, 'BROWSE', '#/', addressFirst);
+      t(n('it goes: a preview can play there'), first.isDestroyed === true && !env.sb());
+    }
+    {
+      const n = (name) => n0('search not over the video: ' + name);
+      const env = await open({ searchOverVideo: false });
+      const first = env.sb();
+      t(n('the handler goes'), !await go(env, 'SEARCH', '#/search') && first.isDestroyed === true && !env.sb());
+    }
+    {
+      // Its key works on the video's page only.
+      const n = (name) => n0('Skip button and the search: ' + name);
+      const env = await open({ sbMode_sponsor: 'manual_skip' }, [seg('sponsor', 30, 60)]);
+      env.player.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1024, bottom: 576, width: 1024, height: 576 });
+      await env.playTo(30.2);
+      const shown = () => { const b = env.doc.querySelector('.foxtended-sb-skip-button'); return b ? b.style.display !== 'none' : null; };
+      t(n('precondition: shown in the segment'), shown() === true, String(shown()));
+      t(n('precondition: the search lies over the video'), await go(env, 'SEARCH', '#/search'));
+      await env.playTo(31);
+      t(n('hidden behind it'), shown() === false, String(shown()));
+      await go(env, 'WATCH', `#/watch?v=${VIDEO_ID}`);
+      await wait(600);
+      t(n('...there again after it'), shown() === true, String(shown()));
+    }
+  }
+
   // ---- SponsorBlock switched off in the settings ----
   {
     const env = await boot({ enableMutedSegments: true, sbShowTimeWithSkips: true },

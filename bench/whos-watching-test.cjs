@@ -195,6 +195,15 @@ run(async () => {
     t(n('...the video kept for after the pick'), /[?&]v=xyz/.test(route.win.sessionStorage.getItem(PENDING) || ''));
     route.win.close();
 
+    // A playlist alone, from another app: YouTube plays its first video.
+    for (const [label, address] of [['in the address', '?list=PLabc#/'], ['on the video route', '#/watch?list=PLabc']]) {
+      const list = await boot(ASK, { url: 'https://www.youtube.com/tv' + address });
+      const waiting = list.win.sessionStorage.getItem(PENDING);
+      t(n(`nothing chosen, only a playlist ${label}: Home, the playlist kept for after the pick`),
+        list.win.location.href === 'https://www.youtube.com/tv#/' && waiting === 'https://www.youtube.com/tv' + address, `${list.win.location.href} ${waiting}`);
+      list.win.close();
+    }
+
     const kept = await boot(ASK, { session: { [KEY]: String(Date.now()) }, url: 'https://www.youtube.com/tv?v=abc#/' });
     t(n('chosen: a video in the address stays'), kept.win.location.search === '?v=abc' && !kept.win.sessionStorage.getItem(PENDING));
     kept.win.close();
@@ -225,6 +234,23 @@ run(async () => {
     const autoAway = await away({ enableAutoLogin: true, autoSelectAccount: true });
     t(n('Auto Login, back from the background: the page stays'), /v=abc/.test(autoAway.win.location.href) && autoAway.navs.length === autoAway.navsBefore, autoAway.win.location.href);
     autoAway.win.close();
+
+    // Brought back with a video (a voice search, a cast): the page that loads asks and holds the video back.
+    for (const [label, cfg, asks] of [['"always ask"', ASK, true], ['Auto Login', { enableAutoLogin: true, autoSelectAccount: true }, false]]) {
+      const env = await boot(cfg, { session: { [KEY]: String(Date.now()) } });
+      const { win } = env;
+      const before = env.navs.length;
+      let hidden = true;
+      Object.defineProperty(win.document, 'hidden', { get: () => hidden, configurable: true });
+      win.document.dispatchEvent(new win.Event('visibilitychange'));
+      win.document.dispatchEvent(new win.CustomEvent('webOSRelaunch', { detail: { contentTarget: 'v=zzz' } }));
+      t(n(`${label}, back from the background with a video: ${asks ? 'the account is asked for again' : 'the account stays'}`),
+        !win.sessionStorage.getItem(KEY) === asks, String(win.sessionStorage.getItem(KEY)));
+      hidden = false;
+      win.document.dispatchEvent(new win.Event('visibilitychange'));
+      t(n('...and only the video is loaded, not Home over it'), env.navs.length - before === 1, String(env.navs.length - before));
+      win.close();
+    }
 
     const auto = await boot({ enableAutoLogin: true, autoSelectAccount: true }, { url: 'https://www.youtube.com/tv?v=abc#/' });
     t(n('Auto Login: a video in the address stays'), auto.win.location.search === '?v=abc' && !auto.win.sessionStorage.getItem(PENDING));

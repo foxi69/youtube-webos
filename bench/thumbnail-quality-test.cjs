@@ -194,6 +194,7 @@ run(async () => {
                     tabs: [
                       { tabRenderer: { content: { sectionListRenderer: { contents: [shelf([tile('tabsection1')])] } } } },
                       { tabRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents: [shelf([tile('tabsurface1')])] } } } } } },
+                      { tabRenderer: { content: { tvSurfaceContentRenderer: { content: { gridRenderer: { items: [tile('tabgrid0001')] } } } } } },
                       { tabRenderer: {} }
                     ]
                   }
@@ -210,6 +211,8 @@ run(async () => {
       tileUrl(tabList[0].tabRenderer.content.sectionListRenderer.contents[0].shelfRenderer.content.horizontalListRenderer.items[0]) === MAX('tabsection1') &&
       tileUrl(tabList[1].tabRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents[0]
         .shelfRenderer.content.horizontalListRenderer.items[0]) === MAX('tabsurface1'));
+    t('browse tabs: a bare grid (the Library)',
+      tileUrl(tabList[2].tabRenderer.content.tvSurfaceContentRenderer.content.gridRenderer.items[0]) === MAX('tabgrid0001'));
 
     // Search: shelves with bare items among them.
     const search = parse({

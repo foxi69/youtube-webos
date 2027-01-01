@@ -17,7 +17,8 @@
  */
 import { configRead } from './config.js';
 import { showNotification } from './notifications.js';
-import { SELECTORS } from './utils.js';
+import { playerVideoId, SELECTORS } from './utils.js';
+import { isSearchedVideoBack, isSearchOverVideo } from './search-over-video.js';
 import { readCaptions, keepCaptions } from './speed/player-state.js';
 
 const CLASS = 'foxtended-audio-only';
@@ -26,6 +27,10 @@ const AUDIO_ONLY_TYPE = 'MUSIC_VIDEO_TYPE_ATV';
 
 // Asked for: the mode is on with Audio-Only Mode Streams Audio Only.
 let streaming = false;
+
+// The video left playing for the search (search-over-video.js): another one
+// opened from there ends the mode, back on this one it goes on.
+let searchedFrom = null;
 
 // The viewer's last key press: subtitles they change after a reload are theirs (keepCaptions).
 let keyAt = 0;
@@ -66,6 +71,7 @@ export function makeAudioOnly(data) {
     const response = holders[i];
     if (!isObject(response) || !isObject(response.streamingData) || !isObject(response.videoDetails)) continue;
     if (i === 1 && response === data) continue;
+    if (searchedFrom && response.videoDetails.videoId !== searchedFrom) continue;
     if (!isObject(response.playerConfig)) response.playerConfig = {};
     if (!isObject(response.playerConfig.audioConfig)) response.playerConfig.audioConfig = {};
     response.playerConfig.audioConfig.playAudioOnly = true;
@@ -123,10 +129,26 @@ export function toggleAudioOnly() {
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('foxtended-page-update', (e) => {
-    if (!e.detail || e.detail.isWatch || e.detail.isShorts) return;
+  const end = () => {
     document.documentElement.classList.remove(CLASS);
     // The next video opened loads with its picture.
     streaming = false;
+    searchedFrom = null;
+  };
+  const openedFromSearch = () => {
+    const back = searchedFrom && isSearchedVideoBack();
+    if (back === null) return;
+    if (!back) end();
+    searchedFrom = null;
+  };
+  window.addEventListener('foxtended-page-update', (e) => {
+    if (!e.detail) return;
+    if (isSearchOverVideo()) {
+      searchedFrom = playerVideoId();
+      // Another video could not be told from this one.
+      if (!searchedFrom) end();
+    } else if (e.detail.isWatch) openedFromSearch();
+    else if (!e.detail.isShorts || searchedFrom) end();
   });
+  window.addEventListener('hashchange', openedFromSearch);
 }

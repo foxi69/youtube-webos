@@ -7,7 +7,7 @@ import { watchPosition } from './speed/position-watch.js';
 import { readCaptions, keepCaptions, readQualityRecord, formatsCutAt, QUALITY_KEY, QUALITY_HEIGHTS, levelUpTo } from './speed/player-state.js';
 import { showNotification } from './notifications.js';
 import { configRead, configWrite, configAddChangeListener, forceQualityLines, forceQualityOn } from './config.js';
-import { SELECTORS, SYNTHETIC_KEY_FLAG } from './utils.js';
+import { openVideoId, playerVideoId, SELECTORS, SYNTHETIC_KEY_FLAG } from './utils.js';
 
 const SPEED_BUTTON_TYPE = 'TRANSPORT_CONTROLS_BUTTON_TYPE_SPEED_BUTTON';
 const SPEED_OVERLAY_TYPE = 'CLIENT_OVERLAY_TYPE_VIDEO_PLAYBACK_SPEED';
@@ -259,6 +259,7 @@ function createSpeedController({
   let currentSpeed = 1;
   // Another account's speed, loaded while a video played: set once it is left.
   let deferredSpeed = null;
+  let deferredFrom = null; // that video's id
   let activeSink = null;
   let pending = null;
   let lastReloadAt = 0;
@@ -283,6 +284,7 @@ function createSpeedController({
   // the record YouTube writes for it is no pick of the viewer's either.
   let forcedRange = null;
   let lastPick = null;
+  let lastPickAt = 0;
   let seenRaw;
   let seenRecord = null;
   // A record older than this controller is from an earlier run of the app:
@@ -327,10 +329,20 @@ function createSpeedController({
     const body = win.document && win.document.body;
     if (!body) return true;
     const cl = body.classList;
-    return cl.contains(SELECTORS.WATCH_PAGE_CLASS) || cl.contains(SELECTORS.SHORTS_PAGE_CLASS);
+    return cl.contains(SELECTORS.WATCH_PAGE_CLASS) || cl.contains(SELECTORS.SHORTS_PAGE_CLASS) || underSearch();
+  }
+
+  // The video plays on behind the search, and so does its speed.
+  function underSearch() {
+    return win.document.documentElement.classList.contains(SELECTORS.SEARCH_OVER_VIDEO);
   }
 
   function getSpeed() {
+    if (deferredSpeed !== null && deferredFrom) {
+      // The next video, opened with the watch page never left: by itself, or from the search over this one.
+      const id = openVideoId();
+      if (id && id !== deferredFrom) takeDeferredSpeed();
+    }
     return enabled() && isSupported() && !isLive() && onPlaybackPage() ? currentSpeed : 1;
   }
 
@@ -422,8 +434,23 @@ function createSpeedController({
     // the record the viewer's.
     const forced = !!forcedRange && record.at >= forcedRange.from && !keyPressedBetween(forcedRange.from, record.at);
     // Force's record replaced whatever was picked before it (on another video, say).
-    if (!ours) lastPick = forced ? null : record.level;
+    if (!ours) {
+      lastPick = forced ? null : record.level;
+      lastPickAt = record.at;
+    }
     return lastPick;
+  }
+
+  // The record there now is judged first: the same level asked again writes no
+  // new one, and Force's own, older than the new start, would read as a pick.
+  function noteForcedRange() {
+    viewerPick();
+    forcedRange = { from: Date.now() };
+  }
+
+  /** Whether that pick was made since `since`: a cap of our own, written later, leaves an older one standing. */
+  function pickedSince(since) {
+    return !!viewerPick() && lastPickAt >= since;
   }
 
   // Only the video whose speed reload kept this pick suppresses quality forcing,
@@ -440,11 +467,15 @@ function createSpeedController({
 
   /** The video was left (another page than the watch page or Shorts). */
   function leaveVideo() {
+    if (underSearch()) return;
     qualityPickVideoId = null;
     if (!onPlaybackPage()) resumedVideoId = null;
     // Also called with the watch page still there (a page update of the
     // account selector over it): the video plays on, and so does its speed.
-    if (deferredSpeed === null || onPlaybackPage()) return;
+    if (deferredSpeed !== null && !onPlaybackPage()) takeDeferredSpeed();
+  }
+
+  function takeDeferredSpeed() {
     const next = deferredSpeed;
     deferredSpeed = null;
     dropStaleReload();
@@ -472,11 +503,21 @@ function createSpeedController({
     const now = Date.now();
     const own = level === ownRangeLevel ? ownRanges.get(level) : null;
     const from = own ? own.from : now;
-    // Ours only once the player took it (times from before the call, which
-    // writes the record): a call that throws leaves a later record the viewer's.
-    player.setPlaybackQualityRange(quality, quality);
+    // Ours before the call: the player can report a state while it runs, with
+    // the record written, and that one is judged at once (viewerPick). A call
+    // that throws takes it back: a later record is the viewer's.
+    const before = ownRanges.get(level);
+    const levelBefore = ownRangeLevel;
     ownRanges.set(level, { from, last: now, until: now + OWN_RECORD_MS });
     ownRangeLevel = level;
+    try {
+      player.setPlaybackQualityRange(quality, quality);
+    } catch (e) {
+      if (before) ownRanges.set(level, before);
+      else ownRanges.delete(level);
+      ownRangeLevel = levelBefore;
+      throw e;
+    }
     // Kept for the next run only when it is a cap of the controller's own: a
     // retained pick of the viewer's (720p kept at 1.5x) stays theirs after a
     // restart, or its record would read as the cap and 1080p would replace it.
@@ -612,7 +653,7 @@ function createSpeedController({
       if (currentSpeed > CAP_ABOVE) {
         setRange(player, capQuality());
       } else {
-        forcedRange = { from: Date.now() };
+        noteForcedRange();
         player.setPlaybackQualityRange(quality, quality);
       }
     } catch { /* the raise's reload goes on at the quality it has */ }
@@ -633,6 +674,11 @@ function createSpeedController({
       setRange(player, cap);
       return true;
     };
+    // The load dropped the range asked before it: the video then started at a
+    // level YouTube picked (1440p), and the cap set as it plays loaded it a
+    // second time. Set before the player picks a format, it holds from the
+    // start (webOS 26, 4K to 1.5x: playing on after 4-6 s, not 7-10).
+    try { setCap(); } catch { /* set as it plays */ }
     const onPlaying = () => {
       // A player that fails on the cap still gets its subtitles back: the
       // watch counts this play as handled and calls no second time.
@@ -776,13 +822,15 @@ function createSpeedController({
   /**
    * Another account's settings loaded (Separate Settings for Each Account):
    * its remembered speed, or 1x when it remembers none, for the next video it
-   * opens, set with no reload as at the start. Not while a video plays: then
-   * once that video is left (leaveVideo), unless the viewer set a speed meanwhile.
+   * opens, set with no reload as at the start. Not while a video plays: then once
+   * that video is left (leaveVideo, getSpeed), unless the viewer set a speed meanwhile.
    */
   function rememberedSpeed(speed) {
     const next = speed !== 1 && isSupportedSpeed(speed) && enabled() && isSupported() ? speed : 1;
     if (onPlaybackPage()) {
       deferredSpeed = next === currentSpeed ? null : next;
+      // The account picker over the video can have an address of its own.
+      deferredFrom = openVideoId() || playerVideoId();
       return false;
     }
     deferredSpeed = null;
@@ -923,12 +971,10 @@ function createSpeedController({
     notePlay,
     keepsQuality,
     viewerPick,
+    pickedSince,
     clearQualityPick,
     reloadInPlace,
-    noteForcedRange() {
-      const now = Date.now();
-      forcedRange = { from: now };
-    },
+    noteForcedRange,
     leaveVideo,
     dispose
   };
@@ -946,9 +992,9 @@ export function speedKeepsQuality(player) {
   return !!speedInstance && speedInstance.controller.keepsQuality(player);
 }
 
-/** Whether the quality record is no cap of the speed feature's own (with none installed, it wrote none). */
-export function speedRecordIsPick() {
-  return !speedInstance || !!speedInstance.controller.viewerPick();
+/** Whether the viewer's last quality pick was made since `since`. With no speed feature, no cap of it can pass for one: true. */
+export function speedPickedSince(since) {
+  return !speedInstance || speedInstance.controller.pickedSince(since);
 }
 
 /** Force Max Quality is about to set a range: the record that follows is not the viewer's pick. */
@@ -1031,7 +1077,8 @@ export function installSpeedFeature(win, { notify, configRead: cfgRead, getPlaye
   const onPageUpdate = ({ detail }) => {
     if (!detail) return;
     if (!(detail.isWatch || detail.isShorts)) {
-      ctrl.leaveVideo();
+      // After this event's other listeners: one of them lays the search over the video.
+      Promise.resolve().then(ctrl.leaveVideo);
       return;
     }
     if (resumeTimer !== null) win.clearTimeout(resumeTimer);

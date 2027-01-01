@@ -5,10 +5,12 @@
 // put back. The DeArrow badge YouTube draws from the responses (tiles.js)
 // gets the logo here, or is hidden while the badge is off.
 import { configRead } from '../config.js';
+import { emojiText } from '../adblock.js';
+import { textOf } from '../feed-filters.js';
 import { VIDEO_ID_RE, BADGE_MARK, SELECTORS } from './constants.js';
 import logoUrl from './dearrow-logo.png';
 import './dearrow.css';
-import { videos, showsCrowdsourced } from './state.js';
+import { videos, forgotten, showsCrowdsourced } from './state.js';
 import { thumbOwner } from './thumbs.js';
 import { currentOriginalThumb } from './tiles.js';
 
@@ -44,13 +46,24 @@ function sweepLineLogo(tile, want) {
 }
 
 /**
- * Replaces an element's text, editing its one text node where it has one: the
- * renderer keeps a handle on that node and reuses the tile for other videos.
+ * Replaces an element's text in its first text node: the renderer keeps a
+ * handle on that node and reuses the tile for other videos. What the emoji fix
+ * put after it (emoji-font.js) goes, its text nodes emptied.
  */
 function setText(el, text) {
   const first = el.firstChild;
-  if (first && first.nodeType === 3 && !first.nextSibling) first.nodeValue = text;
-  else el.textContent = text;
+  if (!first || first.nodeType !== 3) {
+    el.textContent = text;
+    return;
+  }
+  let node = first.nextSibling;
+  while (node) {
+    const next = node.nextSibling;
+    if (node.nodeType === 3) node.nodeValue = '';
+    else el.removeChild(node);
+    node = next;
+  }
+  first.nodeValue = text;
 }
 
 /** The video a rendered tile shows, from its thumbnail, or undefined. */
@@ -63,7 +76,12 @@ function tileVideo(tile, thumbEl) {
   const shown = BACKGROUND_URL_RE.exec(background);
   const owner = shown && thumbOwner(shown[1]);
   const match = owner ? null : VIDEO_ID_RE.exec(background);
-  return videos.get(owner || (match && match[1]));
+  const id = owner || (match && match[1]);
+  if (forgotten.has(id)) {
+    if (!videos.has(id)) videos.set(id, forgotten.get(id));
+    forgotten.delete(id);
+  }
+  return videos.get(id);
 }
 
 /** One tile's thumbnail: DeArrow's on top (`want`), or YouTube's back when DeArrow put one there. */
@@ -82,13 +100,17 @@ function sweepThumb(thumbEl, video, want) {
   }
 }
 
-/** One tile's title: DeArrow's (`want`), or YouTube's back when the text is still DeArrow's. */
+/**
+ * One tile's title: DeArrow's (`want`), or YouTube's back when the text is still
+ * DeArrow's. Compared without the emoji fix's marks (textOf).
+ */
 function sweepTitle(titleEl, video, want) {
+  const shown = textOf(titleEl.textContent);
   if (want) {
-    if (titleEl.textContent !== want) setText(titleEl, want);
+    if (shown !== textOf(want)) setText(titleEl, emojiText(want));
     video.shownTitle = want;
-  } else if (video.shownTitle && video.original && titleEl.textContent === video.shownTitle) {
-    setText(titleEl, video.original);
+  } else if (video.shownTitle && video.original && shown === textOf(video.shownTitle)) {
+    setText(titleEl, emojiText(video.original));
   }
 }
 

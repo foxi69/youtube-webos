@@ -6,7 +6,8 @@
 #   npm run coverage    the same under c8, with unminified, source-mapped builds,
 #                       and with the page already loaded when the bundle runs (--late)
 #
-# Also tools/fork-watch-test.py (Python; skipped without it, outside CI).
+# Also tools/fork-watch-test.py and tools/build-repo-test.py (Python; skipped
+# without it, outside CI).
 #
 # Left out: the timing benches (hook-bench, panel-bench, module-hotpath-bench,
 # emoji-amplify-test), which measure rather than pass or fail.
@@ -76,10 +77,11 @@ flush() {
   return "$status"
 }
 
-# tools/fork-watch.py with GitHub's API faked. It needs Python 3: without it
-# the test is skipped, except in CI, where that is a failure.
-fork_watch() {
-  echo "--- fork-watch-test"
+# tools/fork-watch.py and the repo.json steps of build_repo.yml with GitHub's
+# API faked. They need Python 3: without it they are skipped, except in CI,
+# where that is a failure.
+python_test() {
+  echo "--- $1"
   local py=""
   for candidate in python3 python; do
     # On Windows, "python3" can be a stub that only offers to install Python.
@@ -91,14 +93,14 @@ fork_watch() {
   done
   if [ -z "$py" ]; then
     if [ -n "${CI:-}" ]; then
-      echo "FAIL no Python 3 for tools/fork-watch-test.py"
+      echo "FAIL no Python 3 for tools/$1.py"
       return 1
     fi
     echo "skipped: no Python 3"
     return 0
   fi
   local out status=0
-  out="$("$py" tools/fork-watch-test.py 2>&1)" || status=$?
+  out="$("$py" "tools/$1.py" 2>&1)" || status=$?
   printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -n 1
   if [ "$status" -ne 0 ]; then
     printf '%s\n' "$out" | grep -A1 '^FAIL' || printf '%s\n' "$out" | tail -n 20
@@ -106,7 +108,8 @@ fork_watch() {
   fi
 }
 
-fork_watch
+python_test fork-watch-test
+python_test build-repo-test
 # perf_mon is a dev tool, not part of the app, and not measured. Before the
 # app's own build, so that dist/ is left with the app in it.
 if [ ${#env[@]} -eq 0 ]; then
@@ -217,6 +220,8 @@ run scroll-titles-test "$B"
 run preview-autoopen-test "$B"
 run preview-countdown-test "$B"
 run preview-history-test "$B" legacy
+run page-store-test "$B" legacy
+run app-exit-test "$B" legacy
 
 # The same bundle again as webOS 22 and newer run it.
 M="$B"
@@ -239,7 +244,7 @@ for t in smoke adblock-test panel-test module-behaviour-test upstream-fixes-test
   page-bridge-test comments-fix-test rows-ahead-test settings-dependencies-test lang-settings-fix-test app-quality-fix-test \
   emoji-font-test ai-filter-cases-test speed-cases-test thumbnail-quality-test \
   video-quality-cases-test dearrow-cases-test \
-  whos-watching-test comments-at-end-test; do
+  whos-watching-test comments-at-end-test page-store-test app-exit-test; do
   run "$t" "$M" modern
 done
 run dearrow-test "$M" modern

@@ -46,7 +46,7 @@ const CHANGELOG = [
   '# Changelog', '', '## [Unreleased]', '',
   '## [100.0.0] - 2027-02-01', '', '+ After the listed release.', '',
   '## [99.0.0] - 2027-01-01', '', '### Added', '',
-  '+ **Bold** news with `code` and a [link](https://example.com/x).',
+  '+ **Bold** news with `code` and a [link](https://example.com/x), for *Search history* (*Settings, App*), 2 * 3 * 4.',
   '  carried on the next line', '',
   'A paragraph', 'over two lines.', '',
   '## [98.0.0] - 2026-12-01', '', '- One point zero.', '',
@@ -148,7 +148,8 @@ function boot(opts = {}) {
   const stored = () => JSON.parse(win.localStorage.getItem('foxtended-update-check'));
   // The App version row of the settings: its value is what OK does, its text the version, the last answer
   // and how to install from a computer. The screen asks the TV about the Homebrew Channel as it is made:
-  // async, so the answer is in before the row is read.
+  // async, so the answer is in before the row is read. It is drawn a timer later, which a busy machine runs
+  // after any wait of so many ms: a check that needs the drawing waits for what it shows.
   const about = async () => {
     // A window left open would take the keys.
     if (dialogs().length) press(KEY.BACK);
@@ -197,7 +198,12 @@ run(async () => {
     t(n('...a heading, a point and a paragraph'), env.text('.foxtended-cl-heading', entry) === 'Added' &&
       env.text('.foxtended-cl-text', entry) === 'A paragraph over two lines.', entry.textContent);
     t(n('...bold, code and a link as its text'), !!item && env.text('b', item) === 'Bold' && env.text('code', item) === 'code' &&
-      item.textContent === 'Bold news with code and a link. carried on the next line', item && item.innerHTML);
+      item.textContent === 'Bold news with code and a link, for Search history (Settings, App), 2 * 3 * 4. carried on the next line', item && item.innerHTML);
+    t(n('...a setting\'s name in italics'), !!item && [...item.querySelectorAll('i')].map((x) => x.textContent).join('|') === 'Search history|Settings, App',
+      item && item.innerHTML);
+    const looks = (sel, prop) => env.win.getComputedStyle(env.doc.querySelector('.foxtended-dialog ' + sel))[prop];
+    const colours = [looks('.foxtended-cl-version', 'color'), looks('.foxtended-cl-tag', 'backgroundColor'), looks('.foxtended-reader', 'borderTopColor')];
+    t(n('...in the colours of the Fox theme'), colours.join(' ') === 'rgb(255, 122, 26) rgb(255, 122, 26) rgba(255, 122, 26, 0.5)', colours.join(' '));
     t(n('...with the date'), env.text('.foxtended-cl-date', entry) === '  2027-01-01');
 
     env.pageKeys.length = 0;
@@ -339,6 +345,7 @@ run(async () => {
     env.press(KEY.ENTER);
     t(n('...OK closes it'), env.dialogs().length === 0 && callsTo(env, INSTALL).length === 0);
     const a = await env.about();
+    await waitFor(() => a.value === 'Check now');
     t(n('App version: nothing to install, the note instead'), a.value === 'Check now' && a.text.slice(-txt.length) === txt, a.text);
   }
   {
@@ -379,10 +386,11 @@ run(async () => {
     t(n(`App version, the Homebrew Channel not answered yet (${kind}): the release is shown, no install-from-a-computer note yet`), asked &&
       / Version 99\.0\.0 is available\.$/.test(a.text), a.text);
     env.answerHomebrew(kind);
-    await sleep(20);
     if (kind === 'yes') {
+      env.win.foxtended_showOptionsPanel(false); // it shows the same as before: opened again, it is drawn with the answer
       t(n('...answered yes: OK installs it, no note'), a.value === 'Install 99.0.0' && / Version 99\.0\.0 is available\.$/.test(a.text), a.value + ' ' + a.text);
     } else {
+      await waitFor(() => a.value === 'Check now');
       t(n('...answered no: the note that it is not installed, nothing to install'), a.value === 'Check now' &&
         /is available\. The Homebrew Channel is not installed on this TV/.test(a.text), a.value + ' ' + a.text);
     }
@@ -403,11 +411,11 @@ run(async () => {
     a.click();
     const call = callsTo(env, INSTALL)[0];
     if (call) call.answer({ returnValue: false, errorText: 'Bad hash' });
-    await sleep(20);
+    await waitFor(() => /Could not install/.test(a.text));
     t(n('...the install fails: why, and the note'), !!call &&
       /Could not install: Bad hash\..* Without the Homebrew Channel, install 99\.0\.0/.test(a.text), a.text);
     env.answerHomebrew('no');
-    await sleep(20);
+    await waitFor(() => /is not installed on this TV/.test(a.text));
     t(n('...answered no afterwards: the note that it is not installed'), /The Homebrew Channel is not installed on this TV/.test(a.text), a.text);
   }
 
@@ -439,10 +447,10 @@ run(async () => {
     t(n('App version: pressed twice, installed once'), callsTo(env, INSTALL).length === 3);
     t(n('App version: the package is handed over'), !!call && call.params.ipkUrl === IPK);
     call.answer({ returnValue: true, progress: 10 });
-    await sleep(20);
+    await waitFor(() => /Installing 10%/.test(a.text));
     t(n('App version: its progress'), / Installing 10%$/.test(a.text), a.text);
     call.answer({ returnValue: false });
-    await sleep(20);
+    await waitFor(() => /Could not install/.test(a.text));
     t(n('App version: a refusal, and the note'), /Could not install: the Homebrew Channel refused the request.*install 99\.0\.0 from a computer/.test(a.text), a.text);
     a.click();
     t(n('App version: it can be tried again'), callsTo(env, INSTALL).length === 4);

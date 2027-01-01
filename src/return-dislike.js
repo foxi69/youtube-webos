@@ -1,5 +1,5 @@
 import { configRead, configAddChangeListener } from './config.js';
-import { SYNTHETIC_KEY_FLAG, uiLang } from './utils.js';
+import { isWatchAddress, openVideoId, SYNTHETIC_KEY_FLAG, uiLang, videoIdOf } from './utils.js';
 import { fetchJsonWithTimeout } from './fetch-timeout.js';
 
 // Global cache for API responses
@@ -874,19 +874,19 @@ if (typeof window !== 'undefined') {
   };
 
   const handleHashChange = () => {
-    const urlStr = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash;
-    if (!urlStr) { cleanup(); return; }
-    const url = new URL(urlStr, location.href);
-    if (url.pathname !== '/watch' || !url.searchParams.get('v')) { cleanup(); return; }
+    const videoID = isWatchAddress(location.hash) ? openVideoId() : null;
+    if (!videoID) { cleanup(); return; }
 
-    if (!window.returnYouTubeDislike || window.returnYouTubeDislike.videoID !== url.searchParams.get('v')) {
+    if (!window.returnYouTubeDislike || window.returnYouTubeDislike.videoID !== videoID) {
       cleanup();
-      window.returnYouTubeDislike = new ReturnYouTubeDislike(url.searchParams.get('v'), configRead('enableReturnYouTubeDislike'));
+      window.returnYouTubeDislike = new ReturnYouTubeDislike(videoID, configRead('enableReturnYouTubeDislike'));
       window.returnYouTubeDislike.init();
     }
   };
 
   window.addEventListener('hashchange', handleHashChange, { passive: true });
+  // A playlist's address can name no video: the player says which one it opened.
+  window.addEventListener('yt-player-state-change', () => { if (isWatchAddress(location.hash) && !videoIdOf(location.hash)) handleHashChange(); });
   if (document.readyState === 'loading') {
     window.addEventListener('DOMContentLoaded', () => setTimeout(handleHashChange, 500));
   } else {

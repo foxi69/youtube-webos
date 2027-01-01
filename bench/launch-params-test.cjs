@@ -182,6 +182,20 @@ run(async () => {
   }
   t(n('relaunches: no page errors'), env.errors.length === 0, env.errors.join(' | '));
 
+  // The same address again (the same voice search twice): the browser would only change the hash, so it is loaded again.
+  for (const same of [true, false]) {
+    const e = boot('{}');
+    await sleep(200);
+    const target = { contentTarget: { intent: 'SearchContent', intentParam: 'cats' } };
+    const url = e.relaunch(target);
+    e.win.history.replaceState(null, '', url.href.replace('cats', same ? 'cats' : 'dogs').replace('#/', '#/watch?v=abc'));
+    const before = e.errors.length;
+    const again = e.relaunch(target);
+    const reloads = e.errors.slice(before).filter((x) => /Not implemented: navigation/.test(x)).length;
+    t(n(same ? 'the same address again: loaded again' : '...another address (control): no second load'),
+      !!again && again.href === url.href && reloads === (same ? 1 : 0), `${again && again.href} ${reloads}`);
+  }
+
   // ---- The launch parameters the app started with (Start Page reads them) ----
   const startPage = { startPage: 'subscriptions' };
   const opened = (e) => e.navigations.some((u) => /#\/browse\?c=FEsubscriptions$/.test(u));

@@ -10,7 +10,8 @@
  * just before it gets there, from a timer of its own that runs while repeat
  * is on, not from the media events.
  */
-import { getVideo, isLiveStream, SELECTORS } from './utils.js';
+import { getVideo, isLiveStream, openVideoId, SELECTORS } from './utils.js';
+import { isSearchOverVideo } from './search-over-video.js';
 
 // How often the timer looks, and how close to the end, in seconds of playback
 // at 1x, the video goes back to the start. The window grows with the playback
@@ -29,14 +30,9 @@ const snapWindow = (duration) => Math.min(END_SNAP_S, duration / 4);
 let repeatId = null;
 let timer = null;
 
-function videoIdOf(hash) {
-  const m = /[?&]v=([\w-]{11})/.exec(hash);
-  return m ? m[1] : null;
-}
-
-function currentVideoId() {
-  return videoIdOf(location.hash);
-}
+// A page with no video open is not another video: the search can lie over the one
+// playing (search-over-video.js), and the page update below knows whether it does.
+const isOtherVideo = (id) => id !== null && id !== repeatId;
 
 /**
  * Turns Repeat Video on for the video open now, or off, and returns the
@@ -45,7 +41,7 @@ function currentVideoId() {
  * can be turned on.
  */
 export function toggleRepeat() {
-  const id = currentVideoId();
+  const id = openVideoId();
   if (repeatId !== null && repeatId === id) {
     repeatId = null;
     return 'Repeat Video Off';
@@ -62,7 +58,7 @@ export function toggleRepeat() {
 }
 
 function check() {
-  if (repeatId !== null && currentVideoId() !== repeatId) repeatId = null;
+  if (repeatId !== null && isOtherVideo(openVideoId())) repeatId = null;
   if (repeatId === null) {
     clearInterval(timer);
     timer = null;
@@ -102,7 +98,7 @@ function check() {
 // was put. Media events do not bubble: caught on the way down.
 document.addEventListener('seeking', (evt) => {
   const video = evt.target;
-  if (repeatId === null || currentVideoId() !== repeatId || video !== getVideo() || video.paused) return;
+  if (repeatId === null || isOtherVideo(openVideoId()) || video !== getVideo() || video.paused) return;
   const duration = video.duration;
   if (!isFinite(duration) || duration <= END_MARGIN_S * 2) return;
   if (video.currentTime < duration - snapWindow(duration)) return;
@@ -111,7 +107,7 @@ document.addEventListener('seeking', (evt) => {
 }, true);
 
 window.addEventListener('foxtended-page-update', (evt) => {
-  if (!evt.detail || !evt.detail.isWatch) repeatId = null;
+  if (!evt.detail || (!evt.detail.isWatch && !isSearchOverVideo())) repeatId = null;
 });
 // Another video ends it at once, whether or not that video ever played: back
 // on the first one, repeat stays off. The event's own newURL is read, not
@@ -119,5 +115,5 @@ window.addEventListener('foxtended-page-update', (evt) => {
 window.addEventListener('hashchange', (evt) => {
   const url = evt.newURL || location.href;
   const hash = url.indexOf('#') < 0 ? '' : url.slice(url.indexOf('#'));
-  if (repeatId !== null && videoIdOf(hash) !== repeatId) repeatId = null;
+  if (repeatId !== null && isOtherVideo(openVideoId(hash))) repeatId = null;
 });

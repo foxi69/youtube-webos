@@ -11,12 +11,14 @@
  *
  * It follows the player, not the screen: a player made smaller (a side panel
  * open beside it) keeps the button in its own bottom right, a fifth of its
- * height up; one that is not on screen hides it. Looked at twice a second
+ * height up; one that is not on screen, or behind the search, hides it (the
+ * key works on the video's page only). Looked at twice a second
  * while the button is shown (only during a Manual Skip segment); its style is
  * written only when its place changed, so a player that holds still costs
  * reads only.
  */
 import { configRead } from './config.js';
+import { isSearchOverVideo } from './search-over-video.js';
 import './sponsorblock-skip-button.css';
 
 const KEY_NAMES = { red: 'Red', green: 'Green', yellow: 'Yellow', blue: 'Blue' };
@@ -50,7 +52,7 @@ function place(button) {
   const viewW = window.innerWidth || document.documentElement.clientWidth || (rect && rect.right);
   const viewH = window.innerHeight || document.documentElement.clientHeight || (rect && rect.bottom);
   let place = 'none';
-  if (rect && rect.width >= 1 && rect.height >= 1 &&
+  if (!isSearchOverVideo() && rect && rect.width >= 1 && rect.height >= 1 &&
     rect.right > 0 && rect.bottom > 0 && rect.left < viewW && rect.top < viewH) {
     place = `${Math.max(0, viewW - rect.right + rect.width * RIGHT_OF_WIDTH)}px ` +
       `${Math.max(0, viewH - rect.bottom + rect.height * UP_OF_HEIGHT)}px`;

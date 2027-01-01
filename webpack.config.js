@@ -109,12 +109,18 @@ const makeConfig = (env) => {
               format: {
                 comments: false,
                 ascii_only: true,
+                // The bundle runs inside two functions called at once. Written
+                // (function(){})(), V8 compiles them right away; written
+                // !function(){}() or after a comma, it reads all 800 KB once
+                // more first: 8-16% of the bundle's start-up (Chromium 38 to now).
+                wrap_iife: true,
               },
               compress: {
                 drop_console: false,
                 drop_debugger: true,
                 passes: 4,
                 arrows: false,
+                negate_iife: false,
                 ecma: 5,
               },
               mangle: { safari10: true },

@@ -127,8 +127,10 @@ function withFlagIfPlayerRequest(value: any): any {
 // duration (3) and one switch per feature (live 8, subtitles 5, 4K 14, HDR
 // 25), each a varint. Upload date alone is EgIIAw== (This Week). YouTube no
 // longer honours its "sort by upload date" (CAI=): tried in October 2026, the
-// order stayed by relevance, while these filters held (with Today every result
-// was under a day old), so there is no sort here. From
+// order stayed by relevance, so there is no sort here. With an upload date
+// alone it fills the results with older videos (webOS 26, 2026-12-22: This Week
+// 5 of 17), with the type Videos beside it hardly (0 of 80; Last hour 11 of
+// 60): so that type goes out with it, and adblock.js drops what is left. From
 // NicholasBly/youtube-webos#204 (fork watch #51); the other filters from
 // SmartTube's search options.
 const SEARCH_UPLOAD_DATES: Record<string, number> = { hour: 1, today: 2, week: 3, month: 4, year: 5 };
@@ -156,8 +158,9 @@ export function searchParams(uploadDate: string, type: string, duration: string,
     varint(field << 3, filters);
     varint(value, filters);
   };
-  add(1, own(SEARCH_UPLOAD_DATES, uploadDate));
-  add(2, own(SEARCH_TYPES, type));
+  const date = own(SEARCH_UPLOAD_DATES, uploadDate);
+  add(1, date);
+  add(2, own(SEARCH_TYPES, type) || (date && SEARCH_TYPES.video));
   add(3, own(SEARCH_DURATIONS, duration));
   const featureField = own(SEARCH_FEATURES, feature);
   if (featureField) add(featureField, 1);
@@ -169,15 +172,20 @@ export function searchParams(uploadDate: string, type: string, duration: string,
   return btoa(text);
 }
 
+// Whether the last search went out with our filters, for its answer.
+let lastSearchFiltered = false;
+export const isSearchFiltered = (): boolean => lastSearchFiltered;
+
 /**
  * `value`, or a copy of it with the search filters when it is a search
  * request: an InnerTube body with a `query` and no `params` of its own, so a
  * filter YouTube already sends (a channel's search, a chip) is left alone.
  */
 function withSearchFilter(value: any): any {
-  if (typeof value.query !== 'string' || value.params || !value.context) return value;
-  const params = searchParams(configRead('searchUploadDate'), configRead('searchType'),
+  if (typeof value.query !== 'string' || !value.context) return value;
+  const params = value.params ? '' : searchParams(configRead('searchUploadDate'), configRead('searchType'),
     configRead('searchDuration'), configRead('searchFeature'));
+  lastSearchFiltered = !!params;
   if (!params) return value;
   if (DEBUG) console.info('[JSON.stringify] Search filters', params);
   // A copy, as for the player flag: YouTube's own object is never written.

@@ -7,6 +7,9 @@ const LOCKUP_VIDEO_TYPES = new Set([
 ]);
 const NON_VIDEO_TILE_RE = /PLAYLIST|MIX|CHANNEL/;
 
+/** Whether a lockupViewModel is a video: in the search results songs and music videos have a type of their own (webOS 26, 2026-12-22). */
+export const isVideoLockup = (lockup) => /^LOCKUP_CONTENT_TYPE_(?:VIDEO|MUSIC)$/.test(lockup.contentType);
+
 function commandVideoId(command) {
   if (!command) return null;
   const watch = command.watchEndpoint && command.watchEndpoint.videoId;

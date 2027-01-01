@@ -167,7 +167,7 @@ function pump() {
 export function getAiLabel(videoId) {
   const now = Date.now();
   if (typeof videoId !== 'string' || !VIDEO_ID_RE.test(videoId)) {
-    return Promise.resolve(unknownResult(now));
+    return Promise.resolve(unknownResult(0));
   }
 
   const cached = cache.get(videoId);

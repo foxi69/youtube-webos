@@ -51,4 +51,35 @@ assert.deepStrictEqual(published(three, 'v1.0.1').map(r => r.version), ['1.0.1',
 assert.strictEqual(published(three, undefined), three);
 assert.strictEqual(published(three, 'v0.1.0'), three);
 
+// The sections of the website fade in only where its script can end that: IntersectionObserver came
+// before isIntersecting (Chrome 51 and 58), and between the two every section stayed invisible.
+{
+  const { JSDOM } = require('jsdom');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'docs', 'index.html'), 'utf8');
+  for (const [name, observer, entry, hidden] of [
+    ['none', false, null, false], ['without isIntersecting', true, {}, false], ['whole', true, { isIntersecting: true }, true]
+  ]) {
+    let callback = null;
+    const { window } = new JSDOM(html, {
+      runScripts: 'dangerously',
+      url: 'https://localhost/',
+      beforeParse(win) {
+        win.fetch = () => new Promise(() => { });
+        win.matchMedia = () => ({ matches: false, addEventListener() { }, addListener() { } });
+        if (!observer) return;
+        win.IntersectionObserver = function (cb) { callback = cb; this.observe = () => { }; this.unobserve = () => { }; };
+        win.IntersectionObserverEntry = function () { };
+        win.IntersectionObserverEntry.prototype = entry;
+      }
+    });
+    const section = window.document.querySelector('.reveal');
+    assert.strictEqual(window.getComputedStyle(section).opacity === '0', hidden, `IntersectionObserver ${name}`);
+    if (hidden) {
+      callback([{ isIntersecting: true, target: section }]);
+      assert.strictEqual(window.getComputedStyle(section).opacity, '1', 'shown once it is scrolled to');
+    }
+    window.close();
+  }
+}
+
 console.log('site-live-test: ok');

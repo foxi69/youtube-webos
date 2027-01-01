@@ -12,6 +12,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + Playback speed on webOS 23: a video with Opus audio has its sound at every speed, not only at 1×.
 + *Scroll long titles* (*Settings, Browsing*) on webOS 4: the title scrolls. It lost its "…" and stood still.
 + *Less tracking* (*Settings, App*) and the previews kept out of the watch history, on webOS 3 to 5: YouTube takes a stopped report as sent. It got an error instead.
++ Playback speed: after two quick jumps in a video the sound no longer starts before the picture.
++ Playback speed: going above 1× loads a 1440p or 4K video once, not twice. The change took 7 to 10 seconds on a webOS 26 TV, now 4 to 6.
++ *Search over the video* (*Settings, Player*): the TV's screensaver no longer starts over the video while the search stays open.
++ *Search over the video* (*Settings, Player*): *Sound only*, *Repeat the video*, the subtitles you turned off, the playback speed and the picture quality stay as they were while you search. SponsorBlock goes on skipping, the time watched beside the clock goes on counting, and the way back no longer jumps to the video's highlight again.
++ *Best quality* (*Settings, Picture and sound*): raised while a video plays (say from *Up to 480p* to *Max*), it no longer does nothing now and then.
++ *Best quality* (*Settings, Picture and sound*): a video opened again later gets its best quality again. A quality you pick yourself on a video opened from its playing preview stays. On webOS 25 and newer, a long live stream no longer jumps to a wrong place when the quality changes, and a preview that has stopped on Home is not started again.
++ *Show chapters* and the chapter skip: with the player's buttons on screen they no longer press the button in focus. On webOS 3, a click with the Magic Remote on a chapter goes to that chapter.
++ *Sleep timer*: when it runs out between two videos, the next one is paused too.
++ *Shorter than* (*Settings, Home feed*) and the time left on a playing preview also work in the languages that write a length as 3.10 (Finnish, Danish, Indonesian, Sinhala).
++ *More in the long-press menu* (*Settings, Browsing*) also works on the videos of a playlist's page.
++ *Translate to* (*Settings, Subtitles*): a video's own subtitles in simplified Chinese or Norwegian are found under their other codes too, so no translated copy comes beside them. When YouTube refuses to translate, a message says so.
++ Feed filters, DeArrow and *Sharper thumbnails* (*Settings, Browsing*) also work on the pages you have already had open, as soon as the settings close. YouTube shows a page again for 20 minutes without loading it, and until then they did nothing there. A channel blocked from the long-press menu goes from those pages too. *Keep the chosen row's size*, *Preview opens the video* and *Previews in playlists* (*Settings, Browsing*) no longer wait for the next start.
++ *Reload the page* with a button of the remote also reloads a search. It did nothing there.
++ *Repeated videos* (*Settings, Home feed*): a video of Home's first rows no longer comes again in the rows that load further down.
++ *Uploaded* (*Settings, Browsing*): older videos no longer show in the search. YouTube sends some among the new ones.
++ *More in the long-press menu* (*Settings, Browsing*) and DeArrow also work on the songs in the search. On Home the menu has YouTube's own "Go to channel" again.
++ A playlist opened from outside the app: SponsorBlock, the dislikes and *Translate to* (*Settings, Subtitles*) work on its first video too.
++ Like with a button of the remote, as a guest: the app no longer says "Liked", as YouTube asks you to sign in instead.
++ *Video codec* (*Settings, Picture and sound*): its message says that the codec changes with the next video.
++ The Library: *Shorts*, *Blocked channels* and the other filters that work there (*Settings, Home feed*) take videos out of its first part too, and of each of its tabs. They only did so further down. *Sharper thumbnails* (*Settings, Browsing*) reaches its first part too.
++ What's new: the names of settings show in italics, not between asterisks, and its marks have the colours of the chosen theme.
++ DeArrow: after a long time of browsing, a page you go back to keeps its DeArrow titles and thumbnails. On webOS 3 and 4, emoji in a DeArrow title show, and the title no longer stays on another video's tile.
++ *Settings per account* (*Settings, App*): a guest picked again on "Who's watching?" starts from the defaults. The changes of the guest before stayed until the app closed.
++ *Settings per account* (*Settings, App*): after a change of account while a video plays, the next video opens at that account's own speed, also when it starts by itself.
++ The same voice search twice in a row opens the search again. The second one did nothing.
++ *Sign in by itself* off (*Settings, App*): when a voice search or a cast brings the app back from the background, "Who's watching?" comes first and the video plays after it. It went to Home and the video was lost. A playlist opened from another app waits for it as well.
++ On webOS 26, Back on "Who's watching?" closes the app again. YouTube also closes itself there 20 minutes after you pause, unless *Stay open when paused* (*Settings, App*) is on. Both did nothing.
 
 ## [1.0.1] - 2026/12/21
 

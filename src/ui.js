@@ -9,8 +9,9 @@ import { initPlaybackSpeed, stepSpeed, resetSpeed, toggleSpeed, toggleFixedSpeed
 import { toggleChannelWhitelist, titleTrayChannel } from './sponsorblock-extras.js';
 import { formatTime } from './sponsorblock-labels.js';
 import { toggleAudioOnly } from './audio-only.js';
-import { sendKey, REMOTE_KEYS, COLOR_CODE_MAP, isWatchPage, isShortsPage, isSearchPage, SELECTORS, getVideo, SYNTHETIC_KEY_FLAG, isSyntheticKeyEcho, isAutoplayOn, isLiveStream, rendererChapterStarts, rendererChapters } from './utils.js';
-import { initTrackingBlock, destroyTrackingBlock } from './adblock.js';
+import { sendKey, isPointerOk, REMOTE_KEYS, COLOR_CODE_MAP, isWatchPage, isShortsPage, isSearchPage, SELECTORS, getVideo, SYNTHETIC_KEY_FLAG, isSyntheticKeyEcho, isAutoplayOn, isGuestMode, isLiveStream, openVideoId, rendererChapterStarts, rendererChapters } from './utils.js';
+import { initTrackingBlock, destroyTrackingBlock, listSettings } from './adblock.js';
+import { dropKeptPages } from './page-store.js';
 import logoOrangeUrl from './icons/logo-orange.png';
 import logoBlueUrl from './icons/logo-blue.png';
 import logoRedUrl from './icons/logo-red.png';
@@ -99,6 +100,8 @@ let optionsPanel = null;
 // because applyTheme() runs at load, before that section.
 let pointerButton = null;
 let optionsPanelVisible = false;
+// What the pages with videos were made for as the settings opened (page-store.js).
+let listSettingsBefore = '';
 let panelInitBlock = false;
 
 const shortcutCache = {};
@@ -352,6 +355,7 @@ function showOptionsPanel(visible) {
     optionsPanel.show(true);
     lastSafeFocus = optionsPanel;
     optionsPanelVisible = true;
+    listSettingsBefore = listSettings();
   } else if (!visible && optionsPanelVisible && optionsPanel) {
     console.info('Hiding options panel!');
     optionsPanel.show(false);
@@ -376,6 +380,9 @@ function showOptionsPanel(visible) {
     // The binding may have changed while the panel was open: if no key opens
     // it any more, Green does again.
     ensureMenuKey(true);
+    if (listSettings() !== listSettingsBefore) {
+      dropKeptPages(document.body.classList.contains('WEB_PAGE_TYPE_BROWSE') || isSearchPage());
+    }
   }
 }
 
@@ -571,9 +578,9 @@ async function loadChapters() {
   let chapterEls = getChapterEls();
 
   // Hack: Force UI to load chapters if they aren't in DOM
-  // Not with a panel open (comments, description) or the video over: the
-  // Enter would be OK on what has the focus there, not the player's controls.
-  if (chapterEls.length === 0 && !chapterLoad.hasForced && !isEngagementPanelVisible() && !video.ended) {
+  // Not with a panel open (comments, description), the controls up already or the
+  // video over: the Enter would be OK on what has the focus there (Like, Subscribe).
+  if (chapterEls.length === 0 && !chapterLoad.hasForced && !isEngagementPanelVisible() && !playerControlsShown(false) && !video.ended) {
     chapterLoad.hasForced = true;
     wasForcedNow = true;
     showNotification('Loading chapters...');
@@ -770,7 +777,8 @@ function handleChapterListKey(evt) {
   if (!handled) return;
   evt.preventDefault();
   evt.stopImmediatePropagation();
-  if (evt.type !== 'keydown') return;
+  // The pointer's OK is not for the selected row: the click jumps to the one pressed.
+  if (evt.type !== 'keydown' || isPointerOk(evt)) return;
   const last = chapterList.rows.length - 1;
   if (code === k.UP.code) selectChapterRow(Math.max(0, chapterList.index - 1));
   else if (code === k.DOWN.code) selectChapterRow(Math.min(last, chapterList.index + 1));
@@ -872,10 +880,10 @@ let seekStepKeyCode = null;
 
 // Taken as shown unless the controls are found and neither active nor holding
 // the focus: wrongly taking Left and Right from the controls is worse than
-// leaving them to YouTube.
-function playerControlsShown() {
+// leaving them to YouTube. `notFound` is the answer when they are not found.
+function playerControlsShown(notFound = true) {
   const controls = document.querySelector('yt-focus-container[idomkey="controls"]');
-  if (!controls) return true;
+  if (!controls) return notFound;
   return controls.classList.contains('zylon-focus') || controls.contains(document.activeElement);
 }
 
@@ -1110,12 +1118,15 @@ const END_KEY_WINDOW_MS = 3000;
 const END_OPEN_DELAY_MS = 1000;
 const END_COMMENT_SELECTORS = 'yt-button-container[aria-label="Comments"], ' +
   '[idomkey="TRANSPORT_CONTROLS_BUTTON_TYPE_COMMENTS"] ytlr-button';
+// A press of the Magic Remote's pointer counts as one.
 let lastViewerKeyAt = 0;
 let commentsOpenedFor = null;
 let endTimer = null;
-window.addEventListener('keydown', (evt) => {
+const noteViewerKey = (evt) => {
   if (!evt[SYNTHETIC_KEY_FLAG]) lastViewerKeyAt = Date.now();
-}, true);
+};
+window.addEventListener('keydown', noteViewerKey, true);
+window.addEventListener('mousedown', noteViewerKey, true);
 window.addEventListener('yt-player-state-change', ({ detail }) => {
   if (!detail) return;
   const videoId = detail.videoId;
@@ -1134,7 +1145,7 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
     endTimer = null;
     // Read again: switched off with the pointer during the delay, no key counted.
     if (!configRead('openCommentsAtEnd') || lastViewerKeyAt > endedAt - END_KEY_WINDOW_MS) return;
-    if (!isWatchPage() || isShortsPage() || !window.location.hash.includes(videoId)) return;
+    if (!isWatchPage() || isShortsPage() || openVideoId() !== videoId) return;
     if (commentsOpenedFor === videoId || isEngagementPanelVisible() || isAutoplayOn()) return;
     // No button (comments turned off, or none): nothing, and no toast.
     // Pressed with no key, so only a button known to be the comments one:
@@ -1217,38 +1228,8 @@ function likeVideoLogic() {
     showNotification('Like Unavailable');
     return;
   }
-  showNotification(wasLiked ? 'Like Removed' : 'Liked');
-}
-
-function refreshPageLogic() {
-  const commandPayload = {
-    clickTrackingParams: '',
-    signalServiceEndpoint: {
-      signal: 'CLIENT_SIGNAL',
-      actions: [
-        {
-          clickTrackingParams: '',
-          signalAction: {
-            signal: 'SOFT_RELOAD_PAGE'
-          },
-          commandMetadata: {
-            webCommandMetadata: {
-              clientAction: true
-            }
-          }
-        }
-      ]
-    }
-  };
-
-  const appRoot = document.querySelector('ytlr-app') || document.body;
-
-  appRoot.dispatchEvent(new CustomEvent('innertube-command', {
-    bubbles: true,
-    cancelable: false,
-    composed: true,
-    detail: commandPayload
-  }));
+  // A guest cannot like: YouTube asks for an account instead.
+  if (!isGuestMode()) showNotification(wasLiked ? 'Like Removed' : 'Liked');
 }
 
 function playPauseLogic(video) {
@@ -1380,6 +1361,24 @@ function clearSleepTimer() {
   sleepTimerStep = -1;
 }
 
+// The timer ran out between two videos: the next one is paused as it starts,
+// unless the viewer has pressed a key by then, and again for a few seconds:
+// Force Max Quality plays it after its switch. Later it is the viewer's, also
+// with no key here (a paired phone).
+function pauseNextVideo() {
+  const ranOutAt = Date.now();
+  let endsAt = ranOutAt + 60000;
+  const onPlaying = (evt) => {
+    const now = Date.now();
+    if (lastViewerKeyAt >= ranOutAt || now > endsAt) document.removeEventListener('playing', onPlaying, true);
+    else if (evt.target === getVideo()) {
+      evt.target.pause();
+      endsAt = Math.min(endsAt, now + 5000);
+    }
+  };
+  document.addEventListener('playing', onPlaying, true);
+}
+
 function cycleSleepTimer() {
   const next = sleepTimerStep + 1;
   clearSleepTimer();
@@ -1393,6 +1392,7 @@ function cycleSleepTimer() {
     clearSleepTimer();
     const video = getVideo();
     if (video && !video.paused) video.pause();
+    if (isWatchPage() && (!video || video.ended || !video.played || !video.played.length)) pauseNextVideo();
     showNotification('Sleep timer: playback paused');
   }, minutes * 60000);
   showNotification(`Sleep timer: ${minutes} min`);
@@ -1454,7 +1454,7 @@ function handleShortcutAction(action) {
       showNotification('Cannot refresh on player pages');
       return;
     }
-    refreshPageLogic();
+    dropKeptPages(true);
     return;
   }
 

@@ -1244,8 +1244,9 @@ function keepLeftSeed() {
   }
 }
 // restored: the account the copy of the settings was restored into (restoreFromBackup).
-function switchProfile(profile, restored = false) {
-  if (profile === activeProfile) return;
+// newGuest: the guest was picked again, a session of its own.
+function switchProfile(profile, restored = false, newGuest = false) {
+  if (profile === activeProfile && !newGuest) return;
   keepLeftSeed();
   flushPendingWrite();
   const previous = activeProfile;
@@ -1314,12 +1315,12 @@ export function configActiveProfile() {
   return activeProfile;
 }
 
-function checkAccountChange() {
+function checkAccountChange(guestPicked) {
   if (!localConfig.perAccountSettings || !restoreSettled) return;
   const profile = readAccountProfile();
   // No readable identity (e.g. mid sign-out): keep what is loaded.
   if (profile === null) return;
-  switchProfile(profile);
+  switchProfile(profile, false, guestPicked === true && profile === GUEST_PROFILE);
 }
 
 // Set while restoreFromBackup applies the copy, which loads the profile itself.
@@ -1347,15 +1348,24 @@ configAddChangeListener('perAccountSettings', ({ detail }) => {
 // The account is chosen on the account selector, so it is looked up again
 // when the selector is left. The identity record may be written a moment after
 // the page has moved on, hence the two later looks.
+let onSelector = false;
+// The viewer picked on the selector now open: left with Back, nobody new came.
+let pickedOnSelector = false;
+/** A pick on the account selector by the viewer (auto-login.js). */
+export function noteSelectorPick() {
+  pickedOnSelector = onSelector;
+}
 if (typeof window !== 'undefined') {
-  let onSelector = false;
   let recheckTimers = [];
   window.addEventListener('foxtended-page-update', (evt) => {
     const wasOnSelector = onSelector;
     onSelector = !!(evt.detail && evt.detail.isAccountSelector);
-    if (onSelector || !wasOnSelector || !localConfig.perAccountSettings) return;
+    if (onSelector || !wasOnSelector) return;
+    const picked = pickedOnSelector;
+    pickedOnSelector = false;
+    if (!localConfig.perAccountSettings) return;
     for (const timer of recheckTimers) clearTimeout(timer);
-    checkAccountChange();
+    checkAccountChange(picked);
     recheckTimers = [setTimeout(checkAccountChange, 1500), setTimeout(checkAccountChange, 5000)];
   });
 }
