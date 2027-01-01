@@ -1,16 +1,9 @@
 /**
- * DeArrow's settings and memory (src/dearrow/index.js) against the built
- * bundle: the logo switch alone redraws the badges without deciding anything
- * again; the thumbnail copies at their budget are dropped (YouTube's own back on
- * screen, then the videos decided anew from the answers kept), and of too many
- * videos the oldest; titles with emoji on webOS 3 and 4; a player response is not
- * looked at; a key press brings a tile drawn since the answer in line; an
- * answer grown old is asked for again, behind the videos with none; the
- * answers kept on the TV from one start of the app to the next; and the title
- * over the player's controls.
- *
- * dearrow-test checks the lookups, titles, thumbnails and DeArrow switched
- * off; this test the rest of the feature's life. The branding server and the
+ * DeArrow's settings and memory (src/dearrow/index.js), in the bundle: the logo
+ * switch, the budget of the thumbnail copies, too many videos, titles with emoji
+ * on webOS 3 and 4, old answers asked for again, the answers kept on the TV
+ * between starts, and the title over the player's controls. The lookups, titles
+ * and thumbnails themselves are dearrow-test's. The branding server and the
  * images are faked.
  *
  * Usage: node bench/dearrow-cases-test.cjs <bundle> [legacy|modern]
@@ -18,8 +11,7 @@
 const crypto = require('crypto');
 const { createReporter, flavorFromArgs, readBundle, bootPage, wait, stepTime, setting } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const bundle = readBundle();
 const BADGE = '◉';
@@ -64,8 +56,7 @@ function boot(cfg, { copySize = 1000, kept = null, storage = null, offline = fal
   const errors = [];
   const fetched = [];
   const images = [];
-  // The page in its environment (the user agent, the Chrome 38 or 87 one,
-  // Element#remove); the stubs below go in before the bundle runs.
+  // The page in its environment; the stubs below go in before the bundle runs.
   const page = bootPage({
     code: bundle,
     launchParams: '{}',
@@ -152,9 +143,9 @@ function boot(cfg, { copySize = 1000, kept = null, storage = null, offline = fal
     const canvas = this;
     return { drawImage: (img) => { canvas._src = img._src; } };
   };
-  // Each copy weighs copySize: blob bytes (webOS 22), data URL characters
-  // (legacy; jsdom's style parser drops a url() of about a thousand characters,
-  // so only the budget case, which looks at titles, pads them that far).
+  // Each copy weighs copySize: blob bytes (webOS 22) or data URL characters
+  // (legacy; jsdom drops a url() of about a thousand, so only the budget case,
+  // which looks at titles, makes them longer).
   if (modern) {
     win.HTMLCanvasElement.prototype.toBlob = function (done) {
       const src = this._src;
@@ -1254,10 +1245,7 @@ run(async () => {
   const overPlayer = (r) => r.contents.singleColumnWatchNextResults.results.results.contents[0].itemSectionRenderer.contents[0].videoMetadataRenderer;
   const underPlayer = (r) => r.contents.singleColumnWatchNextResults.pivot.sectionListRenderer.contents[0].shelfRenderer.content.horizontalListRenderer.items;
   const inPlace = (r) => { const { title } = overPlayer(r); return title.runs ? title.runs.map((run) => run.text).join('') : title.simpleText; };
-  /**
-   * The title as YouTube shows it each time the controls come up: drawn from
-   * the answer once, and again only when another object stands there.
-   */
+  /** The title as YouTube draws it: once, then again only for a new object. */
   const controls = (r) => {
     let drawn = null;
     let text = '';
@@ -1509,8 +1497,7 @@ run(async () => {
   }
   // ---- Show Original Titles with DeArrow off ----
   {
-    // Title Case, emoji removal and a fallback frame all set up to change
-    // something: with DeArrow off none of them may.
+    // With DeArrow off none of these settings may change anything.
     const { win, parse, known, uploaded, fetched, images, toggle, errors } = boot({
       enableDeArrow: false, dearrowUntranslatedTitles: true, dearrowTitleFormatting: 'title_case',
       dearrowCleanEmojis: true, dearrowCrowdThumbnails: true, dearrowThumbnailFallback: 'start'
@@ -1608,9 +1595,8 @@ run(async () => {
     win.close();
   }
   {
-    // The request for the title as uploaded fails (no connection): the video
-    // is asked again when it is looked up again (the setting switched off and
-    // on), not left at the translation for good.
+    // The request for the title as uploaded fails (no connection): the video is
+    // asked again when it is looked up again (the setting switched off and on).
     const { win, parse, known, uploaded, fetched, toggle, oembedFails } = boot({ dearrowUntranslatedTitles: true, dearrowCrowdTitles: false }, { offline: true });
     known.add('flakyvideo1');
     uploaded.set('flakyvideo1', 'How I built a boat');
@@ -1630,10 +1616,9 @@ run(async () => {
     win.close();
   }
   {
-    // The same failure with the setting left alone: the video was decided
-    // (not stale), so it was never asked again. A response that shows it
-    // RETRY_AFTER_MS (60 s) after the failure asks again; one a millisecond
-    // before that does not. The clock stands still from before the request.
+    // The same failure with the setting left alone: a response with the video
+    // asks again RETRY_AFTER_MS (60 s) after it, not a millisecond earlier. The
+    // clock stands still from before the request.
     const { win, parse, known, uploaded, fetched, oembedFails } = boot({ dearrowUntranslatedTitles: true, dearrowCrowdTitles: false }, { offline: true });
     const t0 = win.Date.now();
     win.Date.now = () => t0;
@@ -1658,8 +1643,7 @@ run(async () => {
   }
   {
     // The same failure, then the setting switched off: past the deadline the
-    // video is not looked up again and again (each lookup brought another
-    // sweep of the tiles), nor asked.
+    // video is neither looked up again nor asked.
     const { win, parse, known, uploaded, fetched, toggle, oembedFails } = boot({ dearrowUntranslatedTitles: true, dearrowCrowdTitles: false }, { offline: true });
     const t0 = win.Date.now();
     win.Date.now = () => t0;
@@ -1709,6 +1693,50 @@ run(async () => {
     await waitFor(() => shownTitle(el) === 'As uploaded', 2000);
     t('untranslated, Casual Mode with votes: asked, and the vote for the uploaded title counts',
       shownTitle(el) === 'As uploaded' && fetched.some((u) => u.indexOf('/oembed?') !== -1), shownTitle(el));
+    win.close();
+  }
+
+  // ---- What the title formats need is built with the first title, not at every start of the app ----
+  {
+    // The word lists and the letter tables as they are made: a text of the words split up, or a Set or Map given all of them.
+    const built = [];
+    const watch = (win) => {
+      const { split } = win.String.prototype;
+      win.String.prototype.split = function (...args) {
+        if (this.length > 1000 && this.indexOf('DEFCON') !== -1) built.push('words');
+        if (this.indexOf('24FF 24EA') !== -1) built.push('letters');
+        return split.apply(this, args);
+      };
+      for (const name of ['Set', 'Map']) {
+        const Own = win[name];
+        win[name] = class extends Own {
+          constructor(from) {
+            super(from);
+            if (from && from.length > 100 && /NASA|\u24ff/.test(String(from))) built.push(name + ' of ' + from.length);
+          }
+        };
+      }
+    };
+    const { win, parse, errors } = boot({ dearrowTitleFormatting: 'title_case' }, { storage: watch });
+    t('formats: at the start no word list and no letter table is built', built.length === 0, built.join());
+    const titles = async (first, ...own) => {
+      const r = parse(browse(own.map((title, i) => tile('formatted' + (first + i), title))));
+      await waitFor(() => itemsOf(r).every((item, i) => tileTitle(item) !== own[i]), 2000);
+      return itemsOf(r).map(tileTitle).join(' | ');
+    };
+    const one = await titles(10, 'what \ud835\udc0d\ud835\udc00\ud835\udc12\ud835\udc00 saw at 5\u1d45');
+    t('...the first title has them: an acronym kept, fancy letters made plain', one === 'What NASA Saw at 5a', one);
+    const seen = built.slice().sort().join();
+    t('...each built once', seen === 'letters,words', seen);
+    const more = await titles(20, 'the osu!mania map (de_dust2 and cs_office x_files', 'fhána met the (NASA) crew, vs. \u24b7 \u24d2');
+    t('...a player\'s map keeps its name, listed words stay in brackets too',
+      more === 'The osu!mania Map (de_dust2 and cs_office X_files | fhána Met the (NASA) Crew, vs. B C', more);
+    t('...and more titles build nothing again', built.length === 2 && errors.length === 0, built.join() + ' ' + errors.join());
+    if (modern) {
+      // The letters DeArrow has besides the shared table, and what Unicode leaves empty among the mathematical ones: as they stand.
+      const odd = await titles(30, 'a \ud83d\udd1f b \ud835\udc55 c 1\ufe0f');
+      t('...the empty places among the fancy letters stay as they are', odd === 'A B \ud835\udc55 C 1', JSON.stringify(odd));
+    }
     win.close();
   }
 });

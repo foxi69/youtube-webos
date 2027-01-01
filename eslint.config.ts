@@ -18,7 +18,8 @@ const configs = [
 
   {
     plugins: {
-      // Cast needed due to type mismatch even though this is the recommmended way to use the plugin.
+      // Cast needed due to a type mismatch, even though this is the recommended way to use the
+      // plugin.
       '@stylistic': stylistic as ESLint.Plugin
     },
 
@@ -49,8 +50,8 @@ const configs = [
       'no-useless-return': 'error',
       'arrow-body-style': ['error', 'as-needed'],
       'no-lonely-if': 'error',
-      // Off: Object.hasOwn is Chromium 93+, polyfilled nowhere (the webOS 22
-      // build has no polyfills), and the rule's fix broke webOS 3-6 and 22.
+      // Off: Object.hasOwn is Chromium 93+ and not polyfilled, so the rule's
+      // fix would break webOS 3-6 and 22.
       'prefer-object-has-own': 'off',
       'no-restricted-properties': [
         'error',
@@ -102,8 +103,8 @@ const configs = [
   },
 
   {
-    // The site's own script: a plain browser script, whose `module` is only
-    // there when bench/site-live-test.cjs runs it under Node.
+    // The site's own script: a plain browser script. `module` is there only
+    // when Node runs it.
     files: ['docs/**/*.js'],
     languageOptions: {
       sourceType: 'script',
@@ -115,7 +116,6 @@ const configs = [
   },
 
   {
-    // Why doesn't ESLint do this by default is beyond me.
     files: ['**/*.cjs'],
     languageOptions: {
       sourceType: 'commonjs',
@@ -127,7 +127,6 @@ const configs = [
   },
 
   {
-    // Why doesn't ESLint do this by default is beyond me.
     files: ['**/*.mjs'],
     languageOptions: {
       sourceType: 'module'
@@ -135,8 +134,8 @@ const configs = [
   },
 
   {
-    // The bench tests run their cases one after another, on purpose: each
-    // boots its own page and timers, and running them at once would mix them.
+    // The bench tests run their cases one after another on purpose: at once,
+    // their pages and timers would mix.
     files: ['bench/**'],
     rules: {
       'no-await-in-loop': 'off'
@@ -144,9 +143,7 @@ const configs = [
   },
 
   {
-    // Written with `var` throughout: buffer-limit.js in ES5 on purpose (see
-    // its header), and perf_mon.js, a dev tool left in the style it was
-    // written in.
+    // These two are written with `var` throughout.
     files: ['src/perf_mon.js', 'src/hooks/buffer-limit.js'],
     rules: {
       'no-var': 'off'
@@ -169,8 +166,8 @@ const configs = [
   },
 
   {
-    // The emoji character class names Unicode symbol blocks by their
-    // characters (EMOJI_CHAR_RE): the ranges are the point.
+    // EMOJI_CHAR_RE names Unicode symbol blocks by their characters: the ranges
+    // are the point.
     files: ['src/adblock.js'],
     rules: {
       'regexp/no-obscure-range': 'off'
@@ -178,10 +175,9 @@ const configs = [
   },
 
   {
-    // `ignores` field must be in the very bottom config.
-    // src/vendor: third-party code, kept as its authors wrote it.
-    // coverage (c8's HTML report) is generated too; .gitignore lists it, but
-    // ESLint does not read that.
+    // The `ignores` field must be in the last config.
+    // src/vendor is third-party code, kept as its authors wrote it; coverage is
+    // c8's generated report.
     ignores: ['dist/**/*', 'coverage/**/*', '**/*-polyfill.*', 'src/vendor/**/*']
   }
 ] as const satisfies Linter.Config[];

@@ -1,16 +1,14 @@
 /**
- * The WEB client the lookups that the TV client's own responses cannot answer
- * ask as: the AI label (youtube-ai-label.js) and the Most Replayed graph
- * (heatmap-data.js), both from the web watch page, /youtubei/v1/next. One
- * place for the version, which YouTube may stop taking one day.
+ * The lookups for the AI label (youtube-ai-label.js) and the Most Replayed
+ * graph (heatmap-data.js) ask as YouTube's WEB client, as the TV client's own
+ * responses do not have them.
  *
- * YouTube answers a client version it no longer takes with HTTP 400 to every
- * request. Several 400s in a row, and no answer in between, say so once
- * (ui.js shows it), instead of the features going quiet with nothing said.
- * No imports: the bench tests load the lookups in Node, without a page.
+ * YouTube may stop taking the version one day, and then answers every request
+ * with HTTP 400: several of these in a row say so once (ui.js shows it). No
+ * imports here: the lookups are also loaded in Node, without a page.
  */
-// Updated 2026-12-07 from INNERTUBE_CLIENT_VERSION on https://www.youtube.com/
-// (desktop Chrome user agent); /youtubei/v1/next answered 200 with it.
+// INNERTUBE_CLIENT_VERSION of www.youtube.com, opened with a desktop Chrome's
+// user agent.
 const WEB_CLIENT_VERSION = '2.20261203.03.00';
 
 /** The body of a `next` request for `videoId`, in English (the AI label is read by its English text). */

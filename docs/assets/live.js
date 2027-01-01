@@ -1,9 +1,9 @@
-// Site: the latest version and the newest releases' notes, read from CHANGELOG.md on main,
-// and the download and star counts from stats.json, which .github/workflows/pages.yml writes
-// beside the page every hour, so the page follows each release without being edited and
-// never calls the GitHub API itself. Each part keeps the page's static content when its request fails.
-// The page goes out with the releases of that hour in it already (tools/site-static.mjs, which uses the
-// functions here), for whoever runs no scripts; this puts the fresh ones in their place.
+// The live parts of the site: the latest version and the newest releases' notes from CHANGELOG.md on
+// main, and the download and star counts from stats.json, which .github/workflows/pages.yml writes
+// every hour. When a request fails, the page keeps what it came with.
+//
+// tools/site-static.mjs puts the releases into the page with the same functions, for whoever runs no
+// scripts.
 (function () {
   const REPO = 'https://github.com/foxi69/youtube-webos';
 
@@ -11,8 +11,8 @@
     return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  // The Markdown the changelog uses: `code`, **bold**, *italics* and [links](url). What stands in
-  // code waits aside while the others are read: an asterisk there is only an asterisk.
+  // The Markdown the changelog uses, as HTML: `code`, **bold**, *italics* and [links](url). Code
+  // is set aside first, so an asterisk in it stays an asterisk.
   function inline(s) {
     const code = [];
     return esc(s)
@@ -74,9 +74,9 @@
       .map(c => '<span class="chip k-' + c[0] + '">' + counts[c[0]] + ' ' + c[1] + '</span>').join('') + '</span>';
   }
 
-  // The releases from the published one down: a version whose notes are on main already but
-  // which is not out yet (`latest`, from stats.json, names an older one) is left out. Unknown
-  // or not among them: as they are.
+  // The releases from the published one (`latest`, from stats.json) down, without a version
+  // whose notes are on main but which is not out yet. All of them when `latest` is unknown or
+  // not among them.
   function published(rel, latest) {
     const at = rel.findIndex(r => 'v' + r.version === latest);
     return at > 0 ? rel.slice(at) : rel;

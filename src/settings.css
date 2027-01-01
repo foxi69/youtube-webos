@@ -1,10 +1,9 @@
-/* The settings screen (settings-panel.js). var(--name) is written out with the
-   theme's colour before the sheet goes into the page: Chromium 38 (webOS 3)
-   has no custom properties. No inset, flex gap or grid either, for the same
-   engine. */
-/* The whole screen, drawn at 1920 x 1080 and scaled to the TV's (settings-panel.js).
-   Above the clock (1199) and the Skip button (1200), which a pointer could press
-   through it; below the notifications (10001). */
+/* The settings screen (settings-panel.js). Chromium 38 (webOS 3) has no
+   custom properties: each var(--name) is replaced by the theme's colour
+   before the sheet goes into the page. It has no inset, flex gap or grid
+   either. */
+/* Drawn at 1920 x 1080 and scaled to the TV's (settings-panel.js). Above the
+   clock (1199) and the Skip button (1200), below the notifications (10001). */
 .foxtended-ui-container { position: fixed; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; z-index: 9000; outline: 0; background: rgba(0, 0, 0, .62); color: var(--ink); font: 500 32px/1.2 "foxtended-barlow", "Arial Narrow", sans-serif; text-align: left; }
 .foxtended-ui-container.glass { background: rgba(0, 0, 0, .22); }
 .foxtended-ui-container * { box-sizing: border-box; min-width: 0; }
@@ -129,9 +128,10 @@
 .foxtended-ui-container .rem svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 
 /* Liquid Glass: the page behind shows through, softened; a lit edge; the theme's colour in the glass */
-/* the lit edge is the window's own border: as a layer over the list it cost a frame with every press */
+/* the lit edge is the window's own border: as a layer over the list it would slow down every press */
 .foxtended-ui-container.glass .win { border-color: rgba(255, 255, 255, .5) rgba(255, 255, 255, .18) rgba(255, 255, 255, .3) rgba(255, 255, 255, .34); border-radius: 44px; background: rgb(var(--t)); }
-/* the picture in the glass is softened once and then stands still: a live backdrop-filter took 55 ms a frame on a 2025 TV */
+/* the picture in the glass is softened once and then stands still: a live backdrop-filter is too slow for
+   a TV */
 .foxtended-ui-container .mist { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; border-radius: 43px; display: none; will-change: transform; }
 .foxtended-ui-container.glass .mist { display: block; }
 .foxtended-ui-container .mist>div { position: absolute; left: -62px; top: -50px; width: 1920px; height: 1080px; -webkit-filter: blur(36px) saturate(1.5); filter: blur(36px) saturate(1.5); }

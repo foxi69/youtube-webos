@@ -27,10 +27,9 @@ interface EventMap {
 export class FetchRegistry extends CustomEventTarget<EventMap> {
   #originalFetch: typeof fetch;
   #fetchCount = 0;
-  // By capture mode, [bubble, capture]: the browser keeps a callback once per
-  // mode, so removing one registration can leave the other. A `once` or
-  // `signal` listener the browser drops by itself stays here: that only keeps
-  // the slower path, while a listener the browser has is never missing here.
+  // The listeners by capture mode, [bubble, capture], as the browser keeps a
+  // callback once per mode. A `once` or `signal` listener the browser drops by
+  // itself stays here, which only keeps the slower path.
   #listeners: Record<HookedType, [Set<unknown>, Set<unknown>]> = {
     request: [new Set(), new Set()],
     response: [new Set(), new Set()]
@@ -54,8 +53,8 @@ export class FetchRegistry extends CustomEventTarget<EventMap> {
   override addEventListener(type: any, callback: any, options?: any): void {
     // Capture read once: an options getter could answer otherwise next time.
     const capture = captureOf(options);
-    // Each option read by name: a spread copies own properties only, and would
-    // drop a `once` or `signal` the options object inherits.
+    // Each option is read by name, as a spread would drop one the options
+    // object inherits.
     super.addEventListener(
       type,
       callback,
@@ -94,17 +93,16 @@ export class FetchRegistry extends CustomEventTarget<EventMap> {
   }
 
   static async #dumpBody(resource: Request | Response) {
-    // By instanceof, not the constructor's name: the build minifies
-    // the names of the fetch polyfill's Request and Response.
+    // By instanceof: the build minifies the names of the fetch polyfill's
+    // classes.
     const isRequest =
       typeof Request === 'function' && resource instanceof Request;
     const isResponse =
       typeof Response === 'function' && resource instanceof Response;
     if (!isRequest && !isResponse) return null;
 
-    // A body that cannot be read as a blob (the fetch polyfill throws for a
-    // FormData one on webOS 3) is not dumped: the dump is only for the log,
-    // and its failure must not reject the request.
+    // The fetch polyfill of webOS 3 throws for a FormData body: the dump is
+    // only for the log, and must not reject the request.
     let blob: Blob;
     try {
       blob = await resource.clone().blob();
@@ -131,9 +129,7 @@ export class FetchRegistry extends CustomEventTarget<EventMap> {
     resource: FetchTarget,
     init?: RequestInit
   ): Promise<Response> => {
-    // Fast path: no listeners and not debugging — pass straight through with
-    // zero allocations (no URL object, no CustomEvent dispatch). Tracking
-    // block off is the common case for most sessions.
+    // No listener and no debugging: straight to the browser's fetch.
     if (
       !window.__foxtended_debug__ &&
       !this.#hasListeners('request') &&
@@ -154,8 +150,8 @@ export class FetchRegistry extends CustomEventTarget<EventMap> {
 
     let reqAllowed = true;
     if (this.#hasListeners('request')) {
-      // Against the page: the fetch polyfill (webOS 3) keeps a Request's
-      // relative URL as it was given.
+      // Against the page, as the fetch polyfill of webOS 3 keeps a Request's
+      // relative URL.
       const url = new URL(
         resource instanceof Request ? resource.url : resource.toString(),
         document.location.href

@@ -1,22 +1,8 @@
 /**
- * Legacy webOS (Chromium 38 / webOS 3) polyfills.
- *
- * This file replaces core-js. core-js's compat data considers Chromium 38 to
- * need 386 modules (~334 KiB of source) because it re-implements any built-in
- * with *any* spec deviation - Promise, Map, Set, Symbol, URL and most of
- * Array.prototype included. None of those deviations affect this app, and
- * `usage-pure` mode also rewrites every `arr.slice(...)` call site into
- * `_sliceInstanceProperty(arr).call(arr, ...)`, which costs a function call
- * and a property lookup on every invocation, forever, on every device.
- *
- * So we ship only what Chromium 38 genuinely does not have and this codebase
- * genuinely calls. Everything is feature-detected, so on webOS 4+ the whole
- * file is a handful of `in` checks at startup and nothing is installed.
- *
- * The comment on each entry is the first Chrome version shipping it.
- * bench/polyfill-conformance.cjs differentially tests every one of these
- * against the platform-native implementation; bench/smoke.cjs loads the whole
- * bundle against a simulated Chromium 38 global and fails if one is missing.
+ * Polyfills for Chromium 38 (webOS 3): what it lacks and src/ calls, no more.
+ * They stand in for core-js, which replaces every built-in with any deviation
+ * from the spec and slows down each call. Each one is installed only where it
+ * is missing; the comment on it is the first Chrome version that has it.
  *
  * If you use a newer built-in in src/, add it here.
  */
@@ -59,16 +45,10 @@ if (typeof Node !== 'undefined' && !('isConnected' in Node.prototype)) {
 
 /* ----------------------------------------------- DOM collections (51) --- */
 
-// NodeList, HTMLCollection and friends are NOT iterable before Chrome 51.
-// WebIDL gives any interface with an indexed property getter an @@iterator, but
-// Chromium 38 predates that, so `for (const el of container.children)` throws
-//   "Invalid attempt to iterate non-iterable instance."
-// from Babel's for-of helper. core-js's web.dom-collections.iterator used to
-// cover this; the old spatial-navigation polyfill relied on it for every arrow-key
-// press, which is how it took out Settings-panel navigation on webOS 3.
-//
-// Array.prototype[Symbol.iterator] works verbatim on these: they are all
-// array-like (indexed properties + length), which is exactly what it reads.
+// NodeList, HTMLCollection and the like are iterable only from Chrome 51 on:
+// before it, `for (const el of container.children)` throws in Babel's for-of
+// helper. They are all array-like (indexed properties and length), so
+// Array.prototype[Symbol.iterator] works on them as it is.
 if (typeof Symbol !== 'undefined' && Symbol.iterator && typeof window !== 'undefined') {
   const arrayValues = Array.prototype[Symbol.iterator];
   const DOM_COLLECTIONS = [
@@ -98,8 +78,14 @@ if (typeof Symbol !== 'undefined' && Symbol.iterator && typeof window !== 'undef
     'SVGPointList'
   ];
 
-  for (let i = 0; i < DOM_COLLECTIONS.length; i++) {
-    const Ctor = window[DOM_COLLECTIONS[i]];
+  // They all came with Chrome 51, so one is asked for them all: each name read
+  // here makes the engine build that interface. Not NodeList or HTMLCollection,
+  // as YouTube's own script has given those two theirs on webOS 3.
+  const sample = window.SVGPointList;
+  const iterable = sample && sample.prototype && sample.prototype[Symbol.iterator];
+  const lacking = iterable ? [] : DOM_COLLECTIONS;
+  for (let i = 0; i < lacking.length; i++) {
+    const Ctor = window[lacking[i]];
     if (!Ctor || !Ctor.prototype || Ctor.prototype[Symbol.iterator]) continue;
     try {
       Object.defineProperty(Ctor.prototype, Symbol.iterator, {
@@ -109,8 +95,8 @@ if (typeof Symbol !== 'undefined' && Symbol.iterator && typeof window !== 'undef
         configurable: true
       });
     } catch {
-      // Old Blink rejects a Symbol-keyed defineProperty on some host
-      // prototypes. Try a plain assignment before giving up.
+      // Old Blink refuses defineProperty with a Symbol on some prototypes: then
+      // a plain assignment.
       try {
         Ctor.prototype[Symbol.iterator] = arrayValues;
       } catch {
@@ -119,13 +105,12 @@ if (typeof Symbol !== 'undefined' && Symbol.iterator && typeof window !== 'undef
     }
   }
 
-  // IMPORTANT: this whole block is best-effort. On a real webOS 3 TV some of
-  // these prototypes cannot be patched at all, silently. Do NOT write
-  // `for (const x of someNodeList)` in src/ and rely on this - use an indexed
-  // loop.
+  // IMPORTANT: on webOS 3 some of these prototypes cannot be patched, and
+  // nothing says so. Do NOT rely on `for (const x of someNodeList)` in src/:
+  // use an indexed loop.
 
-  // NodeList#forEach is Chrome 51 as well. HTMLCollection has never had one in
-  // any browser, so it is deliberately not added here.
+  // NodeList#forEach - Chrome 51. HTMLCollection has none in any browser, so it
+  // gets none here.
   if (typeof NodeList !== 'undefined' && NodeList.prototype && !NodeList.prototype.forEach) {
     try {
       Object.defineProperty(NodeList.prototype, 'forEach', {
@@ -142,9 +127,8 @@ if (typeof Symbol !== 'undefined' && Symbol.iterator && typeof window !== 'undef
 
 /* --------------------------------------------------------- ES statics --- */
 
-// Non-enumerable install, matching how the engine defines built-ins. A plain
-// assignment on a prototype would make the method visible to for-in loops over
-// arrays/strings and could break unrelated YouTube code.
+// Not enumerable, as the engine's own are: for-in loops over arrays or strings
+// in YouTube's code must not see them.
 function def(target, name, value) {
   if (name in target) return;
   Object.defineProperty(target, name, {
@@ -187,8 +171,8 @@ def(Object, 'values', function values(o) {
   return out;
 });
 
-// Array.from - Chrome 45. Iterables matter: Babel's spread/rest helpers call
-// it on Map/Set/NodeList, and Chromium 38 does have Symbol.iterator.
+// Array.from - Chrome 45. Takes iterables too, as Babel's spread and rest
+// helpers call it on Map, Set and NodeList.
 def(Array, 'from', function from(items, mapFn, thisArg) {
   if (items == null)
     throw new TypeError('Array.from requires an array-like or iterable');
@@ -286,8 +270,8 @@ def(String.prototype, 'endsWith', function endsWith(search, len) {
 });
 
 def(String.prototype, 'includes', function includes(search, start) {
-  // toString tag rather than `instanceof`: cross-realm RegExps (iframes, and
-  // the jsdom harness in bench/) fail an instanceof check.
+  // By its toString tag: a RegExp of another realm (an iframe) fails an
+  // instanceof check.
   if (Object.prototype.toString.call(search) === '[object RegExp]')
     throw new TypeError('first argument must not be a RegExp');
   return String(this).indexOf(String(search), start || 0) !== -1;
@@ -344,14 +328,9 @@ if (typeof Promise !== 'undefined') {
 
 /* --------------------------------------- URLSearchParams / URL (49/51) --- */
 
-// Chromium 38 has `new URL()` but no `url.searchParams`, and no
-// URLSearchParams at all. utils.js builds the launch URL through searchParams,
-// and lang-settings-fix.ts parses the PREF cookie with it.
-//
-// Only the application/x-www-form-urlencoded serialiser is implemented, which
-// is what both call sites need. Note the two deliberate differences from
-// encodeURIComponent: space becomes '+', and !'()~ are escaped, per the URL
-// spec's urlencoded serialiser.
+// Chromium 38 has `new URL()`, but no `url.searchParams` and no
+// URLSearchParams. Values are written as application/x-www-form-urlencoded:
+// unlike in encodeURIComponent, a space becomes '+', and !'()~ are escaped.
 (function installURLSearchParams(global) {
   if (!global) return;
   const needsUSP = typeof global.URLSearchParams !== 'function';
@@ -387,8 +366,7 @@ if (typeof Promise !== 'undefined') {
     try {
       return decodeURIComponent(String(value).replace(/\+/g, ' '));
     } catch {
-      // Malformed percent-escape: match the browser and keep the raw text
-      // rather than throwing out of a getter.
+      // A malformed percent-escape: the raw text, as browsers do it.
       return String(value).replace(/\+/g, ' ');
     }
   }
@@ -411,8 +389,8 @@ if (typeof Promise !== 'undefined') {
   }
 
   function USP(init) {
-    // `_pairs` is a flat [k, v, k, v, ...] array: insertion order is part of
-    // the spec and a Map would lose duplicate keys, which are legal here.
+    // `_pairs` is a flat [k, v, k, v, ...] array: it keeps the order, and a key
+    // that comes twice.
     this._pairs = [];
     this._onChange = null;
 

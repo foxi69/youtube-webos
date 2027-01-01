@@ -1,8 +1,8 @@
 /**
  * YouTube keeps every page it loads for 20 minutes and shows it again without
- * asking (webOS 26, 2026-12-22). The app's filters and rewrites work on its
- * answers, so a setting changed meanwhile did nothing on the pages kept: they
- * are dropped when one changes, and the page on screen is loaded again.
+ * asking. The app's filters and rewrites work on YouTube's answers, so when a
+ * setting changes, the kept pages are dropped and the page on screen is loaded
+ * again.
  */
 import { ResolveCommandRegistry } from './app_api/index';
 import { isSearchPage, isShortsPage, isWatchPage } from './utils.js';

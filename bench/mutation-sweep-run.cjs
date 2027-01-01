@@ -1,23 +1,18 @@
 /**
- * The mutation sweep's parallel test run (bench/mutation-sweep.cjs), on its
- * own so bench/mutation-sweep-test.cjs can drive it with stand-in processes.
+ * The mutation sweep's parallel test run, apart from bench/mutation-sweep.cjs
+ * so bench/mutation-sweep-test.cjs can drive it with stand-in processes.
  *
  * runAll(queue, jobs, start, failLine) runs the items of `queue`, `jobs` at a
- * time; `start(item)` returns a child process (stdout, stderr, kill(), and
- * 'error' and 'close' events). It resolves with the first failure, as
- * { t, test, line }, or null when every item passed, and only once every child
- * still running has exited, so whatever runs next runs alone. A child that
- * cannot be started (an 'error', or `start` throwing) rejects instead, also
- * when a failure came first: a run that broke is no result, and the caller
- * puts the mutant's file back. Settles exactly once.
+ * time; `start(item)` returns a child process. It resolves with the first
+ * failure, { t, test, line }, or null when every item passed, and only once
+ * every child has exited, so whatever runs next runs alone. A child that cannot
+ * be started rejects instead, also when a failure came first.
  *
- * With `deadlineMs`, a child still running after that long is stopped
- * (SIGKILL: a loop that never yields cannot refuse it) and is that run's
- * failure, "did not finish in N s". `timers` ({ set, clear }) is the clock, the
- * test's own in bench/mutation-sweep-test.cjs.
+ * `deadlineMs`: a child still running after that long is killed and is that
+ * run's failure. `timers`: the clock, { set, clear }.
  *
- * The promise has cancel(): no more items start, the running children are
- * told to stop, and it rejects ("stopped") once they have exited.
+ * The promise has cancel(): no more items start, the running children are told
+ * to stop, and it rejects ("stopped") once they have exited.
  */
 function runAll(queue, jobs, start, failLine, deadlineMs = 0, timers = { set: setTimeout, clear: clearTimeout }) {
   let cancel;
@@ -62,8 +57,7 @@ function runAll(queue, jobs, start, failLine, deadlineMs = 0, timers = { set: se
       let timedOut = false;
       const timer = deadlineMs ? timers.set(() => { timedOut = true; child.kill('SIGKILL'); }, deadlineMs) : null;
       child.on('error', (e) => {
-        // A child that never started (no pid) is gone now. One that runs (its
-        // kill() failed, say) is still counted until its 'close'.
+        // Never started (no pid): gone now. One that runs counts until 'close'.
         if (child.pid === undefined) running.delete(child);
         finish(null, new Error(`${t.name} could not be run: ${e.message}`));
       });

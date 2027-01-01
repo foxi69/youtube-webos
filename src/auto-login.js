@@ -12,8 +12,8 @@ const TARGET_ACTIONS = [
 ];
 
 const BYPASS_BODY_CLASS = 'foxtended-bypassing-login';
-// The selector is bypassed on its own only this long after the start, or after
-// a relaunch; later, opening it is the viewer's choice.
+// The selector is bypassed only this long after a start or a relaunch; later,
+// opening it is the viewer's choice.
 const BYPASS_WINDOW_MS = 15000;
 // Until when that is: closed by the bypass itself, so it happens once.
 let bypassUntil = Date.now() + BYPASS_WINDOW_MS;
@@ -28,7 +28,6 @@ let alwaysAskTimer = null;
  * Credit: reisxd || https://github.com/reisxd/TizenTube/
  */
 function disableWhosWatching(enable = true) {
-  // Use a future date if enabling, or Date.now() if disabling
   const targetDate = enable ? Date.now() + WHOS_WATCHING_SHIFT_MS : Date.now();
   if (setWhosWatchingLastFired(targetDate)) {
     console.info(`Auto login: "Who's watching" screens ${enable ? 'disabled' : 'enabled'}`);
@@ -36,9 +35,9 @@ function disableWhosWatching(enable = true) {
 }
 
 /**
- * Makes "Who's watching" show on every launch by dating lastFired 7 days into
- * the past, so the app always considers it due. The app stamps lastFired itself
- * when the screen fires, so the value is re-applied every minute while active.
+ * Makes "Who's watching" show on every launch by dating lastFired 7 days back.
+ * YouTube stamps it anew when the screen shows, so it is dated back again every
+ * minute.
  * Same approach as TizenTube's "Permanently enable Who's Watching" option.
  */
 function setAlwaysAskWhosWatching(enable, keepAccount = false) {
@@ -51,7 +50,7 @@ function setAlwaysAskWhosWatching(enable, keepAccount = false) {
   const apply = () => setWhosWatchingLastFired(Date.now() - WHOS_WATCHING_SHIFT_MS);
   if (keepAccount) {
     // Dated now, as if the screen had just been shown: not due on this page.
-    // The minute's refresh below dates it back again, for the next launch.
+    // The timer below dates it back for the next launch.
     setWhosWatchingLastFired(Date.now());
     console.info('[Auto Login] Account chosen earlier in this session: kept');
   } else if (apply()) console.info('[Auto Login] "Who\'s watching" will be shown on every launch');
@@ -90,30 +89,18 @@ function setWhosWatchingLastFired(targetDate) {
 }
 
 /**
- * Suppresses the Premium / Premium Lite upsell interstitial.
- *
- * Same trick as disableWhosWatching() above, against the app's own gate. The
- * leanback client records when it last showed the promo and how many times, and
- * consults both before showing it again:
- *
- *   yt.leanback.default::promo-coupon-shown-timestamp  {"data":0,...}
- *   yt.leanback.default::promo-coupon-shown-times      {"data":0,...}
- *
- * Dating the timestamp forward and raising the count means the app decides for
- * itself not to show the page - so there is no request to intercept, no empty
- * screen where the ad used to be, and nothing to go stale when YouTube moves
- * the endpoint or renames the page type.
+ * Keeps the Premium / Premium Lite promo page away. YouTube stores when it last
+ * showed the promo and how many times, and checks both before it shows it
+ * again: the time is dated ahead and the count raised, so YouTube itself
+ * decides not to.
  */
 const PROMO_SUFFIXES = ['promo-coupon-shown-timestamp', 'promo-coupon-shown-times'];
 const LEANBACK_PREFIX = 'yt.leanback.default::';
-// Longer than the 7 days used for the account selector, which only has to
-// survive until the next launch. A promo check can happen mid-session, and a TV
-// app can stay open for weeks.
+// Long, as the promo can come mid-session and a TV app can stay open for weeks.
 const PROMO_SUPPRESS_MS = 365 * 24 * 60 * 60 * 1000;
 const PROMO_SHOWN_TIMES = 99;
-// The app stamps these records to expire about 360 days out. An expired record
-// reads back as absent, which would quietly hand the promo a clean slate, so
-// the envelope's own TTL is refreshed alongside the value.
+// About the lifetime YouTube gives these records. Renewed with each write: an
+// expired record counts as absent, and the promo would come back.
 const PROMO_ENVELOPE_TTL_MS = 360 * 24 * 60 * 60 * 1000;
 
 function promoValueFor(suffix) {
@@ -126,9 +113,7 @@ function disablePromoUpsell(enable = true) {
   try {
     const targets = new Set();
 
-    // Matched on the suffix rather than the full key: the namespace is not
-    // always `default`, and a record written under a profile-specific one would
-    // otherwise be missed while the promo kept firing.
+    // Matched by the suffix: the namespace before it is not always `default`.
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (!key) continue;
@@ -137,8 +122,7 @@ function disablePromoUpsell(enable = true) {
       }
     }
 
-    // On a fresh install neither record exists yet, so seed the default
-    // namespace - otherwise the very first launch is the one that gets nagged.
+    // On a fresh install neither record exists yet: the default ones are made.
     for (const suffix of PROMO_SUFFIXES) targets.add(LEANBACK_PREFIX + suffix);
 
     let count = 0;
@@ -162,8 +146,8 @@ function disablePromoUpsell(enable = true) {
         envelope = { data: 0, creation: Date.now() };
       }
 
-      // Only `data` is ours to decide; the rest of the record is left as the
-      // app wrote it, apart from the refreshed expiry.
+      // Only `data` and the expiry change; the rest of the record stays as
+      // YouTube wrote it.
       envelope.data = enable ? promoValueFor(suffix) : 0;
       envelope.expiration = Date.now() + PROMO_ENVELOPE_TTL_MS;
       localStorage.setItem(key, JSON.stringify(envelope));
@@ -177,12 +161,12 @@ function disablePromoUpsell(enable = true) {
 }
 
 const INLINE_PLAYBACK_KEY = 'yt.leanback.default::inline-playback-enabled';
-// YouTube's own record as it was before Video Previews first forced it
-// ({ value: the raw record, or null for none}), put back on Default.
+// YouTube's own record from before Video Previews first forced it ({ value: the
+// raw record, or null for none}), put back on Default.
 const INLINE_PLAYBACK_SAVED_KEY = 'foxtended-inline-playback-saved';
 
-// The record as last forced here. Another one there since is YouTube's own,
-// loaded after ours or set in its settings: newer than the saved one.
+// The record as last forced here. Another one in its place is YouTube's own,
+// newer than the saved one.
 let forcedRecord = null;
 
 function youTubeWroteSince() {
@@ -207,8 +191,8 @@ function restoreInlinePlayback() {
     }
     if (typeof value === 'string') localStorage.setItem(INLINE_PLAYBACK_KEY, value);
     else localStorage.removeItem(INLINE_PLAYBACK_KEY);
-    // Only once YouTube's record is back: a refused write keeps the backup
-    // for the next Default.
+    // Removed last: a refused write above keeps the backup for the next
+    // Default.
     localStorage.removeItem(INLINE_PLAYBACK_SAVED_KEY);
     forcedRecord = null;
     console.info('[Auto Login] Inline playback (previews) given back to YouTube\'s own setting');
@@ -254,18 +238,14 @@ function setInlinePlayback(mode) {
 }
 
 export function initPreviews() {
-  // Delay by 2.5 seconds to ensure it applies after YouTube's initial load
-  // overrides. The setting is read again then, so a change meanwhile stands.
-  // Default is applied too: a record forced earlier (another account's
-  // setting, say) is given back to YouTube at startup, not only on a change.
+  // Applied late, as YouTube overrides the record while it loads. Default too:
+  // a record forced earlier is given back to YouTube.
   setTimeout(() => {
     setInlinePlayback(configRead('videoPreviews'));
   }, 2500);
 }
 
-// CSS rules live in auto-login.css and are scoped by body.foxtended-bypassing-login,
-// so toggling the body class activates/deactivates the page-hide instantly with
-// no <style> element churn.
+// The rules that hide the selector are in auto-login.css, under this class.
 function injectBypassCSS() {
   if (document.body) document.body.classList.add(BYPASS_BODY_CLASS);
 }
@@ -277,34 +257,26 @@ function finalizeBypass() {
   }, 2000);
 }
 
-// Account selection is skipped only when the master toggle is on and the user
-// hasn't asked to be prompted for who is watching.
 function shouldAutoSelectAccount() {
   return configRead('enableAutoLogin') && configRead('autoSelectAccount');
 }
 
-// Whether the selector is gone (a forced bypass never asks): the bypass is
-// then given up, and the page shown again.
+// Whether the selector is gone (a forced bypass never asks). If so, the bypass
+// is given up and the page shown again.
 function selectorLeft(force) {
   if (force || (document.body && document.body.classList.contains(SELECTORS.ACCOUNT_SELECTOR))) return false;
   if (document.body) document.body.classList.remove(BYPASS_BODY_CLASS);
   return true;
 }
 
-// "Always ask" asks until an account is chosen in the app session. After
-// that the pages of the same session keep it for an hour from the last page
-// load or pick (each restarts the hour):
-// LG's search (webOS 26) loads the app's start page again with the video, an
-// account switch reloads the page. A cast still asks: someone else may be
-// casting. sessionStorage ends with the app. A TV that keeps the app running
-// while it is off (Quick Start+) drops the mark on its return from the
-// background (askAfterBackground); the hour stays for a TV that does not
-// report the app hidden.
+// "Always ask" asks until an account is chosen; later pages of the same session
+// keep it for an hour after the last page load or pick, as LG's search and an
+// account switch load the page again. A cast still asks: someone else may be
+// casting.
 const SESSION_KEY = 'foxtended-account-chosen';
 const CHOSEN_FOR_MS = 60 * 60 * 1000;
-// A video the app was started with while no account was chosen yet: held
-// back, so it does not play behind the selector (on the last account), and
-// opened once an account is chosen.
+// A video the app was started with before an account was chosen: held back, so
+// it does not play behind the selector, and opened after the pick.
 const PENDING_VIDEO_KEY = 'foxtended-pending-video';
 
 function chosenWithinHour() {
@@ -365,8 +337,8 @@ function holdVideoUntilChosen() {
     if (plays(url.searchParams)) window.history.replaceState(window.history.state, '', home);
     // Only the route changes (no reload): YouTube shows Home under the selector.
     if (route) window.location.replace('#/');
-    // The player started on the route keeps playing, unseen: stopped while
-    // the video waits (media events do not bubble, but reach a capture listener).
+    // Stops the player already started on the route, which would play on unseen.
+    // Media events do not bubble, but reach a capture listener.
     const stop = (video) => {
       try {
         if (sessionStorage.getItem(PENDING_VIDEO_KEY) && video && typeof video.pause === 'function' && !video.paused) video.pause();
@@ -381,10 +353,8 @@ function holdVideoUntilChosen() {
 }
 
 // "Always ask" also when the app comes back from the background: with Quick
-// Start+ the TV keeps the app running while off (webOS 26: hidden on power
-// off or another app, visible again when brought back, no reload), so the
-// selector of a new start never came. LG's voice search only blurs the app
-// (measured on webOS 26), so it is not caught here.
+// Start+ the TV keeps it running while off, so there is no new start to ask at.
+// LG's voice search only blurs the app, so it does not count.
 let wasHidden = false;
 
 function askAfterBackground() {
@@ -423,9 +393,9 @@ document.addEventListener('visibilitychange', askAfterBackground);
 if (keepSessionAccount) openPendingVideo();
 else holdVideoUntilChosen();
 
-// A pick on the selector (an account or the guest) reaches YouTube as
-// onIdentityChanged: passed on as it is, and noted for the session. A video
-// held back opens after it (the same account: no reload of YouTube's own).
+// A pick on the selector (an account or the guest) is YouTube's
+// onIdentityChanged command: passed on, and noted for the session. A video held
+// back opens after it, as a pick of the same account does not reload the page.
 function noteAccountChosen(resolveCommand, payload, extra) {
   try {
     sessionStorage.setItem(SESSION_KEY, String(Date.now()));
@@ -438,22 +408,20 @@ function noteAccountChosen(resolveCommand, payload, extra) {
 }
 
 /**
- * "Who's watching?" answered before it is shown: YouTube opens the selector
- * with a startAccountSelectorCommand, and the answer a pick of the same
- * account gives (onIdentityChanged, isSameIdentity) goes back in its place, so
- * the app carries on to the command's nextEndpoint with the account it has.
+ * Answers "Who's watching?" before it is shown: YouTube opens the selector with
+ * a startAccountSelectorCommand, and what a pick of the current account gives
+ * (onIdentityChanged, isSameIdentity) is run in its place. The key presses
+ * below are for a selector that comes up all the same.
+ *
  * As Bolli YouTube does it (github.com/aktiwers/bolli-youtube, GPL-3.0,
- * player/tv-page.ts). Nothing is shown, hidden or pressed, so nothing depends
- * on timing; the key presses below stay for a selector that comes up all the
- * same (the hook not in yet, or YouTube opening it another way).
+ * player/tv-page.ts).
  */
 function answerAccountSelector(resolveCommand, payload, extra) {
   const command = payload.startAccountSelectorCommand;
-  // Only in the window after a start or a relaunch, and once in it, as the
-  // key presses: later, opening the selector is the viewer's choice.
-  // With "always ask", a later page of the session keeps the account too: a
-  // video from LG's search opens the selector even with the screen not due.
-  // The hour is checked again: a relaunch may come on the same page, later.
+  // Once after a start or a relaunch: later, opening the selector is the
+  // viewer's choice. With "always ask" a later page of the session keeps its
+  // account too; the hour is checked again, as a relaunch may come late on the
+  // same page.
   const keep = configRead('enableAutoLogin') &&
     (configRead('autoSelectAccount') || (keepSessionAccount && chosenWithinHour()));
   if (!keep || !command || typeof command !== 'object' || Date.now() > bypassUntil) {
@@ -481,8 +449,7 @@ export function attemptActiveBypass(force = false) {
   if (!shouldAutoSelectAccount()) return;
   const isSelector = document.body && document.body.classList.contains(SELECTORS.ACCOUNT_SELECTOR);
 
-  // Note: launch-param gating was removed deliberately — we check for the
-  // account selector page on normal loads too, not just parameterised ones.
+  // On every load, not only one with launch parameters.
   if (!isSelector && !force) return;
   if (!force && Date.now() > bypassUntil) return;
 
@@ -497,8 +464,8 @@ export function attemptActiveBypass(force = false) {
       if (document.body) document.body.classList.remove(BYPASS_BODY_CLASS);
       return;
     }
-    // The viewer left the selector during the delay: the keys would go
-    // to whatever page is on screen now.
+    // The viewer left the selector meanwhile: the keys would go to the page on
+    // screen now.
     if (selectorLeft(force)) return;
     if (isGuestMode()) {
       sendKey(REMOTE_KEYS.DOWN);
@@ -528,8 +495,8 @@ function setupActiveBypassListener() {
     }
   });
   pageObserverAttached = true;
-  // utils.js reports the page state it starts on before this listener is
-  // in: a selector already on screen would otherwise never be reported.
+  // utils.js reports the first page state before this listener is in, so a
+  // selector already on screen is looked for here.
   if (document.body && document.body.classList.contains(SELECTORS.ACCOUNT_SELECTOR)) attemptActiveBypass();
 }
 
@@ -546,8 +513,8 @@ function initAccountSelection() {
   if (!configRead('autoSelectAccount')) setAlwaysAskWhosWatching(true, keepSessionAccount);
 }
 
-// At once too, before YouTube draws Home: drawn with previews on, its first
-// tile plays one all the same.
+// At once too: drawn with previews on, Home's first tile would play one all the
+// same.
 if (configRead('videoPreviews') === 'off') setInlinePlayback('off');
 
 document.readyState === 'loading'

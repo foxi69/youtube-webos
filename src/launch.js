@@ -1,10 +1,7 @@
 /**
- * Launch-URL handling, split out of utils.js.
- *
- * index.js is the tiny bootstrap page that only redirects to youtube.com/tv,
- * so these two functions live here rather than in utils.js - importing that
- * would drag its module-level side effects onto a page with no YouTube in it.
- * utils.js re-exports from here, so the userscript's import sites are unchanged.
+ * Launch parameters and the address they open. Apart from utils.js, as index.js,
+ * the small page that only redirects to youtube.com/tv, must not run what
+ * utils.js does when it is imported. utils.js re-exports them.
  */
 import './polyfills.js';
 
@@ -51,8 +48,8 @@ function sameOriginURL(candidate, expectedOrigin) {
   return parsed.origin === expectedOrigin ? parsed : null;
 }
 
-// A video's address as phones and other apps hand it over; none of these pages is the TV app's.
-// A list's (/embed/videoseries) and a channel's (/embed/live_stream) have words as long as an id there.
+// A video's address as phones and other apps hand it over. A list's (/embed/videoseries) and a
+// channel's (/embed/live_stream) are left out: these words are as long as an id.
 const VIDEO_ADDRESS = /^(?:(?:https?:\/\/)?(?:(?:(?:www|m|music)\.)?youtube\.com\/(?:watch\/?\?(?:[^#]*&)?v=|(?:shorts|live|embed|v)\/(?!videoseries|live_stream))|youtu\.be\/)|vnd\.youtube(?:\.launch)?:(?:\/\/)?)([\w-]{11})(?![\w-])/i;
 const TV_ADDRESS = /^(?:https?:\/\/)?(?:www\.)?youtube\.com\/tv(?=[?#/]|$)/i;
 
@@ -66,8 +63,7 @@ function forTV(address) {
 }
 
 export function handleLaunch(params) {
-  // Only the names: the values can hold a search, a voice query or a cast
-  // pairing code.
+  // Only the names: the values can hold a search or a cast pairing code.
   console.info('handleLaunch', params && typeof params === 'object' ? Object.keys(params) : typeof params);
   let ytURL = getYTURL();
   let { target, contentTarget = target } = params ?? {};
@@ -78,8 +74,7 @@ export function handleLaunch(params) {
     if (sameOrigin) {
       // A YouTube address (LG's deeplinkingParams, voice search) keeps its own
       // parameters and hash and gets the flags above it lacks: without
-      // env_enableVoice YouTube hides the microphone button, also after an
-      // account switch, which reloads this address.
+      // env_enableVoice YouTube hides the microphone button.
       ytURL.searchParams.forEach((value, key) => {
         if (!sameOrigin.searchParams.has(key)) sameOrigin.searchParams.set(key, value);
       });
@@ -104,9 +99,8 @@ export function handleLaunch(params) {
     if (intentParam != null) search.set('vq', intentParam);
   }
 
-  // Some launchers fill deeplinkingParams' $CONTENTID with "v=<id>", giving
-  // "v=v=<id>", bare or inside a YouTube address (LG voice search, webOS 26).
-  // Only the first v is fixed; every other parameter stays, in its place.
+  // Some launchers give "v=v=<id>" (LG voice search). Only the first v is
+  // fixed; every other parameter stays in its place.
   const videoId = ytURL.searchParams.get('v');
   if (videoId && videoId.startsWith('v=')) {
     const query = ytURL.searchParams;
@@ -119,8 +113,8 @@ export function handleLaunch(params) {
       }
       pairs.push([key, value]);
     });
-    // Through searchParams: the legacy polyfill keeps its own copy of it and
-    // does not follow a write to url.search.
+    // Through searchParams: the polyfill for old engines does not follow a
+    // write to url.search.
     pairs.forEach((pair) => {
       query.delete(pair[0]);
     });
@@ -135,7 +129,7 @@ export function handleLaunch(params) {
     ytURL.searchParams.delete('env_enableVoice');
   }
 
-  // The same address up to the hash loads nothing by itself: the same voice search again did nothing.
+  // An address that differs only in its hash loads nothing by itself, so it is reloaded.
   const next = ytURL.toString();
   const sameButHash = next.indexOf('#') !== -1 && next.split('#')[0] === window.location.href.split('#')[0];
   window.location.href = next;

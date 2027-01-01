@@ -1,14 +1,14 @@
 /**
- * The settings screen is built when it is first opened, once, and drawn again
- * rather than built again; then some of what the panel and the page share: the
- * channel of the video, the wheel on the seek bar, the remaining time, the
- * logo, Enter in Search and the comments key.
+ * The settings screen is built once, when it is first opened; then some of what
+ * the panel and the page share: the channel of the video, the wheel on the seek
+ * bar, the remaining time, the logo, Enter in Search and the comments key.
  */
-const { createReporter, bootPage, trustedKey: key, setting, settingRows, wait, stepTime } = require('./harness.cjs');
+const fs = require('fs');
+const path = require('path');
+const { parseSync } = require('@babel/core');
+const { createReporter, bootPage, readBundle, trustedKey: key, setting, settingRows, wait, stepTime } = require('./harness.cjs');
 
-// With `modern` on the command line, bootPage runs the bundle
-// in a Chrome 87 environment with a webOS 23 user agent, instead of a Chrome 38
-// environment.
+// `modern` (read by bootPage): Chrome 87 and webOS 23, instead of Chrome 38.
 const GREEN = 404;
 
 function boot(bodyClass = 'WEB_PAGE_TYPE_BROWSE', extraHtml = '', setup = null) {
@@ -22,22 +22,66 @@ function boot(bodyClass = 'WEB_PAGE_TYPE_BROWSE', extraHtml = '', setup = null) 
       enableScrollSeek: true, timeRemainingMode: 'both', logoStyle: 'premium'
     },
     setup,
+    // The list of topics, each time it is put together: Overview is put before the rest.
+    beforeEval(w) {
+      const unshift = w.Array.prototype.unshift;
+      w.topicLists = 0;
+      w.Array.prototype.unshift = function (first) {
+        if (first && first.name === 'Overview') w.topicLists++;
+        return unshift.apply(this, arguments);
+      };
+      // The listeners of a setting are a Set each.
+      w.setsMade = 0;
+      w.Set = class extends w.Set {
+        constructor(items) {
+          super(items);
+          w.setsMade++;
+        }
+      };
+    },
     restoreRemove: false
   });
   return { win, errors };
 }
 
+// How long the function is, in the shipped file, that prints each of the
+// settings' two console lines.
+function sizeAroundTheirLines() {
+  const code = readBundle();
+  const sizes = {};
+  const walk = (node, around) => {
+    if (Array.isArray(node)) for (const n of node) walk(n, around);
+    if (!node || typeof node.type !== 'string') return;
+    if (/Function/.test(node.type)) around = node;
+    if (node.type === 'StringLiteral' && / options panel!$/.test(node.value)) sizes[node.value] = Math.max(sizes[node.value] || 0, around.end - around.start);
+    for (const k in node) if (typeof node[k] === 'object' && k !== 'loc') walk(node[k], around);
+  };
+  walk(parseSync(code, { configFile: false, babelrc: false, sourceType: 'script', compact: true }).program, null);
+  return sizes;
+}
+
 const { t, run } = createReporter();
 stepTime();
 run(async () => {
+  // From Chromium 79 on (webOS 6) a console line has the function around it parsed
+  // once more, so that function must be small.
+  {
+    const sizes = sizeAroundTheirLines();
+    t('their console lines are printed by a small function', sizes['Showing and focusing options panel!'] < 2000 && sizes['Hiding options panel!'] < 2000, JSON.stringify(sizes));
+  }
+
   // ---- Case 1: built when first opened, and only once ----
   {
     const { win, errors } = boot();
     const panels = () => win.document.querySelectorAll('.foxtended-ui-container');
-    t('nothing is built before the settings are opened', panels().length === 0);
+    t('nothing is built before the settings are opened, not even the list of what is in them', panels().length === 0 && win.topicLists === 0, String(win.topicLists));
+    const before = win.setsMade;
     key(win, GREEN);
     const panel = panels()[0];
     t('Green opens them', panels().length === 1 && panel.style.display === 'block');
+    t('...with no listener for each of the settings', before > 10 && win.setsMade === before, `${before} sets, then ${win.setsMade}`);
+    const sheet = [...win.document.querySelectorAll('style')].map((style) => style.textContent).filter((text) => text.includes('.foxtended-ui-container'));
+    t('their sheet is in once, short, with every colour written out', sheet.length === 1 && sheet[0].includes('.foxtended-ui-container .cat{') && !/\/\*|var\(|undefined/.test(sheet[0]), sheet.map((text) => text.slice(0, 80)).join());
     const rows = settingRows(win);
     t('every topic has rows, each with a name and a value', panel.querySelectorAll('.cat').length === new Set(rows.map((r) => r.topic)).size &&
       rows.length > 100 && rows.every((r) => r.key && r.name && r.value), rows.filter((r) => !r.name || !r.value).map((r) => r.key).join());
@@ -52,8 +96,13 @@ run(async () => {
     t('Green closes them', panel.style.display === 'none');
     await wait(600);
     green();
-    t('opened again: the same screen, not another', panels().length === 1 && panels()[0] === panel && panel.style.display === 'block');
+    t('opened again: the same screen, not another', panels().length === 1 && panels()[0] === panel && panel.style.display === 'block' &&
+      win.topicLists === 1, String(win.topicLists));
     t('no jsdomError across open/close/reopen', errors.length === 0, errors[0]);
+    // As constants of the bundle's one big function they would take memory from the start.
+    const own = (text) => (readBundle().match(new RegExp(`\\.exports ?= ?["']${text}`, 'g')) || []).length;
+    t('the two fonts and the sheet of the screen are each in a function of its own, for its first opening', own('data:font/woff') === 2 &&
+      own('\\.foxtended-ui-container') === 1 && /\.foxtended-ui-container \.cat/.test(win.document.head.textContent), `${own('data:font/woff')} ${own('\\.foxtended-ui-container')}`);
   }
 
   // ---- Case 3: Block the Channel of This Video when the player's author is empty (webOS 25) ----
@@ -64,8 +113,21 @@ run(async () => {
       '</ytlr-video-metadata-line></ytlr-video-title-tray>');
     win.document.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ author: '' });
     const channels = setting(win, 'blockedChannels');
-    const offered = () => Array.from(channels.open()).map((line) => line.textContent).filter((text) => /^Block this/.test(text)).join();
+    const blocks = (lines) => Array.from(lines).map((line) => line.textContent).filter((text) => /^Block this/.test(text)).join();
+    const offered = () => blocks(channels.open());
     t('the channel of the video falls back to the title tray', offered() === 'Block this video\'s channel: Linus Tech Tips', offered());
+    // Another video starts while a name is typed: the list has as many lines as before, and is drawn again.
+    const player = win.document.getElementById('ytlr-player__player-container-player');
+    const box = () => win.document.querySelector('.foxtended-text-input');
+    box().value = 'half a na';
+    player.getVideoData = () => ({ author: 'Next One' });
+    win.dispatchEvent(new win.CustomEvent('foxtended-sidebar-entries'));
+    await wait(50);
+    t('what was typed goes with a list drawn again', blocks(win.document.querySelectorAll('.opt')) === 'Block this video\'s channel: Next One' && box().value === '' && win.document.activeElement === box(),
+      blocks(win.document.querySelectorAll('.opt')) + ' / ' + box().value);
+    player.getVideoData = () => ({ author: '' });
+    win.dispatchEvent(new win.CustomEvent('foxtended-sidebar-entries'));
+    await wait(50);
     channels.pick('Block this video\'s channel: Linus Tech Tips');
     t('OK on it blocks the channel, and it is offered no more', channels.value === '1 channel' && offered() === '', channels.value + ' ' + offered());
     // The same channel again with other letter case: no duplicate, and it says so.
@@ -166,10 +228,9 @@ run(async () => {
     row.step();
     await wait(1100);
     t('Remaining shows only the remaining time', text() === '-9:00', text());
-    // At double speed the 540 s left take 270 s. The mode goes round to Both
-    // (End Time, then Both), which writes the text at once. The page's clock
-    // stands at 12:00:00 here, so the end is 12:04 (12:09 if the speed were
-    // left out), in the page's own time format.
+    // At double speed the 540 s left take 270 s: with the page's clock at
+    // 12:00:00 the end is 12:04, not 12:09. The mode goes round to Both, which
+    // writes the text at once.
     const fixedNow = new win.Date(2026, 0, 1, 12, 0, 0).getTime();
     const realNow = win.Date.now;
     win.Date.now = () => fixedNow;
@@ -183,9 +244,8 @@ run(async () => {
       at(270000) !== at(540000), value() + ' ' + at(270000) + ' / ' + at(540000));
     t('at 2x the time left is halved, and the end is 270 s away', text() === `-4:30 · ends ${at(270000)}`,
       text() + ' expected ends ' + at(270000));
-    // The controls hidden, YouTube rebuilds the duration: the new one gets the
-    // last text at the next tick, so the controls come up with it; the text
-    // is not refreshed meanwhile.
+    // YouTube rebuilds the duration while the controls are hidden: the new one
+    // gets the last text at the next tick, not a fresh one.
     const bar = win.document.createElement('ytlr-progress-bar');
     bar.className = 'zylon-hidden';
     win.document.body.appendChild(bar);
@@ -199,10 +259,9 @@ run(async () => {
     t('a duration rebuilt while the controls are hidden gets the last text back, not refreshed',
       rebuilt.getAttribute('data-foxtended-remaining') === shownText && !old.hasAttribute('data-foxtended-remaining'),
       rebuilt.getAttribute('data-foxtended-remaining') + ' / ' + shownText);
-    // Rebuilt again just after a tick, and the controls come up on a key
-    // press before the next one: the text is back within 200 ms, not a second.
-    // The tick is found by a duration rebuilt while hidden: it gets the text
-    // at the tick, so the next one is about a second away.
+    // Rebuilt just after a tick, and the controls come up on a key before the
+    // next one: the text is back within 200 ms, not a second. The tick is found
+    // by another rebuilt duration, which gets the text at it.
     const probe = win.document.createElement('span');
     probe.setAttribute('idomkey', 'duration');
     rebuilt.parentNode.replaceChild(probe, rebuilt);
@@ -323,6 +382,47 @@ run(async () => {
     t('Enter presses the on-screen search key', searched === 1 && okOnA === 0, `searched=${searched} okOnA=${okOnA}`);
   }
 
+  // ---- Liquid Glass: its colours are those of the picture under the screen, looked for while it is on ----
+  {
+    const { win, errors } = boot('WEB_PAGE_TYPE_BROWSE', '<ytlr-thumbnail-details></ytlr-thumbnail-details>');
+    const tile = win.document.querySelector('ytlr-thumbnail-details');
+    const show = (id) => tile.setAttribute('style', `background-image: url("https://i.ytimg.com/vi/${id}/mqdefault.jpg")`);
+    show('firstPict-1');
+    let looks = 0;
+    win.document.querySelector = function (sel) {
+      if (sel.indexOf('i.ytimg.com') !== -1) looks++;
+      return win.Document.prototype.querySelector.call(this, sel);
+    };
+    const open = (on) => win.foxtended_showOptionsPanel(on);
+    const picture = () => (/\/vi\/([\w-]+)\//.exec((win.document.querySelector('.mist img') || {}).src) || ['', 'none'])[1];
+    const states = [];
+    const state = () => { states.push(`${looks} ${picture()}`); };
+    open(true);
+    state();
+    const glass = setting(win, 'removeBlackBorders');
+    glass.click();
+    state();
+    show('second_Pic2');
+    glass.click(); // off
+    glass.click();
+    state();
+    // Closed and opened again: the screen ignores both in its first half second.
+    const again = async () => {
+      await wait(600);
+      open(false);
+      await wait(600);
+      open(true);
+    };
+    await again();
+    state();
+    setting(win, 'enableOledCareMode').set(true);
+    await again();
+    state();
+    t('the page is searched for a picture only with the glass on, once each time the screen is opened',
+      states.join(' | ') === '0 none | 1 firstPict-1 | 1 firstPict-1 | 2 second_Pic2 | 2 none', states.join(' | '));
+    t('no jsdomError with the glass', errors.length === 0, errors[0]);
+  }
+
   // ---- Case 9: Toggle Comments finds the button by its data, whatever the UI language (webOS 25) ----
   {
     const { win } = boot('WEB_PAGE_TYPE_WATCH',
@@ -340,5 +440,24 @@ run(async () => {
     d.querySelector('yt-button-container').__instance = { onSelect: () => selected++ };
     key(win, 56);
     t('digit bound to Toggle Comments presses the comments button', selected === 1, 'onSelect calls=' + selected);
+  }
+
+  // ---- Case 10: its own letters: made and handed over when the settings open, once, as they are in src/fonts ----
+  {
+    const faces = [];
+    const { win, errors } = boot(undefined, '', (w) => {
+      w.FontFace = function (family, bytes, given) {
+        Object.assign(this, { name: `${family} ${given.weight}`, base64: Buffer.from(bytes).toString('base64'), load: () => w.Promise.resolve() });
+      };
+      w.document.fonts = { add: (face) => faces.push(face) };
+    });
+    const files = ['500', '600'].map((weight) => [`foxtended-barlow ${weight}`, fs.readFileSync(path.join(__dirname, `../src/fonts/barlow-${weight}.woff`)).toString('base64')]);
+    t('no letters are handed over at the start', faces.length === 0);
+    key(win, GREEN);
+    key(win, GREEN);
+    key(win, GREEN);
+    t('...both weights when the settings open, as they are in src/fonts, and only the first time',
+      JSON.stringify(faces.map((face) => [face.name, face.base64])) === JSON.stringify(files) && files.every(([, text]) => text.length > 30000), faces.map((face) => face.name).join());
+    t('...without an error', errors.length === 0, errors.join());
   }
 });

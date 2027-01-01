@@ -4,24 +4,33 @@
  *
  * From Bolli YouTube (github.com/aktiwers/bolli-youtube, GPL-3.0-only),
  * src/youtube/api/title-format.ts at 27445b1 (0.1.382), itself ported from
- * DeArrow (github.com/ajayyy/DeArrow, GPL-3.0). Unchanged but for this note and
- * the export at the end.
+ * DeArrow (github.com/ajayyy/DeArrow, GPL-3.0). Unchanged but for this note,
+ * the exports at the end, and the word lists and the table of fancy letters,
+ * which are built with the first title that needs them, not at every start of
+ * the app: DeArrow is off by default. src/vendor/dearrow reads them too.
  */
 // DeArrow's title tidying: Title Case, fewer capitals and exclamation marks, no emojis, fancy Unicode letters
 // as plain ones. Ported from DeArrow (github.com/ajayyy/DeArrow, GPL-3.0), its title formatter with the default
 // settings. Titles are taken as English: no language detection and no Turkish or Greek casing.
 // A pure function of the title, run for every tile: word lists and patterns are built once, here.
 
-type WordSet = { [word: string]: boolean };
+type WordSet = { has: (word: string) => boolean };
 
-/** The space-separated words as keys */
+/** The space-separated words; [foxtended] made into keys by the first look into them */
 function wordSet(words: string): WordSet {
-    var set: WordSet = Object.create(null);
-    var list = words.split(' ');
-    for (var i = 0; i < list.length; i++) {
-        set[list[i]] = true;
-    }
-    return set;
+    var set: { [word: string]: boolean } | null = null;
+    return {
+        has: function (word: string): boolean {
+            if (!set) {
+                set = Object.create(null) as { [word: string]: boolean };
+                var list = words.split(' ');
+                for (var i = 0; i < list.length; i++) {
+                    set[list[i]] = true;
+                }
+            }
+            return set[word] === true;
+        }
+    };
 }
 
 /** Left lowercase inside a sentence */
@@ -124,10 +133,11 @@ var FANCY_RANGES: [number, number, string | number][] = [
     [0x24EB, 0x24F4, 11], [0x24F5, 0x24FE, 1], [0x2776, 0x277F, 1], [0x2780, 0x2789, 1], [0x278A, 0x2793, 1]
 ];
 
-/** The other styled letters and digits, by character */
-var FANCY: { [char: string]: string } = Object.create(null);
+/** The other styled letters and digits, by character; [foxtended] null until the first is looked up */
+var FANCY: { [char: string]: string } | null = null;
 
-(function () {
+function fancyLetters(): { [char: string]: string } {
+    var letters: { [char: string]: string } = Object.create(null);
     // Each line the plain character and then the code points standing for it
     var others = [
         '0 24FF 24EA 1F100 1F10B 1F10C', '1 2960', '5 1BC',
@@ -155,10 +165,11 @@ var FANCY: { [char: string]: string } = Object.create(null);
     for (var i = 0; i < others.length; i++) {
         var line = others[i].split(' ');
         for (var j = 1; j < line.length; j++) {
-            FANCY[fromCodePoint(parseInt(line[j], 16))] = line[0];
+            letters[fromCodePoint(parseInt(line[j], 16))] = line[0];
         }
     }
-})();
+    return letters;
+}
 
 function fromCodePoint(cp: number): string {
     if (cp < 0x10000) {
@@ -369,7 +380,7 @@ function forceKeepFormatting(word: string, ignorePunctuation: boolean): boolean 
 }
 
 function listHasWord(list: WordSet, word: string): boolean {
-    return list[unbracketed(word)] === true;
+    return list.has(unbracketed(word));
 }
 
 /** The word without brackets and colons (a loop first: most words have none) */
@@ -391,7 +402,7 @@ function listHasStartOfWord(word: string): boolean {
     }
     word = unbracketed(word);
     var cut = word.indexOf('_');
-    return word.lastIndexOf('osu!', 0) === 0 || (cut > 0 && KEEP_STARTS[word.substring(0, cut + 1)] === true);
+    return word.lastIndexOf('osu!', 0) === 0 || (cut > 0 && KEEP_STARTS.has(word.substring(0, cut + 1)));
 }
 
 /** Two or three letters in capitals (not a common word), or letters with dots */
@@ -568,7 +579,7 @@ function cleanFancyText(title: string): string {
 
 /** The plain letter or digit a styled character (code point cp) stands for, undefined if none */
 function plainOf(ch: string, cp: number): string | undefined {
-    var plain = FANCY[ch];
+    var plain = (FANCY || (FANCY = fancyLetters()))[ch];
     if (plain !== undefined || cp < 0x2080 || (cp > 0x2793 && cp < 0xFF10) || (cp > 0xFF5A && cp < 0x1D400)) {
         return plain;
     }
@@ -604,5 +615,6 @@ function isSelector(s: string, i: number): number {
     return 0;
 }
 
-// [foxtended] The steps on their own: Remove Emojis and Fancy Text is a setting of its own here.
-export { toTitleCase, cleanEmojis, cleanFancyText };
+// [foxtended] The steps on their own: Remove Emojis and Fancy Text is a setting of its own here. The lists and the letters
+// for src/vendor/dearrow.
+export { toTitleCase, cleanEmojis, cleanFancyText, plainOf, SMALL_WORDS, KEEP_WORDS, KEEP_STARTS, NOT_ACRONYMS, NOT_SENTENCE_ENDS };

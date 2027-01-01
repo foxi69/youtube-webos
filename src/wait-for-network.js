@@ -1,11 +1,8 @@
 /**
- * Autostart can open the app before the TV is online, and YouTube then stops
- * on its error page (webosbrew/youtube-webos#326, idea from PR #487). While the
- * TV reports itself offline, this shows a note and waits for the 'online'
- * event; OK goes on at once.
- *
- * ponytail: trusts navigator.onLine. If a TV says online before it has a route,
- * add an image probe of youtube.com (fetch is a CORS-bound polyfill on webOS 3).
+ * Autostart can open the app before the TV is online, and YouTube then stops on
+ * its error page. While the TV says it is offline (navigator.onLine), this shows
+ * a note and waits for the 'online' event; OK goes on at once. The idea is from
+ * webosbrew/youtube-webos PR #487.
  */
 
 /** The note's id: in the page for just as long as it waits. */

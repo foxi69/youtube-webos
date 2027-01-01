@@ -1,9 +1,8 @@
 /**
- * The website's pages as they go out: the newest releases, which docs/assets/live.js
- * otherwise puts in, and the README's help table are written into the pages
- * themselves. Not every search engine runs scripts, and the table is kept in one
- * place, the README. .github/workflows/pages.yml runs this on its own copy of
- * docs/ before it publishes that, so nothing of it is ever committed.
+ * Writes the newest releases, which docs/assets/live.js otherwise puts in, and the
+ * README's help table into the website's pages, as not every search engine runs
+ * scripts. .github/workflows/pages.yml runs this on its own copy of docs/ before it
+ * publishes that, so nothing of it is ever committed.
  *
  *   node tools/site-static.mjs [docs folder] [repository folder]
  */

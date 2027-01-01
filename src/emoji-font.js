@@ -12,16 +12,15 @@ const ALLOWED_EMOJI_TAGS = new Set([
   'YT-FORMATTED-STRING', 'YT-CORE-ATTRIBUTED-STRING', 'SPAN', 'DIV', 'H1', 'H2', 'H3'
 ]);
 
-// Cache emoji -> token list, not an HTML string. Tokens are plain data, so
-// rendering is createElement + createTextNode with no HTML parser in the loop:
-// nothing that arrived in a video title can become markup.
+// Emoji -> its tokens, not an HTML string, so nothing from a video title can
+// become markup.
 const parsedTextCache = new Map();
 const MAX_CACHE_SIZE = 500;
 
 const textNodesToProcess = new Set();
-// A title's text node -> what drawing its emoji left: its own text, and the
-// text nodes and images put after it. YouTube writes the next title into the
-// same text node, and knows nothing of those.
+// A title's text node -> its text once drawn, and the nodes put after it.
+// YouTube writes the next title into the same text node and knows nothing of
+// those.
 const drawn = new WeakMap();
 
 let frameId = null;
@@ -80,9 +79,8 @@ function renderTokens(target, tokens) {
   }
 }
 
-// Our own output: a wrapper already done, or the hidden-text twin inside it,
-// whose text is the wrapped emoji again. A tile YouTube puts back is scanned
-// whole, and without this each pass nested another image in the twin.
+// Our own output: a wrapper, or the hidden-text twin inside it. The twin's text
+// is the emoji again, so without this each scan would nest another image in it.
 function isGenerated(el) {
   const cls = el.classList;
   return cls.contains('twemoji-injected') || cls.contains('twemoji-hidden-text');
@@ -147,9 +145,8 @@ function processTextNode(textNode) {
       tokens = tokenizeEmoji(cleanEmoji);
       parsedTextCache.set(cleanEmoji, tokens);
       if (parsedTextCache.size > MAX_CACHE_SIZE) {
-        // Trim oldest half rather than .clear() — Map iteration is insertion
-        // order, so dropping the first 250 keeps the most-recently-parsed
-        // emojis hot for the page the user is actually scrolling.
+        // Drops the older half only (a Map lists its entries in the order they
+        // came), so the emojis of the page on screen stay.
         const keysIter = parsedTextCache.keys();
         const trimCount = MAX_CACHE_SIZE >> 1;
         for (let i = 0; i < trimCount; i++) {
@@ -187,9 +184,8 @@ function processTextNode(textNode) {
   if (added.length) drawn.set(textNode, { text: textNode.nodeValue, added });
 }
 
-// Any added element is scanned, whatever its own tag: YouTube adds a tile
-// or a row whole, with the titles inside. queueTextNode keeps only text
-// whose own parent is an element emoji are drawn in.
+// Any added element is scanned, whatever its tag: YouTube adds a tile or a row
+// whole. queueTextNode keeps only text in the elements emoji are drawn in.
 function scanElement(el) {
   const textContent = el.textContent;
   if (!textContent || !HAS_WRAPPED_EMOJI_RE.test(textContent)) return;
@@ -240,7 +236,6 @@ const emojiObs = new MutationObserver((mutations) => {
 let isObserving = false;
 
 function manageObserverState() {
-  // Only turn on if fixing is requested AND we're actively watching content
   const shouldObserve = configRead('enableLegacyEmojiFix');
 
   if (shouldObserve && !isObserving) {
@@ -265,27 +260,29 @@ function manageObserverState() {
 }
 
 if (document.characterSet === 'UTF-8' && getWebOSVersion() <= 4) {
-  // Rules for the legacy font + emoji-render styling live in emoji-font.css
-  // (already imported above) and are gated by html.foxtended-legacy-emoji so they
-  // only apply on legacy webOS where this module actually loads.
+  // Turns on the rules in emoji-font.css.
   document.documentElement.classList.add('foxtended-legacy-emoji');
 
-  // The Noto fonts the rules in emoji-font.css fall back to. A <link>, not an
-  // @import in that file: styles.js joins every stylesheet of the bundle into
-  // one <style>, where an @import that is not first is ignored.
+  // The Noto fonts emoji-font.css falls back to. A <link>, not an @import
+  // there: styles.js joins every stylesheet into one <style>, where an @import
+  // that is not first is ignored.
   const notoFonts = document.createElement('link');
   notoFonts.rel = 'stylesheet';
+  // For print until it is here: Chromium 38 (webOS 3) draws nothing new while a
+  // screen stylesheet is on its way. Turned on through the sheet, as changing
+  // the attribute can ask for the file again.
+  notoFonts.media = 'print';
+  notoFonts.onload = () => { notoFonts.sheet.media.mediaText = 'all'; };
   notoFonts.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic&family=Noto+Sans+Math&display=swap';
   (document.head || document.documentElement).appendChild(notoFonts);
 
-  // Hook into configurations
   manageObserverState();
   configAddChangeListener('enableLegacyEmojiFix', manageObserverState);
 
-  // Pause scanning immediately on heavy nav states
+  // As the account selector opens, what is still queued is dropped.
   window.addEventListener('foxtended-page-update', (e) => {
     if (e.detail.isAccountSelector && isObserving) {
-      textNodesToProcess.clear(); // Flush queue on big UI transitions
+      textNodesToProcess.clear();
     }
   });
 }

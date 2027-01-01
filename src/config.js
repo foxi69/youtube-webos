@@ -15,12 +15,6 @@ export const segmentTypes = {
   hook: { color: '#395699', opacity: '0.7', name: 'hook/greetings' }
 };
 
-/**
- * YouTube ships two wordmarks and swaps between them based on the account's
- * Premium status. Both are the same asset family, so switching is a matter of
- * pointing at the other file and matching its intrinsic width - see
- * logo-style.js.
- */
 /** Settings panel themes, in the order the Theme control and the logo cycle them. */
 export const uiThemes = {
   fox: 'Fox',
@@ -29,8 +23,8 @@ export const uiThemes = {
 };
 
 /**
- * Search: Upload Date - only results uploaded in this window. A filter, not a
- * sort: YouTube no longer sorts by upload date (see hooks/json-stringify.ts).
+ * Search: Upload Date, a filter for results uploaded in this time
+ * (hooks/json-stringify.ts).
  */
 export const searchUploadDateModes = {
   any: 'Any time',
@@ -108,20 +102,14 @@ export const logoStyles = {
 };
 
 /**
- * Max Thumbnail Quality: 'off' leaves YouTube's thumbnails as sent; the others
- * are how far above them it reaches.
+ * Max Thumbnail Quality: how far above YouTube's own thumbnails it reaches
+ * ('off' leaves them as sent).
  *
- * 'safe'    - only ever emit a derivative already known to exist, so a tile can
- *             never land on a 404. Upgrades past that arrive once verified.
- * 'eager'   - go straight to maxresdefault. Sharpest first paint, but videos
- *             with no maxres show a grey box until the correction lands.
- * 'sd'      - 'eager' semantics, but never reaches past sddefault (640x480):
- *             about a quarter of the decode work of maxres per tile, and drawn
- *             from the first frame, so a new tile is never swapped from a lower
- *             rung; the rare video with no sddefault shows a grey box until the
- *             correction lands, and no probe or correction runs while the
- *             remote's arrow keys are moving. The choice for smooth row-to-row
- *             navigation.
+ * 'safe': only sizes known to exist, so a tile never lands on a 404.
+ * 'eager': maxresdefault at once; a video without one shows a grey box until
+ * the correction.
+ * 'sd': as 'eager', but no higher than sddefault (640x480), which is cheaper to
+ * decode, and with no probe or correction while the arrow keys are moving.
  */
 export const thumbnailQualityModes = {
   off: 'Off',
@@ -197,9 +185,9 @@ export const sbModesHighlight = {
 };
 
 /**
- * Video Previews: Default leaves YouTube's own previews setting alone, the
- * others force it off or on (auto-login.js), at once: YouTube reads it as each
- * preview starts. Without sound also mutes them (mute-previews.js).
+ * Video Previews: Default leaves YouTube's own setting alone, the others force
+ * it off or on (auto-login.js). Without sound also mutes them
+ * (mute-previews.js).
  */
 export const videoPreviewModes = {
   default: 'As in YouTube',
@@ -208,7 +196,6 @@ export const videoPreviewModes = {
   sound: 'With sound'
 };
 
-/** The page the app opens on (start-page.js). */
 /** Thumbnail Size (tile-size.js): 100% is YouTube's own. */
 export const tileSizeModes = { 100: '100%', 90: '90%', 80: '80%', 70: '70%', 60: '60%' };
 export const thumbnailTextModes = { scaled: 'With the thumbnail', full: 'Full size' };
@@ -221,10 +208,9 @@ export const startPageModes = {
 };
 
 /**
- * Subtitles When a Video Starts (Player): as YouTube turns them on, off
- * (YouTube's default track dropped from the player response), or the
- * Auto-Translate Subtitles language only (YouTube's default dropped too, while
- * a language is set; where the translation cannot be had, none).
+ * Subtitles When a Video Starts: as YouTube turns them on, off (its default
+ * track is dropped from the player response), or in the Auto-Translate
+ * Subtitles language only (none where the translation cannot be had).
  */
 export const subtitlesAtStartModes = {
   youtube: 'As in YouTube',
@@ -233,8 +219,8 @@ export const subtitlesAtStartModes = {
 };
 
 /**
- * AI Videos (Filters): the videos YouTube labels "AI" are shown as they are,
- * marked with a badge, or removed (Remove needs Ad Blocking).
+ * AI Videos: those YouTube labels "AI" are shown as they are, marked with a
+ * badge, or removed (needs Ad Blocking).
  */
 export const aiVideoModes = {
   show: 'Shown',
@@ -242,10 +228,7 @@ export const aiVideoModes = {
   remove: 'Hidden'
 };
 
-/**
- * Hide Videos Shorter Than, in minutes. The keys are strings, as the panel's
- * cycle rows store them; '0' is off.
- */
+/** Hide Videos Shorter Than, in minutes; '0' is off. */
 export const minVideoLengthModes = {
   0: 'Off',
   1: '1 min',
@@ -257,8 +240,8 @@ export const minVideoLengthModes = {
 };
 
 /**
- * Hide Videos Older Than, in days, from the "2 years ago" on the tile
- * (feed-filters.js itemAgeDays). '0' is off.
+ * Hide Videos Older Than, in days, by the "2 years ago" on the tile
+ * (feed-filters.js); '0' is off.
  */
 export const maxVideoAgeModes = {
   0: 'Off',
@@ -271,9 +254,9 @@ export const maxVideoAgeModes = {
 };
 
 /**
- * Force Max Quality: Off (YouTube picks), Max (the best level the video has)
- * or the best level up to a number of lines (adblock.js drops the formats
- * above it). The keys are not bare numbers, which an object lists first.
+ * Force Max Quality: Off (YouTube picks), Max (the best the video has) or the
+ * best up to a number of lines (adblock.js drops the formats above it). No bare
+ * numbers as keys: an object lists those first.
  */
 export const forceQualityModes = {
   off: 'Off',
@@ -285,14 +268,13 @@ export const forceQualityModes = {
   up480: 'Up to 480p'
 };
 
-/** The lines a Force Max Quality mode stops at: 0 for Off and Max. */
-/** Force Max Quality on: a mode of forceQualityModes other than Off (an unknown one stored, say by a later build, is Off). */
+/** Whether Force Max Quality is on. A mode not in the list (stored by a later build, say) counts as Off. */
 export function forceQualityOn(mode) {
   return mode !== 'off' && Object.prototype.hasOwnProperty.call(forceQualityModes, mode);
 }
 
 export function forceQualityLines(mode) {
-  // Only a limit of the list: an unknown one (up360, say) caps nothing.
+  // The lines a mode stops at: 0 for Off, Max and one that is not in the list (up360, say).
   if (!Object.prototype.hasOwnProperty.call(forceQualityModes, mode)) return 0;
   const match = /^up(\d+)$/.exec(String(mode));
   return match ? Number(match[1]) : 0;
@@ -310,7 +292,7 @@ export const sbMinSegmentLengthModes = {
 
 /**
  * Subtitle Delay (caption-style.js), in milliseconds: m = earlier, p = later.
- * Not bare numbers as keys: an object lists those first, out of order.
+ * No bare numbers as keys: an object lists those first.
  */
 export const subtitleDelayModes = {
   m2000: '2 s earlier',
@@ -389,12 +371,9 @@ export const seekStepModes = {
 };
 
 /**
- * Force Video Codec.
- *
- * 'auto' leaves the player and the server to negotiate, which is what the app
- * has always done. Everything else narrows what the player will accept - see
- * force-codec.js. 'no_av1' is kept separate from 'vp9' because opting out of
- * AV1 (issue #143) should not also cost a set its AVC fallback.
+ * Force Video Codec: 'auto' leaves the choice to the player and the server, the
+ * others narrow what the player accepts (force-codec.js). 'no_av1' is apart
+ * from 'vp9', as it keeps the AVC fallback.
  */
 export const videoCodecModes = {
   auto: 'Auto',
@@ -420,9 +399,8 @@ export const dearrowTitleFormats = {
 
 /**
  * What DeArrow shows for a video nobody submitted a thumbnail for. 'random', the
- * extension's default, is a frame the DeArrow thumbnail server renders on demand
- * (YouTube's start frame stands in until it has); start, middle and end are
- * YouTube's own auto-generated frames (hq1, hq2, hq3).
+ * extension's default, is a frame the DeArrow server renders on demand; start,
+ * middle and end are YouTube's own frames (hq1, hq2, hq3).
  */
 export const dearrowThumbnailFallbacks = {
   random: 'Random frame',
@@ -435,8 +413,8 @@ export const dearrowThumbnailFallbacks = {
 
 const configOptions = new Map([
   ['uiTheme', { default: 'fox', desc: 'Colours' }],
-  // Set once the Fox theme has been made the default for an existing install,
-  // so a later switch back to blue or red sticks. Not shown in the panel.
+  // Set once an existing install got the Fox theme, so a later switch back
+  // sticks. Not shown in the panel.
   ['foxThemeApplied', { default: false, desc: 'Fox theme applied once' }],
   ['enableAdBlock', { default: true, desc: 'Ads' }],
   ['enableTrackingBlock', { default: false, desc: 'Less tracking' }],
@@ -496,7 +474,7 @@ const configOptions = new Map([
   ['hideLiveChat', { default: false, desc: 'Live chat' }],
   // ui.js: the comments panel at the end of a watched video, autoplay off only.
   ['openCommentsAtEnd', { default: false, desc: 'Comments at the end' }],
-  // The player responses say whether subtitles start on; this says off.
+  // Set in the player responses, which say whether subtitles start on.
   ['subtitlesAtStart', { default: 'youtube', desc: 'When a video starts' }],
   // subtitle-translate.js: with Translated, a video already in the target language starts without subtitles.
   ['noSubtitlesSpokenLanguage', { default: false, desc: 'None if it is spoken' }],
@@ -504,7 +482,6 @@ const configOptions = new Map([
   ['forceOriginalAudio', { default: false, desc: 'Original language' }],
   // audio-only.js: Audio-Only Mode asks the player for the sound alone.
   ['audioOnlyStream', { default: false, desc: 'Sound only saves data' }],
-  // caption-style.js: the subtitles lifted above where YouTube puts them.
   ['videoZoom', { default: 'fit', desc: 'Zoom' }],
   // YouTube's own "squeezeback" beside a side menu (player-animation.js).
   ['shrinkVideoBesideMenus', { default: false, desc: 'Shrink beside menus' }],
@@ -545,9 +522,9 @@ const configOptions = new Map([
   ['searchDuration', { default: 'any', desc: 'Length' }],
   ['searchType', { default: 'any', desc: 'Kind' }],
   ['searchFeature', { default: 'any', desc: 'Only with' }],
-  // Named after what it first did (black borders); it now turns on the Liquid
-  // Glass UI (html.foxtended-remove-borders). Not renamed: settings are never
-  // migrated, so a new key would switch it off for everyone who has it on.
+  // Turns on the Liquid Glass UI (html.foxtended-remove-borders). The old name
+  // stays: settings are never migrated, so a new key would switch it off for
+  // everyone who has it on.
   ['removeBlackBorders', { default: false, desc: 'Liquid Glass' }],
   ['videoPreviews', { default: 'default', desc: 'Video previews' }],
   // OK on a playing preview carries it on instead of loading the video again (adblock.js).
@@ -556,7 +533,7 @@ const configOptions = new Map([
   // video by itself (adblock.js, fixPreviewCommands).
   ['playlistPreviews', { default: false, desc: 'Previews in playlists' }],
   ['previewsOpenVideo', { default: false, desc: 'Preview opens the video' }],
-  // Every webOS (preview-fix.js, #67).
+  // On every webOS (preview-fix.js).
   ['fixBlackPreviews', { default: true, desc: 'Fix black previews' }],
   // About tab (about.js).
   ['checkForUpdates', { default: true, desc: 'Look by itself' }],
@@ -564,8 +541,8 @@ const configOptions = new Map([
   ['fitPageBesideGuide', { default: false, desc: 'Fit the page beside the menu' }],
   // Left menu entries taken out, by browse id (sidebar.js).
   ['hiddenSidebarEntries', { default: [], desc: 'Left menu' }],
-  // webOS 3-4 only (emoji-font.js, adblock.js). No switch in the panel: on
-  // by default, and nothing is gained by turning it off.
+  // webOS 3-4 only (emoji-font.js, adblock.js). No switch in the panel, as
+  // nothing is gained by turning it off.
   ['enableLegacyEmojiFix', { default: true, desc: 'Emoji + Characters Fix' }],
   // forceQualityModes: Off, Max or the best level up to a number of lines.
   ['forceQuality', { default: 'off', desc: 'Best quality' }],
@@ -582,16 +559,15 @@ const configOptions = new Map([
   ['toggleSpeed', { default: 1.5, desc: 'Speed for Toggle Speed' }],
   ['blockWebosCast', { default: true, desc: "Block LG's own casting" }],
   ['disableNotifications', { default: false, desc: 'Notifications' }],
-  // A fox button in the top-right corner that the Magic Remote pointer can
-  // click to open the panel: for remotes with no colour buttons (#189).
+  // A fox button in the top-right corner that opens the panel with the Magic
+  // Remote pointer: for remotes with no colour buttons.
   ['pointerSettingsButton', { default: true, desc: 'Fox button' }],
   ['disableAnimations', { default: false, desc: 'Animations' }],
   // YouTube closes the app 20 minutes after a pause (screensaver-fix.js).
   ['keepAppOpenWhenPaused', { default: false, desc: 'Stay open when paused' }],
   // Percent, 40-100 in steps of 10: dims the browse UI, never the video.
   ['uiBrightness', { default: 100, desc: 'Menu brightness' }],
-  // Each YouTube account on the TV keeps its own settings - see the
-  // per-account profile code below.
+  // Each YouTube account on the TV keeps its own settings (see below).
   ['perAccountSettings', { default: false, desc: 'Settings per account' }],
   ['startPage', { default: 'home', desc: 'Start page' }],
   // tile-size.js: smaller tiles on the browse pages and Search, more in a row.
@@ -605,16 +581,16 @@ const configOptions = new Map([
   // long-press menu of a video (long-press-menu.js).
   ['extendLongPressMenu', { default: false, desc: 'More in the long-press menu' }],
   // DeArrow (dearrow/): crowdsourced titles and thumbnails, from
-  // NicholasBly/youtube-webos#200. Off until switched on: like Return YouTube
-  // Dislike, it asks a third party (sponsor.ajay.app) - by hash prefix, as
-  // SponsorBlock does; a video's frames name it to dearrow-thumb.ajay.app.
+  // NicholasBly/youtube-webos#200. Off until switched on, as it asks third
+  // parties: sponsor.ajay.app by hash prefix, dearrow-thumb.ajay.app by the
+  // video's id.
   ['enableDeArrow', { default: false, desc: 'DeArrow' }],
   ['dearrowShowBadge', { default: true, desc: 'Mark what it changed' }],
   ['dearrowCrowdTitles', { default: true, desc: 'Better titles' }],
   // dearrow/titles.js: YouTube's title stays where casual voters found it fine.
   ['dearrowCasualMode', { default: false, desc: 'Keep the fine ones' }],
-  // dearrow/lookup.js: titles as uploaded, not translated by YouTube (oEmbed).
-  // The key keeps DeArrow's name from when it was a DeArrow option: no migration.
+  // Titles as uploaded, not translated by YouTube (dearrow/lookup.js, oEmbed).
+  // The key keeps DeArrow's name, as settings are never migrated.
   ['dearrowUntranslatedTitles', { default: false, desc: 'Original titles' }],
   // Every title shown, crowdsourced or YouTube's own (webOS 3 to 5: Title Case alone).
   ['dearrowTitleFormatting', { default: isEnglishUI ? 'title_case' : 'disable', desc: 'Title style' }],
@@ -632,8 +608,8 @@ Object.keys(otherKeys).forEach((code) => {
   configOptions.set(`shortcut_key_${code}`, { default: 'none', desc: otherKeys[code] });
 });
 
-// Register shortcut keys Red, Green, Yellow, Blue. Yellow defaults to 'none' so
-// YouTube's own binding for it (search) keeps working until it is claimed.
+// The colour keys. Yellow defaults to 'none', so YouTube's own use of it
+// (search) keeps working.
 ['red', 'green', 'yellow', 'blue'].forEach(color => {
   let def = 'none';
   if (color === 'red') def = 'oled_toggle';
@@ -653,24 +629,19 @@ const defaultConfig = {};
 for (const [k, v] of configOptions) { defaultConfig[k] = v.default; }
 
 const changeListeners = new Map();
+// Told of a change of any setting.
+const everyListeners = [];
 
 /*
- * Per-account settings.
+ * Per-account settings. With `perAccountSettings` on, the settings that belong
+ * to a person (filters, SponsorBlock, theme, buttons...) are kept per account
+ * in `CONFIG_KEY::<profile>`; those that belong to the TV (DEVICE_KEYS: the
+ * hardware, and what runs before an account is chosen) stay in CONFIG_KEY. With
+ * it off, all of them are in CONFIG_KEY.
  *
- * With `perAccountSettings` off everything lives in CONFIG_KEY, shared by every
- * account, as it always has. With it on, the settings that belong to a person
- * (ad filters, SponsorBlock, theme, button mapping...) are kept per account in
- * `CONFIG_KEY::<profile>`, while the ones that belong to the TV stay in
- * CONFIG_KEY: those that run before an account is chosen (auto login), and the
- * ones about the hardware (codec, emoji fix, cast block...).
- *
- * The account is read from the leanback client's own identity record. The
- * profile name is a hash of that record's id-like fields, so no account id is
- * stored; tokens and timestamps are skipped, they change while the account
- * stays the same. Guest mode gets a profile of its own that is never stored:
- * each guest session starts from the defaults (not from the shared settings,
- * which are some account's), and what it changes lasts until it ends (the
- * device settings are the TV's, and are still kept).
+ * The profile name is a hash of the id-like fields of YouTube's own identity
+ * record, so no account id is stored. A guest's profile is never stored: each
+ * guest session starts from the defaults.
  */
 const DEVICE_KEYS = new Set([
   'perAccountSettings',
@@ -694,12 +665,12 @@ const DEVICE_KEYS = new Set([
   'keepFocusedRowSize'
 ]);
 const IDENTITY_KEY = 'yt.leanback.default::last-identity-used';
-// Ids first; names and e-mail only when the record has no id, as a rename
-// would otherwise move the account to a fresh profile.
+// Ids first; a name or e-mail only when the record has no id, as a rename would
+// give the account a new profile.
 const ID_FIELD_RE = /id$/i;
 const FALLBACK_FIELD_RE = /(?:user|email|name)$/i;
-// Anything that changes while the account stays the same would leave the
-// account's settings behind at the next change.
+// Fields that change while the account stays the same: left out, or the account
+// would get a new profile.
 const VOLATILE_FIELD_RE = /token|expir|time|date|secret|index|session|request|nonce|state/i;
 
 /** A stored JSON object, or null: none, not an object, or storage that cannot be read (SecurityError). */
@@ -724,8 +695,8 @@ function collectIdFields(obj, fieldRe, prefix, out, depth) {
   }
 }
 
-// Two 32-bit FNV-1a passes with different offsets: a short, stable name that
-// does not carry the account id itself.
+// Two 32-bit FNV-1a passes: a short, stable name that does not carry the
+// account id.
 function hashString(str) {
   let h1 = 0x811c9dc5, h2 = 0x01000193 ^ 0x5bd1e995;
   for (let i = 0; i < str.length; i++) {
@@ -736,8 +707,8 @@ function hashString(str) {
   return ('0000000' + (h1 >>> 0).toString(16)).slice(-8) + ('0000000' + (h2 >>> 0).toString(16)).slice(-8);
 }
 
-// When the last lookup could not tell the account, the identity record's
-// field names (never the values), for the settings panel to show.
+// The identity record's field names (never the values), shown in the panel when
+// the account could not be told.
 let unknownIdentityFields = [];
 
 /** The account in use: a short name that does not carry its id, 'guest', or null when it cannot be told. */
@@ -762,7 +733,7 @@ const profileStorageKey = (profile) => CONFIG_KEY + '::' + profile;
 // The guest's settings are not kept (see above).
 const GUEST_PROFILE = 'guest';
 const storesProfile = (profile) => !!profile && profile !== GUEST_PROFILE;
-// What builds before this one stored for the guest goes.
+// What older versions stored for the guest goes.
 try { window.localStorage.removeItem(profileStorageKey(GUEST_PROFILE)); } catch { /* no storage */ }
 
 function pickAccountValues(source) {
@@ -773,12 +744,10 @@ function pickAccountValues(source) {
   return out;
 }
 
-// MUTATE IN PLACE ONLY — adblock.js (and other modules) hold a module-level
-// reference to this object via the configGetAll() snapshot. Reassigning
-// localConfig (e.g. for a future "reset to defaults") would silently desync
-// those holders. Use Object.assign(localConfig, defaultConfig) to reset.
-// sharedConfig is what CONFIG_KEY holds: everything with per-account settings
-// off, and the device settings plus the shared profile with them on.
+// localConfig: MUTATE IN PLACE ONLY. adblock.js and other modules hold a
+// reference to it (configGetAll()).
+// sharedConfig is what CONFIG_KEY holds: every setting, or with per-account
+// settings on the device settings and the shared profile.
 const sharedConfigStored = loadStored(CONFIG_KEY);
 const sharedConfig = sharedConfigStored || {};
 // The account profile in use, or null while the shared settings are.
@@ -799,28 +768,23 @@ if (sharedConfig.perAccountSettings) {
   }
 }
 
-// Debounce localStorage writes — rapid input (e.g. color picker drag) was
-// stringifying the entire ~50-key config object on every event.
+// Writes wait a moment (scheduleWrite), so fast input does not stringify all
+// the settings on every event.
 let pendingWriteTimer = null;
-// An account record localStorage refused to take (quota), by its key: the
-// account's settings as they are now, which win over the older record still
-// there when the account is loaded again (after a restore that changed it, or
-// a switch to another account and back).
+// Account records localStorage refused (quota), by key: newer than what is
+// stored there, so they win when the account is loaded again.
 const unwrittenRecords = {};
 
 /*
- * An account with no record in localStorage starts from the shared settings.
- * Its record may only be lost, though: localStorage emptied while the app ran,
- * and a write since put the shared record back, so the next start saw
- * settings and restored nothing. The copy is asked first, and until it has
- * answered the seed is neither stored nor copied over the record there.
- * seedChanges: what was changed in the account meanwhile, kept over the
- * copy's values (the counters are not: a skip in that moment is not counted).
- * seedLeft: the account's settings as it was left for another before the
- * answer came; they are its record then, if the copy has none.
- * A read that failed says nothing of the copy: an account left by then is
- * stored nowhere, and is asked about again when it comes back, its changes
- * (seedChanges, kept for that) laid over what is found then.
+ * An account with no record in localStorage starts from the shared settings
+ * (its seed). The record may only be lost, so the copy in IndexedDB is asked
+ * first: until it answers, the seed is neither stored nor copied.
+ * - seedChanges: what was changed in the account meanwhile, kept over the
+ *   copy's values (the counters are not).
+ * - seedLeft: the settings of an account left before the answer; they become
+ *   its record if the copy has none.
+ * After a failed read nothing is stored for an account that was left: the copy
+ * is asked again when it comes back.
  */
 const seedsUnchecked = new Set();
 const seedChanges = {};
@@ -876,8 +840,8 @@ function checkSeedAgainstCopy(profile) {
         askAgain = true;
         return;
       }
-      // Left meanwhile: its record is stored from here, the copy's with what
-      // was changed since, or (no copy) the settings it was left with.
+      // The account was left meanwhile: its record is stored here, from the
+      // copy or from what it was left with.
       const values = found ? record : seedLeft[key] && Object.assign(seedLeft[key], seedChanges[key]);
       if (!values) return;
       if (!restoredRecords) restoredRecords = {};
@@ -885,8 +849,8 @@ function checkSeedAgainstCopy(profile) {
       storeRecord(key, values);
       return;
     }
-    // No copy, or none that could be read: the seed the write below stores,
-    // with what was changed in the account before an earlier read failed.
+    // Without a copy that could be read: the seed, with what was changed in the
+    // account before an earlier read failed.
     const values = pickAccountValues(Object.assign(pickAccountValues(found ? defaultConfig : localConfig), found ? record : seedChanges[key]));
     for (const k of Object.keys(values)) {
       const oldValue = localConfig[k];
@@ -906,7 +870,7 @@ function writeNow() {
       for (const key of DEVICE_KEYS) sharedConfig[key] = localConfig[key];
       const shared = JSON.stringify(sharedConfig);
       // Each record on its own: a shared record refused (quota) does not keep
-      // the account's from being written, or kept in memory.
+      // the account's from being written.
       try {
         window.localStorage[CONFIG_KEY] = shared;
         written.push([CONFIG_KEY, shared]);
@@ -915,8 +879,8 @@ function writeNow() {
         const key = profileStorageKey(activeProfile);
         const values = pickAccountValues(localConfig);
         const own = JSON.stringify(values);
-        // The restored copy of this account is older now: a switch back to it
-        // with localStorage emptied meanwhile must not bring the old values.
+        // The restored copy of this account is older now: a later switch back
+        // to it must not bring the old values.
         if (restoredRecords) restoredRecords[key] = values;
         try {
           window.localStorage[key] = own;
@@ -941,28 +905,24 @@ function writeNow() {
 }
 
 /*
- * The copy of the settings in IndexedDB (config-backup.js), for when YouTube
- * TV empties localStorage. Each write is copied there. An app that starts with
- * no settings in localStorage reads the copy first, and copies nothing until
- * then: the defaults it starts with would replace the copy it is about to read.
+ * The copy of the settings in IndexedDB (config-backup.js), for when YouTube TV
+ * empties localStorage. A start with no settings in localStorage reads it first
+ * and copies nothing until then, or the defaults would replace it.
  */
-// Set in localStorage while the copy has not been read back: a run whose read
-// failed leaves it, so the next start tries again instead of taking the
-// settings that run stored (its defaults) for the real ones and copying them
-// over the copy.
+// Set in localStorage until the copy was read back: after a failed read the
+// next start tries again, instead of taking the defaults that run stored for
+// the real settings.
 const RECOVERING_KEY = 'foxtended-settings-recovering';
 let recovering = false;
 try { recovering = window.localStorage.getItem(RECOVERING_KEY) === '1'; } catch { /* no storage */ }
 let backupChecked = !!sharedConfigStored && !recovering;
-// The copy was read, but localStorage refused its shared record: the mark
-// stays until a write stores the shared record, or the next start would take
-// the record left there (the failed run's defaults) for the real one.
+// The copy was read, but localStorage refused its shared record: the mark above
+// stays until a write stores it, or the next start would take the defaults left
+// there for the real settings.
 let sharedRestorePending = false;
-// The accounts' records this run wrote before the copy was read (Separate
-// Settings for Each Account switched on meanwhile): written from the defaults,
-// so they are not newer than their copies, which take their place. Kept in
-// localStorage (SEEDED_KEY) until a read has worked: after a failed one the
-// next start still knows them for what they are.
+// The account records this run wrote before the copy was read: made from the
+// defaults, so their copies take their place. Kept in localStorage (SEEDED_KEY)
+// until a read has worked, so the next start still knows them.
 const SEEDED_KEY = 'foxtended-settings-seeded';
 function readSeeded() {
   try {
@@ -998,25 +958,21 @@ function endRecovery() {
 }
 // A write made before the copy was read: copied once it has been.
 let backupMissed = false;
-// The settings changed before the copy was read (in the panel, say): the
-// restore leaves them as they are now. The app's own records are not among
-// them: what it wrote meanwhile was the defaults' (foxThemeApplied), and the
-// copy's take their place.
+// The app's own records. A setting changed before the copy was read stays over
+// the copy's, but these do not: what the app wrote in them meanwhile came from
+// the defaults.
 const APP_RECORDS = new Set(['foxThemeApplied', 'captionStyleBackup', 'sbTimeSaved', 'sbSkipCount']);
-// SponsorBlock's counters before the read: what a skip (or its undo) added,
-// added to the copy's totals; after a Reset (configResetCounters), only what
-// came after it.
+// SponsorBlock's counters: what skips add before the read is added to the
+// copy's totals; after a Reset, only what came after it.
 const COUNTERS = new Set(['sbTimeSaved', 'sbSkipCount']);
 /*
- * What changed before the read:
- *  shared, sharedCounted: the values made in the shared settings (no account
- *    loaded, or a device setting), and the counters counted with no account
- *    loaded. Only these go into the shared record.
- *  own: by the account they were made in ('' for none loaded: then the
- *    account in use once the copy is read), its settings' values and counters.
- * Kept in localStorage (CHANGED_KEY) while the copy has not been read: a run
- * whose read failed leaves them, so the next start restores the copy under
- * the changes that run stored, instead of the copy's older values over them.
+ * What changed before the copy was read:
+ * - shared, sharedCounted: the values set, and the counters counted, in the
+ *   shared settings (no account loaded, or a device setting).
+ * - own: each account's values and counters ('' for no account loaded: these go
+ *   to the account in use once the copy is read).
+ * Kept in localStorage (CHANGED_KEY) until the copy was read, so after a failed
+ * read the next start still puts them over the copy's older values.
  */
 const beforeRestore = { shared: {}, sharedCounted: {}, own: {} };
 let beforeRestoreChanged = false;
@@ -1056,7 +1012,7 @@ function ownChanges(profile) {
   return beforeRestore.own[owner] || (beforeRestore.own[owner] = { values: {}, counted: {} });
 }
 // Written with the settings themselves (writeNow), so the two agree. Refused
-// (quota): still to be written, by the next write of the settings.
+// (quota), it goes with their next write.
 function saveBeforeRestore() {
   try {
     window.localStorage.setItem(CHANGED_KEY, JSON.stringify(beforeRestore));
@@ -1078,18 +1034,18 @@ function applyCounted(record, counted) {
     record[key] = Math.max(0, (c.reset ? 0 : Number(record[key]) || 0) + c.delta);
   }
 }
-// The account records the restore merged changes into: copied once the copy
-// has been read, as they need not be the account in use (whose writes copy it).
+// The account records the restore merged changes into: copied once the copy has
+// been read.
 let ownerRecordsToCopy = [];
-// The owners (journal keys) whose merged record localStorage refused: their
-// counters' additions stay in the journal until the copy has the record.
+// The owners (keys of beforeRestore.own) whose merged record localStorage
+// refused: their counters stay in the journal until the copy has the record.
 let ownersAwaitingCopy = [];
 // Those records' keys: localStorage still holds an older record for each.
 let recordsAwaitingCopy = [];
 // The restore put changes made before the read into the shared record.
 let sharedChangedByRestore = false;
-// No switch of account before the copy was read (or its read failed): the
-// changes made before it stay with the one account they were made in.
+// No switch of account until the copy was read or its read failed, so earlier
+// changes stay with the account they were made in.
 let restoreSettled = backupChecked;
 /** Copies `written` to IndexedDB; `onStored(true)` once the copy has them, (false) when it could not. */
 function copyToBackup(written, onStored) {
@@ -1111,8 +1067,7 @@ const scheduleWrite = () => {
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', flushPendingWrite);
   window.addEventListener('pagehide', flushPendingWrite);
-  // The TV can suspend a hidden app without either of those: a change made
-  // just before it went to the background is written now.
+  // The TV can suspend a hidden app without either of those.
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushPendingWrite(); });
 }
 if (profileSeeded) {
@@ -1126,18 +1081,16 @@ export function configFlush() {
 }
 
 /**
- * True until the copy in IndexedDB was looked at: at a start with no settings,
- * or a recovering one (its values may still come back); after a read that
- * failed or timed out, for the rest of the run.
+ * True until the copy in IndexedDB was read, on a start with no settings or a
+ * recovering one. After a failed read it stays true for the run.
  */
 export function configRestorePending() {
   return !backupChecked;
 }
 
-// The counters go into the journal: before the read, and while the shared
-// record the restore made is still refused with no account loaded (the
-// shared totals then live in no copy yet, so a Reset, or a skip after it,
-// would be lost, and the copy's older totals come back at the next start).
+// Whether the counters go into the journal: before the read, and while
+// localStorage refuses the restored shared record with no account loaded, as
+// the shared totals are in no copy then.
 function countersJournaled() {
   return !backupChecked || (sharedRestorePending && !activeProfile);
 }
@@ -1154,9 +1107,8 @@ export function configRead(key) {
   return localConfig[key];
 }
 
-// Gate the per-write log behind a flag — configWrite fires per event during
-// color-picker drags / opacity-slider scrubs (the localStorage write itself is
-// already debounced).
+// The log of each write, off: configWrite runs on every step of a colour or
+// opacity change.
 const DEBUG = false;
 
 export function configWrite(key, value) {
@@ -1168,8 +1120,8 @@ export function configWrite(key, value) {
   if (countersJournaled() && COUNTERS.has(key)) {
     countBeforeRestore(key, (Number(value) || 0) - (Number(oldValue) || 0), false);
   } else if ((!backupChecked || sharedRestorePending) && !APP_RECORDS.has(key)) {
-    // Also while the journal is kept for the next start (the shared record
-    // still refused): its older value must not come back over this one.
+    // Also while the journal is kept for the next start: its older value must
+    // not come back over this one.
     journalBeforeRestore(key, value);
   }
   const sinceSeed = activeProfile ? seedChanges[profileStorageKey(activeProfile)] : null;
@@ -1185,9 +1137,9 @@ export function configWrite(key, value) {
 }
 
 /**
- * SponsorBlock's statistics back to nothing (the Reset button). Before the
- * copy of the settings is read, the reset is kept too: the restored totals
- * do not bring back what it cleared, even when they were nothing already.
+ * Sets SponsorBlock's statistics back to nothing (the Reset button). Before the
+ * copy was read the reset is noted too, so the restored totals do not bring
+ * back what it cleared.
  */
 export function configResetCounters() {
   const sinceSeed = activeProfile ? seedChanges[profileStorageKey(activeProfile)] : null;
@@ -1206,15 +1158,14 @@ export function configResetCounters() {
   }
 }
 
-// Left alone by a reset: where the settings are kept (a reset must not merge
-// or drop the accounts' profiles), and the records that are not settings
-// (a flag, YouTube's own caption style, SponsorBlock's time saved).
+// Left alone by a reset: the per-account switch (the accounts' profiles must
+// stay), and the records that are not settings.
 const RESET_KEEPS = new Set(['perAccountSettings', 'foxThemeApplied', 'captionStyleBackup', 'sbTimeSaved', 'sbSkipCount']);
 
 /**
- * Every setting back to its default, told to its listeners as if changed in
- * the panel. With separate settings for each account: this account's, and the
- * device settings (DEVICE_KEYS), which all of them share.
+ * Sets every setting back to its default, as if changed in the panel. With
+ * separate settings for each account: this account's, and the device settings
+ * they share (DEVICE_KEYS).
  */
 export function configResetAll() {
   for (const [key, option] of configOptions) {
@@ -1223,9 +1174,9 @@ export function configResetAll() {
     // The same for an account whose copy is still being read (checkSeedAgainstCopy).
     const sinceSeed = activeProfile ? seedChanges[profileStorageKey(activeProfile)] : null;
     if (sinceSeed && !DEVICE_KEYS.has(key) && !COUNTERS.has(key) && !APP_RECORDS.has(key)) sinceSeed[key] = value;
-    // Before the copy is read, a setting showing its default already is reset
-    // too: the copy's value (Up to 480p, say) must not come back over it.
-    // configWrite records only a change.
+    // Before the copy is read, a setting already at its default is noted too,
+    // as the copy's value must not come back over it: configWrite notes only a
+    // change.
     if (!backupChecked && !COUNTERS.has(key) && !APP_RECORDS.has(key) && localConfig[key] === value) {
       journalBeforeRestore(key, value);
       scheduleWrite();
@@ -1244,38 +1195,33 @@ function journalBeforeRestore(key, value) {
 
 // restored: the change came back with the copy of the settings (restoreFromBackup).
 function notifyChange(key, newValue, oldValue, restored) {
+  const syntheticEvent = { detail: { key, newValue, oldValue, restored: !!restored } };
+  const tell = (callback) => {
+    try { callback(syntheticEvent); }
+    catch (err) { console.warn('[Config] change listener failed for', key, err); }
+  };
   const listeners = changeListeners.get(key);
-  if (listeners) {
-    const syntheticEvent = { detail: { key, newValue, oldValue, restored: !!restored } };
-    for (const callback of listeners) {
-      try { callback(syntheticEvent); }
-      catch (err) { console.warn('[Config] change listener failed for', key, err); }
-    }
-  }
+  if (listeners) listeners.forEach(tell);
+  everyListeners.forEach(tell);
 }
 
-// The records restoreFromBackup took from the copy, kept for the session: a
-// profile localStorage refused to take back (quota) is loaded from here, for
-// the account in use and for one switched to later. Without it that account
-// was seeded afresh, and the smaller record, written, replaced its copy. An
-// account's own write since replaces its entry (writeNow).
+// The records restoreFromBackup took from the copy, kept for the session: an
+// account whose record localStorage refused (quota) is loaded from here, not
+// seeded afresh. The account's next write replaces its entry (writeNow).
 let restoredRecords = null;
 
-/**
- * Loads `profile`'s settings (null: the shared ones) in place of the current
- * account's, telling every listener of a value that changed - the same as if
- * each had been changed in the panel. The outgoing account's pending write is
- * flushed to its own profile first.
- */
-// An account left before the copy answered about its seed: its settings as
-// they are, stored as its record if the copy has none (checkSeedAgainstCopy).
+// Notes the settings of an account left before the copy answered about its
+// seed: they become its record if the copy has none (checkSeedAgainstCopy).
 function keepLeftSeed() {
   if (storesProfile(activeProfile) && seedsUnchecked.has(profileStorageKey(activeProfile))) {
     seedLeft[profileStorageKey(activeProfile)] = pickAccountValues(localConfig);
   }
 }
-// restored: the account the copy of the settings was restored into (restoreFromBackup).
-// newGuest: the guest was picked again, a session of its own.
+// Loads `profile`'s settings (null: the shared ones) in place of the current account's,
+// and tells the listeners of each value that changed. A waiting write goes to the
+// outgoing account first.
+// restored: called by restoreFromBackup. newGuest: the guest was picked again, a
+// session of its own.
 function switchProfile(profile, restored = false, newGuest = false) {
   if (profile === activeProfile && !newGuest) return;
   keepLeftSeed();
@@ -1286,8 +1232,8 @@ function switchProfile(profile, restored = false, newGuest = false) {
   let incoming = null;
   let seeded = false;
   if (storesProfile(profile)) {
-    // Restored from the backup copy: its record, also when localStorage
-    // refused to take it back (quota), so the account is not seeded afresh.
+    // A record localStorage refused (quota) is taken from memory, so the
+    // account is not seeded afresh.
     const key = profileStorageKey(profile);
     // Back before the copy answered about its seed: as it was left (seedLeft).
     incoming = unwrittenRecords[key] || loadStored(key) || (restoredRecords && restoredRecords[key]) || null;
@@ -1299,7 +1245,7 @@ function switchProfile(profile, restored = false, newGuest = false) {
   }
   if (!incoming && profile === GUEST_PROFILE) {
     // Every guest session starts from the defaults: the shared settings are
-    // some account's (the one in use when per-account settings came on).
+    // some account's.
     incoming = pickAccountValues(defaultConfig);
   } else if (!incoming) {
     // An account seen for the first time starts from the shared settings.
@@ -1321,18 +1267,16 @@ function switchProfile(profile, restored = false, newGuest = false) {
     localConfig[key] = newValue;
     notifyChange(key, newValue, oldValue);
   }
-  // detail.from: the profile loaded before (null: none, as at the start or
-  // while the copy was read), detail.to: this one; detail.restored: loaded by
-  // the restore, whose merge took what was counted with none loaded;
-  // detail.seeded: started from the shared settings, their counters included.
+  // from: the profile before (null: none). to: this one. restored: loaded by
+  // restoreFromBackup, which has merged what was counted with none loaded.
+  // seeded: started from the shared settings, their counters included.
   window.dispatchEvent(new CustomEvent('foxtended-profile-change', { detail: { from: previous, to: profile, restored, seeded } }));
 }
 
 /**
- * Where the current settings come from, for the panel: 'off' (one set for
- * every account), 'account', 'guest', or 'unknown' when per-account settings
- * are on but no account could be told from the identity record. `fields` lists
- * that record's field names in the 'unknown' case, so it can be reported.
+ * Where the current settings come from, for the panel: 'off' (one set for every
+ * account), 'account', 'guest', or 'unknown' when no account could be told from
+ * the identity record; `fields` then lists that record's field names.
  */
 export function configGetProfileStatus() {
   if (!localConfig.perAccountSettings) return { state: 'off', fields: [] };
@@ -1376,9 +1320,9 @@ configAddChangeListener('perAccountSettings', ({ detail }) => {
   scheduleWrite();
 });
 
-// The account is chosen on the account selector, so it is looked up again
-// when the selector is left. The identity record may be written a moment after
-// the page has moved on, hence the two later looks.
+// The account is looked up again when the account selector is left, and twice
+// more a little later, as the identity record may be written after the page has
+// moved on.
 let onSelector = false;
 // The viewer picked on the selector now open: left with Back, nobody new came.
 let pickedOnSelector = false;
@@ -1402,12 +1346,10 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * Started with no settings in localStorage: the copy in IndexedDB, if there is
- * one, is written back to localStorage and its values take the place of the
- * defaults, told to every listener as if changed in the panel. The settings of
- * each account go back too, and the account in use gets its own. A setting read
- * only once at start (a codec, say) takes the restored value from the next
- * start.
+ * After a start with no settings in localStorage: writes the copy in IndexedDB
+ * back there, each account's settings too, and puts its values in place of the
+ * defaults, as if changed in the panel. A setting read only once at the start
+ * (a codec, say) takes its restored value from the next start.
  */
 function restoreFromBackup() {
   backupReadAll(CONFIG_KEY).then((entries) => {
@@ -1420,30 +1362,22 @@ function restoreFromBackup() {
     }
     const shared = records[CONFIG_KEY];
     if (!shared) return false;
-    // A write still waiting is made now, by the profile it belongs to: below,
-    // with no profile loaded while the copy is applied, switchProfile would
-    // flush it into the shared record (an account's change, say, of a key the
-    // older copy lacks). Its change is in the journal either way.
+    // A waiting write is made now, for the profile it belongs to: below, with
+    // no profile loaded, switchProfile would put it into the shared record.
     flushPendingWrite();
-    // A setting changed before the read keeps its new value, in the record
-    // written back and in use: one changed in the shared settings in the
-    // shared record, one changed in an account's in that account's (below).
+    // A shared setting changed before the read keeps its new value; an
+    // account's own go into its record below.
     for (const key of Object.keys(beforeRestore.shared)) shared[key] = beforeRestore.shared[key];
     // What skips before the read saved, on top of the copy's totals.
     applyCounted(shared, beforeRestore.sharedCounted);
-    // The shared record is then newer than its copy (also when the changes
-    // were kept from a run whose read failed, and none was written in this one).
+    // The shared record is then newer than its copy.
     sharedChangedByRestore = Object.keys(beforeRestore.shared).length > 0 || Object.keys(beforeRestore.sharedCounted).length > 0;
     const sharedText = JSON.stringify(shared);
     restoredRecords = records;
-    // What the app wrote meanwhile (foxThemeApplied, say) was the defaults'
-    // and is replaced. One record at a time: one too big for the quota does
-    // not keep the others out.
-    // An account's record still in localStorage is newer than its copy (a
-    // copy can lag: a write that failed, a change before the copy was read)
-    // and stays. Written back: the shared record (gone at the start, or the
-    // defaults a run whose read failed left), the missing ones, and those
-    // written from the defaults before the read (writtenBeforeRead).
+    // Written back one by one, so one too big for the quota does not keep the
+    // others out: the shared record, the missing ones, and those made from the
+    // defaults before the read (writtenBeforeRead). An account's record still
+    // in localStorage is newer than its copy, and stays.
     for (const [key, text] of entries) {
       try {
         if (key !== CONFIG_KEY && !writtenBeforeRead.has(key) && window.localStorage.getItem(key) !== null) {
@@ -1459,9 +1393,8 @@ function restoreFromBackup() {
       }
     }
     console.info('[Config] Settings restored from the backup copy:', entries.length, 'record(s)');
-    // The account's profile is loaded below, once the shared values are in:
-    // the perAccountSettings listener, told of the change, would make it the
-    // active one with the shared values and write those over it.
+    // Keeps the perAccountSettings listener out: the account's profile is
+    // loaded below, and the listener would write the shared values over it.
     restoringBackup = true;
     try {
       for (const key of Object.keys(shared)) {
@@ -1478,19 +1411,14 @@ function restoreFromBackup() {
     activeProfile = null;
     const perAccount = !!localConfig.perAccountSettings;
     const profile = readAccountProfile();
-    // The accounts' own settings changed before the read keep their change
-    // too: each record, from localStorage or the copy, takes them before
-    // the account loads it. The account they were made in, else (made in
-    // the shared settings: first, as before the switch was turned on) the
-    // one in use. Separate settings switched off before the read: an
-    // account's changes made while they were on still go to its record (it
-    // has them when they are on again); those made in the shared settings
-    // are in the shared record already.
+    // An account's settings changed before the read keep their change too: its
+    // record takes them before it is loaded, also with separate settings off
+    // again. Those made with no account loaded ('') go first, into the account
+    // in use.
     const owners = Object.keys(beforeRestore.own).filter(Boolean);
     if (perAccount && beforeRestore.own['']) owners.unshift('');
-    // Two owners can be one account (changes made with per-account off,
-    // then on in it): the second starts from the first's merge, which a
-    // refused write keeps out of localStorage.
+    // Two owners can be one account ('' and its own name): the second starts
+    // from the first's record, which localStorage may have refused.
     const merged = {};
     for (const owner of owners) {
       const changes = beforeRestore.own[owner];
@@ -1498,15 +1426,14 @@ function restoreFromBackup() {
       const changed = Object.keys(changes.values);
       if (!storesProfile(account) || (!changed.length && !Object.keys(changes.counted).length)) continue;
       const key = profileStorageKey(account);
-      // No record of the account to go by (none in the copy, and the one in
-      // localStorage, if any, written from the defaults this run): one from
-      // the restored shared settings, as the account would start from.
+      // With no record of the account to go by, it starts from the restored
+      // shared settings.
       let record = merged[key] || (!writtenBeforeRead.has(key) && loadStored(key)) || records[key];
       const seeded = !record;
       if (seeded) record = pickAccountValues(Object.assign({}, defaultConfig, sharedConfig));
       for (const k of changed) record[k] = changes.values[k];
-      // Counted with no account loaded, these are in the shared totals
-      // the seed was just taken from.
+      // Counted with no account loaded: already in the shared totals the seed
+      // was taken from.
       if (!(seeded && owner === '')) applyCounted(record, changes.counted);
       records[key] = record;
       merged[key] = record;
@@ -1516,8 +1443,7 @@ function restoreFromBackup() {
         window.localStorage.setItem(key, text);
         forgetWrittenBeforeRead(key);
         delete unwrittenRecords[key];
-        // Stored merged with what an earlier owner of this account added (its
-        // own write refused): that owner's additions are in it now too.
+        // What an earlier owner of this account added is in this record too.
         ownersAwaitingCopy = ownersAwaitingCopy.filter((o) => profileStorageKey(o || profile) !== key);
       } catch {
         // Refused (quota): applied from memory, over the older record still in localStorage.
@@ -1533,24 +1459,21 @@ function restoreFromBackup() {
     if (!sharedRestorePending) {
       endRecovery();
     } else if (restored) {
-      // The shared record is still to be stored, so the next start reads the
-      // copy again: the changes are kept for it. What the counters added in
-      // an account is in that account's record, copied with it, so it goes;
-      // what they added to the shared totals is in no copy until the shared
-      // record is stored (endRecovery clears it then), so it stays. An
-      // account whose record localStorage refused too has it only once the
-      // copy does: its additions go then (below), not before.
+      // The shared record is still to be stored, so the changes are kept for
+      // the next start, which reads the copy again. What the counters added in
+      // an account is in that account's record now, so it goes; where
+      // localStorage refused that record too, it goes once the copy has it
+      // (below). What they added to the shared totals (sharedCounted) stays, as
+      // it is in no copy until the shared record is stored.
       for (const owner of Object.keys(beforeRestore.own)) {
         if (ownersAwaitingCopy.indexOf(owner) === -1) beforeRestore.own[owner].counted = {};
       }
       saveBeforeRestore();
     }
     backupChecked = true;
-    // No copy, while localStorage has settings (a run after a failed read
-    // whose copy turned out empty): those are copied.
+    // No copy, while localStorage has settings: those are copied.
     if (!restored && sharedConfigStored) copyStoredToBackup();
-    // Copied only if something was written meanwhile, or the restore kept
-    // changes in the shared record: with nothing changed there is nothing to keep.
+    // Copied only if something was written meanwhile, or the restore kept changes.
     if (backupMissed || sharedChangedByRestore) scheduleWrite();
     const awaiting = sharedRestorePending ? ownersAwaitingCopy : [];
     const awaitingRecords = recordsAwaitingCopy;
@@ -1558,8 +1481,9 @@ function restoreFromBackup() {
       copyToBackup(ownerRecordsToCopy, awaiting.length ? (ok) => {
         // Not stored: the next start applies them to the copy's older record, once.
         if (!ok || !sharedRestorePending) return;
-        // The copy is now ahead of the record localStorage kept, so the next
-        // start takes the copy's. Unmarked, the additions stay in the journal.
+        // The copy is now ahead of the record in localStorage: marked, so the
+        // next start takes the copy's. If the mark is refused, the additions
+        // stay in the journal.
         if (!awaitingRecords.filter((key) => unwrittenRecords[key]).every(noteWrittenBeforeRead)) return;
         for (const owner of awaiting) if (beforeRestore.own[owner]) beforeRestore.own[owner].counted = {};
         saveBeforeRestore();
@@ -1578,9 +1502,8 @@ function restoreFromBackup() {
   });
 }
 /**
- * Settings that were in localStorage at the start are copied as they are, a
- * little after the start, so the copy is there before anything is changed
- * (settings stored by a version without the copy included).
+ * Copies the settings localStorage held at the start, a little after it, so the
+ * copy is there before anything is changed.
  */
 const BACKUP_COPY_DELAY_MS = 1500;
 function copyStoredToBackup() {
@@ -1607,6 +1530,11 @@ export function configAddChangeListener(key, callback) {
   if (!configExists(key)) return;
   if (!changeListeners.has(key)) changeListeners.set(key, new Set());
   changeListeners.get(key).add(callback);
+}
+
+/** For the whole of the app's life, and a change of any setting: which one is in the detail. */
+export function configAddListenerForEvery(callback) {
+  everyListeners.push(callback);
 }
 
 export function configRemoveChangeListener(key, callback) {

@@ -1,21 +1,13 @@
 /**
- * Auto Login (src/auto-login.js), in the bundle: what it writes to the TV
- * app's own storage and what it presses on the account selector.
+ * Auto Login (src/auto-login.js), in the bundle: what it writes to the TV app's
+ * own storage and what it presses on the account selector.
  *
- *   - "Who's watching": dated 7 days ahead with Auto Login on (the app thinks
- *     it has just been shown), 7 days back with it off ("always ask", the app
- *     thinks it is due), kept back by a refresh every minute, and put back to
- *     now when Bypass Nag Screens is turned off.
- *   - The Premium upsell: its "last shown" and "times shown" records, in every
- *     namespace, seeded on a fresh install and reset when turned off.
- *   - The selector: Enter pressed for the viewer (Down, Enter for a guest),
- *     the page hidden meanwhile; nothing when the option goes off in between.
- *   - Video Previews: YouTube's inline playback record forced on or off,
- *     given back as it was on Default, and the two old settings it replaced.
+ *   - "Who's watching": dated 7 days ahead, or with Auto Login off 7 days back,
+ *     again every minute.
+ *   - The Premium upsell: its "last shown" and "times shown" records.
+ *   - The selector: Enter for the viewer; Down, then Enter for a guest.
+ *   - Video Previews: YouTube's inline playback record, given back on Default.
  *   - Bypass Nag Screens off: nothing of the above.
- *
- * upstream-fixes-test covers the selector's time window and the relaunch;
- * per-account-test the settings profiles. Neither is repeated here.
  *
  *   node bench/auto-login-test.cjs <bundle> [legacy|modern]
  *
@@ -23,8 +15,7 @@
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, until, wait, stepTime, setting } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -86,8 +77,8 @@ async function boot(cfg, opts = {}) {
     if (opts.holdMs !== undefined && ms === opts.holdMs) { held.push(() => fn(...a)); return -held.length; }
     return st(fn, (ms || 0) / SPEED, ...a);
   };
-  // Every interval the page sets, and whether it is still running. The
-  // minute's ones are not started: the test runs them when it wants.
+  // Every interval the page sets, and whether it still runs. Those of a minute
+  // are not started: the test runs them.
   const intervals = [];
   win.setInterval = (fn, ms, ...a) => {
     const entry = { fn, ms, live: true };
@@ -181,8 +172,7 @@ run(async () => {
 
   {
     // A guest leaves the selector between Down and Enter: no Enter on the next page.
-    // The 200 ms from Down to Enter is held, and run by the test once the
-    // page has changed: no race between the test's leaving and the Enter.
+    // The 200 ms between the two are held until the page has changed.
     const env = await boot({ enableAutoLogin: true, autoSelectAccount: true },
       { identity: { identityType: 'UNAUTHENTICATED_IDENTITY_TYPE_GUEST' }, holdMs: 200 });
     env.openSelector();
@@ -218,8 +208,8 @@ run(async () => {
 
   // ---- The selector already on screen when the bundle starts ----
   {
-    // A start without launch parameters: the page-state event that reports
-    // the selector goes out before the module listens for it.
+    // A start without launch parameters: the event that reports the selector
+    // goes out before the module listens.
     const env = await boot({ enableAutoLogin: true, autoSelectAccount: true }, { page: 'WEB_PAGE_TYPE_ACCOUNT_SELECTOR' });
     await pageMs(1000);
     t(n('the selector on screen at the start: Enter is pressed for the viewer'),
@@ -373,8 +363,7 @@ run(async () => {
     env.win.close();
   }
   {
-    // Off as the app starts, then YouTube loads a record of its own: that one
-    // is given back on Default. With none loaded, the one from before is.
+    // Default gives back the record YouTube loaded, else the one from before.
     const loaded = { data: true, expiration: 9e12, creation: 7 };
     const before = { data: true, expiration: 8e12, creation: 6 };
     for (const [what, storage, writes, want] of [['none before, one loaded', {}, loaded, loaded],
@@ -393,8 +382,7 @@ run(async () => {
     }
   }
   {
-    // Off as the app starts, a record YouTube loads, then Default before the
-    // delayed start-up write: YouTube's record stays, also after that write.
+    // Default set before the delayed start-up write: YouTube's record stays.
     const loaded = { data: true, expiration: 9e12, creation: 7 };
     for (const storage of [{}, { [INLINE]: { data: true, expiration: 8e12, creation: 6 } }]) {
       const env = await boot({ enableAutoLogin: false, videoPreviews: 'off' }, { holdMs: 2500, storage });
@@ -412,8 +400,7 @@ run(async () => {
   }
   {
     // Set back to Default before the delayed start-up write: that write must
-    // not force the old mode. The write is held until Default is set, so the
-    // order cannot come about by the machine's timing.
+    // not force the old mode.
     const env = await boot({ enableAutoLogin: false, videoPreviews: 'sound' }, { holdMs: 2500 });
     env.pressGreen();
     await wait(20);
@@ -426,8 +413,7 @@ run(async () => {
     env.win.close();
   }
   {
-    // Default's write of YouTube's record refused: the backup is kept, and
-    // the next Default puts the record back.
+    // Default's write refused: the backup is kept, and given back next time.
     const own = { data: false, expiration: 9e12, creation: 7 };
     const env = await boot({ enableAutoLogin: false, videoPreviews: 'default' },
       { holdMs: 2500, storage: { [INLINE]: { data: true }, 'foxtended-inline-playback-saved': { value: JSON.stringify(own) } } });
@@ -447,8 +433,7 @@ run(async () => {
     env.win.close();
   }
   {
-    // A cold start on Default over a record forced earlier (another account's
-    // setting, say): YouTube's own record is given back at start-up.
+    // A start on Default over a record forced earlier: YouTube's comes back.
     const own = { data: false, expiration: 9e12, creation: 7 };
     const env = await boot({ enableAutoLogin: false, videoPreviews: 'default' },
       { storage: { [INLINE]: { data: true }, 'foxtended-inline-playback-saved': { value: JSON.stringify(own) } } });
@@ -485,8 +470,7 @@ run(async () => {
     env.win.close();
   }
   {
-    // YouTube's own setting, as it stores it: forced on and off, then
-    // Default gives back what it was before the first force.
+    // Forced on, then off: Default gives back the record from before both.
     const own = { data: false, expiration: 9e12, creation: 7 };
     const env = await boot({ enableAutoLogin: false, videoPreviews: 'sound' }, { storage: { [INLINE]: own } });
     await pageMs(3000);

@@ -2,11 +2,10 @@
 // MUST stay first: perf_mon installs "inner" probes underneath every other hook.
 import './perf_mon.js';
 
-// polyfills.js before whatwg-fetch: the fetch polyfill decides at load time
-// whether URLSearchParams exists, and on webOS 3 a URLSearchParams body was
-// otherwise sent as "[object Object]".
+// Before whatwg-fetch, which looks at load time whether URLSearchParams exists:
+// without it webOS 3 would send a URLSearchParams body as "[object Object]".
 import './polyfills.js';
-import 'whatwg-fetch';
+import './fetch-fallback.cjs';
 import './app-exit.js';
 // Before YouTube reads its player data (see the module).
 import './clear-player-data.js';
@@ -78,8 +77,8 @@ document.addEventListener(
   (evt) => {
     // Only the names, as handleLaunch logs them.
     console.info('RELAUNCH:', evt.detail && typeof evt.detail === 'object' ? Object.keys(evt.detail) : typeof evt.detail);
-    // By LG's open source, webOS runs this script in the launcher page too. While that waits for a network it keeps
-    // the relaunch itself (index.js): opened now, it would end on YouTube's error page.
+    // webOS runs this script in the launcher page too. While that waits for a network it keeps the relaunch
+    // itself (index.js): opened now, it would end on YouTube's error page.
     if (document.getElementById(WAITING_ID)) return;
     resetActiveBypass();
     if (document.body && document.body.classList.contains(SELECTORS.ACCOUNT_SELECTOR)) {
@@ -97,9 +96,6 @@ document.addEventListener(
   true
 );
 
-if (isWebOS25() && simulatorMode === false) {
-  console.info('[Main] Enabling webOS Google Cast Block');
-  initBlockWebOSCast();
-}
+if (isWebOS25() && simulatorMode === false) initBlockWebOSCast();
 
 initAiContentFilter();

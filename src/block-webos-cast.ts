@@ -1,8 +1,6 @@
 /**
- * Fixes webosbrew/youtube-webos/issues/343 without breaking casting
- * (webosbrew/youtube-webos/issues/401): the webOS Chromecast service is only
- * kept asleep when the app was not started by a cast launch, and the block
- * can be switched off from the settings panel.
+ * Keeps the TV's Chromecast service asleep by blocking YouTube's request to
+ * wake it, except after a cast launch or with the setting off.
  */
 
 import { configRead } from './config';
@@ -32,6 +30,10 @@ function isCastLaunch(params: any) {
 }
 
 export function initBlockWebOSCast() {
+  // Printed here, not at the top level of the bundle: for a console line newer
+  // engines parse the function around it once more, and there that is the whole
+  // bundle.
+  console.info('[Main] Enabling webOS Google Cast Block');
   console.info('[Block WebOS Cast] Initialized');
 
   // handleLaunch() folds the launch params into the YouTube URL.

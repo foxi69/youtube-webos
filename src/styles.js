@@ -1,9 +1,7 @@
-// Every stylesheet of the bundle in one <style> element, put in the page once.
-// Each CSS import hands its text here while its module is evaluated
-// (tools/css-collect-loader.cjs), in import order, and the element goes in
-// once the bundle has run: one sheet, parsed once. style-loader added a
-// <style> per stylesheet, each one parsed on its own. (From mirijanristic's
-// fork.)
+// Every stylesheet of the bundle in one <style> element, so the browser parses
+// one sheet once: each CSS import hands its text here
+// (tools/css-collect-loader.cjs), in import order, and the element goes in once
+// the bundle has run. From mirijanristic's fork.
 const pending = [];
 
 function insertPending() {

@@ -1,29 +1,28 @@
 #!/usr/bin/env node
 /**
- * What youtube.com/tv sends and does that the app's preview fixes rely on,
- * kept as a snapshot, so that a change on YouTube's side shows at once.
+ * What youtube.com/tv sends and does that the app's preview fixes rely on, kept
+ * as a snapshot (bench/fixtures/yt-tv-snapshot.json), so that a change on
+ * YouTube's side shows.
  *
  *   node tools/yt-tv-snapshot.cjs build <dir> [out.json]
- *       <dir> holds a capture from the TV: the code bundles (`*main.js`; of
- *       several, the one that names the most anchors is kept) and
- *       InnerTube responses (`*.json`, browse and player). Writes the snapshot
- *       (default: stdout). Nothing that identifies a viewer is kept: no
- *       tracking params, tokens, visitor data, titles or ids, only field
- *       names, the preview command's values and the code around the names.
+ *       Writes the snapshot (default: stdout) of a capture from the TV in
+ *       <dir>: the code bundles (`*main.js`; of several, the one that names the
+ *       most anchors is kept) and InnerTube responses (`*.json`, browse and
+ *       player). Only field names, the preview command's values and the code
+ *       around the names are kept: no tracking params, tokens, visitor data,
+ *       titles or ids.
  *   node tools/yt-tv-snapshot.cjs diff <old.json> <new.json>
  *       Lists what changed; exits 1 when something did.
  *   node tools/yt-tv-snapshot.cjs watch-code <snapshot.json> [--write]
  *       With no TV: downloads youtube.com/tv's public main bundle and compares
  *       the names in it with the snapshot's: the preview fixes' anchors, and
- *       every YouTube name the app's src/ uses (ytlr-/yt- tags, *Renderer,
- *       *ViewModel, *Command and *Endpoint keys) that the bundle had. Exits 0
- *       (no change), 1 (changed) or 2 (not fetched). --write takes the new
- *       counts and names into the snapshot.
- *       The server's data (the preview command) needs a capture from a TV.
+ *       every YouTube name the app's src/ uses that the bundle had. Exits 0 (no
+ *       change), 1 (changed) or 2 (not fetched). --write takes the new counts
+ *       and names into the snapshot. The server's data (the preview command)
+ *       needs a capture from a TV.
  *
- * The stored one is bench/fixtures/yt-tv-snapshot.json. A capture can be
- * taken over CDP: the bundle with Debugger.getScriptSource, the responses
- * with Network.getResponseBody while browsing Home.
+ * A capture can be taken over CDP: the bundle with Debugger.getScriptSource,
+ * the responses with Network.getResponseBody while browsing Home.
  */
 const fs = require('fs');
 const path = require('path');
@@ -47,9 +46,8 @@ const CODE_ANCHORS = [
 ];
 const SNIPPET = 160;
 
-// YouTube's element tags and data keys as the app's code names them.
-// Minified class names change with every build: not watched (the code that
-// uses them checks at run time).
+// YouTube's element tags and data keys as the app's code names them. Not the
+// minified class names, which change with every build.
 const OUR_NAME = /\b(?:ytlr|yt)-[a-z0-9]+(?:-[a-z0-9]+)*\b|\b[a-z][A-Za-z0-9]*(?:Renderer|ViewModel|Command|Endpoint)\b/g;
 const SRC_DIR = path.join(__dirname, '..', 'src');
 
@@ -133,8 +131,8 @@ function codeAnchors(code) {
     }
     anchors[name] = {
       count,
-      // Minified names change with every build: the snippet is for reading,
-      // the diff compares the count and the presence.
+      // For reading only: its minified names change with every build, so the
+      // diff compares the count.
       snippet: first === -1 ? null : code.slice(Math.max(0, first - SNIPPET / 2), first + SNIPPET).replace(/\s+/g, ' ')
     };
   }
@@ -146,9 +144,9 @@ function fromCode(file) {
   return { bundle: path.basename(file).replace(/^\d+_/, ''), bytes: code.length, anchors: codeAnchors(code) };
 }
 
-// The TV loads its code in several bundles (base and its modules, saved as
-// b0-main.js, b1-main.js...): the one that names the most anchors is the main
-// one; with none named anywhere, the first, so the diff shows them gone.
+// The main one of the TV's bundles (saved as b0-main.js, b1-main.js...): the
+// one that names the most anchors, or the first when none names any, so the
+// diff shows them gone.
 function pickBundle(dir, names) {
   let best = null;
   let bestNamed = -1;
@@ -162,13 +160,12 @@ function pickBundle(dir, names) {
 
 function build(dir, ours = ourNames()) {
   const names = fs.readdirSync(dir);
-  // A snapshot written beside the capture (build capture capture/old.json) is
-  // no response: it would bring back the names of the capture it was built from.
+  // Not a snapshot written beside the capture: it would bring back the names of
+  // the capture it was built from.
   const jsons = names.filter((n) => n.endsWith('.json')).map((n) => path.join(dir, n))
     .filter((f) => !fs.readFileSync(f, 'utf8').includes('"previewCommandPaths"'));
-  // The YouTube names src/ uses that the server's responses hold (renderer
-  // and command keys the public bundle may not name): the daily check cannot
-  // see these, a TV capture can.
+  // The YouTube names src/ uses that the server's responses hold: only a TV
+  // capture shows these, as the public bundle may not name them.
   const text = jsons.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
   return {
     taken: new Date().toISOString().slice(0, 10),
@@ -214,9 +211,8 @@ function diff(a, b, ours = ourNames()) {
   for (const p of pa) if (!pb.includes(p)) changes.push(`preview command no longer at: ${p}`);
   if ((a.previewCommands || []).length && !(b.previewCommands || []).length)
     changes.push('no preview command in the new capture at all');
-  // A page holds only the shelves it shows: a name missing here may be one
-  // this capture's pages did not have. For reading, as the rest. One src/ no
-  // longer uses is left out: the new snapshot did not look for it.
+  // A name missing here may just be one this capture's pages did not show. One
+  // src/ no longer uses is left out, as the new snapshot did not look for it.
   for (const n of a.serverNames || []) {
     if (b.serverNames && ours[n] && !b.serverNames.includes(n)) changes.push(`server: "${n}" is not in the new capture`);
   }
@@ -251,9 +247,9 @@ async function fetchText(url) {
 
 /**
  * Downloads today's bundle and compares its names with the stored snapshot's
- * publicCode: the bundle served to a plain download holds more modules than
- * the one a TV loads (the snapshot's `code`), so the two have counts of
- * their own. Returns { status: 0 no change | 1 changed | 2 not fetched, report }.
+ * publicCode, which has counts of its own: a plain download holds more modules
+ * than what a TV loads (the snapshot's `code`). Returns { status: 0 no change | 1
+ * changed | 2 not fetched, report }.
  */
 async function watchCode(storedPath, { write = false, fetchFn = fetchText, names = ourNames() } = {}) {
   const stored = JSON.parse(fs.readFileSync(storedPath, 'utf8'));
@@ -272,9 +268,8 @@ async function watchCode(storedPath, { write = false, fetchFn = fetchText, names
   }
   const anchors = codeAnchors(code);
   const changes = base ? diffCode(base.anchors || {}, anchors) : ['no publicCode in the snapshot yet'];
-  // The names src/ uses that the bundle had when stored: one gone is a
-  // change, with the files that use it. A name the bundle never had (a
-  // localStorage key, a server-only key, one of ours) is not watched.
+  // Of the names src/ uses, only those the bundle had when stored are watched:
+  // the others are localStorage keys, server-only keys or the app's own.
   const was = base || {};
   // Whole names only: yt-icon is not there because yt-icon-button is.
   const present = Object.keys(names).filter((n) => new RegExp(`(?<![\\w-])${n}(?![\\w-])`).test(code)).sort();

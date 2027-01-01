@@ -1,14 +1,11 @@
 /**
- * A copy of the settings in IndexedDB.
+ * A copy of the settings in IndexedDB, as YouTube TV empties localStorage now
+ * and then (some sign-outs and app resets). Each write of the settings is
+ * copied here under the same keys; when the app starts with none in
+ * localStorage, config.js reads the copy back. From Zucchiniii's fork.
  *
- * The settings live in localStorage, which YouTube TV empties now and then
- * (localStorage.clear() on some sign-outs and app resets), and with it every
- * setting went back to its default. Each write of the settings is copied here,
- * under the same keys; when the app starts with no settings in localStorage,
- * config.js reads the copy back. From Zucchiniii's fork.
- *
- * Every call is best effort: no IndexedDB, a blocked or failing database, or a
- * quota error leaves the settings as they would be without the copy.
+ * Best effort: with no IndexedDB, or one that is blocked or fails, the settings
+ * are as without the copy.
  */
 
 const DB_NAME = 'foxtended-settings-backup';
@@ -24,14 +21,11 @@ function forgetDb(db) {
 }
 
 /**
- * The database: null on a TV with no IndexedDB at all (there is no copy
- * there, and never was one); a database that is there but does not open
- * (an error, blocked, a throw) rejects, so a read of it is not taken for an
- * empty copy.
+ * The database, or null where there is no IndexedDB. One that is there but does
+ * not open rejects, so a read of it is not taken for an empty copy.
  */
-// A blocked open whose request has not answered yet: another open would only
-// queue behind it (IndexedDB takes them in order), so none is asked meanwhile;
-// the reads and writes fail at once and the copy waits for the next one after it.
+// A blocked open that has not answered yet. Another one would only queue behind
+// it, so reads and writes fail at once meanwhile.
 let blockedOpen = false;
 
 function openDb() {
@@ -47,10 +41,9 @@ function openDb() {
     request.onupgradeneeded = () => {
       try { request.result.createObjectStore(STORE); } catch { /* there already */ }
     };
-    // A blocked open is given up (the next read or write opens again), and so
-    // is one with no answer at all after the read's deadline: the writes after
-    // it would otherwise all wait on it for the rest of the run. If it still
-    // gets through later, that connection is closed, not left open beside the next one.
+    // An open that is blocked, or has no answer by the read's deadline, is given up, so
+    // later writes do not all wait on it. If it still gets through later, its
+    // connection is closed.
     let gaveUp = false;
     const noAnswer = setTimeout(() => { gaveUp = true; reject(new Error('backup database gave no answer')); }, READ_TIMEOUT_MS);
     request.onsuccess = () => {
@@ -71,16 +64,14 @@ function openDb() {
     request.onerror = () => { clearTimeout(noAnswer); blockedOpen = false; reject(request.error || new Error('backup database failed to open')); };
     request.onblocked = () => { clearTimeout(noAnswer); gaveUp = true; blockedOpen = true; reject(new Error('backup database blocked')); };
   });
-  // A failed open is not kept: the next read or write tries again, so one
-  // passing error does not leave the rest of the run with no copy.
+  // A failed open is not kept: the next read or write tries again.
   const opening = dbPromise;
   opening.catch(() => { if (dbPromise === opening) dbPromise = null; });
   return dbPromise;
 }
 
-// Generous: a slow TV's read that does answer must not count as failed (on
-// webOS 25 the read takes well under a second). Writes wait for the open as
-// long, no more: one that never settles would keep each write's entries.
+// Long enough for a slow TV's read. Writes wait for the open as long, no more:
+// one that never settles would keep each write's entries.
 const READ_TIMEOUT_MS = 10000;
 
 /** `promise`, or a rejection once `ms` pass with no answer. */
@@ -91,9 +82,9 @@ function withDeadline(promise, ms, what) {
   });
 }
 
-// The writes waiting for the open in progress (openWaitersFor): one handler
-// on that open answers them all, so an open that never answers keeps only
-// the writes still within their deadline, not one handler per write made.
+// The writes waiting for the open in progress (openWaitersFor). One handler on
+// that open answers them all, so an open that never answers does not gather one
+// per write.
 let openWaitersFor = null;
 let openWaiters = null;
 
@@ -153,10 +144,8 @@ export function backupWrite(entries) {
 
 /**
  * Every [key, text] pair whose key starts with `prefix`; [] when there is no
- * copy (no IndexedDB, or an empty one). A read that fails part way rejects, so
- * a part of the copy is never taken for all of it; so does one with no answer
- * within READ_TIMEOUT_MS (a database that never answers would otherwise keep
- * the restore, and every switch of account waiting for it, for the whole run).
+ * copy. A read that fails part way, or has no answer within READ_TIMEOUT_MS,
+ * rejects, so a part of the copy is never taken for all of it.
  */
 export function backupReadAll(prefix) {
   return withDeadline(readAll(prefix), READ_TIMEOUT_MS, 'backup read');
@@ -170,8 +159,8 @@ function readAll(prefix) {
       try {
         const tx = db.transaction(STORE, 'readonly');
         const request = tx.objectStore(STORE).openCursor();
-        // The last record read is not the read done: a transaction that then
-        // aborts (the connection closed) is a failed read, retried next start.
+        // Done only once the transaction is: one that aborts after the last
+        // record is a failed read.
         tx.oncomplete = () => resolve(out);
         tx.onabort = () => reject(tx.error || new Error('backup read aborted'));
         request.onsuccess = () => {

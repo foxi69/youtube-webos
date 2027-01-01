@@ -1,14 +1,8 @@
-// Loaded with --require by bench/ci.sh --late: every test then sees the page
-// as the TV has it when the userScript runs, seconds after the page started.
-// jsdom has the page still loading when a test evaluates the bundle, so code
-// that only runs once the page has loaded (or waits for an event that has
-// already fired on a TV) was not tested as it runs there.
-//
-// Two things make it so: document.readyState reads 'complete', and a
-// DOMContentLoaded or load listener the bundle adds while it is evaluated is
-// never called, since on a TV those events are over by then. (jsdom still
-// fires them a moment later; without the second part, code that waited for
-// them would pass here and never start on a TV.)
+// Loaded with --require by bench/ci.sh --late: every test then sees the page as
+// the TV has it when the userScript runs, seconds after the page started.
+// document.readyState reads 'complete', and a DOMContentLoaded or load listener
+// the bundle adds while it is evaluated is never called, as those events are
+// over by then (jsdom still fires them a moment later).
 const jsdom = require('jsdom');
 
 const LIFECYCLE = { DOMContentLoaded: true, load: true };

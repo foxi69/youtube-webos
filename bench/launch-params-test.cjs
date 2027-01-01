@@ -1,29 +1,23 @@
 /**
- * Launch parameters in the userscript (src/launch.js): where a relaunch with
- * a target sends the app (a video, a same-origin address, a link of another
- * app, a voice search, the kids theme), and how the launch parameters the app
- * started with are read (Start Page leaves a launch with a target alone, and a
- * broken parameter string counts as none). Also a relaunch in the launcher
- * page (dist/index.js) while the TV is offline: by LG's open source, webOS
- * runs the userscript there too.
+ * Launch parameters in the userscript (src/launch.js): where a relaunch with a
+ * target sends the app (a video, a same-origin address, a link of another app,
+ * a voice search, the kids theme), how the parameters the app started with are
+ * read, and a relaunch in the launcher page (dist/index.js) while the TV is
+ * offline, as webOS runs the userscript there too.
  *
  *   node bench/launch-params-test.cjs <bundle> [legacy|modern]
  *
- * launch-test runs dist/index.js (the launcher page); in the userscript only
- * smoke's two relaunches reached handleLaunch. The address each relaunch
- * navigates to is read from jsdom's Location, whose navigation the test
- * replaces with a recorder (jsdom itself does not navigate).
+ * jsdom's Location does not navigate: the address of each relaunch is recorded.
  */
 const fs = require('fs');
 const path = require('path');
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, stepTime, wait: sleep } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
-// jsdom's wrapper -> implementation map (its path moved in jsdom 30), and the
+// jsdom's wrapper -> implementation map (its path differs by version), and the
 // URL serializer of the whatwg-url copy jsdom uses.
 function jsdomUtils() {
   for (const p of ['jsdom/lib/generated/idl/utils.js', 'jsdom/lib/jsdom/living/generated/utils.js']) {
@@ -121,18 +115,18 @@ run(async () => {
       url.href === 'https://www.youtube.com/tv?v=abc&t=5&' + envFlags().join('&') + '#/watch', url && url.href);
   }
   {
-    // LG voice search on webOS 26 (2026-12-01): deeplinkingParams with $CONTENTID = "v=<id>".
+    // LG's voice search on webOS 26: deeplinkingParams with $CONTENTID = "v=<id>".
     const url = go({ contentTarget: 'https://www.youtube.com/tv?v=v=PEEOWZvXock' });
     t(n('"v=v=" inside a YouTube address: one v, and the voice flags'), !!url &&
       url.searchParams.getAll('v').join() === 'PEEOWZvXock' && ENV.every((k) => url.searchParams.get(k) === '1'), url && url.href);
   }
   {
-    // CodeRabbit on #263: only the first v is fixed, a second one stays.
+    // Only the first v is fixed, a second one stays.
     const bare = go({ contentTarget: 'v=v=abc&v=def' });
     const addr = go({ contentTarget: 'https://www.youtube.com/tv?v=v=abc&v=def&t=5#/watch' });
     t(n('"v=v=" with a second v: both kept, the first fixed'), !!bare && !!addr &&
       bare.searchParams.getAll('v').join() === 'abc,def' && addr.searchParams.getAll('v').join() === 'abc,def', (bare && bare.href) + ' ' + (addr && addr.href));
-    // CodeRabbit on #263: a later change of the query (theme=k) must see the fix.
+    // A later change of the query (theme=k) must see the fix.
     const kids = go({ contentTarget: 'v=v=abc&theme=k' });
     t(n('"v=v=" with the kids theme: fixed, the flags removed'), !!kids && kids.searchParams.getAll('v').join() === 'abc' &&
       !kids.searchParams.has('env_enableVoice'), kids && kids.href);
@@ -182,7 +176,7 @@ run(async () => {
       ['www.youtube.com/tv#/watch?v=' + ID, `https://www.youtube.com/tv?${FLAGS}#/watch?v=${ID}`]
     ];
     t(n('the TV app\'s address without https or www: the same page'), wrong(own).length === 0, wrong(own).join('\n     '));
-    // Written down from the app before it read such links: these stay as they were.
+    // Not such links: these stay as they were.
     const kept = [
       ['v=' + ID, video()],
       ['v=v=' + ID, video()],

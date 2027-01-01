@@ -1,18 +1,11 @@
 /**
- * Webpack plugin: fail the build if a bare `require(` survives into an emitted
- * bundle.
+ * Webpack plugin: fails the build when a bare `require(` is left in an emitted
+ * bundle, which would die at load with "require is not defined".
  *
- * package.json sets "type": "module", so webpack treats every .js in src/ as
- * an ES module. Babel's sourceType:'unambiguous' classifies any file with no
- * import/export as a *script*, and @babel/plugin-transform-runtime then
- * injects its helpers as `require("@babel/runtime/helpers/...")`. That is a
- * free variable inside an ESM module, so the bundle dies at load with
- * "ReferenceError: require is not defined" - and nothing in the build reports
- * it, because webpack considers a free variable perfectly legal.
- *
- * This bit perf_mon.js (no imports, so it looked like a script). Any future
- * file without an import/export would hit it too. Adding `export {};` to such
- * a file is the fix.
+ * package.json sets "type": "module", but Babel's sourceType 'unambiguous'
+ * takes a file with no import or export for a script, and
+ * @babel/plugin-transform-runtime then injects its helpers as require(). Adding
+ * `export {};` to such a file is the fix.
  */
 class AssertNoBareRequirePlugin {
   apply(compiler) {

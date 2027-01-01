@@ -27,10 +27,10 @@ export function getWebOSVersion() {
   const year = platformMatch ? parseInt(platformMatch[1], 10) : 0;
   const byYear = WEBOS_YEAR_MAP[year] || (year > 2025 ? year - 2000 : undefined);
 
-  // 2. Firmware version: 33.x is webOS 25, 43.x webOS 26, and so on. It
-  // follows the installed webOS, while a TV upgraded through webOS Re:New
-  // (a 2023 C3 on webOS 26) may keep its own year in the platform version.
-  // Below 33 the major number does not tell the version (webOS 6 is 03.x).
+  // 2. Firmware version: 33.x is webOS 25, 43.x webOS 26, and so on. It follows
+  //    the installed webOS, while a TV upgraded through webOS Re:New may keep
+  //    its own year in the platform version. Below 33 the major number does not
+  //    tell the version (webOS 6 is 03.x).
   const firmwareMatch = ua.match(/_TV_O18\/((\d+)\.\d+\.\d+)/);
   const major = firmwareMatch ? parseInt(firmwareMatch[2], 10) : 0;
   const byFirmware = major >= 33 ? 22 + Math.floor(major / 10) : undefined;

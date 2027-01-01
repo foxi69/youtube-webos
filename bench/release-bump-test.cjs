@@ -76,7 +76,7 @@ try {
       read(dir, 'package.json').endsWith('}\n') && read(dir, 'package-lock.json').endsWith('}\n') && read(dir, 'assets/appinfo.json').endsWith('}\n'));
   }
 
-  // ---- The state main is in now: an old package.json, an up-to-date trail ----
+  // ---- An old package.json, an up-to-date trail ----
   {
     const dir = fixture('0.9.0', ['0.9.0', '0.9.1', '0.9.2']);
     const svgBefore = read(dir, 'screenshots/fork-trail.svg');

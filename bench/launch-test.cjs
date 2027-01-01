@@ -1,11 +1,9 @@
 /**
- * Verifies dist/index.js (the launcher page) still builds the same YouTube URL
- * after the launch.js split, under a simulated Chromium 38.
+ * The YouTube address the launcher page (dist/index.js) builds from its launch
+ * parameters, in a simulated Chromium 38. The page is the test's own, with a
+ * stand-in for window.location.
  *
  * Usage: node bench/launch-test.cjs (after a build; it reads dist/index.js)
- *
- * The page is this test's own (the launcher's, not YouTube's, with a
- * stand-in for window.location); from the harness it takes the reporter.
  */
 const fs = require('fs');
 const { JSDOM } = require('jsdom');
@@ -34,7 +32,7 @@ const cases = [
     ['va=search', 'launch=voice', 'launch=search', 'vq=cats']],
   [{ contentTarget: { intent: 'PlayContent' } }, ['launch=voice'], 'vq='],
   [{ contentTarget: 'theme=k' }, ['theme=k']],
-  // CodeRabbit on #263: the legacy polyfill must see the fix before theme=k is handled.
+  // The legacy polyfill must see the fix before theme=k is handled.
   [{ contentTarget: 'v=v=abc&theme=k' }, ['v=abc&theme=k'], 'v%3D']
 ];
 
@@ -45,8 +43,8 @@ for (const [params, expects, forbidden] of cases) {
   const w = dom.window;
   w.launchParams = JSON.stringify(params);
 
-  // jsdom's window.location is non-configurable, so shadow `window` inside the
-  // bundle with a proxy that forwards everything except location.
+  // jsdom's window.location is non-configurable: the bundle gets a proxy as its
+  // `window` that forwards everything but location.
   w.eval(`
     var __href = null;
     var __fakeLocation = { get href() { return 'https://example.com/'; },
@@ -63,8 +61,7 @@ for (const [params, expects, forbidden] of cases) {
     function __getHref() { return __href; }
   `);
 
-  // Downgrade only after the Proxy shim is built (Proxy itself is Chrome 49).
-  // Without url.searchParams too: polyfills.js adds its own.
+  // Only after the proxy is built: this takes Proxy away (Chrome 49).
   applyChrome38Downgrade(w);
 
   try {
@@ -77,8 +74,7 @@ for (const [params, expects, forbidden] of cases) {
   if (forbidden && href && href.indexOf(forbidden) !== -1) missing.push('no ' + forbidden);
   const noTheme = params.contentTarget === 'theme=k'
     ? href.indexOf('env_forceFullAnimation') !== -1 : false;
-  // A case that passes is named by the start of its parameters, one that
-  // fails by all of them.
+  // A case that passes is named by the start of its parameters only.
   const ok = !(missing.length || noTheme);
   t(ok ? JSON.stringify(params).slice(0, 58) : JSON.stringify(params), ok,
     `href    ${href}\n     missing ${missing.join(', ')}${noTheme ? ' | env_* not stripped for theme=k' : ''}`);

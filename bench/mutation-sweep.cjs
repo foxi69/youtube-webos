@@ -1,22 +1,15 @@
 /**
- * A mutation sweep: does a test fail when the logic it covers breaks?
- *
- * Each mutant in the list is one small change to a source file (a guard
- * dropped, a condition turned round, a limit moved). For each, the file is
- * changed, the bundle built, and the tests CI runs on it, with the
- * tests that read the sources directly, run side by side until one fails. A
- * mutant no test notices is a gap in the tests. The file is put back after
- * each mutant, also when the run is stopped.
+ * A mutation sweep: does a test fail when the logic it covers breaks? Each mutant is one small
+ * change to a source file (a guard dropped, a condition turned round). The file is changed,
+ * the bundle built, and the tests CI runs on it run side by side until one fails; then the
+ * file is put back, also when the run is stopped.
  *
  *   node bench/mutation-sweep.cjs [mutants.json] [--only id,id] [--jobs n] [--timeout seconds]
  *
- * mutants.json (bench/mutants.json by default): [{ id, file, from, to, why }],
- * `from` found exactly once in `file`. A mutant with `equivalent` (why no
- * test can tell it from the original) is listed and not run. A test still
- * running after --timeout (600 s by default) is stopped and counts as failed:
- * a mutant that makes a test hang is noticed. Prints one line
- * per mutant and a summary; exits 1 when a mutant survived, 2 when the run
- * itself broke (a build or a test that could not run to its end).
+ * mutants.json (bench/mutants.json by default): [{ id, file, from, to, why }], `from` found
+ * exactly once in `file`. One with `equivalent` (why no test can tell it from the original) is
+ * listed and not run. A test still running after --timeout (600 s by default) counts as
+ * failed. Exits 1 when a mutant survived, 2 when the run itself broke.
  */
 const fs = require('fs');
 const path = require('path');
@@ -47,13 +40,9 @@ const BUNDLE = 'dist/webOSUserScripts/userScript.js';
 
 // Every test bench/ci.sh runs, as it runs them: as a newer TV (the loop and
 // each `run <test> "$M"`), as webOS 3 (`run <test> "$B"`), and with no bundle
-// (`run <test>`, `node bench/<test>.cjs`). The bundle is dist/ itself, built
-// from each mutant, so the tests that read dist/ with no bundle given
-// (launch-test: dist/index.js) see the mutant too; dist/ is built again from
-// the sources at the end. The
-// perf build's test is left out, and so is mutation-sweep-test: it tests this
-// runner, no source a mutant changes, and its check that each mutant's `from`
-// is in place fails for every mutant, which would count all of them killed.
+// (`run <test>`, `node bench/<test>.cjs`), which see the mutant too, as dist/
+// is built from it. Left out: the perf build's test, and mutation-sweep-test,
+// whose check that each `from` is in place fails for every mutant.
 const ci = fs.readFileSync(path.join(__dirname, 'ci.sh'), 'utf8').replace(/\\\n/g, ' ');
 const tests = [];
 const add = (name, argv) => { if (name !== 'mutation-sweep-test' && !tests.some((t) => t.name === name && t.argv.join() === argv.join())) tests.push({ name, argv }); };
@@ -84,11 +73,10 @@ const FAIL_LINE = /^FAIL|^\s*\w*Error\b/;
 // A test's name, with the TV it was run as.
 const label = (t) => [t.name, ...t.argv.slice(1)].join(' ');
 
-// Runs the tests `jobs` at a time, but those in `skip` (mutation-sweep-run.cjs):
-// the first failure, or null, once the others it stopped have exited; a test
-// process that cannot be started rejects, so the source is put back. A test
-// past the deadline is stopped and is the failure. `active` is the run in
-// progress, for a signal to cancel.
+// Runs the tests `jobs` at a time, without those in `skip`: gives the first
+// failure or null, and rejects when a test cannot be started
+// (mutation-sweep-run.cjs). `active` is the run in progress, for a signal to
+// cancel.
 let active = null;
 function runTests(skip = []) {
   active = runAll(tests.filter((t) => !skip.includes(t)), jobs,
@@ -96,11 +84,9 @@ function runTests(skip = []) {
   return active;
 }
 
-// A failure under load is run again alone: the FAIL line it gives then, or
-// null when it passes (a test that failed only side by side with others). A
-// run that did not end by itself (not started, or stopped by spawnSync, e.g.
-// past its output limit) throws: no result, and the source is put back. One
-// past the deadline alone too is a failure that holds.
+// Runs a failed test again alone: the FAIL line it gives then, or null when it
+// passes (it failed only side by side with others). Past the deadline alone too
+// is a failure; a run that did not end by itself throws.
 function confirm(t) {
   const r = spawnSync(process.execPath, [path.join('bench', t.name + '.cjs'), ...t.argv],
     { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: deadlineMs, killSignal: 'SIGKILL' });
@@ -169,10 +155,9 @@ if (changed.status !== 0 || changed.stdout.trim()) {
       const err = build();
       const secs = () => ((Date.now() - t0) / 1000).toFixed(0) + 's';
       if (err) { notRun.push(m.id); console.log(`BUILD ${m.id} (${secs()}): does not build: ${err}`); continue; }
-      // Killed only by a failure that holds when its test runs again alone;
-      // a test that passes alone is noted and left out of the next round,
-      // until the rest of the suite has run through (each round leaves one
-      // more out, so this ends): survival is told only after that.
+      // Killed only by a failure that holds when its test runs again alone. A
+      // test that passes alone is noted and left out of the next round, until a
+      // round runs through without a failure: then the mutant survived.
       let killed = null;
       const flaky = [];
       while (!killed) {
@@ -203,7 +188,7 @@ if (changed.status !== 0 || changed.stdout.trim()) {
   if (stopping) return;
   console.error(e.message);
   // A run that broke after a mutant's build: dist/ is built again from the
-  // sources, or the viewer is told it is not.
+  // sources, or a message says that it could not be.
   if (distFromMutant) {
     let clean;
     try { clean = build(); } catch (err) { clean = err.message; }

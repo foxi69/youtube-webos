@@ -13,6 +13,27 @@ const __dirname = path.dirname(__filename);
 const requireCjs = createRequire(import.meta.url);
 const { AssertNoBareRequirePlugin } = requireCjs('./tools/assert-no-bare-require.cjs');
 
+/** Every stylesheet goes through it, the settings screen's text too. */
+const minifyCss = {
+  loader: 'postcss-loader',
+  options: {
+    postcssOptions: {
+      plugins: [
+        // cssnano's default preset does the rest: only the comments need a
+        // setting, so that the ones marked with ! go too. It minifies for the
+        // oldest engine (webOS 3, Chrome 38): without a target it writes newer
+        // syntax that one does not read, such as :is(), #rrggbbaa and inset.
+        ['cssnano', {
+          browserslist: { query: 'chrome 38' },
+          options: {
+            discardComments: { removeAll: true }
+          }
+        }]
+      ]
+    }
+  }
+};
+
 /** @type {(env: Record<string, string>) => (import('webpack').Configuration)[]} */
 const makeConfig = (env) => {
   // Dev-only instrumentation; see src/perf_mon.js. Off unless `--env perf`.
@@ -44,6 +65,10 @@ const makeConfig = (env) => {
         rules: [
           {
             test: /\.[mc]?[jt]s$/i,
+            // Left alone, as it is ES5 already: with a second module that uses
+            // Babel's typeof helper, that helper would leave the app's own
+            // scope, and each call of it would be slower.
+            exclude: /[\\/]node_modules[\\/]whatwg-fetch[\\/]/,
             loader: 'babel-loader',
             options: {
               cacheDirectory: true
@@ -64,39 +89,17 @@ const makeConfig = (env) => {
             // The settings screen's own sheet, as text: settings-panel.js puts
             // the theme's colours into it.
             test: /settings\.css$/i,
-            type: 'asset/source'
+            type: 'asset/source',
+            use: [minifyCss]
           },
           {
             test: /\.css$/i,
             exclude: /settings\.css$/i,
             use: [
-              // Every stylesheet handed to src/styles.js, which puts them in
-              // the page as one <style>, written once.
+              // Hands every stylesheet to src/styles.js, which puts them into
+              // the page as one <style>.
               path.resolve(__dirname, 'tools/css-collect-loader.cjs'),
-              {
-                loader: 'postcss-loader',
-                options: {
-                  postcssOptions: {
-                    plugins: [
-                      // cssnano 10 runs its default preset without one being
-                      // named; whitespace, colour, selector and font-value
-                      // minifying are on in it, so only the comments need a
-                      // setting: all of them go, /*! ones too.
-                      // Without targets cssnano 10 writes newer syntax
-                      // (:is(), #rrggbbaa, inset) that webOS 3 (Chrome 38)
-                      // and webOS 22 (Chrome 87) do not all read, so both
-                      // builds minify for the oldest: the output then matches
-                      // cssnano 7's in effect (checked rule by rule).
-                      ['cssnano', {
-                        browserslist: { query: 'chrome 38' },
-                        options: {
-                          discardComments: { removeAll: true }
-                        }
-                      }]
-                    ]
-                  }
-                }
-              }
+              minifyCss
             ]
           }
         ]
@@ -111,8 +114,8 @@ const makeConfig = (env) => {
                 ascii_only: true,
                 // The bundle runs inside two functions called at once. Written
                 // (function(){})(), V8 compiles them right away; written
-                // !function(){}() or after a comma, it reads all 800 KB once
-                // more first: 8-16% of the bundle's start-up (Chromium 38 to now).
+                // !function(){}() or after a comma, it reads the whole bundle
+                // once more first.
                 wrap_iife: true,
               },
               compress: {
@@ -133,13 +136,11 @@ const makeConfig = (env) => {
         hints: false,
       },
       plugins: [
-        // Catches the "ReferenceError: require is not defined" failure mode at
-        // build time instead of on the TV. See the plugin for the full story.
+        // Fails the build on a bare require(), which would throw on the TV.
         new AssertNoBareRequirePlugin(),
         // The version the settings panel shows in its heading (src/version.js).
-        // A release build sets package.json's version before it builds, and
-        // FOXTENDED_BUILD to its commit: a refreshed pre-release keeps its version,
-        // so the commit is what tells one build of it from the next.
+        // FOXTENDED_BUILD is the build's commit: a refreshed pre-release keeps its
+        // version, so the commit is what tells one build of it from the next.
         new webpack.DefinePlugin({
           __FOXTENDED_VERSION__: JSON.stringify(pkgJson.version + (process.env.FOXTENDED_BUILD ? ` (${process.env.FOXTENDED_BUILD})` : '')),
           // A test build can read another listing (a folder with repo.json);

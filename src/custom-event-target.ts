@@ -91,11 +91,9 @@ interface CustomEventTarget<T extends EmptyEventMap> extends EventTarget {
 }
 
 /**
- * `new EventTarget()` only works from Chrome 64. On webOS 3-6 (Chrome 38-79)
- * it throws "Illegal constructor", which took FetchRegistry - and with it the
- * Tracking Block's request hook - down there. This minimal
- * stand-in covers what the registry uses: add/remove and a synchronous
- * dispatch that reports preventDefault().
+ * A stand-in for engines without `new EventTarget()` (before Chrome 64), with
+ * what FetchRegistry uses: add/remove and a synchronous dispatch that reports
+ * preventDefault().
  */
 class EventTargetShim {
   // One entry per callback and capture mode, as a real EventTarget keeps them.
@@ -126,9 +124,8 @@ class EventTargetShim {
   dispatchEvent(event: Event): boolean {
     const list = this.listenerMap.get(event.type);
     if (list) {
-      // A snapshot, as a real EventTarget runs listeners: one added during
-      // the dispatch does not run this round, one removed during it does not
-      // run any more.
+      // As a real EventTarget does it: a listener added during the dispatch
+      // does not run this round, one removed during it does not run any more.
       for (const entry of list.slice()) {
         if (list.indexOf(entry) === -1) continue;
         const { callback } = entry;

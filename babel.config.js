@@ -1,21 +1,12 @@
 /**
  * Babel config for the one build, for every webOS from 3 on (Chromium 38).
  *
- * Deliberately does NOT use babel-plugin-polyfill-corejs3. See the header of
- * src/polyfills.js for the reasoning: core-js considers Chromium 38 to need
- * 386 modules (~334 KiB) because it re-implements every built-in with any spec
- * deviation, and `usage-pure` mode additionally rewrites every `arr.slice(x)`
- * call site into `_sliceInstanceProperty(arr).call(arr, x)` — permanent runtime
- * overhead on the slowest devices we support.
+ * The missing built-ins come from src/polyfills.js, not from
+ * babel-plugin-polyfill-corejs3: core-js would add hundreds of modules for
+ * Chromium 38, and its usage-pure mode slows down every call it rewrites.
  *
- * src/polyfills.js hand-implements the ~20 built-ins Chromium 38 actually
- * lacks and this codebase actually uses. It is imported at the top of utils.js,
- * which every feature module imports, so ordering is guaranteed.
- *
- * regenerator: async/await is lowered to generators by preset-env and then to
- * a state machine by @babel/runtime's regenerator helper (a single shared
- * module), rather than by the pure-mode plugin which duplicates the import in
- * every file that awaits.
+ * async/await becomes generators (preset-env) and then a state machine, with
+ * the one shared regenerator helper of @babel/runtime.
  */
 
 import pkgJson from './package.json' with { type: 'json' };
@@ -29,15 +20,19 @@ function makeConfig(api) {
     // https://github.com/webpack/webpack/issues/9379#issuecomment-509628205
     sourceType: 'unambiguous',
     // https://babel.dev/docs/assumptions
+    // They hold here: no loop runs over a generator (or another iterator with work to do when it
+    // is left early), nothing asks document.all, and only text and numbers go into the templates.
     assumptions: {
-      noNewArrows: true
+      noNewArrows: true,
+      skipForOfIteratorClosing: true,
+      noDocumentAll: true,
+      ignoreToPrimitiveHint: true
     },
     plugins: [
       ['@babel/plugin-transform-typescript', { strictMode: true }],
-      // Dedupe Babel's helper functions into a shared runtime instead of
-      // re-emitting them per module. Told no version, the plugin takes the
-      // runtime for 7.0.0 and still copies every later helper (async
-      // functions, for...of, private fields) into each module that uses it.
+      // Takes Babel's helper functions from one shared runtime instead of
+      // copying them into each module. Told no version, the plugin assumes
+      // 7.0.0 and still copies the later helpers.
       ['@babel/plugin-transform-runtime', { version: pkgJson.devDependencies['@babel/runtime'] }]
     ],
     presets: [

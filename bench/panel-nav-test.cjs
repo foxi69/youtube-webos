@@ -1,20 +1,18 @@
 /**
- * The settings screen driven with the remote's arrows, OK and Back, as on a TV:
- * the topics, the rows of a topic and the choices of a row; the palette, the
- * text box, the left menu's entries; what only looking at a choice leaves as
- * it was; the list that rolls with the arrows and with the wheel; the pointer;
- * the red key; the focus, which stays in the screen and goes back to where it
- * was; and Back. src/settings-panel.js.
+ * The settings screen (src/settings-panel.js) driven with the remote's arrows,
+ * OK and Back: the topics, the rows of a topic and the choices of a row, the
+ * palette, the text box and the left menu's entries. Also that only looking
+ * changes nothing, the list that rolls, the pointer, the red key, and the
+ * focus, which stays in the screen and goes back to where it was.
  *
  *   node bench/panel-nav-test.cjs <bundle> [legacy|modern]
  *
- * jsdom lays nothing out, so the test gives every line of the list a height
- * and a place of its own (installLayout below).
+ * jsdom lays nothing out, so the test gives every line of the list a height and
+ * a place of its own (installLayout).
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime, setting, settingRows } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -25,7 +23,7 @@ const VIEW = 704;
 
 const { t, run } = createReporter();
 stepTime();
-// More than the drawing of the left menu had room for at first: the last ones must be seen in it too.
+// More than fit in the drawing of the left menu at full size: the last ones must be seen in it too.
 const SIDEBAR = ['Music', 'Live', 'Gaming', 'Sports', 'News', 'Movies', 'Learning', 'Fashion', 'Podcasts'];
 
 /** Each line of the list under the one before it, LINE high. */
@@ -87,8 +85,8 @@ run(async () => {
       if (!panel().contains(focused())) lost.push(keyCode + ' -> ' + (focused() && focused().tagName));
     }
   };
-  // OK with the pointer on `node`, as the TV sends it (webOS 26): YouTube adds an OK of its own,
-  // and the click goes nowhere when what was pressed is gone by then. Chrome 38 has no isTrusted.
+  // OK with the pointer on `node`, as the TV sends it: YouTube adds an OK of its own, and the
+  // click goes nowhere when what was pressed is gone by then. Chrome 38 has no isTrusted.
   const untrusted = { isTrusted: modern ? false : undefined };
   let x = 0;
   const hover = (node) => node.dispatchEvent(new win.MouseEvent('mousemove', { bubbles: true, clientX: ++x }));
@@ -536,7 +534,101 @@ run(async () => {
     await is('three at once', () => { outside(); outside(); outside(); }, '0+1');
     await is('one just before a key', () => { outside(); press(KEY.UP); }, '1+0');
     await is('one just after a key', () => { press(KEY.DOWN); outside(); }, '1+1');
+    // The style of YouTube's own subtitles is kept among the settings (caption-style.js), but has no row.
+    await is('a change of a setting that is not on the screen', () => {
+      win.localStorage.setItem('yt-player-caption-display-settings', JSON.stringify({ data: 'mine', expiration: Date.now() + 1e11, creation: 1 }));
+      // It is looked at when the app goes to the background.
+      Object.defineProperty(d, 'hidden', { configurable: true, value: true });
+      d.dispatchEvent(new win.Event('visibilitychange'));
+      delete d.hidden;
+    }, '0+0');
+    t(n('...which was made'), (await stored('captionStyleBackup'))['yt-player-caption-display-settings'] === 'mine', JSON.stringify(config().captionStyleBackup));
     delete list.scrollTop;
+  }
+
+  // ---- An arrow down a list ----
+  {
+    // A picture's markup goes through this one, with the theme's colours put in.
+    const replace = win.String.prototype.replace;
+    let pictures = 0;
+    win.String.prototype.replace = function (what, by) {
+      if (String(what) === '/var\\((--[a-z]+)\\)/g') pictures++;
+      return replace.call(this, what, by);
+    };
+    let queries = 0;
+    panel().querySelectorAll = function (sel) { queries++; return win.Element.prototype.querySelectorAll.call(this, sel); };
+    goTo('Player', 'none');
+    press(KEY.UP, 40);
+    await wait(250);
+    const from = rowKey();
+    pictures = 0;
+    queries = 0;
+    press(KEY.DOWN, 5);
+    const passed = `${pictures} pictures, ${queries} queries`;
+    const there = rowKey();
+    await wait(250);
+    t(n('five rows down: no picture is put together for a row passed, and the screen is not searched for its marks'),
+      from !== there && passed === '0 pictures, 0 queries', `${from} to ${there}: ${passed}`);
+    t(n('...and one for the row stayed on'), pictures === 1 && rowKey() === there, String(pictures));
+    win.String.prototype.replace = replace;
+    delete panel().querySelectorAll;
+    const marks = () => `${all('.focus').length} ${all('.cat.on').length}`;
+    const seen = [marks()];
+    for (const act of [() => press(KEY.LEFT), () => press(KEY.DOWN), () => hover(all('.cat')[3]), () => hover(all('.cat')[5]), () => press(KEY.OK), () => press(KEY.DOWN)]) {
+      act();
+      seen.push(marks());
+    }
+    t(n('one line has the focus and one topic is on, whatever is pressed or pointed at'), seen.every((x) => x === '1 1'), seen.join(', '));
+  }
+
+  // ---- Only what differs is made anew ----
+  {
+    const lines = () => all('[data-ref="rail"] > *');
+    const shot = (sel) => panel().querySelector('.shot ' + sel);
+    // The list as it is written: the drawing itself marks the chosen line.
+    const written = () => lines().map((x) => x.outerHTML.replace(/ ?\bfocus\b/, '').replace(' class=""', '')).join('\n');
+    const same = (was, now) => was.length === now.length && was.every((x, i) => x === now[i]);
+    goTo('Picture and sound', 'removeUpscaledFormats');
+    await wait(250); // the picture follows the list
+    const [rows, shape] = [lines(), shot('svg')];
+    press(KEY.OK);
+    t(n('OK on a switch leaves every line of the list, and the picture, as they are'), rows.length > 5 && same(rows, lines()) && !!shape && shot('svg') === shape,
+      rows.map((x, i) => (x === lines()[i] ? 0 : x.getAttribute('data-key'))).join());
+    t(n('...with its own turned over'), tip() === 'Off' && lit().className === 'row mine focus' && lit().querySelector('.sw').className === 'sw', lit().outerHTML);
+    const turned = written();
+    press(KEY.LEFT);
+    press(KEY.DOWN);
+    press(KEY.UP);
+    press(KEY.RIGHT);
+    t(n('...as in a list made from nothing'), !same(rows, lines()) && written() === turned && rowKey() === 'removeUpscaledFormats', written() + ' instead of ' + turned);
+    press(KEY.RED);
+
+    goTo('Remote', 'shortcut_key_red');
+    press(KEY.OK);
+    const [actions, drawn, does] = [lines(), shot('.rem svg'), shot('.rem').textContent];
+    press(KEY.DOWN);
+    t(n('an arrow in a list of actions changes the words beside the remote only'), same(actions, lines()) && !!drawn && shot('.rem svg') === drawn &&
+      shot('.rem').textContent !== does && shot('.rem').textContent.indexOf(choice()) !== -1, `${does} | ${shot('.rem').textContent} | ${choice()}`);
+    press(KEY.BACK);
+
+    // Changed in place, its place would glide: the sheet has a transition for it.
+    goTo('Subtitles', 'subtitlePosition');
+    press(KEY.OK);
+    const words = shot('.sub');
+    press(KEY.DOWN);
+    t(n('the subtitle in the picture is at its new place at once'), !!words && shot('.sub') !== words && shot('.sub').style.bottom !== words.style.bottom &&
+      !panel().contains(words), `${words && words.style.bottom} then ${shot('.sub').style.bottom}`);
+    press(KEY.BACK);
+
+    // The emoji font of an old TV puts nodes of its own among the words.
+    goTo('Picture and sound', 'removeUpscaledFormats');
+    const name = () => all('.row')[0].querySelector('b').textContent;
+    const was = name();
+    all('.row')[0].querySelector('b').appendChild(d.createElement('span')).textContent = 'emoji';
+    t(n('a line others wrote in...'), lit() !== all('.row')[0] && name() === was + 'emoji', name());
+    press(KEY.OK);
+    t(n('...is written again with the next change'), name() === was, name());
+    press(KEY.OK);
   }
 
   // ---- The keys named on the screen ----
@@ -607,8 +699,7 @@ run(async () => {
   press(KEY.BACK);
   t(n('Back on the topics closes the settings'), !isOpen());
   t(n('...and gives the page its focus back'), focused() === d.getElementById('outside'), focused().tagName);
-  // Opened this time from another element: Escape must give the focus back to
-  // that one, not to the first opener.
+  // Opened from another element: Escape gives the focus back to that one.
   const second = d.createElement('button');
   second.id = 'second-opener';
   d.body.appendChild(second);
