@@ -9,15 +9,18 @@ import { openVideoId } from './utils.js';
 
 let saidFor = null;
 
-function sayRefused() {
-  const videoId = openVideoId();
-  if (this.status < 400 || !videoId || videoId === saidFor) return;
+/** `videoId`: the video open as the player asked; null for a preview. */
+function sayRefused(status, videoId) {
+  if (status < 400 || !videoId || videoId === saidFor) return;
   saidFor = videoId;
   showNotification('YouTube sends no translated subtitles right now');
 }
 
 const originalOpen = XMLHttpRequest.prototype.open;
 XMLHttpRequest.prototype.open = function (method, url) {
-  if (/\/api\/timedtext\?(?:.*&)?tlang=/.test(url)) this.addEventListener('load', sayRefused);
+  if (/\/api\/timedtext\?(?:.*&)?tlang=/.test(url)) {
+    const videoId = openVideoId();
+    this.addEventListener('load', () => sayRefused(this.status, videoId));
+  }
   return originalOpen.apply(this, arguments);
 };
