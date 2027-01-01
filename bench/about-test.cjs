@@ -322,7 +322,7 @@ run(async () => {
     const env = boot({ storage: { 'foxtended-update-check': JSON.stringify({ at: ahead, latest: '99.0.0', ipk: { url: IPK }, notified: '99.0.0', notifiedAt: ahead }) } });
     await settle(env, () => env.dialogs().length === 1);
     t(n('a check and an offer ahead of the clock, the TV\'s date wrong then: both made again'), env.listings().length === 1 && env.dialogs().length === 1 &&
-      Date.now() - env.stored().at < MINUTE && Date.now() - env.stored().notifiedAt < MINUTE, `${env.listings().length} listings, ${env.dialogs().length} windows`);
+      Math.abs(Date.now() - env.stored().at) < MINUTE && Math.abs(Date.now() - env.stored().notifiedAt) < MINUTE, `${env.listings().length} listings, ${env.dialogs().length} windows`);
   }
 
   // ---- The same release, or none to be had ----

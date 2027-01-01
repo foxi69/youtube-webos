@@ -59,7 +59,7 @@ async function boot(config, { page = 'BROWSE', hash = '#/' } = {}) {
     await wait(50);
     return names();
   };
-  return { win, errors, press, parse, stored, inSettings };
+  return { win, errors, press, names, parse, stored, inSettings };
 }
 
 const PAD = 'x'.repeat(12000);
@@ -208,13 +208,14 @@ run(async () => {
       const back = Array.from(win.document.querySelectorAll('.message')).some((el) => /^Short closed/.test(el.textContent));
       win.document.body.className = 'WEB_PAGE_TYPE_BROWSE';
       await wait(5000); // the message is gone
-      return back;
+      const asked = env.names().split(',').includes('HISTORY_BACK');
+      return back === asked ? back : 'told and done differ';
     };
     const before = await left();
     await env.press();
     const shown = await left();
     await env.press();
-    t(n('a Short opened while they are shown stays open; it is closed before and after'), before && !shown && await left(), `${before} ${shown}`);
+    t(n('a Short opened while they are shown stays open; it is closed before and after'), before === true && shown === false && await left() === true, `${before} ${shown}`);
   }
   {
     const env = await boot({ shortcut_key_blue: 'none' });

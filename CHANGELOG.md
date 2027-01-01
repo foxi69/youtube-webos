@@ -80,6 +80,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + With *Animations* (*Settings, Appearance*) off, YouTube's own side lists (its language list, for one) take the arrow keys again.
 + *Live videos* (*Settings, Home feed*) on *Hidden* takes the live radio stations YouTube marks *Station* out too.
 + The clock with *Clock background* on *Faint*, or with *OLED care* (both *Settings, Appearance*), can be read over a white picture too.
++ *Skip or go to highlight* on a button of the remote (*Settings, Remote*; the blue one from the start), pressed just after a skip, also takes back a skip the TV came out of early, in the part again. It did nothing then.
 + *Next video* on a button of the remote (*Settings, Remote*): when YouTube has no next video (its own Next button is not there then either), a message says so. Before, nothing happened.
 + *Thumbnail size* (*Settings, Browsing*) under 100%: a row that was scrolled to the side stands in line with the others when you come back to it from another page.
 + Playback speed at 0.25× and 0.5×: a video in VP9 no longer stops there.

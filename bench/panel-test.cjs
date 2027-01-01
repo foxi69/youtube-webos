@@ -502,9 +502,8 @@ run(async () => {
     });
     const files = ['500', '600'].map((weight) => [`foxtended-barlow ${weight}`, fs.readFileSync(path.join(__dirname, `../src/fonts/barlow-${weight}.woff`)).toString('base64')]);
     t('no letters are handed over at the start', faces.length === 0);
-    key(win, GREEN);
-    key(win, GREEN);
-    key(win, GREEN);
+    // Opened, closed and opened again.
+    for (let i = 0; i < 3; i++) { key(win, GREEN); await wait(600); }
     t('...both weights when the settings open, as they are in src/fonts, and only the first time',
       JSON.stringify(faces.map((face) => [face.name, face.base64])) === JSON.stringify(files) && files.every(([, text]) => text.length > 30000), faces.map((face) => face.name).join());
     t('...without an error', errors.length === 0, errors.join());

@@ -1026,7 +1026,10 @@ class SponsorBlockHandler {
       if (seg.end > chainStart) covered.push(seg.originalIndex);
     }
     // The same skip again (tryJump): counted and said already.
-    if (tries > 1) return true;
+    if (tries > 1) {
+      if (this.lastAutoSkip) this.lastAutoSkip.landed = false;
+      return true;
+    }
     this.noteSkip(chainStart, chain.endTime, covered);
 
     this.requestAF(() => {
@@ -1519,7 +1522,9 @@ class SponsorBlockHandler {
       // led into the segment.
       const skip = this.lastAutoSkip;
       if (skip && !this.video.seeking) {
-        if (skip.landed || Math.abs(this.video.currentTime - skip.to) > 2) this.lastAutoSkip = null;
+        const at = this.video.currentTime;
+        // It can come out early, in the segment again (tryJump).
+        if (skip.landed || at > skip.to + 2 || at <= skip.from) this.lastAutoSkip = null;
         else skip.landed = true;
       }
       // Gone back to before a skip, not by the skip itself coming out there: it is made afresh.
@@ -2284,6 +2289,7 @@ class SponsorBlockHandler {
     this.ownSkipTarget = jumpTarget;
     this.video.currentTime = tries > 1 ? jumpTarget + RETRY_NUDGE_S : jumpTarget;
     if (tries === 1) this.noteSkip(currentTime, jumpTarget, segmentsToMark);
+    else if (this.lastAutoSkip) this.lastAutoSkip.landed = false;
 
     if (!this.isLegacyWebOSVer) {
       const timeRemaining = this.video.duration - this.video.currentTime;

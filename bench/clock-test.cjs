@@ -603,6 +603,7 @@ run(async () => {
     has({ currentTime: 50 });
     await sleep(6000);
     t(n('...a minute on, still at the same time'), quiet === 0 && env.text() === '15:01 \u00b7 ends 15:10', `${quiet} ${env.text()}`);
+    has({ paused: true });
     await tell('pause');
     await sleep(120000);
     t(n('...paused for two minutes: later by them'), env.text() === '15:03 \u00b7 ends 15:12', env.text());
