@@ -112,7 +112,7 @@ async function legacyCases() {
       }
       return out.join(' | ');
     };
-    t(n('the legacy font rules name the fonts of a title'), /^['"]?Roboto['"]?, ?['"]?YouTube Noto['"]?,.*Noto Sans Math[^|]*$/.test(said('font-family')), said('font-family'));
+    t(n('the legacy font rules name the fonts of a title'), /^['"]?Roboto['"]?, ?['"]?YouTube Noto['"]?,[^|]*Noto Sans Math[^|]*$/.test(said('font-family')), said('font-family'));
     t(n('...but do not ask for the slow way to draw it'), said('text-rendering') === '', said('text-rendering'));
     t(n('start: no page errors'), h.errors.length === 0, h.errors.join(' | '));
   }
