@@ -43,17 +43,15 @@ export function isChannelWhitelisted(name) {
   return list.some(entry => typeof entry === 'string' && entry.trim().toLowerCase() === lower);
 }
 
-// The video the player had as an address with none in it opened (a playlist's):
-// the player still names it until that playlist's loads.
+// The video the player had as an address with none in it opened (a playlist's): the
+// player still names it until that playlist's own plays, which can be the same one.
 let videoBefore = null;
-let openedAt = 0;
 window.addEventListener('hashchange', () => {
   videoBefore = isWatchAddress(location.hash) && !videoIdOf(location.hash) ? playerVideoId() : null;
-  openedAt = Date.now();
 });
-
-/** Whether `videoID` can be the video before. After 10 s it is the playlist's own, which began with the same one. */
-const isVideoBefore = (videoID) => videoID === videoBefore && Date.now() - openedAt < 10000;
+window.addEventListener('yt-player-state-change', ({ detail }) => {
+  if (detail && detail.state === 1) videoBefore = null;
+});
 
 /**
  * SponsorBlock: Never Skip on This Channel (on/off), a shortcut action: the
@@ -64,7 +62,7 @@ export function toggleChannelWhitelist() {
   // (the next one loading), its channel is not taken for this one's. With no
   // video open (a Short without v=) there is nothing to check it by.
   const videoID = openVideoId();
-  const name = videoID && !isVideoBefore(videoID) ? currentChannelName(videoID) : '';
+  const name = videoID && videoID !== videoBefore ? currentChannelName(videoID) : '';
   if (!name) {
     // No video open: trying again finds none either.
     showNotification(videoID && currentChannelName() ? 'The channel is not known yet: try again in a moment' : 'No channel to add');
