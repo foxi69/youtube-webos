@@ -259,6 +259,11 @@ run(async () => {
     t(n('live soon: ...and one with the status alone'), comes(start, 0) === false);
     answer({ status: 'OK', live: null, details: OTHER });
     t(n('live soon: ...and that of another video, a preview\'s'), comes(start, 0) === false);
+    answer({ at: later, details: OTHER });
+    t(n('live soon: ...and a late one for another stream that waits'), comes(start, 0) === false);
+    await open(OTHER);
+    t(n('live soon: ...whose start counts on its own page'), comes(later, 0) === false);
+    await open(ID);
     answer({ at: later, live: {} });
     got = seen(later, [-30 * MIN, 0]);
     t(n('live soon: a heartbeat that names no video is that of the one open'), got === 'true,false', got);
