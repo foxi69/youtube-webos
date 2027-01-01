@@ -1626,10 +1626,11 @@ run(async () => {
   {
     const b64 = (bytes) => Buffer.from(bytes, 'latin1').toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
     // The token of a playlist's next part as YouTube makes it: the place that part begins at, packed three times.
+    const sized = (bytes) => String.fromCharCode(bytes.length) + bytes;
     const token = (next, id) => {
       const place = next < 128 ? String.fromCharCode(next) : String.fromCharCode(128 | (next & 127), next >> 7);
-      const inner = '\x08\x01z\x1ePT:' + b64('\x08' + place + '"\x101234567890ABCDEF').replace(/=/g, '');
-      return encodeURIComponent(b64('\xe2\xa9\x85\xb2\x02\x5c\x12' + String.fromCharCode(id.length + 2) + 'VL' + id + '\x1a\x34' + encodeURIComponent(b64(inner))));
+      const inner = '\x08\x01z' + sized('PT:' + b64('\x08' + place + '"' + sized('1234567890ABCDEF')).replace(/=/g, ''));
+      return encodeURIComponent(b64('\xe2\xa9\x85\xb2\x02' + sized('\x12' + sized('VL' + id) + '\x1a' + sized(encodeURIComponent(b64(inner))))));
     };
     const list = (items, next, id = 'PLlong') => Object.assign({ contents: items, playlistId: id }, next && { continuations: [{ nextContinuationData: { continuation: typeof next === 'number' ? token(next, id) : next } }] });
     // The head of the page: the owner, the number of videos (in some languages behind a word), the views.

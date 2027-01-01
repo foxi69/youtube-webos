@@ -324,7 +324,8 @@ export function createSettingsPanel(app) {
       else openKeys();
     } else if (option.channel) {
       if (option.joint) blockChannel(option.joint);
-      if (lineOf(option.channel) === undefined) blockChannel(option.channel);
+      // Not one that is blocked: it would be told. One taken out of the open list just now is put back.
+      if (configRead(key).indexOf(lineOf(option.channel)) === -1) blockChannel(option.channel);
       optAt = 0;
     } else if ('index' in option) turn(key, names[option.index]);
     else if (key === 'subscriptionsFilters') {

@@ -117,7 +117,7 @@ assert.strictEqual(published(three, 'v0.1.0'), three);
     const copy = window.document.querySelector('[data-copy]');
     copy.click();
     assert.strictEqual(copy.textContent, 'Press Ctrl+C', name);
-    assert.match(String(window.getSelection()).trim(), /^https:\/\/\S+$/, name);
+    assert.strictEqual(String(window.getSelection()).trim(), 'https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo.json', name);
     window.close();
   }
 }
