@@ -178,6 +178,12 @@ run(async () => {
     t(n('Next: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
   {
+    // A playlist started by its address alone, which names no video.
+    const env = await boot({}, { hash: '#/watch?list=PL0123456789' });
+    env.add('aaaaaaaaaaa');
+    t(n('Next in a playlist whose address names no video: the queued one'), await env.button('PLAYER_PLAY_NEXT') === 'aaaaaaaaaaa' && signals(env) === 0, env.tv.id);
+  }
+  {
     // The video ends and Next is pressed at that moment: one step.
     const env = await boot();
     env.add('aaaaaaaaaaa', 'bbbbbbbbbbb');

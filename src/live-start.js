@@ -34,7 +34,8 @@ export function noteLiveStart(data) {
 
 /** Whether the video open on the watch page is to start about now. */
 export function isLiveStartNear() {
-  if (!waiting || waiting.id !== openVideoId()) return false;
+  // With no id, any page without a video would do.
+  if (!waiting?.id || waiting.id !== openVideoId()) return false;
   const late = Date.now() - waiting.at;
   return late >= -BEFORE_MS && late <= AFTER_MS;
 }

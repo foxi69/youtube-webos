@@ -78,7 +78,7 @@ run(async () => {
     t('the app\'s own key, the pointer coming and going, and YouTube\'s copy of the app\'s Yellow: no use', echoes === 1 && left.join() === '0,0,0,0' &&
       env.leftAloneFor() === 1000 && env.lastPressAt() === at, `${echoes} copies, ${left.join()}, ${env.leftAloneFor()}`);
     env.countPress();
-    t('a press ui.js tells of counts, and is no use of its own', env.viewerPresses() === 5 && env.leftAloneFor() === 1000, `${env.viewerPresses()}, ${env.leftAloneFor()}`);
+    t('a press ui.js tells of counts, at its time, and is no use of its own', env.viewerPresses() === 5 && env.lastPressAt() === Date.now() && env.leftAloneFor() === 1000, `${env.viewerPresses()}, ${env.leftAloneFor()}`);
   }
 
   // ---- One wait ----

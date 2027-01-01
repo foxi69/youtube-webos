@@ -2040,7 +2040,7 @@ const CHAT_HIDDEN_MAX = 50;
  */
 function removeLiveChat(data) {
   const page = data.contents.singleColumnWatchNextResults;
-  if (page.conversationBar?.liveChatRenderer) {
+  if (page?.conversationBar?.liveChatRenderer) {
     delete page.conversationBar;
     const videoId = data.currentVideoEndpoint?.watchEndpoint?.videoId;
     chatHiddenOn.delete(videoId);

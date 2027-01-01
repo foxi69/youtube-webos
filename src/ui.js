@@ -984,8 +984,8 @@ async function showChapterList() {
   // Its Back is the mod's own: the list lets it through to the player.
   if (wasForcedNow) closeForcedControls();
   if (!items.length) { showNotification('No chapters found'); return; }
-  // The settings panel opened during the lookup: it keeps the keys.
-  if (optionsPanelVisible) return;
+  // The settings panel or the queue opened during the lookup: it keeps the keys.
+  if (optionsPanelVisible || listPopup) return;
   openChapterList(video, items);
 }
 

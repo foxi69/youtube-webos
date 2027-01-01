@@ -1450,6 +1450,24 @@ run(async () => {
       `${panel && panel.style.display} ${!!env.win.document.querySelector('.foxtended-chapter-list')}`);
   }
   {
+    // The queue opened while they load: one list, the queue, which its key closes.
+    const env = await boot({ shortcut_key_4: 'chapter_list', shortcut_key_5: 'queue_list' }, [], { bar: BAR_MULTI,
+      storage: { 'foxtended-queue': JSON.stringify({ shared: [{ videoId: 'aaaaaaaaaaa', title: 'Queued' }] }) } });
+    env.win.document.querySelector('ytlr-multi-markers-player-bar-renderer').__instance =
+      { props: { data: { chapters: [{ start: 0, title: { simpleText: 'Intro' } }, { start: 60, title: { simpleText: 'Main' } }] } } };
+    await env.playTo(70);
+    const press = (code) => { for (const type of ['keydown', 'keyup']) trustedKey(env.win, code, env.win.document.body, type); };
+    const lists = () => Array.from(env.win.document.querySelectorAll('.foxtended-chapter-list'), (el) => (el.classList.contains('foxtended-queue-list') ? 'queue' : 'chapters')).join();
+    press(52);
+    await wait(100);
+    press(53);
+    await wait(900);
+    const open = lists();
+    press(53);
+    await wait(900);
+    t(n('show chapters: the queue opened during the lookup stays the only list, and closes'), open === 'queue' && lists() === '', `${open} / ${lists()}`);
+  }
+  {
     // No chapters of its own: the community's, with their names; between two of them none is playing.
     const chapter = (start, end, name) => Object.assign(seg('chapter', start, end, 'chapter'), { description: name });
     const env = await boot({ shortcut_key_4: 'chapter_list' }, [chapter(30, 60, 'Intro'), chapter(100, 200, 'Main part')],

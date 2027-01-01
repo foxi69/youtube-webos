@@ -1071,6 +1071,8 @@ runTest(async () => {
     pending[2].reject(new Error('check failed'));
     await tick();
     t('configure: the configuration in use failing its check is reported', errors.length === 1, String(errors.length));
+    env.engine.configure({ ...CFG, sampleRate: 44100 });
+    t('configure: the replaced one that failed is checked anew when it comes back', pending.length === 4 && pending[3].cfg.sampleRate === 44100, String(pending.length));
     Decoder.isConfigSupported = supported;
   }
   {

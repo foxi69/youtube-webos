@@ -224,7 +224,8 @@ export function playQueued(videoId) {
  * press is YouTube's to handle.
  */
 export function nextFromQueue() {
-  if (!watchedId()) return false;
+  // Not by the id: a playlist's address can come without one.
+  if (!window.location.hash.startsWith('#/watch')) return false;
   if (pressedAtEnd()) return true;
   return playNext();
 }

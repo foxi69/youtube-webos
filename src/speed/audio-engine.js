@@ -234,6 +234,8 @@ export class AudioEngine {
       })
       // One that was replaced with nothing sent in it is no error, nor is one told after destroy().
       .catch((e) => {
+        // Asked for again, it is checked again.
+        this.cfgs = this.cfgs.filter((c) => c !== cfg);
         if (!this.destroyed && (this.cfg === cfg || this.chunks.some((c) => c.cfg === cfg))) this.reportError(e);
       });
   }

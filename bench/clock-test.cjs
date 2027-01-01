@@ -561,6 +561,15 @@ run(async () => {
     for (let i = 0; i < 2; i++) { await sleep(12000); seen.push(env.text()); }
     t(n('paused, the app in the background: the end is not followed'), away === 0 && reads > 20, `${away} ${reads}`);
     t(n('paused: the end turns by the second, as on the player\'s bar'), seen.join() === '15:00 \u00b7 ends 15:09,15:00 \u00b7 ends 15:09,15:00 \u00b7 ends 15:10,15:00 \u00b7 ends 15:10', seen.join());
+    // Turned on while paused.
+    const row = setting(env.win, 'clockEndTime');
+    row.click();
+    await sleep(24000);
+    row.click();
+    const at = [env.text()];
+    for (let i = 0; i < 5; i++) { await sleep(6000); at.push(env.text()); }
+    const ends = at.map((x) => x.split('ends ')[1]);
+    t(n('...also turned on while paused'), at[0].startsWith('15:01') && ends[0] === '15:10' && ends[5] === '15:11' && at[5].startsWith('15:01'), at.join());
     env.win.close();
   }
 

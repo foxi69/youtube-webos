@@ -262,6 +262,10 @@ run(async () => {
     answer({ at: later, live: {} });
     got = seen(later, [-30 * MIN, 0]);
     t(n('live soon: a heartbeat that names no video is that of the one open'), got === 'true,false', got);
+    await open(null, 'BROWSE');
+    answer({ at: later, live: {} });
+    t(n('live soon: ...and come late, on Home, it holds nothing off there'), comes(later, 0) === true);
+    await open(ID);
 
     // Started: it plays, and paused by the viewer it is a paused video.
     answer({ status: 'OK', live: { videoId: ID } });
