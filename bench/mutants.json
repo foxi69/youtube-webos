@@ -1080,6 +1080,7 @@
   {"id":"keys-cue-box","file":"src/settings-panel.js","from":"(typing || (!tvTypes && !typed()) ? 'Type' : 'Add')","to":"'Add'","why":"the footer says OK adds where it opens the keyboard"},
   {"id":"keys-cue-back","file":"src/settings-panel.js","from":"typing ? 'Close the keyboard' : zone","to":"zone","why":"the footer says Back is Done, and the word is not added"},
   {"id":"keyboard-tv-language","file":"src/settings-keyboard.js","from":"[uiLang(), String(navigator.language).toLowerCase()]","to":"[uiLang()]","why":"YouTube in English on a Hungarian TV: no Hungarian letters"},
+  {"id":"keyboard-emoji","file":"src/settings-keyboard.js","from":"Array.from(text).slice(0, -1).join('')","to":"text.slice(0, -1)","why":"Delete takes half of an emoji a keyboard typed, and a broken sign stays"},
   {"id":"keyboard-tone","file":"src/settings-keyboard.js","from":".normalize('NFC')","to":"","why":"a Vietnamese letter with its tone is two signs, and no title has it so"},
   {"id":"keyboard-twice","file":"src/settings-keyboard.js","from":"\n    .filter((letter, i, all) => all.indexOf(letter) === i);","to":";","why":"YouTube and the TV in one language: each of its letters is there twice"},
   {"id":"keyboard-hebrew","file":"src/settings-keyboard.js","from":"(lang === 'he' ? 'iw' : lang)","to":"lang","why":"on a TV that calls Hebrew he there are no Hebrew letters"},

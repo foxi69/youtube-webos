@@ -1377,7 +1377,7 @@ run(async () => {
     trustedKey(env.win, ENTER, env.win.document.body, 'keydown', { repeat: true });
     trustedKey(env.win, ENTER, env.win.document.body, 'keyup');
     t(n('show chapters: OK acts at the press, held it moves nothing, and the list does not speak of it'),
-      words === 'Chapters|' && taken && passed.length === 0, `${words} ${taken} ${env.state.time} ${passed.join(' ')}`);
+      words === 'Chapters|' && taken && env.state.time === 60 && passed.length === 0, `${words} ${taken} ${env.state.time} ${passed.join(' ')}`);
     // Open while playing: the mark follows a chapter change, the selection stays where it was.
     await env.playTo(30);
     await press(env.win, KEY_4);
