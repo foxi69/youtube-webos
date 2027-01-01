@@ -14,10 +14,11 @@
  * The page has a webOS 4 user agent and neither the Chrome 38 nor the
  * Chrome 87 environment: the engine is made in boot().
  */
-const { createReporter, bootPage, wait, UA } = require('./harness.cjs');
+const { createReporter, bootPage, stepTime, wait, UA } = require('./harness.cjs');
 const { webmInit } = require('./speed-fixtures.cjs');
 
 const { t, run } = createReporter();
+stepTime();
 
 function boot({ webCodecs = false } = {}) {
   const appends = [];

@@ -39,6 +39,11 @@ const pressKey = (win) => trustedKey(win, 0);
 // before.
 // search: Search over the video is on, and the video plays, 10 s in.
 function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = false, reloadTrack, oldRecord, recordAge = 60000, oldOwn = false, search = false } = {}) {
+  const resolver = {
+    resolveCommand(command) {
+      if (command.selectSubtitlesTrackCommand) p.track = command.selectSubtitlesTrackCommand.subtitlesTrackMetadata;
+    }
+  };
   const { win, frames, errors } = bootPage({
     code: bundle,
     // The whole page: no doctype and no <ytlr-app>.
@@ -60,6 +65,7 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
       win.AudioDecoder = class { };
       win.AudioContext = class { };
       win.MediaSource = class { addSourceBuffer() { } };
+      win._yttv = { resolver: Object.assign(function Resolver() { }, { instance: resolver }) };
       if (search) {
         win.localStorage.setItem('yt.leanback.default::inline-playback-enabled', '{"data":true,"creation":1}');
         Object.defineProperties(win.HTMLMediaElement.prototype, {
@@ -136,6 +142,11 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
   return {
     win, p, log, errors, speed: win.foxtendedSpeed, pump,
     emit(next) { state = next; if (onStateChange) onStateChange(next); },
+    // OK on YouTube's own subtitle button, which sends its command.
+    pickSubtitles(track) {
+      pressKey(win);
+      resolver.resolveCommand({ selectSubtitlesTrackCommand: { subtitlesTrackMetadata: track } });
+    },
     // To another page; true when the search lies over the video there.
     async go(page, hash) {
       win.history.replaceState(null, '', hash);
@@ -619,7 +630,7 @@ run(async () => {
     // pick of the viewer's (seen on a webOS 25 TV at 1.5x). paused: chosen
     // while paused, loaded again only once it plays on.
     for (const [at, variant] of [[1, ''], [1.5, ''], [1.5, 'key'], [1, 'paused'], [1.5, 'paused'], [1.5, 'busy'], [1.5, 'nodata'], [1.5, 'paused, no video data']]) {
-      const { win, p, log, speed, emit, pump } = boot(0, { force: at === 1 ? 'up720' : 'up480' });
+      const { win, p, log, speed, emit, pump, pickSubtitles } = boot(0, { force: at === 1 ? 'up720' : 'up480' });
       const name = 'raise at ' + at + 'x' + (variant ? ' (' + variant + ')' : '');
       t(name + ': precondition: the speed feature is installed', !!speed);
       if (!speed) { win.close(); continue; }
@@ -657,8 +668,8 @@ run(async () => {
       const getVideoData = p.getVideoData;
       if (variant === 'nodata') p.getVideoData = () => { throw new Error('between two videos'); };
       // The viewer turns the subtitles on: the reload turns them off (the mock), they come back.
-      pressKey(win);
-      p.track = EN;
+      pickSubtitles(EN);
+      t(name + ': precondition: the subtitles are on', p.track === EN, JSON.stringify(p.track));
       const before = log.reloads;
       log.ranges.length = 0;
       log.loads.length = 0;
@@ -936,12 +947,12 @@ run(async () => {
   {
     const { win, p, speed, emit } = boot(720, { manualPlayback: true });
     speed.setSpeed(1.5, { immediate: true });
-    // A real key during buffering changes the viewer's choice before PLAYING.
+    // A key pressed during buffering says nothing about the subtitles, which YouTube turns on again.
     trustedKey(win, 0);
     p.track = EN;
     emit(1);
     await sleep(600);
-    t('the reload controller preserves a subtitle choice made during buffering', p.track === EN);
+    t('a key pressed during buffering: the subtitles stay off as before', !p.track.languageCode, JSON.stringify(p.track));
     win.close();
   }
   {
