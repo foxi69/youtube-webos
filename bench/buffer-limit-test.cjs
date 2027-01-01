@@ -1203,6 +1203,27 @@ run(async () => {
       t(`full: the piece waits with its own bytes (${name})`, inside.join() === (name === 'an ArrayBuffer' ? '9.1.2.9@0' : '1.2@0'), seen());
     }
 
+    // The player hears the trim's updateend too, and asks for more while what it asked for before is only going in.
+    for (const [what, first] of [['a piece', (sb) => sb.appendBuffer('one')], ['a remove', (sb) => sb.remove(100, 110)]]) {
+      const g = installGlobals();
+      const { initBufferLimit } = await loadLimit();
+      initBufferLimit();
+      const ms = new globalThis.MediaSource();
+      g.video(100, URL.createObjectURL(ms));
+      const sb = ms.addSourceBuffer('video/mp4');
+      sb.appendUpdates = true;
+      g.round();
+      first(sb);
+      sb.finish(); // the trim ends
+      const runs = sb.updating;
+      let threw = null;
+      try { sb.appendBuffer('two'); } catch (e) { threw = e.name; }
+      const during = sb.appended.includes('two');
+      sb.finish();
+      t(`trim: an append while ${what} held back goes in waits for it`, runs && threw === null && !during && sb.appended.slice(-1)[0] === 'two',
+        `${runs} ${threw} ${during} ${sb.appended}`);
+    }
+
     // Also before the browser has refused one, and behind one that goes in at last.
     {
       const g = installGlobals();

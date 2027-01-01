@@ -235,14 +235,13 @@ function holdOnBuffer(sb, op) {
     var drain = function () {
       sb[trimming] = false;
       while (queue.length && !sb.updating) {
-        var waited = sb[refused];
         sb[refused] = null;
         var call = queue.shift();
         try {
           call();
-          // In at last, at a time the player does not know of: what it asks
-          // meanwhile is held back as during a trim.
-          if (waited) sb[trimming] = sb.updating;
+          // The player has heard the trim's updateend and may take this for done:
+          // what it asks meanwhile is held back as during a trim.
+          sb[trimming] = sb.updating;
         } catch (e) {
           if (call.isAppend && e && e.name === 'QuotaExceededError') {
             waitForRoom(sb, queue, call, e, drain);
