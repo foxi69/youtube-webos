@@ -1,8 +1,8 @@
 // DeArrow (https://dearrow.ajay.app): crowdsourced titles and thumbnails in
-// place of clickbait ones, on the tiles of shelves and grids. Off by default;
-// its own section on the UI Tweaks page. Ported from NicholasBly/youtube-webos
-// #200 (by @magicsk), which replaced the titles-only version from MickLesk's
-// fork.
+// place of clickbait ones, on the tiles of shelves and grids, and the title
+// over the player. Off by default; its own section on the UI Tweaks page.
+// Ported from NicholasBly/youtube-webos #200 (by @magicsk), which replaced the
+// titles-only version from MickLesk's fork.
 //
 // A branding lookup takes a request, which the JSON.parse hook cannot wait
 // for, so it works in two halves:
@@ -19,10 +19,11 @@
 import { configAddChangeListener } from '../config.js';
 import { CACHE_LIMIT, DEARROW_CONFIG_KEYS, FORGOTTEN_LIMIT, SWEEP_DELAY } from './constants.js';
 import { videos, forgotten, nextGeneration, deArrowOn, titlesActive } from './state.js';
-import { forgetThumbs, thumbsFull, prioritizeThumbs } from './thumbs.js';
+import { forgetThumbs, thumbsFull, prioritizeThumbs, slidePause } from './thumbs.js';
 import { patchResponseTiles, unpatchResponses, applyToVideo, newVideo } from './tiles.js';
 import { sweepTiles } from './sweep.js';
 import { queueLookups, lookUpOnScreen, clearQueue, setChangeHandler, wantsLookup } from './lookup.js';
+import { dropKept } from './store.js';
 
 export { titleFormatChoices } from './titles.js';
 
@@ -35,19 +36,29 @@ function cancelSweep() {
 }
 
 /**
- * Sweeps the rendered tiles SWEEP_DELAY from now, once however often it is
- * asked. The videos with a tile on screen are then looked up ahead of the
+ * Sweeps the rendered tiles, `waited` ms after it was asked for, once no row
+ * slides. The videos with a tile on screen are then looked up ahead of the
  * rest; the other rendered ones decided under old settings in the background.
  */
+function sweep(waited) {
+  const pause = slidePause(waited);
+  if (pause > 0) {
+    sweepTimer = setTimeout(sweep, pause, waited + pause);
+    return;
+  }
+  sweepTimer = null;
+  const found = sweepTiles(false);
+  prioritizeThumbs(found.onScreen);
+  lookUpOnScreen(found.onScreen);
+  if (found.stale.length) queueLookups(found.stale);
+  // Waited long enough, but a row still slides: once more for the tiles it brings.
+  if (slidePause(0) > 0) scheduleSweep();
+}
+
+/** A sweep SWEEP_DELAY from now, one however often it is asked for. */
 function scheduleSweep() {
   if (sweepTimer || !titlesActive()) return;
-  sweepTimer = setTimeout(() => {
-    sweepTimer = null;
-    const found = sweepTiles(false);
-    prioritizeThumbs(found.onScreen);
-    lookUpOnScreen(found.onScreen);
-    if (found.stale.length) queueLookups(found.stale);
-  }, SWEEP_DELAY);
+  sweepTimer = setTimeout(sweep, SWEEP_DELAY, SWEEP_DELAY);
 }
 
 /** Puts YouTube's own titles and thumbnails back on screen; a pending sweep would undo it. */
@@ -59,8 +70,8 @@ function restoreTiles() {
 /**
  * Too many videos or thumbnails remembered: originals back on screen and in the
  * stored responses while they are still known, then the queue and the
- * thumbnails go, and of too many videos the older ones with no tile drawn are
- * kept only as YouTube sent them.
+ * thumbnails go, and of too many videos the older ones with no tile drawn, but
+ * the one open, are kept only as YouTube sent them.
  * The rest are decided again when a tile shows them (the sweep), as after a
  * change of the settings: no later response names a cached page's videos again.
  */
@@ -95,10 +106,14 @@ export function applyDeArrow(data, responseType) {
   if (!data || typeof data !== 'object' || responseType === 'PLAYER') return;
   // Before any patching: a wipe in the middle of a response would free blobs
   // this same response was just given.
-  if (videos.size >= CACHE_LIMIT || thumbsFull()) wipe();
+  const full = videos.size >= CACHE_LIMIT || thumbsFull();
+  if (full) wipe();
   const found = patchResponseTiles(data, wantsLookup);
-  if (found.length) queueLookups(found);
-  scheduleSweep();
+  if (found.wanted.length) queueLookups(found.wanted);
+  // Live chat and comments are continuations too, the chat's one every few
+  // seconds while a stream plays: with no tile in it, one changes none on the
+  // page. Another kind of answer can come with a page YouTube kept and draws again.
+  if (found.any || full || responseType !== 'CONTINUATION') scheduleSweep();
 }
 
 // The settings changed since the last refresh: switching accounts changes
@@ -137,9 +152,9 @@ function dropThumbs() {
 /**
  * The settings changed: turned off, YouTube's own come back everywhere
  * (switchOff). Only the badge: the decided videos get or lose it, nothing is
- * decided again. Otherwise every video is decided again, at once only the
- * ones with a tile drawn now (the sweep finds them, in or out of view); the
- * others when a tile shows them again, from answers already fetched.
+ * decided again. Otherwise every video is decided again, at once only the one
+ * open and the ones with a tile drawn now (the sweep finds them, in or out of
+ * view); the others when a tile shows them again, from answers already fetched.
  */
 function refresh() {
   refreshTimer = null;
@@ -156,6 +171,7 @@ function refresh() {
   // Stored responses get the new output when a tile shows the video again.
   unpatchResponses();
   clearQueue();
+  if (!deArrowOn()) dropKept();
   if (!titlesActive()) {
     switchOff();
     return;
@@ -195,6 +211,8 @@ setChangeHandler((video) => {
 DEARROW_CONFIG_KEYS.forEach((key) => {
   configAddChangeListener(key, onSettingsChange);
 });
+// Off from the start: a guest's settings end with the app, so no switch was seen.
+if (!deArrowOn()) dropKept();
 
 // Moving around is what makes the app build new tiles, so a key press is the
 // cheapest sign that tiles may need patching again.

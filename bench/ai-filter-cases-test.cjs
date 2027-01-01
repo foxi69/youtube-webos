@@ -1,12 +1,12 @@
 /**
  * The AI badge on cards (ai-content-filter.js) as the page changes under it,
  * the cases ai-filter-test leaves out: a card YouTube recycles in place for
- * another video (its attributes or its text change, nothing is added), a
- * playlist row wrapping a tile, or with its data only on the card inside, a
- * card removed from the page, the next sweeps reusing an answer instead of
- * asking again, a failed lookup asked again only once its minute is over, an
- * AI answer asked again after its hour, and the bundle started before the
- * page has a <body>.
+ * another video (its attributes or its text change, nothing is added), also
+ * while arrow keys hold the lookups back, a playlist row wrapping a tile, or
+ * with its data only on the card inside, a card removed from the page, the next
+ * sweeps reusing an answer instead of asking again, a failed lookup asked again
+ * only once its minute is over, an answer, AI or not, asked again after its
+ * week, and the bundle started before the page has a <body>.
  *
  *   node bench/ai-filter-cases-test.cjs <bundle> [legacy|modern]
  *
@@ -15,7 +15,7 @@
  * The page's Date.now can be moved forward (jump) for the cases that wait out
  * an answer's lifetime.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -60,6 +60,8 @@ function boot(cfg, opts = {}) {
   // used up one answer per request.
   const answers = opts.answers || {};
   const requests = [];
+  // The videos whose answer is in.
+  const answered = [];
   const held = [];
   let holding = !!opts.hold;
   const Player = class {
@@ -76,6 +78,7 @@ function boot(cfg, opts = {}) {
         this.status = typeof answer === 'number' ? answer : 200;
         this.responseText = answer === 'ai' ? AI_BODY : PLAIN_BODY;
         if (this.onload) this.onload();
+        answered.push(id);
       };
       // opts.hold: the answers wait in `held` until release(), which also
       // lets the later ones through at once.
@@ -134,7 +137,7 @@ function boot(cfg, opts = {}) {
   const jump = (ms) => { offset += ms; };
   const count = (id) => requests.filter((r) => r === id).length;
   const release = () => { holding = false; held.splice(0).forEach((finish) => { finish(); }); };
-  return { win, doc, errors, requests, count, card, recycle, badged, jump, ranWithoutBody, late, root, held, release };
+  return { win, doc, errors, requests, answered, count, card, recycle, badged, jump, ranWithoutBody, late, root, held, release };
 }
 
 run(async () => {
@@ -161,6 +164,30 @@ run(async () => {
     await wait(200);
     t(n('a new thumbnail for the same video: no new lookup, badge kept'), h.requests.length === before && h.badged(c), h.requests.join());
     t(n('recycled: no page errors'), h.errors.length === 0, h.errors.join(' | '));
+  }
+
+  // ---- A card recycled while arrow keys move the row: the lookups wait for them, the badge does not ----
+  {
+    const h = boot({}, { answers: { [vid(5)]: 'ai', [vid(6)]: 'plain', [vid(7)]: 'ai' } });
+    const c = h.card('ytlr-tile-renderer', tileData(vid(5)));
+    const other = h.card('ytlr-tile-renderer', tileData(vid(7)));
+    t(n('keys: two cards of AI videos, both badged'), await until(() => h.badged(c) && h.badged(other), 3000), h.requests.join());
+    // The page's own observers have run, no timer has.
+    const seen = async () => { for (let i = 0; i < 5; i++) await null; };
+    trustedKey(h.win, 39);
+    h.recycle(c, tileData(vid(6)));
+    await seen();
+    t(n('keys: a card shown for another video loses the badge at once, before that one is looked up'),
+      !h.badged(c) && h.badged(other) && h.count(vid(6)) === 0, h.requests.join());
+    h.recycle(c, tileData(vid(7)));
+    await seen();
+    t(n('keys: ...and has it at once for a video known to be AI'), h.badged(c));
+    h.recycle(c, { contentType: 'TILE_CONTENT_TYPE_CHANNEL' });
+    await seen();
+    t(n('keys: ...and none for a tile that is no video'), !h.badged(c));
+    h.recycle(c, tileData(vid(6)));
+    t(n('keys: the lookup comes once they rest'), await until(() => h.count(vid(6)) === 1, 3000) && !h.badged(c), h.requests.join());
+    t(n('keys: no page errors'), h.errors.length === 0, h.errors.join(' | '));
   }
 
   // ---- Playlist rows (a wrapper around the card) ----
@@ -246,7 +273,7 @@ run(async () => {
     h.card('ytlr-tile-renderer', tileData(vid(33)));
     t(n('a minute later the failed video is asked again, and badged'),
       await until(() => h.count(vid(31)) === 2 && h.badged(failing), 3000), h.requests.join());
-    t(n('...the AI answer, an hour long, is not asked again'), h.count(vid(30)) === 1 && h.badged(ai), h.requests.join());
+    t(n('...the AI answer is not asked again'), h.count(vid(30)) === 1 && h.badged(ai), h.requests.join());
   }
 
   // ---- The preview countdown's time writes are not a recycled card ----
@@ -268,14 +295,20 @@ run(async () => {
       await until(() => h.count(vid(50)) === 2, 3000), h.requests.join());
   }
 
-  // ---- An AI answer runs out after an hour ----
+  // ---- An AI answer is asked again after a week ----
   {
     const h = boot({}, { answers: { [vid(40)]: ['ai', 'plain'] } });
     const c = h.card('ytlr-tile-renderer', tileData(vid(40)));
     t(n('expiry: the AI video is badged first'), await until(() => h.badged(c), 3000), h.requests.join());
+    // The lookup's own memory lasts an hour.
     h.jump(61 * 60 * 1000);
     h.card('ytlr-tile-renderer', tileData(vid(41)));
-    t(n('an hour later the AI video is asked again'), await until(() => h.count(vid(40)) === 2, 3000), h.requests.join());
+    await until(() => h.answered.indexOf(vid(41)) !== -1, 3000);
+    t(n('an hour later the AI video is known still, with its badge'), h.count(vid(40)) === 1 && h.badged(c), h.requests.join());
+    h.jump(7 * 24 * 60 * 60 * 1000);
+    h.card('ytlr-tile-renderer', tileData(vid(42)));
+    t(n('a week later it is asked again'), await until(() => h.count(vid(40)) === 2, 3000), h.requests.join());
+    t(n('...and so is the video without the label'), await until(() => h.count(vid(41)) === 2, 3000), h.requests.join());
     t(n('...and loses its badge when it is no longer labelled'), await until(() => !h.badged(c), 3000));
     t(n('answers: no page errors'), h.errors.length === 0, h.errors.join(' | '));
   }

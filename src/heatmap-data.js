@@ -160,12 +160,13 @@ export function getHeatmap(videoId) {
 }
 
 const r1 = (n) => Math.round(n * 10) / 10;
+const between = (n, low, high) => r1(Math.max(low, Math.min(high, n)));
 
 /**
  * The graph as an SVG path in a 1000 x 100 box (x along the video, y down):
- * a curve through the middle of each marker, smoothed with quadratic
- * segments between midpoints, closed along the bottom edge. `total` is the
- * length the bar stands for; it defaults to the end of the last marker.
+ * a smooth curve through the middle of each marker, so that a peak is as high
+ * as its value, closed along the bottom edge. `total` is the length the bar
+ * stands for; it defaults to the end of the last marker.
  */
 export function buildHeatmapPath(markers, total) {
   if (!Array.isArray(markers) || markers.length < 2) return '';
@@ -186,9 +187,15 @@ export function buildHeatmapPath(markers, total) {
   for (let i = 1; i < pts.length; i++) {
     const p = pts[i - 1];
     const q = pts[i];
-    d += `Q${r1(p[0])},${r1(p[1])} ${r1((p[0] + q[0]) / 2)},${r1((p[1] + q[1]) / 2)}`;
+    // At each point the curve runs along the line between the two beside it, a
+    // fifth of their distance to either side, as in YouTube's own TV graph; kept
+    // in the box and between p and q.
+    const before = pts[i - 2] || p;
+    const after = pts[i + 1] || q;
+    d += `C${between(p[0] + (q[0] - before[0]) / 5, p[0], q[0])},${between(p[1] + (q[1] - before[1]) / 5, 0, 100)} ` +
+      `${between(q[0] - (after[0] - p[0]) / 5, p[0], q[0])},${between(q[1] - (after[1] - p[1]) / 5, 0, 100)} ${r1(q[0])},${r1(q[1])}`;
   }
-  d += `L${r1(end[0])},${r1(end[1])}L1000,${r1(end[1])}L1000,100Z`;
+  d += `L1000,${r1(end[1])}L1000,100Z`;
   return d;
 }
 

@@ -133,19 +133,24 @@ export function safeColor(value, fallback) {
 }
 
 /**
- * Readable foreground for an arbitrary user-chosen background.
+ * Readable foreground for an arbitrary user-chosen background: black or white,
+ * the one with more contrast.
  *
  * Segment colours are configurable and several defaults are light - selfpromo
  * is pure yellow. White-on-yellow is unreadable, so the text colour follows the
- * background's luminance rather than being fixed.
+ * background's relative luminance, as WCAG counts it (the screen's values made
+ * linear light first): black has the higher ratio above 0.179, and the better
+ * of the two is never below 4.5:1.
  */
 export function contrastColor(hex) {
   const m = /^#?([\da-f]{6})$/i.exec(String(hex).trim());
   if (!m) return '#fff';
   const n = parseInt(m[1], 16);
-  // Rec. 709 luma, close enough for a two-way choice.
-  const luma = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
-  return luma > 0.6 ? '#000' : '#fff';
+  const light = (channel) => {
+    const v = (channel & 255) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * light(n >> 16) + 0.7152 * light(n >> 8) + 0.0722 * light(n) > 0.179 ? '#000' : '#fff';
 }
 
 export function categoryColor(category) {

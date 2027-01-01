@@ -76,6 +76,8 @@ async function boot(config = {}, lateResolver = false) {
     },
     // True when the press is left to YouTube.
     key: (keyCode, repeat = false) => !trustedKey(win, keyCode, video, 'keydown', { repeat }).defaultPrevented,
+    // Yellow let go: a remote always says so, for both codes, before the key can be pressed again.
+    release: () => { for (const code of [405, 170]) trustedKey(win, code, video, 'keyup'); },
     stopVideo: () => win._yttv.Gn.stopVideo(),
     load: (id) => { win._yttv.Gn.loadVideoByPlayerVars({ video_id: id }); return loads.splice(0).join(); },
     shown: () => doc.documentElement.classList.contains(CLASS),
@@ -136,6 +138,25 @@ run(async () => {
     env.video.__at = 199.8;
     await wait(300);
     t(n('...on Home both have ended'), !audioOnly() && sought === null, `${audioOnly()} ${sought}`);
+  }
+
+  // Stop after this video stops it behind the search too, which stays as it is.
+  {
+    const env = await boot({ shortcut_key_6: 'stop_after_video' });
+    env.win.history.replaceState(null, '', '#/watch?v=abcdefghijk');
+    Object.defineProperty(env.video, 'duration', { configurable: true, value: 200 });
+    env.doc.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ video_id: 'abcdefghijk', isLive: false });
+    for (const type of ['keydown', 'keyup']) trustedKey(env.win, 54, env.video, type);
+    await env.page('SEARCH');
+    env.win.history.replaceState(null, '', '#/search');
+    env.win.dispatchEvent(new env.win.HashChangeEvent('hashchange', { newURL: 'https://www.youtube.com/tv#/search' }));
+    env.later(3100);
+    env.video.__at = 199;
+    await wait(300);
+    t(n('Stop after this video, behind the search: it plays on (precondition)'), env.shown() && !env.video.paused);
+    env.video.__at = 199.5;
+    await wait(300);
+    t(n('...and is stopped at its end, with the search still over it'), env.shown() && env.video.paused && env.video.__at === 199.5, `${env.shown()} ${env.video.paused} ${env.video.__at}`);
   }
 
   // An address of YouTube's changes with its page, and the event comes after both (youtube.com/tv, 2026-12-22).
@@ -379,11 +400,13 @@ run(async () => {
     if (gone) env.stopVideo();
     const second = env.key(170);
     const held = env.key(405, true);
+    env.release();
     await wait(30);
     t(n('Yellow opens the search: its second code and its repeats do not close it'), opened && !second && !held && env.sent.length === 0, JSON.stringify(env.sent));
     env.doc.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ video_id: 'abc' });
     env.later(600);
     const closing = [env.key(405), env.key(170)];
+    env.release();
     await wait(30);
     const want = gone ? { watchEndpoint: { videoId: 'abc', startTimeSeconds: 10 } } : { signalAction: { signal: 'HISTORY_BACK' } };
     t(n(`Yellow again: ${gone ? 'the video opened from the search is opened where it is' : 'back to the video'}, once`),
@@ -403,7 +426,21 @@ run(async () => {
     } else t(n('...a load goes through'), env.load('abc') === 'abc');
     env.later(600);
     t(n('...held on, it does not reach YouTube, which would open the search again'), !env.key(405, true) && env.sent.length === 1);
+    env.release();
     t(n('...on the video Yellow is YouTube\'s again'), env.key(405) && env.sent.length === 1);
+  }
+
+  {
+    // With a second action for a held Yellow, one press is told only as it is let go.
+    const env = await boot({ shortcut_hold_yellow: 'sleep_timer' });
+    await env.page('SEARCH');
+    env.later(600);
+    env.key(405);
+    await wait(30);
+    t(n('Yellow with a second action, over the video: it waits for the release'), env.shown() && env.sent.length === 0, JSON.stringify(env.sent));
+    const passed = trustedKey(env.win, 405, env.video, 'keyup');
+    await wait(30);
+    t(n('...and one press goes back to the video as well'), passed.defaultPrevented && JSON.stringify(env.sent) === '[{"signalAction":{"signal":"HISTORY_BACK"}}]', JSON.stringify(env.sent));
   }
 
   for (const how of [() => undefined, () => { throw new Error('not ready'); }]) {

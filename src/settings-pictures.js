@@ -5,9 +5,10 @@
  * looked at included: get(key), text(key), colour(key), and the logo's address.
  */
 import { escapeText } from './markup.js';
-import { configGetDesc } from './config.js';
+import { configGetDesc, otherKeys } from './config.js';
 import { entryName, getSidebarEntries } from './sidebar.js';
 import { skipKeyName } from './sponsorblock-skip-button.js';
+import { localTimeFormat } from './utils.js';
 import { VERSION_LABEL } from './version.js';
 import qrKofiUrl from './icons/qr-kofi.svg';
 import qrGithubUrl from './icons/qr-github.svg';
@@ -51,8 +52,11 @@ function gone(key) {
 
 const CLOCK = { time: '20:15', datetime: '18 Dec, 20:15', daydatetime: 'Fri, 18 Dec, 20:15', fulldaydatetime: 'Friday, 18 December, 20:15' };
 
+// A quarter past eight and later, as the app writes it.
+const evening = (minute) => localTimeFormat({ hour: 'numeric', minute: 'numeric' }, look.get('clockHours'))(new Date(2026, 11, 18, 20, minute).getTime());
+
 const clockBox = (mode) => (CLOCK[mode] ? `<span style="font-size:18px;font-weight:600;padding:2px 8px;border-radius:5px;background:rgba(255,255,255,${look.get('clockBackground') === 'faint' ? 0.04 : 0.14})">` +
-  `${CLOCK[mode]}${on('showWatchTime') ? ' (1 h 5 min)' : ''}</span>` : '');
+  `${CLOCK[mode].replace('20:15', evening(15))}${on('showWatchTime') ? ' (1 h 5 min)' : ''}</span>` : '');
 
 function home(key) {
   // Too short goes whatever its kind, but for the tile this row is about.
@@ -68,7 +72,7 @@ function home(key) {
   const logo = look.get('logoStyle');
   // A row greyed out until something else is on is drawn as with that on: here, and for DeArrow and SponsorBlock.
   const clock = key === 'clockHiddenInMenus' && on(key) ? 'off' :
-    !CLOCK[look.get('clockMode')] && /^(?:clockHiddenInMenus|showWatchTime|clockBackground)$/.test(key) ? 'time' : look.get('clockMode');
+    !CLOCK[look.get('clockMode')] && /^(?:clockHours|clockHiddenInMenus|showWatchTime|clockBackground)$/.test(key) ? 'time' : look.get('clockMode');
   const tiles = keep.slice(0, 6).map((x) => {
     const [kind, title, badge] = x.tile;
     return `<div class="t${x === hit ? ' hit' : ''}"><div class="p">${art(x.i)}${kind === 'hideWatchedVideos' ? '<span class="wb"></span>' : ''}` +
@@ -159,7 +163,7 @@ function player(key, scene) {
     h += '<svg viewBox="0 0 544 44" style="left:24px;right:24px;bottom:48px;top:auto;width:544px;height:44px"><path d="M0 44V34c40-4 60-24 96-20s50 22 90 20 44-34 84-32 46 34 90 30 60-18 96-14 52 14 88 16v10z" fill="rgba(255,255,255,.62)"/></svg>';
   }
   const left = key === 'timeRemainingMode' ? look.get(key) : 'off';
-  h += times(left === 'remaining' ? '10:42 left' : left === 'end' ? 'ends at 20:26' : left === 'both' ? '10:42 left, ends at 20:26' : '18:24', box);
+  h += times(left === 'remaining' ? '10:42 left' : left === 'end' ? `ends at ${evening(26)}` : left === 'both' ? `10:42 left, ends at ${evening(26)}` : '18:24', box);
   if (key === 'enableScrollSeek' && on(key)) {
     h += note('Wheel: back or forward') + '<div style="position:absolute;left:42%;bottom:33px;width:22px;height:22px;border-radius:11px;background:#f03;box-shadow:0 0 0 4px #fff"></div>';
   }
@@ -169,6 +173,10 @@ function player(key, scene) {
   if (key === 'seekStep') h += note(look.get(key) === '0' ? 'Jumps as YouTube does' : 'Jumps ' + escapeText(look.text(key)));
   if (key === 'hideEndcards' && !on(key)) {
     h += `<div style="position:absolute;right:24px;top:40px;display:flex">${thumbs([1, 2], 150)}</div>`;
+  }
+  if (key === 'hideLiveChat' && !on(key)) {
+    h += at('right:24px;top:84px;width:226px;padding:10px 14px;border-radius:10px;background:rgba(0,0,0,.6);font-size:17px;line-height:27px;font-weight:500',
+      [['Anna', 'Hello from Oslo'], ['Ben', 'What a view!'], ['Mia', 'Is this live?']].map(([name, says]) => `<div><b style="color:#aaa">${name}</b>&nbsp; ${says}</div>`).join(''));
   }
   return h + '</div>';
 }
@@ -228,14 +236,17 @@ function dearrow(key) {
 const COLOUR_KEYS = { red: '#e5383b', green: '#2fae4e', yellow: '#f5c518', blue: '#2f6fe0' };
 
 function remote(key) {
-  const button = (name, x, y, w, h, fill, text) => (key === 'shortcut_key_' + name ?
+  const chosen = key.replace(/^shortcut_[a-z]+_/, '');
+  const button = (name, x, y, w, h, fill, text) => (name === chosen ?
     `<rect x="${x - 7}" y="${y - 7}" width="${w + 14}" height="${h + 14}" rx="${h / 2 + 7}" fill="none" stroke="var(--fox)" stroke-width="5"/>` : '') +
     `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="${fill}"/>` +
-    (text ? `<text x="${x + w / 2}" y="${y + h / 2 + 8}" text-anchor="middle" font-size="23" font-weight="600" fill="#fff">${text}</text>` : '');
+    (text ? `<text x="${x + w / 2}" y="${y + h / 2 + 8}" text-anchor="middle" font-size="${text.length > 2 ? 17 : 23}" font-weight="600" fill="#fff">${text}</text>` : '');
   const digits = '1234567890'.split('').map((n, i) => button(n, 67 + (i === 9 ? 1 : i % 3) * 62, 38 + Math.floor(i / 3) * 50, 46, 34, '#3a3d40', n)).join('');
+  const others = [[1056, 67, 188], [458, 191, 188], [33, 46, 286], [34, 101, 286], [413, 156, 286], [457, 211, 286]]
+    .map(([code, x, y]) => button(String(code), x, y, 46, y > 200 ? 30 : 34, '#3a3d40', otherKeys[code])).join('');
   const colours = Object.keys(COLOUR_KEYS).map((name, i) => button(name, 48 + i * 58, 250, 34, 18, COLOUR_KEYS[name])).join('');
   return '<div class="rem"><svg viewBox="0 0 592 333"><path d="M28 34C28 2 70-14 152-14s124 16 124 48v330H28z" fill="#0b1513"/><path d="M36 36C36 8 76-6 152-6s116 14 116 42v330H36z" fill="#1c1f22"/>' +
-    `${digits}${colours}</svg><div style="position:absolute;left:316px;right:24px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center">` +
+    `${digits}${others}${colours}</svg><div style="position:absolute;left:316px;right:24px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center">` +
     `<span style="font-size:24px;color:var(--soft)">${escapeText(configGetDesc(key))}</span><span style="font-size:38px;line-height:1.1;font-weight:600;color:var(--ink)">${escapeText(look.text(key))}</span></div></div>`;
 }
 

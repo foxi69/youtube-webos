@@ -18,6 +18,7 @@ import { escapeText as esc, fillWith } from './markup.js';
 import { picture } from './settings-pictures.js';
 import { aboutRows } from './about.js';
 import { clearPlayerData } from './clear-player-data.js';
+import { forgetVideos } from './continue-video.js';
 import { blockChannel } from './long-press-menu.js';
 import { showNotification } from './notifications.js';
 import { formatTimeSaved } from './sponsorblock-extras.js';
@@ -176,7 +177,7 @@ export function createSettingsPanel(app) {
       },
       run: configResetCounters
     },
-    '@reset': Object.assign(twice('Reset', configResetAll), { name: 'All settings' }),
+    '@reset': Object.assign(twice('Reset', () => { configResetAll(); forgetVideos(); }), { name: 'All settings' }),
     '@clear': Object.assign(twice('Clear', clearPlayerData), { name: 'YouTube\'s player data' })
   }, aboutRows(refresh));
 
@@ -408,9 +409,11 @@ export function createSettingsPanel(app) {
     else if (now.key === '@segments') ok = 'Open';
     else if (DO[now.key]) ok = DO[now.key].run ? 'Do it' : '';
     const key = app.menuKey();
+    // Whichever of its rows opens them, one press of it closes them (ui.js).
+    const redCloses = ['key', 'outside', 'hold'].some((row) => configRead(`shortcut_${row}_red`) === 'config_menu');
     const leaves = zone === 'topics' ? 'Close' : !opts ? 'Topics' : kindOf(now.key) === 'choice' ? 'Leave as it was' : 'Done';
     put('keys', (ok ? `<span class="h"><em>OK</em>${ok}</span>` : '') + `<button tabindex="-1" data-do="back"><em>Back</em>${leaves}</button>` +
-      (zone === 'rows' && changed(now.key) ? `<button tabindex="-1" data-do="default">${configRead('shortcut_key_red') === 'config_menu' ? '' : '<span class="k kr"></span>'}${asked && asked.label === now.key ? 'Again to empty the list' : 'Default'}</button>` : '') +
+      (zone === 'rows' && changed(now.key) ? `<button tabindex="-1" data-do="default">${redCloses ? '' : '<span class="k kr"></span>'}${asked && asked.label === now.key ? 'Again to empty the list' : 'Default'}</button>` : '') +
       (zone !== 'topics' && key ? `<button tabindex="-1" data-do="close"><span class="k" style="background:${key}"></span>Close</button>` : ''));
 
     Array.prototype.forEach.call(el.querySelectorAll('.focus,.cat.on'), (node) => { node.classList.remove('focus', 'on'); });

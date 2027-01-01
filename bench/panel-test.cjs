@@ -44,7 +44,7 @@ run(async () => {
     const keysOf = (topic, kind) => rows.filter((r) => r.topic === topic && kind.test(r.key)).map((r) => r.key.replace(kind, '')).sort().join();
     t('a key is asked about in one place: SponsorBlock has a row for each kind of part, Remote one for each key',
       keysOf('SponsorBlock', /^sbMode_/) === 'filler,highlight,hook,interaction,intro,musicofftopic,outro,preview,selfpromo,sponsor' &&
-      keysOf('Remote', /^shortcut_key_/) === '0,1,2,3,4,5,6,7,8,9,blue,green,red,yellow', keysOf('SponsorBlock', /^sbMode_/) + ' ' + keysOf('Remote', /^shortcut_key_/));
+      keysOf('Remote', /^shortcut_key_/) === '0,1,1056,2,3,33,34,4,413,457,458,5,6,7,8,9,blue,green,red,yellow', keysOf('SponsorBlock', /^sbMode_/) + ' ' + keysOf('Remote', /^shortcut_key_/));
     // Pressed and let go, past the time in which the screen ignores it.
     const green = () => { key(win, GREEN, win.document.body, 'keyup'); key(win, GREEN); };
     await wait(600);
@@ -93,6 +93,16 @@ run(async () => {
     await wait(150);
     red();
     t('...and its second press empties the list', listed() !== '1 channel' && !empty(), listed());
+    // Two taps the page reads together: the question of the first was not seen yet.
+    channels.pick('Block this video\'s channel: Linus Tech Tips');
+    channels.open();
+    win.document.querySelector('[data-do="back"]').click();
+    await wait(150);
+    for (const type of ['keydown', 'keyup', 'keydown', 'keyup']) key(win, 403, win.document.body, type);
+    t('two taps of Red read together ask first too', listed() === '1 channel' && /Again to empty/.test(empty().textContent), listed());
+    await wait(60);
+    for (const type of ['keydown', 'keyup']) key(win, 403, win.document.body, type);
+    t('...and a tap after it empties the list', listed() !== '1 channel' && !empty(), listed());
     t('no jsdomError on the watch page', errors.length === 0, errors[0]);
   }
 
@@ -214,6 +224,61 @@ run(async () => {
     await wait(200);
     t('turned off by a key: nothing is written back after it', value() === 'Off' &&
       !win.document.querySelector('[data-foxtended-remaining]'), value() + ' / ' + text());
+  }
+
+  // ---- Case 5c: Time left and the time played, which YouTube writes in whole seconds beside it, add up to the length ----
+  {
+    const { win } = boot('WEB_PAGE_TYPE_WATCH',
+      '<div idomkey="time-label"><span idomkey="duration"></span></div><video></video>',
+      (w) => {
+        const c = JSON.parse(w.localStorage.getItem('foxtended-configuration'));
+        c.timeRemainingMode = 'remaining';
+        w.localStorage.setItem('foxtended-configuration', JSON.stringify(c));
+      });
+    const v = win.document.querySelector('video');
+    // A video of 600.9 s which runs with the test's clock, `pace` as fast.
+    let from, since, pace, rate;
+    const play = (at, speed, runs = speed) => { from = at; since = Date.now(); rate = speed; pace = runs; };
+    const played = () => from + (Date.now() - since) / 1000 * pace;
+    Object.defineProperty(v, 'duration', { value: 600.9 });
+    Object.defineProperty(v, 'currentTime', { get: played });
+    Object.defineProperty(v, 'playbackRate', { get: () => rate });
+    const text = () => win.document.querySelector('[idomkey="duration"]').getAttribute('data-foxtended-remaining') || '';
+    let looks = 0;
+    const query = win.document.querySelector;
+    win.document.querySelector = function (selector) {
+      if (selector === '[idomkey="time-label"] [idomkey="duration"]') looks++;
+      return query.call(this, selector);
+    };
+    /** For 10 s: how often the text was made, and where the two did not add up, from 0.15 s into each second on. */
+    const watch = async () => {
+      const off = [];
+      looks = 0;
+      for (let i = 0; i < 400; i++) {
+        await wait(25);
+        const [minutes, seconds] = text().slice(1).split(':');
+        const sum = Math.floor(played()) + minutes * 60 + Number(seconds);
+        if (sum !== 600 && played() % 1 >= 0.15) off.push(`${played().toFixed(2)} ${text()}`);
+      }
+      return { looks, off };
+    };
+    // A little slower than the clock, as a sound card's own clock can be.
+    play(10.5, 1, 0.99);
+    await wait(2500);
+    const normal = await watch();
+    t('time played and time left add up to the length', normal.off.length === 0 && /^-9:3\d$/.test(text()),
+      `${normal.off.length} of 400 looks off: ${normal.off.slice(0, 3).join(', ')}; ${text()}`);
+    t('...with one look a second', normal.looks === 10, normal.looks);
+    play(100.5, 1.5);
+    await wait(2500);
+    const faster = await watch();
+    t('at 1.5x the time left is how long it still plays, one look a second too', faster.looks === 10 &&
+      Math.abs((600.9 - played()) / 1.5 - (text().slice(1).split(':')[0] * 60 + Number(text().slice(-2)))) < 1.6, `${faster.looks} ${text()} at ${played()}`);
+    // Waiting for data just before a second is over: that second does not come.
+    play(200.95, 1, 0);
+    await wait(2500);
+    const still = await watch();
+    t('standing still: one look a second, not one before each second that does not come', still.looks === 10 && text() === '-6:40', `${still.looks} ${text()}`);
   }
 
   // ---- Case 6: the Premium logo comes back after YouTube repaints the header ----

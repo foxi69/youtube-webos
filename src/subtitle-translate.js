@@ -1,7 +1,9 @@
 import { configRead } from './config.js';
 import { originalAudioTrackId } from './adblock.js';
-import { SELECTORS, SYNTHETIC_KEY_FLAG, isShortsPage, isWatchAddress, isWatchPage, videoIdOf } from './utils.js';
+import { showNotification } from './notifications.js';
+import { SELECTORS, SYNTHETIC_KEY_FLAG, getVideo, isShortsPage, isWatchAddress, isWatchPage, openVideoId, videoIdOf } from './utils.js';
 import { isSearchOverVideo } from './search-over-video.js';
+import { listedTrack, originalInstead, translatedFrom, translationsRefused } from './translated-tracks.js';
 
 /**
  * Auto-translated subtitles in a language of the viewer's choosing.
@@ -39,6 +41,7 @@ export const subtitleTranslateLanguages = {
   fr: 'Français (French)',
   it: 'Italiano (Italian)',
   pt: 'Português (Portuguese)',
+  ca: 'Català (Catalan)',
   nl: 'Nederlands (Dutch)',
   pl: 'Polski (Polish)',
   cs: 'Čeština (Czech)',
@@ -56,14 +59,28 @@ export const subtitleTranslateLanguages = {
   da: 'Dansk (Danish)',
   fi: 'Suomi (Finnish)',
   no: 'Norsk (Norwegian)',
+  et: 'Eesti (Estonian)',
+  lv: 'Latviešu (Latvian)',
+  lt: 'Lietuvių (Lithuanian)',
   ar: 'العربية (Arabic)',
+  iw: 'עברית (Hebrew)',
+  fa: 'فارسی (Persian)',
+  ur: 'اردو (Urdu)',
   hi: 'हिन्दी (Hindi)',
+  bn: 'বাংলা (Bengali)',
+  ta: 'தமிழ் (Tamil)',
+  te: 'తెలుగు (Telugu)',
   id: 'Bahasa Indonesia',
+  ms: 'Bahasa Melayu (Malay)',
+  fil: 'Filipino',
   vi: 'Tiếng Việt (Vietnamese)',
   th: 'ไทย (Thai)',
   ja: '日本語 (Japanese)',
   ko: '한국어 (Korean)',
-  'zh-Hans': '中文 简体 (Chinese, Simplified)'
+  'zh-Hans': '中文 简体 (Chinese, Simplified)',
+  'zh-Hant': '中文 繁體 (Chinese, Traditional)',
+  sw: 'Kiswahili (Swahili)',
+  af: 'Afrikaans'
 };
 
 const LOG_PREFIX = '[SubtitleTranslate]';
@@ -80,8 +97,10 @@ function isObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 
-// The other codes a video's own track in one of the languages above can carry. Not a plain `zh`: that can be either script.
-const ALIASES = { 'zh-hans': /^zh-(?:hans-.*|cn|sg)$/, no: /^n[bn](?:-|$)/ };
+// The other codes a video's own track or sound, or the TV, can have for one of the languages above. Not a plain `zh`: that can be either script.
+const ALIASES = {
+  'zh-hans': /^zh-(?:hans-.*|cn|sg)$/, 'zh-hant': /^zh-(?:hant-.*|tw|hk|mo)$/, no: /^n[bn](?:-|$)/, iw: /^he(?:-|$)/, fil: /^tl(?:-|$)/
+};
 
 /** `en` matches `en`, `en-GB`, `en-US`...; `zh-Hans` its aliases, never `zh-Hant`. */
 function sameLanguage(code, target) {
@@ -89,6 +108,11 @@ function sameLanguage(code, target) {
   const a = code.toLowerCase();
   const b = target.toLowerCase();
   return a === b || (b.indexOf('-') === -1 && a.split('-')[0] === b) || (ALIASES[b] ? ALIASES[b].test(a) : false);
+}
+
+/** A language code as the list above has it (`zh-tw`: `zh-hant`), or as it is. */
+export function listedCode(tag) {
+  return Object.keys(ALIASES).find((code) => ALIASES[code].test(tag)) || tag;
 }
 
 /**
@@ -133,22 +157,36 @@ function addTranslationLanguage(renderer, code) {
   list.unshift(entry);
 }
 
-function addTranslatedTrack(renderer, code) {
+/**
+ * The caption tracks that fit the sound the video starts with (startSound). A
+ * dubbed video has a speech recognition track for each of its sounds, timed to
+ * that sound, and the player offers it with that sound only
+ * (captionTrackIndices): another sound's is left out.
+ */
+function tracksForSound(renderer, sound) {
+  const tracks = renderer.captionTracks;
+  const own = sound.captionTrackIndices;
+  // One sound, or nothing said about this one: every track fits.
+  if (!Array.isArray(tracks) || !Array.isArray(own) || own.length === 0 || renderer.audioTracks.length < 2) return tracks;
+  return tracks.filter((t, i) => !t || t.kind !== 'asr' || own.indexOf(i) !== -1);
+}
+
+function addTranslatedTrack(renderer, code, sound, spoken) {
   const tracks = renderer.captionTracks;
   if (!Array.isArray(tracks) || tracks.length === 0) return;
+  const fitting = tracksForSound(renderer, sound);
+  if (pickTrack(fitting, code)) return; // already offered
 
-  for (let i = 0; i < tracks.length; i++) {
-    if (isObject(tracks[i]) && sameLanguage(tracks[i].languageCode, code)) return; // already offered
-  }
-
-  // Prefer a human-made track as the source: machine-translating machine
-  // transcription compounds the errors.
+  // The source: a human-made track in the language spoken, which is no
+  // translation itself, else in English, else the first. Speech recognition
+  // last: machine-translating machine transcription compounds the errors.
+  const speech = spoken ? listedCode(spoken.split('-')[0]) : 'en';
   let source = null;
-  for (let i = 0; i < tracks.length; i++) {
-    const t = tracks[i];
+  let best = 4;
+  for (const t of fitting) {
     if (!isObject(t) || typeof t.baseUrl !== 'string' || t.isTranslatable === false) continue;
-    if (t.kind !== 'asr') { source = t; break; }
-    if (!source) source = t;
+    const rank = t.kind === 'asr' ? 3 : sameLanguage(t.languageCode, speech) ? 0 : sameLanguage(t.languageCode, 'en') ? 1 : 2;
+    if (rank < best) { source = t; best = rank; }
   }
   if (!source) return;
 
@@ -159,10 +197,12 @@ function addTranslatedTrack(renderer, code) {
   // A clean track rather than a copy of the source: copying would drag along
   // wrong fields (rtl from an Arabic source, kind: 'asr'). A distinct vssId and
   // languageCode keep the menu from folding it into the source as a duplicate.
+  // The id is the one YouTube's statistics give a translation, and says what
+  // it is made from (translatedFrom).
   const newIndex = tracks.push({
     baseUrl,
     name: makeName(source.name, label),
-    vssId: `.${code}`,
+    vssId: `t${source.vssId}.${code}`,
     languageCode: code,
     isTranslatable: false,
     trackName: label
@@ -179,7 +219,7 @@ function addTranslatedTrack(renderer, code) {
   if (DEBUG) console.info(LOG_PREFIX, 'Added translated track', code, 'from', source.languageCode);
 }
 
-function patchRenderer(renderer, code) {
+function patchRenderer(renderer, code, sound, spoken) {
   const tracks = renderer.captionTracks;
   if (Array.isArray(tracks)) {
     for (const t of tracks) {
@@ -189,7 +229,7 @@ function patchRenderer(renderer, code) {
     }
   }
   addTranslationLanguage(renderer, code);
-  addTranslatedTrack(renderer, code);
+  addTranslatedTrack(renderer, code, sound, spoken);
 }
 
 /**
@@ -210,19 +250,29 @@ export function pickTrack(list, code) {
 }
 
 /**
- * The language the video starts speaking, from its /player response: the
- * default audio track's id ("en-US.4" the original, "de.3" a dub, on a webOS 26
- * TV, 2026-12-12); with Prefer Original Audio over Dubbed the track its format
- * filter keeps (holder: the response the renderer is in); else YouTube's speech
- * recognition track, made from the only sound there is. Null when neither says.
+ * The sound the video starts with, from its /player response: the captions'
+ * entry of the default audio track; with Prefer Original Audio over Dubbed of
+ * the track its format filter keeps (holder: the response the renderer is in),
+ * its id alone when the captions do not list it. {} when nothing is said.
  */
-function spokenLanguage(renderer, holder) {
-  let id = configRead('forceOriginalAudio') ? originalAudioTrackId(holder) || '' : '';
+function startSound(renderer, holder) {
+  const sounds = Array.isArray(renderer.audioTracks) ? renderer.audioTracks : [];
+  const original = configRead('forceOriginalAudio') ? originalAudioTrackId(holder) : null;
+  const sound = original
+    ? sounds.filter((at) => isObject(at) && at.audioTrackId === original)[0] || { audioTrackId: original }
+    : sounds[typeof renderer.defaultAudioTrackIndex === 'number' ? renderer.defaultAudioTrackIndex : 0];
+  return isObject(sound) ? sound : {};
+}
+
+/**
+ * The language the video starts speaking (at: startSound's): its sound's id says
+ * it ("en-US.4" the original, "de.3" a dub, on a webOS 26 TV, 2026-12-12); else
+ * YouTube's speech recognition track, made from the only sound there is. Null
+ * when neither says.
+ */
+function spokenLanguage(renderer, holder, at) {
+  const id = typeof at.audioTrackId === 'string' ? at.audioTrackId : '';
   const tracks = renderer.audioTracks;
-  if (!id && Array.isArray(tracks)) {
-    const at = tracks[typeof renderer.defaultAudioTrackIndex === 'number' ? renderer.defaultAudioTrackIndex : 0];
-    id = isObject(at) && typeof at.audioTrackId === 'string' ? at.audioTrackId : '';
-  }
   const dot = id.lastIndexOf('.');
   if (dot > 0) return id.slice(0, dot);
   // The speech recognition track names the language of the only sound; with
@@ -274,6 +324,16 @@ function responseTrack(videoId) {
   return null;
 }
 
+// The vss id of the track this video's translation is made from, while YouTube
+// refuses translations: the one to start with. Null with a track of its own in
+// the language, which nobody refuses: the player's, as the language may have
+// changed since the response was read.
+function originalToStart(player, videoId, code) {
+  if (!translationsRefused()) return null;
+  const own = pickTrack(captionsOption(player, 'tracklist'), code);
+  return own && !translatedFrom(own) ? null : translatedFrom(responseTrack(videoId));
+}
+
 // Asked again at the start, with the switch and the target as they are then: a
 // video opened again (whose response YouTube reuses, not parsed again) follows.
 function isSpokenTarget(videoId) {
@@ -293,17 +353,22 @@ function patchResponse(res, code) {
     if (!isObject(c) || !isObject(c.captions)) continue;
     const renderer = c.captions.playerCaptionsTracklistRenderer;
     if (!isObject(renderer)) continue;
-    const language = spokenLanguage(renderer, c);
+    const sound = startSound(renderer, c);
+    const language = spokenLanguage(renderer, c, sound);
     if (!code) {
       if (isObject(c.videoDetails)) rememberResponseTrack(c.videoDetails.videoId, null, language);
       continue;
     }
     const spoken = configRead('noSubtitlesSpokenLanguage') && sameLanguage(language, code);
-    patchRenderer(renderer, code);
-    const target = pickTrack(renderer.captionTracks, code);
+    patchRenderer(renderer, code, sound, language);
+    const target = pickTrack(tracksForSound(renderer, sound), code);
     const videoId = isObject(c.videoDetails) ? c.videoDetails.videoId : null;
-    if (configRead('subtitlesAtStart') === 'translated') startWith(renderer, isOpenedVideo(videoId) && !spoken ? target : null);
     if (videoId) rememberResponseTrack(videoId, target, language);
+    if (configRead('subtitlesAtStart') === 'translated') {
+      const original = translationsRefused() ? translatedFrom(target) : null;
+      const start = original ? renderer.captionTracks.find((t) => isObject(t) && t.vssId === original) : target;
+      startWith(renderer, isOpenedVideo(videoId) && !spoken ? start : null);
+    }
   }
 }
 
@@ -383,8 +448,8 @@ JSON.parse = function (text, reviver) {
  * point, both for the viewer and for YouTube's timedtext endpoint (every track
  * switch is a request, and a burst earns HTTP 429):
  *
- *   - one attempt per viewing of a video (until another video plays or the
- *     watch page is left), plus at most one re-apply when the player resets
+ *   - one attempt per viewing of a video (until another video plays or it is
+ *     unloaded), plus at most one re-apply when the player resets
  *     the track on its own within a few seconds (it does that while the
  *     captions module settles);
  *   - any key the viewer presses ends it for that video, so captions turned
@@ -493,10 +558,18 @@ function dropYouTubeTrack(player) {
   const videoId = playerVideoId(player);
   if (!videoId || videoId === checkedVideoId) return;
   checkedVideoId = videoId;
+  // A refused translation still on (its original could not go on at once): now, not after YouTube's own start-up asks for it again.
+  showOriginal(player, captionsOption(player, 'track'));
   const track = captionsOption(player, 'track');
   // A video in the language itself: its own track goes too.
-  const keep = code && isTargetTrack(track, code) && !isSpokenTarget(videoId);
+  const keep = code && isStartTrack(player, track, videoId, code) && !isSpokenTarget(videoId);
   if (isObject(track) && track.languageCode && !keep) setCaptionsTrack(player, {});
+}
+
+function newViewing() {
+  attemptedVideoId = null;
+  checkedVideoId = null;
+  offVideoId = null;
 }
 
 function onPlaying() {
@@ -506,9 +579,7 @@ function onPlaying() {
   const playingId = player ? playerVideoId(player) : null;
   if (playingId && playingId !== viewingVideoId) {
     viewingVideoId = playingId;
-    attemptedVideoId = null;
-    checkedVideoId = null;
-    offVideoId = null;
+    newViewing();
   }
   if (player) dropYouTubeTrack(player);
   const mode = configRead('subtitlesAtStart');
@@ -556,14 +627,34 @@ function isTargetTrack(track, code) {
   return sameLanguage(track.languageCode, code);
 }
 
+/** Whether `track` is the one this video starts with: in the language, or its translation's original while YouTube refuses that. */
+function isStartTrack(player, track, videoId, code) {
+  const original = originalToStart(player, videoId, code);
+  return original ? isObject(track) && track.vss_id === original : isTargetTrack(track, code);
+}
+
+// The languages put on through the player's API, which YouTube takes for the
+// viewer's picks: its Auto-translate menu recommends them, for this session.
+const PICKED_LANGUAGES_KEY = 'yt-player-caption-language-preferences';
+
+function pickedLanguages() {
+  try { return sessionStorage.getItem(PICKED_LANGUAGES_KEY); } catch { return null; }
+}
+
 function setCaptionsTrack(player, track) {
+  const picked = pickedLanguages();
   try {
     player.setOption('captions', 'track', track);
-    return true;
   } catch (err) {
     console.warn(LOG_PREFIX, 'Could not turn on subtitles:', err);
     return false;
   }
+  // An original in place of its translation is no pick.
+  if (translationsRefused() && pickedLanguages() !== picked) {
+    if (picked === null) sessionStorage.removeItem(PICKED_LANGUAGES_KEY);
+    else sessionStorage.setItem(PICKED_LANGUAGES_KEY, picked);
+  }
+  return true;
 }
 
 /** Watches for the player dropping the track it was just given; puts it back once. */
@@ -571,9 +662,9 @@ function watchForReset(player, videoId, code, track, appliedAt) {
   const check = () => {
     autoTimer = null;
     if (lastUserKeyAt > appliedAt || !player.isConnected || playerVideoId(player) !== videoId) return;
-    if (!isTargetTrack(captionsOption(player, 'track'), code)) {
+    if (!isStartTrack(player, captionsOption(player, 'track'), videoId, code)) {
       if (DEBUG) console.info(LOG_PREFIX, 'Subtitles were reset, re-applying once', videoId);
-      setCaptionsTrack(player, track);
+      setCaptionsTrack(player, originalInstead(player, track) || {});
       return;
     }
     if (Date.now() - appliedAt < REAPPLY_WINDOW_MS) autoTimer = setTimeout(check, REAPPLY_POLL_MS);
@@ -600,7 +691,10 @@ function autoEnableCaptions(since) {
   cancelAutoEnable();
   // Already on (the default given in the response): the module is not loaded
   // again, which could drop the line on screen.
-  if (isTargetTrack(captionsOption(player, 'track'), code)) return;
+  if (isStartTrack(player, captionsOption(player, 'track'), videoId, code)) {
+    if (originalToStart(player, videoId, code)) sayRefused(videoId, true);
+    return;
+  }
 
   // The captions module loads on demand; until it has, the tracklist is empty.
   try {
@@ -614,9 +708,10 @@ function autoEnableCaptions(since) {
     // The viewer is already doing something with the player, or moved on.
     if (lastUserKeyAt > startedAt || !player.isConnected || playerVideoId(player) !== videoId) return;
     if (configRead('subtitlesAtStart') !== 'translated' || currentTarget() !== code) return;
-    if (isTargetTrack(captionsOption(player, 'track'), code)) return; // already on
+    if (isStartTrack(player, captionsOption(player, 'track'), videoId, code)) return; // already on
 
-    let track = pickTrack(captionsOption(player, 'tracklist'), code);
+    const original = originalToStart(player, videoId, code);
+    let track = original ? listedTrack(player, original) : pickTrack(captionsOption(player, 'tracklist'), code);
     if (!track && ++tries < TRACKLIST_TRIES) {
       autoTimer = setTimeout(attempt, TRACKLIST_POLL_MS);
       return;
@@ -624,36 +719,102 @@ function autoEnableCaptions(since) {
     if (!track) {
       // No tracklist from the API: name the track the response carried.
       const known = responseTrack(videoId);
-      if (!known) return;
+      if (!known || original) return;
       track = { languageCode: known.languageCode, kind: known.kind, vss_id: known.vssId };
     }
     if (DEBUG) console.info(LOG_PREFIX, 'Turning on subtitles', videoId, track.languageCode);
-    if (setCaptionsTrack(player, track)) watchForReset(player, videoId, code, track, Date.now());
+    if (!setCaptionsTrack(player, track)) return;
+    if (original) sayRefused(videoId, true);
+    watchForReset(player, videoId, code, track, Date.now());
   };
   attempt();
 }
 
-window.addEventListener('keydown', (evt) => {
+/**
+ * While YouTube refuses translations: puts the track one is made from on in its
+ * place, and says whether it did.
+ *
+ * YouTube's app puts the player's default track on once more a second after the
+ * start, so the original becomes that too: the player has the refused one on
+ * its object of the sound, under a name that changes with its versions.
+ */
+function showOriginal(player, translation) {
+  const original = originalInstead(player, translation);
+  if (!original || original === translation || !setCaptionsTrack(player, original)) return false;
+  try {
+    const sound = player.getAudioTrack();
+    const own = sound.captionTracks.find((t) => t.vssId === original.vss_id);
+    for (const name of Object.keys(sound)) {
+      if (own && isObject(sound[name]) && sound[name].vssId === translation.vss_id) sound[name] = own;
+    }
+  } catch { /* the translation is asked for once more then, and this runs again */ }
+  return true;
+}
+
+// A pick in YouTube's menu asks at once; the app's own start-up asks later than this after any press.
+const PICK_MS = 1000;
+let refusalSaidFor = null;
+let saidThisHour = false;
+
+/**
+ * Tells of the refusal once a video, and once in the hour; after that only for a
+ * translation `picked` by hand. The hour can begin where nothing is said, in a
+ * preview (it too asks for the track last picked in YouTube's menu) or with the
+ * search open over the video: the next video to start with the original tells it.
+ */
+function sayRefused(videoId, shown, picked) {
+  if (!openVideoId() || videoId === refusalSaidFor || (saidThisHour && !picked)) return;
+  refusalSaidFor = videoId;
+  saidThisHour = true;
+  showNotification('YouTube sends no translated subtitles right now' + (shown ? ': the original ones are shown' : ''), 5000);
+}
+
+/**
+ * YouTube refused a translation (subtitle-refused.js). If it is the track that
+ * is on, the one it is made from goes on instead; another one picked since,
+ * subtitles turned off or another video stay.
+ */
+function onTranslationRefused({ videoId, code, askedAt, again }) {
+  if (!again) saidThisHour = false;
+  const player = captionsPlayer();
+  if (playerVideoId(player) !== videoId) return;
+  const refused = captionsOption(player, 'track');
+  if (!translatedFrom(refused) || !isTargetTrack(refused, code)) return;
+  sayRefused(videoId, showOriginal(player, refused), askedAt >= lastUserKeyAt && askedAt - lastUserKeyAt <= PICK_MS);
+}
+
+window.addEventListener('foxtended-translation-refused', (evt) => { onTranslationRefused(evt.detail); });
+
+function noteInput(evt) {
   if (evt.isTrusted === false || evt[SYNTHETIC_KEY_FLAG]) return;
   lastUserKeyAt = Date.now();
-}, true);
+}
+window.addEventListener('keydown', noteInput, true);
+// OK on the Magic Remote while its pointer shows.
+window.addEventListener('click', noteInput, true);
 
 // Published by video-quality.js for every player state change on a watch page.
 window.addEventListener('yt-player-state-change', (evt) => {
   if (evt && evt.detail && evt.detail.state === STATE_PLAYING) onPlaying();
 });
 
+// Unloaded outside its page (left, or for the preview of a tile): opened again,
+// the video gets its attempt again. Capture: media events do not bubble.
+document.addEventListener('emptied', () => { if (!isWatchPage()) newViewing(); }, true);
+
 window.addEventListener('foxtended-page-update', (evt) => {
   if (!evt || !evt.detail || !evt.detail.isWatch) {
     if (isSearchOverVideo()) return;
+    // A page opened over the video leaves it loaded, and Back goes on with it: the
+    // same viewing, but what was still being done for its start is done anew then.
+    const video = getVideo();
+    if (autoTimer !== null || startTimer !== null || !video || !video.readyState) newViewing();
     cancelAutoEnable();
     cancelStart();
-    // The viewing is over: opened again, the video gets its attempt again.
-    attemptedVideoId = null;
-    checkedVideoId = null;
-    offVideoId = null;
     return;
   }
+  // The wait begun for the preview of a tile: the video opened from it starts anew.
+  cancelStart();
   // A watch page entered with the video already running gets no PLAYING change.
   const player = captionsPlayer();
   try {

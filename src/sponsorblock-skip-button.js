@@ -17,7 +17,7 @@
  * written only when its place changed, so a player that holds still costs
  * reads only.
  */
-import { configRead } from './config.js';
+import { configRead, otherKeys } from './config.js';
 import { isSearchOverVideo } from './search-over-video.js';
 import './sponsorblock-skip-button.css';
 
@@ -78,6 +78,9 @@ export function skipKeyName() {
   }
   for (let i = 0; i < 10; i++) {
     if (configRead(`shortcut_key_${i}`) === 'sb_manual_skip') return String(i);
+  }
+  for (const code of Object.keys(otherKeys)) {
+    if (configRead(`shortcut_key_${code}`) === 'sb_manual_skip') return otherKeys[code];
   }
   return '';
 }

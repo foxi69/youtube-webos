@@ -7,7 +7,8 @@ const { createReporter, bootPage, wait, stepTime, dispatchTrusted, setting } = r
 const BADGE = 'data-foxtended-ai-badge';
 // The summary line and the exit code are this test's own (at the end).
 const { t, done } = createReporter({ summary: (pass, fail) => `AI filter tests: ${pass} passed, ${fail} failed` });
-stepTime();
+// The lists of answers keep whole days, which change at noon: none does during the test.
+stepTime(Date.UTC(2026, 11, 27, 6));
 const wrap = (contents) => ({ contents: { twoColumnWatchNextResults: { results: { results: { contents } } } } });
 const aiBody = wrap([{
   videoPrimaryInfoRenderer: {
@@ -53,6 +54,8 @@ function boot(cfg, opts) {
   const requests = [];
   // When each request started (the page's Date.now()), in the order of `requests`.
   const startedAt = [];
+  // Every save of the two lists of answers: when, which one, and what.
+  const writes = [];
   // opts.held: the ids whose answers wait for release(id), not for a delay.
   const heldAnswers = {};
   const answers = opts.answers || {};
@@ -101,6 +104,11 @@ function boot(cfg, opts) {
       win = w;
       if (opts.fakeClock) fakeClock();
       win.XMLHttpRequest = FakeXHR;
+      const { setItem } = win.Storage.prototype;
+      win.Storage.prototype.setItem = function (key, value) {
+        if (/-ai-videos$/.test(key)) writes.push({ at: win.Date.now(), key, value });
+        return setItem.call(this, key, value);
+      };
       // The page's JSON.stringify as it is before the bundle runs.
       NS = win.JSON.stringify;
     }
@@ -129,13 +137,13 @@ function boot(cfg, opts) {
     doc.getElementById('root').appendChild(wrapper);
     return { wrapper, inner };
   };
-  return { win, doc, NS, requests, startedAt, release, card, wrapperLockup, clock, close: () => win.close() };
+  return { win, doc, NS, requests, startedAt, writes, release, card, wrapperLockup, clock, close: () => win.close() };
 }
 const id = (n) => 'vid' + String(n).padStart(8, '0');
-const storedIds = (win) => {
-  try { return JSON.parse(win.localStorage.getItem('foxtended-ai-videos') || '[]').map((x) => x.id); }
-  catch { return []; }
-};
+// How the lists are stored: "id:day", the day an answer runs out, `days` from now.
+const entry = (videoId, days) => videoId + ':' + Math.round(Date.now() / 864e5 + days);
+const storedIds = (win) => (win.localStorage.getItem('foxtended-ai-videos') || '').split(',')
+  .filter((part) => part.indexOf(':') > 0).map((part) => part.slice(0, part.lastIndexOf(':')));
 const watchBadge = (win, el) => {
   const observed = { added: false };
   const observer = new win.MutationObserver((mutations) => {
@@ -310,7 +318,7 @@ function resultItems(win, out, surface) {
 
   {
     const learned = id(9), unknown = id(10), expired = id(11);
-    const store = JSON.stringify([{ id: learned, expiresAt: Date.now() + 86400000 }, { id: expired, expiresAt: Date.now() - 1 }]);
+    const store = entry(learned, 1) + ',' + entry(expired, -1);
     const cases = [
       ['HOME', [lockup(learned), tile(learned), tile(unknown), tile(expired), lockup(learned, 'LOCKUP_CONTENT_TYPE_PLAYLIST'), lockup(learned, 'LOCKUP_CONTENT_TYPE_MIX'), tile(learned, 'TILE_CONTENT_TYPE_PLAYLIST'), tile(learned, 'TILE_CONTENT_TYPE_MIX'), { lockupViewModel: { contentType: 'LOCKUP_CONTENT_TYPE_VIDEO', contentId: unknown, rendererContext: { commandContext: { onTap: { innertubeCommand: { watchEndpoint: { videoId: learned } } } } } } }]],
       ['SEARCH', [lockup(learned), tile(unknown)]],
@@ -336,18 +344,16 @@ function resultItems(win, out, surface) {
 
   // First encounter learns and marks; the persisted result is available after restart.
   {
-    const startedAt = Date.now();
     const h = boot({ aiVideos: 'remove' }, { answers: { [id(1)]: 'ai' } });
     const ai = h.card(id(1));
     const plain = h.card(id(2));
     await wait(700);
     t('first encounter: confirmed AI card receives badge', ai.hasAttribute(BADGE));
     t('first encounter: card remains visible while label is learned', h.win.getComputedStyle(ai).display !== 'none');
-    t('first encounter: confirmed id persisted', storedIds(h.win).indexOf(id(1)) !== -1, h.win.localStorage.getItem('foxtended-ai-videos'));
-    const learned = JSON.parse(h.win.localStorage.getItem('foxtended-ai-videos')).filter((entry) => entry.id === id(1))[0];
-    t('first encounter: learned id gets a 30-day TTL', learned.expiresAt > startedAt + 29 * 86400000 && learned.expiresAt <= Date.now() + 30 * 86400000);
     t('first encounter: ordinary card remains unmarked', !plain.hasAttribute(BADGE));
+    await wait(3000);
     const saved = h.win.localStorage.getItem('foxtended-ai-videos');
+    t('first encounter: confirmed id persisted, for 30 days', saved === entry(id(1), 30), saved);
     h.close();
 
     const h2 = boot({ aiVideos: 'remove' }, { aiStore: saved });
@@ -360,12 +366,12 @@ function resultItems(win, out, surface) {
 
   {
     const h = boot({ enableAdBlock: false, aiVideos: 'mark' }, {
-      aiStore: JSON.stringify([{ id: id(5), expiresAt: Date.now() + 86400000 }]),
+      aiStore: entry(id(5), 1),
       answers: { [id(6)]: 'ai' }
     });
     const card = h.card(id(6));
     const out = h.win.JSON.parse(h.NS(responseFor('CONTINUATION', [tile(id(5))])));
-    await wait(700);
+    await wait(3700);
     t('Mark mode: badge works without Ad Blocking', card.hasAttribute(BADGE));
     t('Mark mode: AI result persists learned id', storedIds(h.win).indexOf(id(6)) !== -1);
     t('Mark mode: badges do not remove learned JSON items', resultItems(h.win, out, 'CONTINUATION').length === 1);
@@ -377,24 +383,29 @@ function resultItems(win, out, surface) {
     const card = h.card(id(7));
     await wait(80);
     card.__instance.props.data = { contentType: 'TILE_CONTENT_TYPE_VIDEO', onSelectCommand: { watchEndpoint: { videoId: id(8) } } };
-    await wait(500);
+    await wait(3500);
     t('stale confirmed result: ID is learned after the rendered card is recycled', storedIds(h.win).indexOf(id(7)) !== -1);
     h.close();
   }
 
   // Unconfirmed results and corrupt storage are safe; "not AI" retracts a learned id.
   {
-    const h = boot({ aiVideos: 'mark' }, { aiStore: '{broken', answers: { [id(3)]: 'plain' } });
-    const c = h.card(id(3));
-    await wait(700);
-    t('corrupt storage: starts empty without throwing', storedIds(h.win).length === 0);
-    t('not AI: card is not marked', !c.hasAttribute(BADGE));
+    // The form of versions before this one is no answer either.
+    const older = JSON.stringify([{ id: id(33), expiresAt: Date.now() + 25 * 864e5 }]);
+    const h = boot({ aiVideos: 'mark' }, {
+      aiStore: ['{broken', ':99999', id(34) + ':soon', older, entry(id(35), 400), entry(id(36), 30)].join(), answers: { [id(35)]: 'ai' }
+    });
+    const cards = [3, 33, 34, 35, 36].map((n) => h.card(id(n)));
+    await wait(3700);
+    const badged = cards.map((c) => c.hasAttribute(BADGE)).join();
+    t('corrupt storage: what cannot be read is asked about, the rest is known', h.requests.join() === [3, 33, 34, 35].map(id).join() &&
+      badged === 'false,false,false,true,true', h.requests.join() + ' ' + badged);
+    const saved = h.win.localStorage.getItem('foxtended-ai-videos');
+    t('...and only what is known is saved again', saved === entry(id(36), 30) + ',' + entry(id(35), 30), saved);
     h.close();
   }
   {
-    const old = Date.now() - 31 * 24 * 60 * 60 * 1000;
-    const expired = JSON.stringify([{ id: id(4), expiresAt: old }]);
-    const h = boot({ aiVideos: 'remove' }, { aiStore: expired });
+    const h = boot({ aiVideos: 'remove' }, { aiStore: entry(id(4), -1) });
     const response = {
       responseContext: { pad: 'z'.repeat(600) }, continuationContents: {
         gridContinuation: {
@@ -411,25 +422,52 @@ function resultItems(win, out, surface) {
 
   {
     const h = boot({ aiVideos: 'mark' }, {
-      aiStore: JSON.stringify([{ id: id(5), expiresAt: Date.now() + 86400000 }]),
+      aiStore: entry(id(5), 1),
       answers: { [id(5)]: 'plain' }
     });
     h.card(id(5));
-    await wait(800);
-    t('not AI result: removes previously learned id', storedIds(h.win).indexOf(id(5)) === -1, h.win.localStorage.getItem('foxtended-ai-videos'));
+    await wait(3800);
+    t('not AI result: removes previously learned id', h.win.localStorage.getItem('foxtended-ai-videos') === '', h.win.localStorage.getItem('foxtended-ai-videos'));
+    h.close();
+  }
+
+  // A video known as AI has its badge at every start without a request, and is
+  // asked about again a week after its answer: a label can be taken away.
+  {
+    const h = boot({ aiVideos: 'mark' }, {
+      aiStore: [entry(id(33), 22), entry(id(34), 30), entry(id(35), 24), entry(id(36), 22)].join(),
+      answers: { [id(33)]: 'ai', [id(34)]: 'plain', [id(35)]: 'plain', [id(36)]: 'plain' }
+    });
+    const cards = [33, 34, 35, 36].map((n) => h.card(id(n)));
+    await wait(3700);
+    const badged = cards.map((c) => c.hasAttribute(BADGE)).join();
+    t('known as AI: the badge without a request for a week, then asked again', h.requests.join() === [33, 36].map(id).join() &&
+      badged === 'true,true,true,false', h.requests.join() + ' ' + badged);
+    const saved = h.win.localStorage.getItem('foxtended-ai-videos');
+    t('...confirmed: 30 days from then, the newest of the list; taken away: gone', saved === [entry(id(34), 30), entry(id(35), 24), entry(id(33), 30)].join(), saved);
+    h.close();
+  }
+
+  // The answers of a screen are saved together, 3 s after the first.
+  {
+    const h = boot({ aiVideos: 'mark' }, { answers: { [id(37)]: 'ai', [id(38)]: 'ai' }, delayFor: { [id(38)]: 1000 } });
+    h.card(id(37)); h.card(id(38));
+    await wait(6000);
+    const got = h.writes.map((write) => (write.at - h.startedAt[0]) + ' ' + write.key + ' ' + write.value).join(' / ');
+    t('two answers a second apart: one save, 3 s after the first', got === '3000 foxtended-ai-videos ' + entry(id(37), 30) + ',' + entry(id(38), 30), got);
     h.close();
   }
 
   // Persistence shape is bounded and TTLs are refreshed at confirmation.
   {
     const entries = [];
-    for (let i = 0; i < 2001; i++) entries.push({ id: 'saved' + i, expiresAt: Date.now() + 100000 + i });
-    const h = boot({ aiVideos: 'remove' }, { aiStore: JSON.stringify(entries) });
-    h.win.JSON.parse(h.NS(responseFor('CONTINUATION', [tile(id(999))])));
-    await wait(300);
+    for (let i = 0; i < 2001; i++) entries.push(entry('saved' + i, 30));
+    const h = boot({ aiVideos: 'remove' }, { aiStore: entries.join(), answers: { [id(999)]: 'ai' } });
+    h.card(id(999));
+    await wait(3700);
     const valid = storedIds(h.win);
-    t('store cap: at most 2000 ids retained', valid.length <= 2000, String(valid.length));
-    t('store cap: oldest id evicted', valid.indexOf('saved0') === -1);
+    t('store cap: 2000 ids retained, the oldest evicted', valid.length === 2000 && valid[0] === 'saved2' && valid[1999] === id(999),
+      valid.length + ' ' + valid[0] + ' ' + valid[1999]);
     h.close();
   }
 

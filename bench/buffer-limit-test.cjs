@@ -14,7 +14,9 @@
  * calls of the player's still wait there.
  *
  * While the video seeks nothing is removed, for 30 s at most. The time is the
- * test's own (`clock`), and the rounds are run by hand.
+ * test's own (`clock`), and the rounds are run by hand. Nor while only a part of
+ * a segment is in (`partial`), as the player sends some in pieces: a browser says
+ * so by refusing a new timestampOffset then, as this one does.
  *
  * Usage: node bench/buffer-limit-test.cjs
  */
@@ -61,16 +63,22 @@ function installGlobals() {
       // A real append runs until its updateend; off by default here.
       if (this.appendUpdates) this.updating = true;
     }
+    /** What a real one does to its source, if that has ended, at a remove() and at a new timestampOffset. */
+    _reopen() {
+      if (this._source && this._source.readyState === 'ended') this._source.readyState = 'open';
+    }
     remove(start, end) {
+      if (!(end > start)) throw new TypeError('The end value provided must be greater than the start value provided.');
+      this._reopen();
       this.removed.push([start, end]);
       this.updating = true;
       this._removing = true;
     }
-    // As a real one: refused while a remove runs, ends a running append.
+    // As a real one: ends a running append or remove at once, its updateend comes later (announce()). A closed source refuses it.
     abort() {
-      if (this._removing) throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' });
+      if (this._source && this._source.readyState === 'closed') throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' });
       this.aborts = (this.aborts || 0) + 1;
-      if (this.updating) this.finish();
+      if (this.updating) this.settle();
     }
     // As in a browser: a listener added while an event is dispatched does not
     // hear that event (Node's EventTarget calls it).
@@ -108,9 +116,15 @@ function installGlobals() {
       get() { return this['_' + prop] || 0; },
       // As a real one: not while the buffer is updating.
       set(v) {
-        if (this.updating) throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' });
+        if (this.updating || (prop === 'timestampOffset' && this.partial)) {
+          throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' });
+        }
         // The append window's start stays under its end, as in a browser.
         if (prop === 'appendWindowStart' && v >= (this._appendWindowEnd || Infinity)) throw new TypeError('appendWindowStart');
+        // An ended source is open again after this one, as in a browser.
+        if (prop === 'timestampOffset') this._reopen();
+        // In 'sequence' mode it says where the next segment goes, as in a browser.
+        if (prop === 'timestampOffset' && this.mode === 'sequence') this._groupStart = v;
         this['_' + prop] = v;
       }
     });
@@ -124,6 +138,7 @@ function installGlobals() {
     }
     addSourceBuffer(mime) {
       const sb = new SourceBuffer(mime);
+      sb._source = this;
       this._sbs.push(sb);
       return sb;
     }
@@ -282,6 +297,172 @@ run(async () => {
     ms.readyState = 'closed';
   }
 
+  // ---- No trim while only a part of a segment is in ----
+  // On Chromium 38 (webOS 3) the rest of that segment was lost, up to its next
+  // keyframe, and the picture stood at the hole (seen in Chromium 38 itself; 53 and
+  // newer keep it).
+  {
+    const g = installGlobals();
+    const { initBufferLimit } = await loadLimit();
+    initBufferLimit();
+    const ms = new globalThis.MediaSource();
+    const video = g.video(100, URL.createObjectURL(ms));
+    const sb = ms.addSourceBuffer('video/webm');
+    // The player: at the end of each update it sends its next piece, if it has one.
+    const next = [];
+    sb.addEventListener('updateend', () => { if (next.length) sb.appendBuffer(next.shift()); });
+    sb.appendUpdates = true;
+    sb.timestampOffset = 7;
+    sb.appendBuffer('a1');
+    sb.finish();
+    t('segment: a whole one is in: nothing is trimmed between the rounds', sb.removed.length === 0);
+    sb.appendBuffer('b1');
+    sb.partial = true;
+    sb.finish();
+    g.round();
+    t('segment: half in, the round trims nothing', sb.removed.length === 0 && !sb.updating && sb.timestampOffset === 7,
+      JSON.stringify(sb.removed));
+    sb.appendBuffer('b2');
+    sb.finish();
+    t('segment: nor does the end of a piece from its middle', sb.removed.length === 0);
+    next.push('c1');
+    sb.appendBuffer('b3');
+    sb.settle();
+    sb.partial = false;
+    sb.announce();
+    t('segment: its last piece in, the trim runs at once, before the player\'s next piece', sb.removed.length === 1 &&
+      sb.removed[0].join() === '0,70' && sb.appended.join() === 'a1,b1,b2,b3', `${JSON.stringify(sb.removed)} ${sb.appended}`);
+    sb._buf = [[70, 140]];
+    sb.finish();
+    t('segment: and that piece goes in after it', sb.appended.join() === 'a1,b1,b2,b3,c1' && sb.updating, String(sb.appended));
+    sb.finish();
+    t('segment: the stats count the wait', globalThis.__foxtendedBufferStats().buffers[0].segmentWaits === 1);
+
+    // A segment that never ends (a live stream's cluster of unknown length) waits
+    // for 30 s from its own first round, not from an earlier wait's (rounds come a
+    // few ms early).
+    sb._buf = [[0, 140]];
+    sb.partial = true;
+    const at = [];
+    for (let i = 0; i <= 7 && sb.removed.length < 2; i++) {
+      g.round(4999);
+      at.push(sb.removed.length);
+    }
+    t('segment: one that never ends is waited for, for 30 s', at.join() === '1,1,1,1,1,1,2', at.join());
+    sb.finish();
+
+    // The end of the segment comes while the video seeks: the seek is waited for too.
+    sb._buf = [[0, 140]];
+    g.round();
+    t('segment: waited for anew after that', sb.removed.length === 2);
+    video.seeking = true;
+    sb.appendBuffer('d2');
+    sb.settle();
+    sb.partial = false;
+    sb.announce();
+    t('segment: its end during a seek trims nothing', sb.removed.length === 2);
+    video.seeking = false;
+    g.round();
+    t('segment: the round after the seek does', sb.removed.length === 3 && sb.removed[2].join() === '0,70', JSON.stringify(sb.removed));
+    sb.finish();
+
+    // The player removes what was to be trimmed, and the wait is over with it.
+    sb._buf = [[0, 140]];
+    sb.partial = true;
+    g.round();
+    sb._buf = [[95, 140]];
+    g.round();
+    sb._buf = [[0, 140]];
+    clock += 60000;
+    g.round();
+    t('segment: a wait with nothing left to trim ends; a later one is counted from its own start', sb.removed.length === 3,
+      JSON.stringify(sb.removed));
+    sb.partial = false;
+
+    // The player ends the stream between the end of its last piece and that
+    // piece's updateend: the source stays ended, as a trim or the look at the
+    // segment would open it again.
+    sb.partial = true;
+    g.round();
+    sb.appendBuffer('e2');
+    sb.settle();
+    sb.partial = false;
+    ms.readyState = 'ended';
+    sb.announce();
+    t('segment: a stream that ends with it stays ended, and nothing is trimmed', ms.readyState === 'ended' && sb.removed.length === 3,
+      `${ms.readyState} ${JSON.stringify(sb.removed)}`);
+    ms.readyState = 'open';
+
+    // In 'sequence' mode the segments follow each other, and an offset written back
+    // would put the next one over the last: it is not asked there.
+    sb.mode = 'sequence';
+    g.round();
+    t('segment: in sequence mode the trim runs, and the next segment stays where it goes', sb.removed.length === 4 && sb._groupStart === undefined,
+      `${sb.removed.length} ${sb._groupStart}`);
+    sb.finish();
+    // The control: an offset written there does move it.
+    sb.timestampOffset = 7;
+    t('segment: (an offset written in that mode moves it)', sb._groupStart === 7);
+    sb.mode = 'segments';
+
+    // Refused for another reason: no sign of a segment half in.
+    Object.defineProperty(sb, 'timestampOffset', { configurable: true, get: () => undefined, set() { throw new TypeError('not a number'); } });
+    g.round();
+    t('segment: a timestampOffset that fails otherwise stops no trim', sb.removed.length === 5, JSON.stringify(sb.removed));
+  }
+
+  // A seek that never ends, and every round finds a segment half in. Its end comes in the
+  // seek too: were the wait given up there, the next round would begin it anew, for ever.
+  // A seek is waited for no longer than 30 s, and the first end of a segment after that trims.
+  {
+    const g = installGlobals();
+    const { initBufferLimit } = await loadLimit();
+    initBufferLimit();
+    const ms = new globalThis.MediaSource();
+    const video = g.video(100, URL.createObjectURL(ms));
+    const sb = ms.addSourceBuffer('video/webm');
+    sb.appendUpdates = true;
+    video.seeking = true;
+    const at = [];
+    for (let i = 0; i < 8; i++) {
+      sb.appendBuffer('first half');
+      sb.partial = true;
+      sb.finish();
+      g.round(4999);
+      sb.appendBuffer('second half');
+      sb.settle();
+      sb.partial = false;
+      sb.announce();
+      at.push(sb.removed.length);
+      if (sb.updating) sb.finish();
+    }
+    t('segment: in a seek that never ends, trimmed at the end of one all the same, after 30 s', at.join() === '0,0,0,0,0,0,1,2', at.join());
+  }
+
+  // ---- A buffer that takes no listener: an error out of addSourceBuffer() leaves the player without any ----
+  {
+    const g = installGlobals();
+    const removed = [];
+    const bare = {
+      updating: false, partial: true,
+      buffered: { length: 1, start: () => 0, end: () => 130 },
+      get timestampOffset() { return 0; },
+      set timestampOffset(v) { if (this.partial) throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' }); },
+      remove(start, end) { removed.push([start, end]); }
+    };
+    globalThis.MediaSource.prototype.addSourceBuffer = function () { this._sbs.push(bare); return bare; };
+    const { initBufferLimit } = await loadLimit();
+    initBufferLimit();
+    const ms = new globalThis.MediaSource();
+    g.video(100, URL.createObjectURL(ms));
+    t('no listeners: the buffer is handed over', ms.addSourceBuffer('video/mp4') === bare);
+    g.round();
+    t('no listeners: a segment half in is waited for', removed.length === 0, JSON.stringify(removed));
+    bare.partial = false;
+    g.round();
+    t('no listeners: the round after its end trims', removed.length === 1 && removed[0].join() === '0,70', JSON.stringify(removed));
+  }
+
   // ---- A seek that starts during a trim, and seeks that follow each other ----
   {
     const g = installGlobals();
@@ -387,11 +568,66 @@ run(async () => {
     let threw = null;
     try { sb.abort(); } catch (e) { threw = e.name; }
     t('abort: a round during the seek leaves no remove for it to fail on', threw === null && sb.aborts === 2, threw);
+    sb.announce();
     v.seeking = false;
     g.round();
-    try { sb.abort(); } catch (e) { threw = e.name; }
-    t('abort: during a trim it is refused by the browser, as before', sb.removed.length === 1 && threw === 'InvalidStateError' &&
-      sb.aborts === 2, `${sb.removed.length} ${threw} ${sb.aborts}`);
+    t('abort: still the browser\'s own during a trim nothing waits for', sb.removed.length === 1 && sb.updating && sb.abort === abort);
+    sb.abort();
+    t('abort: ...it ends the trim at once', !sb.updating && sb.aborts === 3, `${sb.updating} ${sb.aborts}`);
+  }
+
+  // ---- abort() with the player's calls held back behind a trim: its old pieces go, what it wrote stays ----
+  {
+    const setup = async () => {
+      const g = installGlobals();
+      const abort = g.SourceBuffer.prototype.abort;
+      const { initBufferLimit } = await loadLimit();
+      initBufferLimit();
+      const ms = new globalThis.MediaSource();
+      g.video(100, URL.createObjectURL(ms));
+      const sb = ms.addSourceBuffer('video/mp4');
+      sb.appendUpdates = true;
+      g.round();
+      sb.appendBuffer('old 1');
+      sb.timestampOffset = 7;
+      sb.appendBuffer('old 2');
+      return { g, ms, sb, abort, seen: () => `${sb.appended.join()} @${sb._timestampOffset || 0} updating ${sb.updating}` };
+    };
+    {
+      const { g, sb, abort, seen } = await setup();
+      t('abort with pieces held back: they wait for the trim (precondition)', seen() === ' @0 updating true' && sb.removed.length === 1, seen());
+      sb.abort();
+      t('...the trim ends, the write among them is done', seen() === ' @7 updating false', seen());
+      t('...and it is the browser\'s own again', sb.abort === abort);
+      sb.appendBuffer('new');
+      sb.announce(); // the trim's updateend, late
+      sb.finish();
+      g.round();
+      sb.finish();
+      t('...the old pieces never go in, the next one does', seen() === 'new @7 updating false', seen());
+    }
+    {
+      // A remove held back as well: abort() ends it, as it would one that runs.
+      const { sb, seen } = await setup();
+      sb.remove(100, 120);
+      sb.abort();
+      t('abort with a remove held back: it is begun, and ended with the rest', JSON.stringify(sb.removed) === '[[0,70],[100,120]]' && seen() === ' @7 updating false', `${JSON.stringify(sb.removed)} ${seen()}`);
+      sb.announce();
+      sb.appendBuffer('new');
+      t('...the next piece goes in', seen() === 'new @7 updating true', seen());
+    }
+    {
+      const { ms, sb, abort, seen } = await setup();
+      ms.readyState = 'closed';
+      let threw = null;
+      try { sb.abort(); } catch (e) { threw = e.name; }
+      t('an abort() the browser refuses is refused to the player', threw === 'InvalidStateError' && seen() === ' @0 updating true', `${threw} ${seen()}`);
+      ms.readyState = 'open';
+      sb.finish();
+      sb.finish();
+      sb.finish();
+      t('...and changes nothing: what was held back goes in, in its order', seen() === 'old 1,old 2 @7 updating false' && sb.abort === abort, seen());
+    }
   }
 
   // ---- The player's own remove() and endOfStream() during the trim wait for it too ----
@@ -787,6 +1023,267 @@ run(async () => {
     }
   }
 
+  // ---- The TV's buffer is full when a held-back append goes in ----
+  // The browser refuses it with a QuotaExceededError. The player had been told
+  // that its piece went in: swallowed, the piece was lost and the picture stood
+  // at the hole (seen in Chromium 53 to 159, webOS 4 has 53).
+  {
+    // As a real buffer: an append is refused while it is `full`, `tries` counts
+    // them all, and `inside` holds what went in and at which offset.
+    const setup = async ({ held = ['K'] } = {}) => {
+      const g = installGlobals();
+      const inside = [];
+      const { appendBuffer } = g.SourceBuffer.prototype;
+      g.SourceBuffer.prototype.appendBuffer = function (data) {
+        if (this.updating) return appendBuffer.call(this, data);
+        this.tries = (this.tries || 0) + 1;
+        this.given = data;
+        if (this.full) {
+          this.lastError = Object.assign(new Error('The SourceBuffer is full'), { name: 'QuotaExceededError', code: 22 });
+          throw this.lastError;
+        }
+        inside.push(`${typeof data === 'string' ? data : Array.from(new Uint8Array(data.buffer || data)).join('.')}@${this._timestampOffset || 0}`);
+        return appendBuffer.call(this, data);
+      };
+      let ended = 0;
+      g.MediaSource.prototype.endOfStream = () => { ended++; };
+      const protoAbort = g.SourceBuffer.prototype.abort;
+      const { initBufferLimit } = await loadLimit();
+      initBufferLimit();
+      const ms = new globalThis.MediaSource();
+      const v = g.video(100, URL.createObjectURL(ms));
+      const sb = ms.addSourceBuffer('video/mp4');
+      sb.appendUpdates = true;
+      // What a call of the player's throws, or null.
+      const ask = (call) => { try { call(); return null; } catch (e) { return e; } };
+      const seen = () => `${inside.join(' ')} | ${sb.tries} tries | updating ${sb.updating}`;
+      g.round();
+      const toldAtCall = ask(() => { for (const d of held) if (typeof d === 'function') d(sb); else sb.appendBuffer(d); });
+      sb.full = true;
+      sb._buf = [[70, 120]];
+      sb.finish(); // the trim ends, and the browser refuses the first piece
+      return { g, ms, v, sb, inside, ask, seen, toldAtCall, protoAbort, ended: () => ended };
+    };
+
+    {
+      const { sb, inside, ask, seen, toldAtCall } = await setup();
+      t('full: the piece held back during the trim is refused as it goes in', toldAtCall === null && sb.removed.length === 1 &&
+        inside.length === 0 && sb.tries === 1 && !sb.updating, seen());
+      const told = ask(() => sb.appendBuffer('next'));
+      t('full: the player hears it at its next append, as the browser\'s own error', told !== null && told === sb.lastError &&
+        told.name === 'QuotaExceededError', String(told));
+      t('full: ...after one more try with the piece that waits, not with the next one', inside.length === 0 && sb.tries === 2, seen());
+      sb.full = false;
+      const again = ask(() => sb.appendBuffer('next'));
+      t('full: once there is room, the piece that waited goes in first', again === null && inside.join() === 'K@0' && sb.updating,
+        `${again} ${seen()}`);
+      sb.finish();
+      t('full: ...then the player\'s', inside.join() === 'K@0,next@0' && sb.updating, seen());
+      sb.finish();
+      const later = ask(() => sb.appendBuffer('later'));
+      t('full: ...and the next ones go straight in, each once', later === null && inside.join() === 'K@0,next@0,later@0' && sb.tries === 5,
+        `${later} ${seen()}`);
+    }
+
+    // The player asks for nothing: the rounds try, also at a place where they trim nothing.
+    {
+      const { g, v, sb, inside, ask, seen } = await setup({ held: ['K', 'L'] });
+      v.currentTime = 12;
+      g.round();
+      g.round();
+      t('full: each round tries the piece once more', inside.length === 0 && sb.tries === 3 && sb.removed.length === 1, seen());
+      sb.full = false;
+      g.round();
+      t('full: ...and it goes in as soon as there is room', inside.join() === 'K@0' && sb.tries === 4, seen());
+      const during = ask(() => sb.appendBuffer('M'));
+      t('full: what the player appends while it goes in waits for it', during === null && inside.join() === 'K@0', `${during} ${seen()}`);
+      sb.finish();
+      const duringL = ask(() => sb.appendBuffer('N'));
+      t('full: ...and so while the next one held back goes in', duringL === null && inside.join() === 'K@0,L@0', `${duringL} ${seen()}`);
+      sb.finish();
+      const duringM = ask(() => sb.appendBuffer('O'));
+      sb.finish();
+      const duringN = ask(() => sb.appendBuffer('P'));
+      sb.finish();
+      sb.finish();
+      t('full: ...to the last of them, in the order they were asked', duringM === null && duringN === null &&
+        inside.join() === 'K@0,L@0,M@0,N@0,O@0,P@0', `${duringM} ${duringN} ${seen()}`);
+      sb.finish();
+      t('full: ...then the player\'s own is its own again', ask(() => { sb.appendBuffer('Q'); sb.appendBuffer('R'); }).name === 'InvalidStateError' &&
+        inside.length === 7, seen());
+      sb.finish();
+      t('full: the stats count the refused piece once', globalThis.__foxtendedBufferStats().buffers[0].refusals === 1,
+        String(globalThis.__foxtendedBufferStats().buffers[0].refusals));
+      v.currentTime = 110;
+      sb._buf = [[0, 120]];
+      g.round();
+      t('full: later rounds trim again', sb.removed.length === 2 && sb.removed[1].join() === '0,80' && sb.tries === 10, `${JSON.stringify(sb.removed)} ${seen()}`);
+    }
+
+    // Making room is what a remove does: it must not wait for the piece that waits for room.
+    {
+      const { sb, inside, ask, seen } = await setup();
+      const threw = ask(() => sb.remove(70, 90));
+      t('full: the player\'s remove goes before the piece that waits', threw === null && sb.removed.length === 2 &&
+        sb.removed[1].join() === '70,90' && sb.updating, `${threw} ${JSON.stringify(sb.removed)}`);
+      const busy = ask(() => sb.appendBuffer('early'));
+      t('full: ...an append meanwhile is refused, and tries nothing', busy !== null && busy.name === 'QuotaExceededError' && sb.tries === 1,
+        `${busy} ${seen()}`);
+      sb.full = false;
+      sb.finish();
+      t('full: ...and the piece goes in as the remove ends', inside.join() === 'K@0' && sb.updating, seen());
+    }
+
+    // The same for a remove asked before the piece was refused, behind it in the queue.
+    {
+      // The first of them the browser takes no better than without a trim: it holds up nothing.
+      const { sb, inside, ask, seen } = await setup({ held: ['K', (b) => b.remove(80, 80), (b) => b.remove(70, 90), 'L', (b) => b.remove(90, 100)] });
+      t('full: a remove asked during the trim, behind the piece, goes first', sb.tries === 1 && sb.removed.length === 2 &&
+        sb.removed[1].join() === '70,90' && sb.updating, `${JSON.stringify(sb.removed)} ${seen()}`);
+      sb.finish();
+      t('full: ...at its end the piece is tried again, then the next remove goes', sb.tries === 2 && inside.length === 0 && sb.removed.length === 3 &&
+        sb.removed[2].join() === '90,100' && sb.updating, `${JSON.stringify(sb.removed)} ${seen()}`);
+      sb.finish();
+      const told = ask(() => sb.appendBuffer('M'));
+      t('full: ...with no remove left it waits as ever', sb.tries === 4 && !sb.updating && told !== null && told.name === 'QuotaExceededError', `${told} ${seen()}`);
+      sb.full = false;
+      sb.appendBuffer('M');
+      sb.finish();
+      sb.finish();
+      t('full: ...and what was asked behind it goes in after it', inside.join() === 'K@0,L@0,M@0' && sb.removed.length === 3, seen());
+    }
+
+    // A seek or a new start: the player ends what it was sending, and its
+    // next piece begins a segment. The old one may be half of another.
+    {
+      const { g, sb, inside, ask, seen, protoAbort } = await setup({ held: ['K', 'L', 'M'] });
+      const told = [];
+      sb.timestampOffset = 5;
+      t('full: a write waits behind the piece, and reads back as written', sb.timestampOffset === 5 && !sb._timestampOffset, String(sb._timestampOffset));
+      sb.abort();
+      t('full: abort() drops the piece and those behind it, and lets the write in', sb.aborts > 0 && sb.tries === 1 && sb._timestampOffset === 5 && sb.timestampOffset === 5,
+        `${sb.aborts} ${sb._timestampOffset}`);
+      t('full: ...and is the browser\'s own again', sb.abort === protoAbort);
+      sb.full = false;
+      told.push(ask(() => sb.appendBuffer('fresh')));
+      sb.finish();
+      g.round();
+      t('full: ...the old pieces never go in', told[0] === null && inside.join() === 'fresh@5' && sb.tries === 2, `${told} ${seen()}`);
+      const before = sb.aborts;
+      sb.abort();
+      t('full: a later abort() goes straight through', sb.aborts === before + 1);
+    }
+    {
+      // The remove the player made room with is still running.
+      const { sb, inside, ask, seen } = await setup();
+      sb.remove(70, 90);
+      const threw = ask(() => sb.abort());
+      sb.full = false;
+      sb.announce();
+      sb.appendBuffer('fresh');
+      sb.finish();
+      t('full: abort() while the player\'s own remove runs drops the piece too', threw === null && sb.tries === 2 && inside.join() === 'fresh@0' && !sb.updating, `${threw} ${seen()}`);
+    }
+    {
+      const { ms, sb, inside, ask, seen, protoAbort } = await setup();
+      sb.remove(70, 90);
+      ms.readyState = 'closed';
+      const threw = ask(() => sb.abort());
+      ms.readyState = 'open';
+      sb.full = false;
+      sb.finish();
+      t('full: an abort() the browser refuses leaves the piece waiting', threw !== null && threw.name === 'InvalidStateError' &&
+        !sb.aborts && inside.join() === 'K@0', `${threw} ${seen()}`);
+      t('full: ...and once the piece is in, abort() is the browser\'s own again', sb.abort === protoAbort);
+    }
+
+    // What was asked after the piece stays behind it.
+    {
+      const { ms, sb, inside, seen, ended } = await setup();
+      sb.timestampOffset = 40;
+      ms.endOfStream();
+      t('full: the end of the stream waits for the piece too', ended() === 0, String(ended()));
+      sb.full = false;
+      sb.appendBuffer('next');
+      sb.finish();
+      sb.finish();
+      t('full: an offset written after the piece is not in for it, only for the next one', inside.join() === 'K@0,next@40', seen());
+      t('full: ...then the stream ends', ended() === 1, String(ended()));
+    }
+
+    // The player may use its memory again once appendBuffer() returned.
+    for (const [name, make] of [
+      ['an ArrayBuffer', (b) => b],
+      ['a part of a larger buffer', (b) => new Uint8Array(b, 1, 2)],
+      ['a DataView', (b) => new DataView(b, 1, 2)]
+    ]) {
+      const memory = new Uint8Array([9, 1, 2, 9]).buffer;
+      const { sb, inside, seen } = await setup({ held: [make(memory)] });
+      new Uint8Array(memory).fill(0);
+      sb.full = false;
+      sb.appendBuffer('next');
+      t(`full: the piece waits with its own bytes (${name})`, inside.join() === (name === 'an ArrayBuffer' ? '9.1.2.9@0' : '1.2@0'), seen());
+    }
+
+    // Those behind it wait as long. One that is refused itself later is counted then.
+    {
+      const first = new Uint8Array([1, 1]);
+      const second = new Uint8Array([2, 2]);
+      const { g, sb, inside, seen } = await setup({ held: [first, second] });
+      first.fill(0);
+      second.fill(0);
+      g.round();
+      const copy = sb.given;
+      g.round();
+      t('full: a piece that waits is copied once, not at every try', sb.tries === 3 && copy !== first && sb.given === copy, seen());
+      sb.full = false;
+      g.round();
+      sb.full = true;
+      sb.finish();
+      const { refusals } = globalThis.__foxtendedBufferStats().buffers[0];
+      sb.full = false;
+      g.round();
+      t('full: the pieces behind it wait with their own bytes too', inside.join() === '1.1@0,2.2@0', seen());
+      t('full: the stats count each refused piece once', refusals === 2, String(refusals));
+    }
+
+    // Any other error would come again: the player hears that one by itself.
+    {
+      const g = installGlobals();
+      const { initBufferLimit } = await loadLimit();
+      const { appendBuffer } = g.SourceBuffer.prototype;
+      let tries = 0;
+      g.SourceBuffer.prototype.appendBuffer = function (data) {
+        if (!this.updating) tries++;
+        if (data === 'bad') throw Object.assign(new Error('gone'), { name: 'InvalidStateError' });
+        return appendBuffer.call(this, data);
+      };
+      initBufferLimit();
+      const ms = new globalThis.MediaSource();
+      g.video(100, URL.createObjectURL(ms));
+      const sb = ms.addSourceBuffer('video/mp4');
+      g.round();
+      sb.appendBuffer('bad');
+      sb.finish();
+      sb._buf = [[70, 120]];
+      g.round();
+      let threw = null;
+      try { sb.appendBuffer('good'); } catch (e) { threw = e.name; }
+      t('full: a held-back append refused for another reason is not kept', tries === 2 && threw === null && sb.appended.join() === 'good',
+        `${tries} ${threw} ${sb.appended.join()}`);
+    }
+
+    // With no trim running the error goes to the player at once, as ever, and nothing is kept.
+    {
+      const { sb, inside, ask, seen } = await setup({ held: [] });
+      const threw = ask(() => sb.appendBuffer('direct'));
+      sb.full = false;
+      const next = ask(() => sb.appendBuffer('direct'));
+      t('full: an append of the player\'s own that is refused is the player\'s to send again', threw !== null && threw === sb.lastError &&
+        next === null && inside.join() === 'direct@0' && sb.tries === 2, `${threw} ${next} ${seen()}`);
+    }
+  }
+
   // ---- A stand-in SourceBuffer added first leaves the real ones guarded ----
   {
     const g = installGlobals();
@@ -877,6 +1374,23 @@ run(async () => {
     g.round();
     t('speed hook: after the seek the trim is in element time again', sb.removed.length === 4 && sb.removed[3].join() === '0,80',
       JSON.stringify(sb.removed));
+    // The buffer is full as a held-back piece goes in: the player is told through
+    // the hook as well, and the hook (its onError throws here) keeps the speed.
+    sb.finish();
+    const native = g.SourceBuffer.prototype;
+    t('speed hook, full: nothing runs before it', !sb.updating && sb.appended.length === 1);
+    sb._buf = [[0, 120]];
+    sb.appended.push = () => { throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); };
+    g.round();
+    sb.appendBuffer(media);
+    sb._buf = [[80, 120]];
+    sb.finish();
+    let told = null;
+    try { sb.appendBuffer(media); } catch (e) { told = e.name; }
+    delete sb.appended.push;
+    sb.appendBuffer(media);
+    t('speed hook, full: the player is told at its next append, and the piece goes in later', told === 'QuotaExceededError' &&
+      sb.appended.length === 3 && native.abort === sb.abort, `${told} ${sb.appended.length}`);
     hook.uninstall();
 
     // A SourceBuffer without one of the properties the hook converts: left

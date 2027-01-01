@@ -95,6 +95,16 @@ run(async () => {
   t(n('the clock off: its rows wait for it'), clock.every((key) => /Turn on the clock first/.test(setting(win, key).text)));
   setting(win, 'clockMode').pick('Time');
   t(n('the clock on: they can be changed'), clock.every((key) => !setting(win, key).dead));
+  // 12 or 24 hours is for the clock and for the time a video ends.
+  for (const [mode, left, waits] of [['Time', 'Off', false], ['Off', 'Off', true], ['Off', 'Time left', true], ['Off', 'Ends at', false], ['Off', 'Both', false]]) {
+    setting(win, 'clockMode').pick(mode);
+    setting(win, 'timeRemainingMode').pick(left);
+    const hours = setting(win, 'clockHours');
+    t(n(`Clock ${mode}, Time left ${left}: 12 or 24 hours ${waits ? 'waits for one of them' : 'can be changed'}`),
+      hours.dead === waits && /^Turn on the clock first, or Ends at under Player\./.test(hours.text) === waits, hours.text);
+  }
+  setting(win, 'timeRemainingMode').pick('Off');
+  setting(win, 'clockMode').pick('Time');
   const previews = setting(win, 'fixBlackPreviews');
   t(n('OLED care on: Fix black previews is on, and says why it stays so'), previews.checked && previews.dead && /Always on with OLED care/.test(previews.text), previews.text);
 

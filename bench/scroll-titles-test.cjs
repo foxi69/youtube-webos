@@ -5,7 +5,8 @@
  * title) and the older tiles (clamp on its parent); a title that is not cut;
  * that the box gets back what it had when the focus moves or the switch goes
  * off; a title with the legacy emoji fix's images, which keeps its live text;
- * and a title whose text changes while it scrolls, which starts again.
+ * a title whose text changes while it scrolls, which starts again; and that
+ * nothing is read of the page before the 2 s are over.
  *
  * Usage: node bench/scroll-titles-test.cjs <bundle> [legacy|modern]
  */
@@ -32,6 +33,11 @@ const TILES =
   '<yt-core-attributed-string class="clamp" data-full="144">A cosy title <emoji-render class="twemoji-injected">' +
   '<img class="emoji" alt="x"><span class="twemoji-hidden-text">x</span></emoji-render> over three lines</yt-core-attributed-string>' +
   '</yt-lockup-metadata-view-model></yt-lockup-view-model>' +
+  // A title YouTube does not cut, and a tile without one.
+  '<yt-lockup-view-model id="whole" tabindex="0"><yt-lockup-metadata-view-model>' +
+  '<yt-core-attributed-string data-full="240">A long title with room for all of it</yt-core-attributed-string>' +
+  '</yt-lockup-metadata-view-model></yt-lockup-view-model>' +
+  '<ytlr-tile-renderer id="untitled" tabindex="0"></ytlr-tile-renderer>' +
   '<button id="other">Not a tile</button>';
 
 function boot(cfg, preFocus) {
@@ -49,11 +55,13 @@ function boot(cfg, preFocus) {
     },
     fetch: () => Promise.reject(new Error('offline'))
   });
-  for (const el of win.document.querySelectorAll('[data-full]')) {
-    Object.defineProperty(el, 'clientHeight', { get: () => 96 });
-    Object.defineProperty(el, 'scrollHeight', { get: () => (el.classList.contains(CLASS) ? +el.dataset.full : 96) });
-  }
+  win.document.querySelectorAll('[data-full]').forEach(laidOut);
   return { win, errors };
+}
+
+function laidOut(el) {
+  Object.defineProperty(el, 'clientHeight', { get: () => 96 });
+  Object.defineProperty(el, 'scrollHeight', { get: () => (el.classList.contains(CLASS) ? +el.dataset.full : 96) });
 }
 
 const box = (win, id) => win.document.querySelector('#' + id + ' [data-full]');
@@ -195,6 +203,51 @@ run(async () => {
       was === 'A long title over five lines' && paused && long.getAttribute('data-foxtended-title') === 'A new title from DeArrow',
       was + ' | ' + paused + ' | ' + long.getAttribute('data-foxtended-title'));
     t('emoji and change: no page errors', errors.length === 0, errors.join(' | '));
+  }
+  {
+    // YouTube is still at work at a key press: the title is looked at once the focus has rested.
+    const { win, errors } = boot({ scrollLongTitles: true });
+    const doc = win.document;
+    const styled = [];
+    const real = win.getComputedStyle;
+    win.getComputedStyle = function (el) { styled.push(el.localName); return real.apply(win, arguments); };
+    doc.getElementById('long').focus();
+    await wait(500);
+    doc.getElementById('old').focus();
+    const atKeys = styled.join();
+    await wait(2300);
+    t('a key press reads no style; after 2 s the title\'s is read, then the box\'s around it',
+      atKeys === '' && styled.join() === 'yt-formatted-string,div' && box(win, 'old').classList.contains(CLASS), `${atKeys} | ${styled.join()}`);
+    const clamp = (id) => real.call(win, box(win, id)).webkitLineClamp;
+    t('...YouTube\'s cut to two lines is off that box, and only there', clamp('old') === 'none' && clamp('short') === '2', `${clamp('old')} ${clamp('short')}`);
+
+    // YouTube draws the tile's title again within the 2 s.
+    doc.getElementById('long').focus();
+    await wait(1000);
+    const first = box(win, 'long');
+    const drawn = first.cloneNode(true);
+    drawn.textContent = 'The title drawn again';
+    laidOut(drawn);
+    first.parentNode.replaceChild(drawn, first);
+    await wait(1300);
+    t('a title drawn again before the 2 s are over: the new one scrolls',
+      drawn.getAttribute('data-foxtended-title') === 'The title drawn again' && moves(win, 'after', 'transform') === 'translateY(-144px), transform 6s linear' &&
+      !first.classList.contains(CLASS), `${drawn.outerHTML} ${first.className}`);
+
+    // Nothing to scroll: a title YouTube does not cut, a tile without one, no tile, a tile gone from the page meanwhile.
+    const touched = [];
+    for (const id of ['whole', 'untitled', 'other', 'emoji']) {
+      doc.getElementById(id).focus();
+      if (id === 'emoji') doc.getElementById(id).remove();
+      await wait(2300);
+      if (doc.querySelector('.' + CLASS) || moves(win, 'after', 'transform') !== 'nothing') touched.push(id);
+    }
+    doc.getElementById('short').focus();
+    box(win, 'short').dataset.full = '144';
+    await wait(2300);
+    t('a title not cut, a tile without one, no tile, a tile gone meanwhile: nothing scrolls; the next cut title does',
+      touched.join() === '' && box(win, 'short').classList.contains(CLASS), `${touched.join()} ${box(win, 'short').className}`);
+    t('looked at after the rest: no page errors', errors.length === 0, errors.join(' | '));
   }
   {
     // A tile already focused when the app's code loads.

@@ -2,7 +2,8 @@
  * The first home screen that YouTube drew before the userScript came (another
  * account chosen: the page loads from the cache) is asked for once more, so
  * that it goes through the filters (early-browse.js). One still on its way is
- * filtered in place (adblock-test.cjs) and not asked for again.
+ * filtered in place (adblock-test.cjs) and not asked for again; no text is made
+ * of it for the checks that look at one, and it comes out as if there were.
  *
  * Usage: node bench/early-browse-test.cjs [bundle] [legacy|modern]
  */
@@ -42,6 +43,40 @@ async function reloads({ listed = [BROWSE], pending = false, pages = ['BROWSE'] 
   return counts.join();
 }
 
+const video = (id) => ({ tileRenderer: { style: 'TILE_STYLE_YTLR_DEFAULT', contentId: id, onSelectCommand: { watchEndpoint: { videoId: id } } } });
+const row = (items, header) => ({ shelfRenderer: { headerRenderer: header, content: { horizontalListRenderer: { items } } } });
+const named = { serviceTrackingParams: [{ service: 'GFEEDBACK', params: [{ key: 'browse_id', value: 'FEwhat_to_watch' }] }], pad: 'z'.repeat(5000) };
+const home = (...rows) => ({ responseContext: named, contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents: rows } } } } } } });
+const ids = (items) => items.map((x) => (x.tileRenderer ? x.tileRenderer.contentId : Object.keys(x)[0])).join();
+
+/** A Home on its way: what is left of it, how often it was made into text, and the hook for what comes after it. */
+async function inPlace(response, config) {
+  let texts = 0;
+  let NS;
+  let early;
+  const { win } = bootPage({
+    bodyClass: pageClass('BROWSE'),
+    url: 'https://www.youtube.com/tv#/',
+    userAgent: UA.webos23,
+    ignoreNavigation: true,
+    config: Object.assign({ enableAutoLogin: false, enableSponsorBlock: false, thumbnailQuality: 'off' }, config),
+    fetch: () => Promise.reject(new Error('offline')),
+    setup: (w) => {
+      NS = w.JSON.stringify;
+      w.JSON.stringify = function (value) {
+        if (value && value.responseContext) texts++;
+        return NS.apply(this, arguments);
+      };
+      early = w.JSON.parse(NS(response));
+      w.pendingEarlyBrowse = w.Promise.resolve({ response: early });
+    }
+  });
+  await wait(300);
+  const more = (...list) => ids(win.JSON.parse(NS({ responseContext: named, continuationContents: { horizontalListContinuation: { items: list.map(video) } } }))
+    .continuationContents.horizontalListContinuation.items);
+  return { early, texts, more };
+}
+
 run(async () => {
   t('Home drawn before the script: asked for again, once', await reloads({ pages: ['BROWSE', 'WATCH', 'BROWSE'] }) === '1,1,1');
   t('...not drawn yet: asked for again when it is, once', await reloads({ pages: ['', 'BROWSE', 'BROWSE focused'] }) === '0,1,1');
@@ -49,4 +84,27 @@ run(async () => {
     await reloads({ pages: ['WATCH', 'WATCH focused', 'BROWSE'] }) === '0,0,0');
   t('Home still on its way: filtered in place, not asked for again', await reloads({ pending: true }) === '0');
   t('Home not asked for yet: the hook sees it, nothing is sent', await reloads({ listed: ['https://www.youtube.com/youtubei/v1/guide'] }) === '0');
+
+  const listOf = (r) => r.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content.sectionListRenderer.contents;
+  const first = () => home(row([{ adSlotRenderer: {} }, video('aaaaaaaaaaa'), video('bbbbbbbbbbb')]));
+  let got = await inPlace(first(), {});
+  t('Home on its way: filtered, and not made into text for it', ids(listOf(got.early)[0].shelfRenderer.content.horizontalListRenderer.items) === 'aaaaaaaaaaa,bbbbbbbbbbb' &&
+    got.texts === 0, `${got.texts} times; ${JSON.stringify(listOf(got.early))}`);
+  t('...the repeats kept while they are not hidden', got.more('bbbbbbbbbbb', 'ccccccccccc') === 'bbbbbbbbbbb,ccccccccccc');
+  // Hide Repeated Videos must know whether there are chips over a row: the list of the one chosen is another.
+  got = await inPlace(first(), { hideDuplicateVideos: true });
+  let more = got.more('bbbbbbbbbbb', 'ccccccccccc');
+  t('Repeated videos hidden: made into text once, and a later part leaves out what Home showed', got.texts === 1 && more === 'ccccccccccc', `${got.texts} times, ${more}`);
+  got = await inPlace(home(row([video('aaaaaaaaaaa'), video('bbbbbbbbbbb')], { chipCloudRenderer: { chips: [] } })), { hideDuplicateVideos: true });
+  more = got.more('bbbbbbbbbbb', 'ccccccccccc');
+  t('...with chips over the row, it is whole', more === 'bbbbbbbbbbb,ccccccccccc', more);
+  // Carry the preview on, alone: none of the other preview settings wants the walk.
+  const preview = video('aaaaaaaaaaa');
+  preview.tileRenderer.onFocusCommand = { startInlinePlaybackCommand: { blockAdoption: true } };
+  got = await inPlace(home(row([preview])), { continuePreviews: true, previewsOpenVideo: true, playlistPreviews: true, keepFocusedRowSize: false, forceQuality: 'off' });
+  const command = JSON.stringify(listOf(got.early)[0].shelfRenderer.content.horizontalListRenderer.items[0].tileRenderer.onFocusCommand);
+  t('its previews carry on when opened, as the later ones', command === '{"startInlinePlaybackCommand":{"blockAdoption":false}}', command);
+  // A Home of a shape not known here goes through the search for lists.
+  got = await inPlace({ responseContext: named, newHome: { inner: { gridRenderer: { items: [{ adSlotRenderer: {} }, video('aaaaaaaaaaa')] } } } }, {});
+  t('a Home of no known shape: its ads go too', ids(got.early.newHome.inner.gridRenderer.items) === 'aaaaaaaaaaa', JSON.stringify(got.early.newHome));
 });

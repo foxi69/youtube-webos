@@ -7,10 +7,11 @@
 import { configRead } from '../config.js';
 import { emojiText } from '../adblock.js';
 import { textOf } from '../feed-filters.js';
+import { openVideoId } from '../utils.js';
 import { VIDEO_ID_RE, BADGE_MARK, SELECTORS } from './constants.js';
 import logoUrl from './dearrow-logo.png';
 import './dearrow.css';
-import { videos, forgotten, showsCrowdsourced } from './state.js';
+import { videos, knownVideo, showsCrowdsourced } from './state.js';
 import { thumbOwner } from './thumbs.js';
 import { currentOriginalThumb } from './tiles.js';
 
@@ -76,12 +77,7 @@ function tileVideo(tile, thumbEl) {
   const shown = BACKGROUND_URL_RE.exec(background);
   const owner = shown && thumbOwner(shown[1]);
   const match = owner ? null : VIDEO_ID_RE.exec(background);
-  const id = owner || (match && match[1]);
-  if (forgotten.has(id)) {
-    if (!videos.has(id)) videos.set(id, forgotten.get(id));
-    forgotten.delete(id);
-  }
-  return videos.get(id);
+  return knownVideo(owner || (match && match[1]));
 }
 
 /** One tile's thumbnail: DeArrow's on top (`want`), or YouTube's back when DeArrow put one there. */
@@ -122,6 +118,8 @@ function sweepTitle(titleEl, video, want) {
 function sweepBadges(tile, hide) {
   const meta = tile.querySelector(SELECTORS.TILE_METADATA);
   if (!meta) return;
+  // Most tiles have none: one look at the text saves the walk over its elements.
+  if (meta.textContent.indexOf(BADGE_MARK) === -1) return;
   const elements = meta.getElementsByTagName('*');
   for (let i = 0; i < elements.length; i++) {
     const el = elements[i];
@@ -156,7 +154,8 @@ function onScreen(tile) {
  * Returns, in screen order, the videos with a tile on screen (`onScreen`: to
  * look up first) and those of the other rendered tiles that were decided under
  * old settings (`stale`: to decide again in the background); and every video
- * with a rendered tile (`rendered`).
+ * with a rendered tile (`rendered`). The video open counts as on screen, tile
+ * or not: its title stands over the player (tiles.js).
  */
 export function sweepTiles(restoreAll) {
   const found = { onScreen: [], stale: [], rendered: [] };
@@ -167,6 +166,11 @@ export function sweepTiles(restoreAll) {
   // write lays the page out again, which per tile is a layout per tile.
   const thumbEls = [];
   const tileVideos = [];
+  const open = videos.get(openVideoId());
+  if (open) {
+    found.rendered.push(open);
+    if (!restoreAll) found.onScreen.push(open.id);
+  }
   for (let i = 0; i < tiles.length; i++) {
     const thumbEl = tiles[i].querySelector(SELECTORS.THUMBNAIL);
     const video = tileVideo(tiles[i], thumbEl);

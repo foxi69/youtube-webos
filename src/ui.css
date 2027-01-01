@@ -358,7 +358,7 @@
   border-bottom-color: rgba(255, 78, 69, 0.3);
 }
 
-/* Show Chapters: the chapter list over the player (ui.js openChapterList). */
+/* Show chapters and Show the queue: the list over the page (ui.js showList). */
 .foxtended-chapter-list {
   position: fixed;
   top: 12vh;
@@ -397,6 +397,10 @@
   flex: none;
   width: 9vh;
   opacity: 0.75;
+}
+
+.foxtended-queue-list .foxtended-chapter-time {
+  width: 3.7vh;
 }
 
 .foxtended-chapter-name {

@@ -72,6 +72,13 @@ export const clockModes = {
   fulldaydatetime: 'Full day, date, time'
 };
 
+/** The hours of the clock, and of the time a video ends. */
+export const clockHourModes = {
+  tv: 'As the TV',
+  '12h': '12 hours',
+  '24h': '24 hours'
+};
+
 /** The clock's box: the see-through dark grey, or the old faint one. */
 export const clockBackgroundModes = {
   glass: 'Glass',
@@ -142,6 +149,7 @@ export const shortcutActions = {
   audio_only: 'Sound only',
   video_zoom: 'Zoom',
   repeat_video: 'Repeat the video',
+  stop_after_video: 'Stop after this video',
   sb_manual_skip: 'Skip or go to highlight',
   sb_whitelist_channel: 'Never skip on this channel',
   jump_to_live: 'Jump to live',
@@ -157,10 +165,22 @@ export const shortcutActions = {
   speed_1_75: 'Speed 1.75x',
   speed_2: 'Speed 2x',
   like_video: 'Like',
+  queue_add: 'Add to the queue',
+  queue_list: 'Show the queue',
   queue_next: 'Next in queue',
   queue_clear: 'Clear the queue',
-  long_press_menu: 'Long-press menu'
+  long_press_menu: 'Long-press menu',
+  open_subscriptions: 'Open Subscriptions',
+  open_history: 'Open History',
+  open_watch_later: 'Open Watch later',
+  continue_video: 'Continue the last video'
 };
+
+/** Buttons only some remotes have, by their key codes. Not every TV passes them on to apps. */
+export const otherKeys = { 33: 'P+', 34: 'P-', 413: 'Stop', 457: 'Info', 1056: 'List', 458: 'Guide' };
+
+/** What a colour key can do outside a video. ui.js adds None and the actions that work there. */
+export const outsideActions = { same: 'Same as in a video' };
 
 export const sbModes = {
   auto_skip: 'Skip',
@@ -472,6 +492,8 @@ const configOptions = new Map([
   ['sbMode_highlight', { default: 'seek_bar', desc: 'Highlight' }],
   ['hideEndcards', { default: false, desc: 'End cards' }],
   ['hidePromoButtons', { default: false, desc: 'Ask, Thanks, Shopping' }],
+  // The chat taken out of a live stream's page, so that YouTube never loads it (adblock.js).
+  ['hideLiveChat', { default: false, desc: 'Live chat' }],
   // ui.js: the comments panel at the end of a watched video, autoplay off only.
   ['openCommentsAtEnd', { default: false, desc: 'Comments at the end' }],
   // The player responses say whether subtitles start on; this says off.
@@ -508,6 +530,7 @@ const configOptions = new Map([
   ['autoSelectAccount', { default: true, desc: 'Sign in by itself' }],
   ['logoStyle', { default: 'default', desc: 'YouTube logo' }],
   ['clockMode', { default: 'off', desc: 'Clock' }],
+  ['clockHours', { default: 'tv', desc: '12 or 24 hours' }],
   ['clockDuringPlayback', { default: false, desc: 'Also during a video' }],
   ['clockHiddenInMenus', { default: false, desc: 'Not in the menus' }],
   // How long videos have played since the app started, after the time (watch-time.js).
@@ -605,6 +628,10 @@ for (let i = 0; i < 10; i++) {
   configOptions.set(`shortcut_key_${i}`, { default: i === 5 ? 'chapter_skip' : 'none', desc: String(i) });
 }
 
+Object.keys(otherKeys).forEach((code) => {
+  configOptions.set(`shortcut_key_${code}`, { default: 'none', desc: otherKeys[code] });
+});
+
 // Register shortcut keys Red, Green, Yellow, Blue. Yellow defaults to 'none' so
 // YouTube's own binding for it (search) keeps working until it is claimed.
 ['red', 'green', 'yellow', 'blue'].forEach(color => {
@@ -612,7 +639,10 @@ for (let i = 0; i < 10; i++) {
   if (color === 'red') def = 'oled_toggle';
   if (color === 'green') def = 'config_menu';
   if (color === 'blue') def = 'sb_manual_skip';
-  configOptions.set(`shortcut_key_${color}`, { default: def, desc: color.charAt(0).toUpperCase() + color.slice(1) });
+  const name = color.charAt(0).toUpperCase() + color.slice(1);
+  configOptions.set(`shortcut_key_${color}`, { default: def, desc: name });
+  configOptions.set(`shortcut_outside_${color}`, { default: 'same', desc: `${name}, outside a video` });
+  configOptions.set(`shortcut_hold_${color}`, { default: 'none', desc: `${name}, held` });
 });
 
 for (const [key, value] of Object.entries(segmentTypes)) {
@@ -710,7 +740,8 @@ function hashString(str) {
 // field names (never the values), for the settings panel to show.
 let unknownIdentityFields = [];
 
-function readAccountProfile() {
+/** The account in use: a short name that does not carry its id, 'guest', or null when it cannot be told. */
+export function readAccountProfile() {
   let data;
   try { data = (loadStored(IDENTITY_KEY) || {}).data; } catch { data = null; }
   unknownIdentityFields = [];

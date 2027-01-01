@@ -3,7 +3,8 @@
  * the Clock in UI setting, kept to the minute without a keypress, caught up
  * when the TV comes back from the background, OLED-Care's black style, and
  * when it hides over a playing video and shows again (focus, the player's
- * state, Keep the Clock On During Playback).
+ * state, Keep the Clock On During Playback). And 12 or 24 hours, for the time
+ * a video ends too (src/time-remaining.js).
  *
  *   node bench/clock-test.cjs <bundle> [legacy|modern]
  *
@@ -13,6 +14,9 @@
  * text is compared with what Intl gives for that time.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, wait: sleep, stepTime, until: waitFor, setting } = require('./harness.cjs');
+
+// Not UTC, where a time zone's offset taken the wrong way round shows nothing.
+process.env.TZ = 'Asia/Kolkata';
 
 // `modern`: the bundle, in a Chrome 87 environment
 // with a webOS 23 user agent, instead of a Chrome 38 one.
@@ -28,6 +32,23 @@ const DATETIME = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeri
 const DAYDATETIME = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' });
 const FULLDAYDATETIME = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' });
 
+/**
+ * Intl.DateTimeFormat as the TVs have it, whatever Node's does. `old` (webOS 3 to 5, Chromium up to 68) does not know hourCycle and has
+ * the right hours for hour12. Newer ones (seen in 87 to 120) count 1 to 24, or 0 to 11, for hour12 where the language has it the other
+ * way: 24:05 in English, and in Hungarian 0:05 in the afternoon for five past noon. `made`: what each one was made with.
+ */
+function tvFormat(Real, old, made) {
+  return function DateTimeFormat(lang, opts) {
+    made.push(JSON.stringify(opts));
+    const { hour12, hourCycle, ...rest } = opts;
+    const has24 = new Real(lang, { hour: 'numeric' }).resolvedOptions().hourCycle === 'h23';
+    const of12 = old || !has24 ? 'h12' : 'h11';
+    const of24 = old || has24 ? 'h23' : 'h24';
+    const cycle = hour12 === undefined ? !old && hourCycle : hour12 ? of12 : of24;
+    return new Real(lang, Object.assign(rest, cycle && { hourCycle: cycle }));
+  };
+}
+
 /** The bundle with the clock settings `cfg`; the page's time starts at `start`. */
 // A time well inside a minute, for the cases that compare the clock's text
 // with the time: with the real time, a minute turning between the drawing
@@ -35,7 +56,7 @@ const FULLDAYDATETIME = new Intl.DateTimeFormat('en-US', { weekday: 'long', mont
 // side by side).
 const MID = new Date(2026, 2, 7, 15, 0, 10);
 
-function boot(cfg, start, hold = false) {
+function boot(cfg, start, hold = false, staleIntl = false, more = () => { }) {
   // The page's time stands still at `start` while the bundle loads (and, with
   // `hold`, until release()), so a slow start (CI, coverage) does not carry it
   // past the minute the test is about.
@@ -58,6 +79,14 @@ function boot(cfg, start, hold = false) {
         static now() { return pageNow(); }
       }
       win.Date = FakeDate;
+      more(win);
+      if (!staleIntl) return;
+      // Its own time zone table is an hour behind the TV; a zone named in the options is right.
+      const RealFormat = win.Intl.DateTimeFormat;
+      win.Intl.DateTimeFormat = function DateTimeFormat(lang, opts) {
+        const real = new RealFormat(lang, opts);
+        return opts && opts.timeZone ? real : { format: (date) => real.format(new RealDate(+date - 60 * MIN)) };
+      };
     }
   });
   const release = () => {
@@ -77,6 +106,20 @@ function boot(cfg, start, hold = false) {
   const cycleClock = () => setting(win, 'clockMode').step();
   const stateChange = (state) => win.dispatchEvent(new win.CustomEvent('yt-player-state-change', { detail: { state } }));
   return { win, doc, errors, clock, release, now, el, text, shown, hidden, toggle, cycleClock, stateChange, stored: () => JSON.parse(win.localStorage.getItem('foxtended-configuration')) };
+}
+
+/** The watch page with a video of `duration` seconds at its start; its time label. */
+function videoOf({ doc }, duration) {
+  const video = doc.createElement('video');
+  Object.defineProperty(video, 'duration', { value: duration, configurable: true });
+  Object.defineProperty(video, 'currentTime', { value: 0, configurable: true });
+  const label = doc.createElement('div');
+  label.setAttribute('idomkey', 'time-label');
+  label.innerHTML = '<span idomkey="duration">10:00</span>';
+  doc.querySelector('ytlr-app').appendChild(video);
+  doc.querySelector('ytlr-app').appendChild(label);
+  doc.body.className = 'WEB_PAGE_TYPE_WATCH';
+  return label;
 }
 
 run(async () => {
@@ -156,6 +199,88 @@ run(async () => {
     t(n('Time again: one clock, with the time'), env.cycleClock() === 'Time' &&
       env.doc.querySelectorAll('.webOs-watch').length === 1 && env.text() === TIME.format(env.now()), env.text());
     t(n('the clock: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+  }
+
+  // ---- A country that has changed its time since the TV's Chromium was made ----
+  // Chromium 38 and 53 (webOS 3-4) format local times by a time zone table of
+  // their own, from 2014 and 2016, while Date asks the TV. Seen in Türkiye,
+  // which has kept its summer time since: an hour behind all winter
+  // (NicholasBly/youtube-webos#241).
+  {
+    const env = boot({ clockMode: 'time', timeRemainingMode: 'end' }, MID, false, true);
+    await sleep(100);
+    const stale = new env.win.Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: 'numeric' }).format(MID);
+    t(n('old time zone table: the clock shows the TV\'s time'), stale === '2:00 PM' && env.text() === '3:00 PM', `${stale} ${env.text()}`);
+    env.cycleClock();
+    t(n('...with the date too'), env.text() === 'Mar 7, 3:00 PM', env.text());
+
+    const label = videoOf(env, 600);
+    await sleep(1500);
+    const end = label.firstChild.getAttribute('data-foxtended-remaining');
+    t(n('...and a video of 10 minutes ends 10 minutes later'), end === 'ends 3:10 PM', String(end));
+    t(n('old time zone table: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+  }
+
+  // ---- 12 or 24 hours ----
+  for (const old of [false, true]) {
+    for (const [lang, own, of12, of24, dated] of [
+      ['en-US', '12:05 AM, 12:05 PM, 2:05 PM', '12:05 AM, 12:05 PM, 2:05 PM', '00:05, 12:05, 14:05', 'Mar 7, 00:05'],
+      ['hu-HU', '0:05, 12:05, 14:05', 'de. 12:05, du. 12:05, du. 2:05', '0:05, 12:05, 14:05', 'm\u00e1rc. 7. 0:05']
+    ]) {
+      const made = [];
+      const tv = (win) => {
+        win.Intl.DateTimeFormat = tvFormat(win.Intl.DateTimeFormat, old, made);
+        if (old) delete win.Intl.Locale;
+        Object.defineProperty(win.navigator, 'language', { get: () => lang, configurable: true });
+      };
+      const where = `${lang}, ${old ? 'an old' : 'a newer'} engine`;
+      for (const [stored, texts] of [['24h', of24], ['12h', of12]]) {
+        const set = boot({ clockMode: 'time', clockHours: stored }, new Date(2026, 2, 7, 0, 5, 10), true, false, tv);
+        await sleep(100);
+        t(n(`${where}, ${stored} from the start: five past midnight`), set.text() === texts.split(', ')[0], set.text());
+      }
+      made.length = 0;
+      const env = boot({ clockMode: 'time', timeRemainingMode: 'end' }, MID, true, false, tv);
+      await sleep(100);
+      const label = videoOf(env, 600);
+      const end = () => label.firstChild.getAttribute('data-foxtended-remaining');
+      const goTo = (hour) => {
+        env.clock.held = new Date(2026, 2, 7, hour, 5, 10).getTime();
+        env.doc.dispatchEvent(new env.win.Event('visibilitychange'));
+      };
+      const day = () => [0, 12, 14].map((hour) => { goTo(hour); return env.text(); }).join(', ');
+      t(n(`${where}: the hours as the language has them`), day() === own && JSON.parse(made[0]).hour12 === undefined && JSON.parse(made[0]).hourCycle === undefined, `${day()} ${made[0]}`);
+      goTo(0);
+      await sleep(1100);
+      const hours = setting(env.win, 'clockHours');
+      t(n('...As the TV by default'), hours.value === 'As the TV', hours.value);
+      hours.pick('24 hours');
+      t(n('...24 hours: the clock at once'), env.text() === of24.split(', ')[0], env.text());
+      t(n('...and the time the video ends'), end() === 'ends ' + of24.split(', ')[0].replace('05', '15'), String(end()));
+      t(n('...through the day'), day() === of24, day());
+      hours.pick('12 hours');
+      t(n('...12 hours'), day() === of12, day());
+      goTo(14);
+      hours.pick('As the TV');
+      t(n('...as the TV again'), env.text() === own.split(', ')[2] && day() === own, day());
+      t(n('...one formatter for each'), made.length === 3, made.join(' '));
+      for (const text of ['24 hours', '12 hours', 'As the TV', '24 hours']) hours.pick(text);
+      t(n('...none is made a second time'), made.length === 3, made.join(' '));
+      goTo(0);
+      env.cycleClock();
+      t(n('...24 hours with the date'), env.text() === dated, env.text());
+      t(n('...stored'), await waitFor(() => env.stored().clockHours === '24h', 1000), env.stored().clockHours);
+      t(n('...no page errors'), env.errors.length === 0, env.errors.join(' | '));
+    }
+  }
+  {
+    const env = boot({ clockMode: 'time' }, MID);
+    await sleep(100);
+    const label = videoOf(env, 600);
+    await sleep(1100);
+    setting(env.win, 'clockHours').pick('24 hours');
+    t(n('24 hours with Time left off: nothing beside the video\'s length'), env.text() === '15:00' && !label.firstChild.hasAttribute('data-foxtended-remaining'),
+      `${env.text()} ${label.firstChild.getAttribute('data-foxtended-remaining')}`);
   }
 
   // ---- OLED-Care Mode ----

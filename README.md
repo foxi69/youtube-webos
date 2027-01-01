@@ -50,7 +50,7 @@
   <tr>
     <td valign="top">
       <h3>🌍 Your subtitle language</h3>
-      Auto-translated subtitles in about 30 languages, Hungarian included, where the TV app normally offers about 16. Original audio in place of dubbed tracks.
+      Auto-translated subtitles in 47 languages, Hungarian included, where the TV app normally offers about 16. Original audio in place of dubbed tracks.
     </td>
     <td valign="top">
       <h3>🖤 OLED care</h3>
@@ -68,7 +68,7 @@
     </td>
     <td valign="top">
       <h3>📋 A video queue</h3>
-      "Add to queue" in the long-press menu of any video (with <i>More in the long-press menu</i> on): the queued videos play one after another, and a Queue row under the player shows them.
+      "Add to queue" in the long-press menu of any video (with <i>More in the long-press menu</i> on), or a button of the remote: the queued videos play one after another, the player's own next button goes along them, and a Queue row under the player shows them.
     </td>
     <td valign="top">
       <h3>🔔 Updates on the TV</h3>
@@ -165,17 +165,17 @@ in the [settings](#%EF%B8%8F-settings).
 - The best quality, or the best up to a limit, without YouTube's AI-upscaled ones; the video codec of your choice.
 - Speed from 0.25× to 2× with the pitch kept, on webOS 4 and newer, older TVs included; the last speed remembered, and one-press speed keys.
 - Zoom: Fit, or Fill to crop the black bars around a 4:3 video.
-- A video queue from the long-press menu, repeat, a chapter list, jump to live, a sleep timer and a sound-only mode.
+- A video queue from the long-press menu or a button of the remote, repeat, stop after this video, a chapter list, jump to live, a sleep timer and a sound-only mode.
 - Time left and end time, the video's quality under its title, and YouTube's "most replayed" graph above the seek bar.
 - The video beside the comments and menus, not behind them.
 
 **Subtitles and audio**
-- Auto-translated subtitles in about 30 languages, and a choice of subtitles at the start of a video.
+- Auto-translated subtitles in 47 languages, and a choice of subtitles at the start of a video.
 - Colour, outline, background, strength, position and delay of the subtitles.
 - The original sound in place of dubbed tracks.
 
 **Remote control**
-- Any of about 30 actions on the four colour buttons and 0-9.
+- Any of about 40 actions on the four colour buttons, 0-9 and, where the TV passes them on, P+, P-, Stop, Info, List and Guide. A colour button can have another one outside a video, and a second one for when it is held down.
 - Magic Remote wheel seeking, a Left/Right seek step, and a 🦊 button for remotes without colour buttons.
 - More entries in a video's long-press menu: Add to queue, Block channel, Not interested, Don't recommend channel.
 - Typing in search with a USB or Bluetooth keyboard, on TVs older than webOS 25 (newer ones do not pass its letters to the app).
@@ -211,37 +211,50 @@ and the [Releases](https://github.com/foxi69/youtube-webos/releases) page.
 
 | Button | Default | Notes |
 |---|---|---|
-| 🟩 Green | Open/close the settings | If no button is set to *Open settings*, Green is forced back to it. The button set to *Open settings* also closes them. |
-| 🟥 Red | Black screen | Blacks out the screen while the sound plays. Notifications stay visible and the clock is hidden. In the settings it sets the chosen row back to its default, unless Red is set to *Open settings*. |
-| 🟨 Yellow | *None* (YouTube's own search) | Can be set to any action, see below. While it is *None*, YouTube's search binding keeps working. |
+| 🟩 Green | Open/close the settings | If no colour button or number key opens the settings with one press, in a video or outside one, Green is forced back to it. The button set to *Open settings* also closes them. |
+| 🟥 Red | Black screen | Blacks out the screen while the sound plays. Any button, or a click of the Magic Remote, brings the picture back and does nothing else. Notifications stay visible and the clock is hidden. In the settings it sets the chosen row back to its default, unless *Red*, *Red, outside a video* or *Red, held* is set to *Open settings*. |
+| 🟨 Yellow | *None* (YouTube's own search) | Can be set to any action, see below. While it is *None*, YouTube's search binding keeps working. On the search results it goes back to the search bar; pressed there, it is YouTube's voice search. |
 | 🟦 Blue | Skip or go to highlight | Just after SponsorBlock has skipped something, it takes the skip back. |
 | 5 | Next chapter | |
 | 0-4, 6-9 | *None* | Can be set to any action. |
-| Back | In the settings: a step back, then closes them | Otherwise YouTube's normal Back. Holding it to close the settings does not also go back a page. |
+| P+, P-, Stop, Info, List, Guide | *None* | Can be set to any action. Not every remote has them, and not every TV passes them on to apps. With *None* they do what they do in YouTube: Stop leaves the video. |
+| Back | In the settings: a step back, then closes them | Otherwise YouTube's normal Back. Holding it to close the settings does not also go back a page. From a page a button opened over a video, one press leads back to the video. |
 | Left / Right | YouTube's own | With *Left and Right jump* set, they seek by that step while the player controls are hidden. |
 | Hold OK on a video | YouTube's menu | With *More in the long-press menu* on, it also offers "Add to queue", "Block channel", "Not interested" and "Don't recommend channel". |
 | Magic Remote wheel | Scrolls | With *Wheel seeks* on, each notch on the focused progress bar seeks 10 s. |
 | Magic Remote pointer | Shows a 🦊 button | Moving the pointer shows a fox button in the top-right corner that opens and closes the settings, for remotes without colour buttons. |
 
-Every colour button and number key can do any of these; pick it under **Remote** in the settings:
+Every colour button and number key, and P+, P-, Stop, Info, List and Guide, can do any of these; pick it under **Remote** in the settings:
 
-- **Playback:** Play or pause, **Next video** (as the player's own Next button), Fast forward, Rewind, Next chapter, Previous chapter (the notice names the chapter),
+- **Playback:** Play or pause, **Next video** (as the player's own Next button; with videos in the queue both play the next one of those), Fast forward, Rewind (the notice adds up the presses and says where you arrive), Next chapter, Previous chapter (the notice names the chapter),
   **Show chapters** (a list of the video's chapters with their start times, the one playing marked: Up/Down
   or the wheel to move, OK or a click to jump to one, Back to close; on a video with none, the ones SponsorBlock's viewers made, with
   *Viewers' chapters* on), **Jump to live** (back to the live edge of a live stream), Speed up, Speed down, Speed back to 1x,
   **Speed 1x or last** (from 1× to the last other speed, 1.5× before any, and back),
   **Speed 1.25x / 1.5x / 1.75x / 2x** (straight to that speed; pressed again at it, back to 1×),
   **Repeat the video** (the video starts again at its end instead of going on to the next one; ends with
-  that video; not on live streams or videos of 1.2 s or less)
+  that video; not on live streams or videos of 1.2 s or less), **Stop after this video** (at its
+  end the video is paused on its last picture instead of going on to the next one, also with a queue; Play goes on from
+  there; ends with that video; on the same videos as *Repeat the video*, and only one of the two is on)
 - **SponsorBlock:** Skip or go to highlight (just after a skip, it takes the skip back), Back to the last skipped part,
   **Never skip on this channel** (the channel playing goes on the list, or off it)
 - **YouTube's menus:** Subtitles, Comments, Description, Save or Watch later, **Like** (the
   thumbs-up under the player; pressed again, the like is taken back)
 - **Screen:** Black screen, **Stats for nerds** (on and off), **Zoom** (Fit or Fill), **Sound only** (hides the picture and keeps the sound; ends
-  when you leave the video), **Sleep timer** (each press steps 15/30/60/90/120 min, then off; pauses the video
-  when it runs out)
-- **App:** Open settings, Reload the page, Next in queue, Clear the queue, **Long-press menu** (the
+  when you leave the video), **Sleep timer** (each press steps 15/30/60/90/120 min, the end of this
+  video unless it repeats, then off; pauses the video when it runs out)
+- **Pages, from anywhere:** Open Subscriptions, Open History, Open Watch later (over a video too: Back then leads to the video, where it was; without
+  an account it is YouTube's page to sign in), **Continue the last video** (the one you left last before its end, from where you left it and with its playlist,
+  also after the app was closed; while a video is open it is the one before. A live stream opens live, and Shorts do not count)
+- **App:** Open settings, Reload the page, **Add to the queue** (the focused video), **Show the queue** (a list of its
+  videos, next first: Up/Down or the wheel to move, OK or a click to play one, Back to close), Next in queue, Clear the queue, **Long-press menu** (the
   menu a held OK opens on the focused video, for phone remotes that cannot hold a key)
+
+A colour button can do one thing in a video and another on every other page: set *Red, outside a video* (and the others) for Home,
+Search and the rest. A Short counts as a video. The list has the actions that work there, and *None*.
+
+A colour button can have a second action for when it is held for 2 seconds (*Red, held* and the others). What one press does
+then waits until you let the button go. Colour buttons without one act as they are pressed.
 
 Holding a key that runs a seek keeps seeking; holding any other bound key runs it once and is not passed on
 to YouTube. A USB or Bluetooth keyboard can type in the search page if the TV passes its
@@ -256,7 +269,7 @@ does, and a drawing shows what you are about to choose.
   nothing until you press OK.
 - **Magic Remote:** what you point at is the chosen one, as with the arrows (a topic's page opens with a click). Click anything, the wheel rolls the list, and the X in the corner closes the settings.
 - 🟥 **Red** sets the chosen row back to its default; a list of channels or words asks for a second press first. The value of a row you have
-  changed is in bold. If Red is set to *Open settings*, it closes them instead: click **Default** at the bottom with the Magic Remote.
+  changed is in bold. If *Red*, *Red, outside a video* or *Red, held* is set to *Open settings*, one press of it closes them instead: click **Default** at the bottom with the Magic Remote.
 - A greyed-out row says what to turn on first, or that this TV cannot do it. So does a video codec this TV cannot play, in its list.
 
 Feature availability and behavior may differ between legacy webOS (3–6) and modern webOS (22+). Some settings or features may be unavailable or have limited functionality depending on the platform. Actual compatibility may vary by device and should be confirmed by user feedback.
@@ -286,7 +299,7 @@ Feature availability and behavior may differ between legacy webOS (3–6) and mo
 | **AI videos** | Videos YouTube itself labels as AI. Marked puts a badge on them. Hidden needs Ads set to Hidden. *Shown, Marked, Hidden* | Shown |
 | **Shorter than** | Takes out videos shorter than this. *1, 2, 3, 5, 10 or 20 minutes* | Off |
 | **Older than** | Takes out videos uploaded longer ago than this. *1 week, 1, 3 or 6 months, 1 or 2 years* | Off |
-| **Blocked channels** | Videos of these channels are taken out everywhere. | None |
+| **Blocked channels** | Videos of these channels are taken out everywhere but on the channel's own page and in playlists. | None |
 | **Words in the title** | Takes out videos with one of these words in the title. | None |
 
 Everything but *Marked* for AI videos needs **Ads** set to *Hidden*. **AI videos** set to *Hidden* takes a video out from the second time it is
@@ -360,8 +373,8 @@ buttons play no preview, as YouTube opens its video 8 s into one.
 | **Sound only saves data** | In sound-only mode the picture is not downloaded either. Works at normal speed. | Off |
 
 **Best quality** plays the best quality the video has. With *Up to*, it plays the best up to that size:
-- The bigger qualities are left out, so YouTube's own adaptive stream stays under the limit too. A landscape video counts by its 16:9 height, a
-  vertical one by its short side.
+- The bigger qualities are left out, so YouTube's own adaptive stream stays under the limit too. Each counts by the number YouTube gives it: an
+  upright video's 608x1080 is 480p.
 - A change applies at once, to the playing video too. Raised above the limit the video loaded under, the video is loaded again where it is; a
   paused one when it plays on.
 - It is no hard limit: a video with nothing that small (Up to 480p on a video of 720p and 1080p) keeps all its qualities, rather than play no
@@ -382,7 +395,7 @@ bars.
 | Setting | What it does | Default |
 | ------- | ------------ | ------- |
 | **When a video starts** | Translated turns on only subtitles in the language below. Applies from the next video. *As in YouTube, Off, Translated* | As in YouTube |
-| **Translate to** | Adds subtitles in this language when the video has none. YouTube translates them. Applies from the next video. *32 languages, see below* | Off |
+| **Translate to** | Adds subtitles in this language when the video has none. YouTube translates them. Applies from the next video. *47 languages, see below* | Off |
 | **None if it is spoken** | With Translated: a video already in that language starts without subtitles. Applies from the next video. | Off |
 | **Delay** | For subtitles out of step with the sound. Applies from the next subtitles. *0.25 to 2 s earlier or later* | Off |
 | **Position** | Lifts the subtitles, for a soundbar that covers the bottom of the picture. *Normal, Higher, Highest* | Normal |
@@ -391,10 +404,16 @@ bars.
 | **Background** | The box behind the letters. *As in YouTube, None, Black 50%, Black 75%, Black 100%* | As in YouTube |
 | **Strength** | Lower is fainter. Kind to an OLED screen. *100% to 5%* | 100% |
 
-**Translate to** offers Hungarian, English, German, Spanish, French, Italian, Portuguese, Dutch, Polish, Czech, Slovak, Romanian, Croatian,
-Serbian, Slovenian, Bulgarian, Greek, Turkish, Ukrainian, Russian, Swedish, Danish, Finnish, Norwegian, Arabic, Hindi, Indonesian, Vietnamese,
-Thai, Japanese, Korean and Chinese. The chosen language is pinned to the top of the subtitle menu; if the video has no subtitle in it, a
-"*Language* (auto-translated)" track is added, translated by YouTube's own servers.
+**Translate to** offers Hungarian, English, German, Spanish, French, Italian, Portuguese, Catalan, Dutch, Polish, Czech, Slovak, Romanian,
+Croatian, Serbian, Slovenian, Bulgarian, Greek, Turkish, Ukrainian, Russian, Swedish, Danish, Finnish, Norwegian, Estonian, Latvian, Lithuanian,
+Arabic, Hebrew, Persian, Urdu, Hindi, Bengali, Tamil, Telugu, Indonesian, Malay, Filipino, Vietnamese, Thai, Japanese, Korean, Chinese (Simplified
+and Traditional), Swahili and Afrikaans. The chosen language is pinned to the top of the subtitle menu; if the video has no subtitle in it, a
+"*Language* (auto-translated)" track is added, translated by YouTube's own servers. It is made from the subtitles in the language spoken, else
+from the English ones, else from another uploaded one, else from YouTube's speech recognition.
+
+YouTube refuses to translate at times, for hours. The subtitles the translation is made from then show in its place, with a message. With
+*Translated*, videos start with those for an hour after that. A translated track picked by hand is always asked for, and the first one that comes
+ends the hour.
 
 The subtitle style picked in YouTube's own settings is kept: YouTube gives it an expiry date, and lost it whenever its storage was emptied. A
 choice under *How they look* other than *As in YouTube* overrides that style; set it back to use YouTube's own again.
@@ -416,6 +435,7 @@ choice under *How they look* other than *As in YouTube* overrides that style; se
 | **Dislike count** | Brings the number back. The id of every video you open goes to Return YouTube Dislike. | Off |
 | **End cards** | The video tiles that cover the picture in the last seconds. | Shown |
 | **Ask, Thanks, Shopping** | Three buttons in the player's row. Applies from the next video. | Shown |
+| **Live chat** | The viewers' messages over a live stream. Hidden, the TV does not load them either. Applies from the next video. | Shown |
 | **Shrink beside menus** | The video gets smaller and plays on next to the comments and menus, not behind them. | Off |
 | **Search over the video** | Yellow opens YouTube's search and the video plays on, darkened, behind it and its results. Yellow again returns to the video. Previews of the results stay off meanwhile, and SponsorBlock waits until you are back. | Off |
 | **Comments at the end** | Opens the comments when the video is over. Only with autoplay off. | Off |
@@ -474,7 +494,7 @@ Each kind of part has its own colour on the seek bar: it is under the choices of
 | Setting | What it does | Default |
 | ------- | ------------ | ------- |
 | **DeArrow** | Swaps clickbait titles and pictures for ones written by viewers. | Off |
-| **Mark what it changed** | Puts the DeArrow logo on those titles and pictures. | On |
+| **Mark what it changed** | Puts the DeArrow logo on the tiles of those videos. | On |
 | **Better titles** | Uses the title viewers voted for. | On |
 | **Keep the fine ones** | A title that voters found funny, clever or clear stays as it is. | Off |
 | **Title style** | Evens out capitals. webOS 3 to 5 have Title Case alone. *As written, Title Case, Sentence case, lower case, First letter, Every Word* | Title Case on an English TV, else As written |
@@ -483,6 +503,10 @@ Each kind of part has its own colour on the seek bar: it is under the choices of
 | **If there is none** | For a random frame, the id of every video shown goes to DeArrow's server. *Random frame, Start frame, Middle frame, End frame, YouTube's own, Blank* | Random frame |
 
 DeArrow asks sponsor.ajay.app by hash prefix, like SponsorBlock; a picture it shows (and the random frame's time) is asked for by the video's id.
+Its answers for the latest 1000 videos stay on the TV, so their titles are there at the next start; each is asked for again after 3 days, or after
+12 hours when nobody had sent anything in for the video. Switching DeArrow off deletes them.
+
+The title over the player changes too, without the logo. The video's Description keeps YouTube's.
 </details>
 
 <details>
@@ -493,11 +517,14 @@ DeArrow asks sponsor.ajay.app by hash prefix, like SponsorBlock; a picture it sh
 | Setting | What it does | Default |
 | ------- | ------------ | ------- |
 | **Red** | Any action | Black screen |
-| **Green** | Any action. Some key has to open the settings | Open settings |
+| **Green** | Any action. One press of a colour or number key has to open the settings | Open settings |
 | **Yellow** | Any action. With *None*, YouTube's own search key works | None |
 | **Blue** | Any action | Skip or go to highlight |
+| **Red, outside a video**, **Green, outside a video**, **Yellow, outside a video**, **Blue, outside a video** | What one press of the button does on every page but a video or a Short | Same as in a video |
+| **Red, held**, **Green, held**, **Yellow, held**, **Blue, held** | A second action for the button, when it is held for 2 seconds | None |
 | **5** | Any action | Next chapter |
 | **0-4, 6-9** | Any action | None |
+| **P+**, **P-**, **Stop**, **Info**, **List**, **Guide** | Any action. Not every remote has these buttons, and not every TV passes them on to apps. With *None*, YouTube's own Stop works: it leaves the video | None |
 
 The actions are listed under [Remote control](#-remote-control).
 </details>
@@ -517,6 +544,7 @@ The actions are listed under [Remote control](#-remote-control).
 | **Animations** | Off makes the menus feel quicker on an old TV. | On |
 | **YouTube logo** | The logo at the top of every page. *As in YouTube, Premium, Hidden* | As in YouTube |
 | **Clock** | Shows the time in the corner. *Off, Time, Date and time, Short day, date, time, Full day, date, time* | Off |
+| **12 or 24 hours** | For the clock, and for the time a video ends. The TV's language decides, unless you pick. Needs the clock, or *Ends at* under *Player*. *As the TV, 12 hours, 24 hours* | As the TV |
 | **Also during a video** | Keeps the clock on the screen while a video plays. Needs the clock. | Off |
 | **Not in the menus** | Hides the clock on Home, Search and the other pages. It shows only with a video. Needs the clock. | Off |
 | **Time watched** | Beside the clock: how long videos have played since the app started. Needs the clock. | Off |
@@ -553,7 +581,7 @@ Guest mode starts from the defaults every time, and a guest's changes to them ar
 choose an account first.
 
 **All settings** needs a second OK within a few seconds. It puts every setting back to its default, apart from *Settings per account* itself and
-SponsorBlock's time saved. With *Settings per account* on, it resets this account's settings and the ones the whole TV shares; the other
+SponsorBlock's time saved, and forgets the videos *Continue the last video* knows. With *Settings per account* on, it resets this account's settings and the ones the whole TV shares; the other
 accounts keep theirs.
 
 **YouTube's player data** (a second OK too) is for a TV that gets only low resolutions or buffers until the app is reinstalled. It clears what

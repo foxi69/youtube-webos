@@ -173,12 +173,25 @@ console.log('\ntext contrast follows the segment colour');
 {
   const { sandbox } = load(allEnabled);
   const c = sandbox.contrastColor;
-  eq('white on sponsor green', c('#00d400'), '#fff');
-  // The one that matters: white on pure yellow is unreadable.
+  // White on it is 2:1, black 10:1.
+  eq('black on sponsor green', c('#00d400'), '#000');
   eq('black on selfpromo yellow', c('#ffff00'), '#000');
+  eq('black on the blue of a recap', c('#008fd6'), '#000');
+  eq('black on teal', c('#14b8a6'), '#000');
   eq('white on dark blue', c('#0202ed'), '#fff');
+  eq('white on violet', c('#7300ff'), '#fff');
   eq('black on white', c('#ffffff'), '#000');
   eq('garbage falls back to white', c('nonsense'), '#fff');
+  // Any colour: the text has the contrast WCAG asks of text (4.5:1).
+  const light = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  const low = [];
+  for (let n = 0; n < 4096; n++) {
+    const rgb = [n >> 8, n >> 4 & 15, n & 15].map((v) => v * 17);
+    const hex = '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('');
+    const on = 0.2126 * light(rgb[0]) + 0.7152 * light(rgb[1]) + 0.0722 * light(rgb[2]) + 0.05;
+    if ((c(hex) === '#000' ? on / 0.05 : 1.05 / on) < 4.5) low.push(hex);
+  }
+  check('4.5:1 or better on every one of 4096 colours', low.length === 0, `${low.length} below it: ${low.slice(0, 5).join()}`);
 }
 
 console.log('\ntime formatting');
@@ -229,7 +242,7 @@ console.log('\nend to end: the badge');
   labels.update([seg('sponsor', 0, 0, 'full')], 600);
   check('label text', css().indexOf('content:"Sponsor"') !== -1, css());
   check('sponsor colour', css().indexOf('background-color:#00d400') !== -1, css());
-  check('readable text colour', css().indexOf('color:#fff') !== -1, css());
+  check('readable text colour', css().indexOf(';color:#000;') !== -1, css());
   check('scoped to watch metadata', css().indexOf('ytlr-watch-metadata [idomkey="title-text"]::before') !== -1, css());
   check('title tray fallback present', css().indexOf('ytlr-video-title-tray [idomkey="title-text"]::before') !== -1, css());
 

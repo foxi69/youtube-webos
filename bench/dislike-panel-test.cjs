@@ -30,7 +30,7 @@ stepTime();
  * The bundle on a watch page. `answer(id, n)` says what the API does with the
  * n-th request (from 1) for video `id`: a number of dislikes, { status },
  * { body }, or { later: a promise of the response }. Options: hl (YouTube's UI language), noCompact (an
- * Intl without compact notation, as webOS 3-6 have), fastRetry (the 1.2 s
+ * Intl without compact notation, as webOS 3-5 have), fastRetry (the 1.2 s
  * retry steps run 10 times faster), visible (what the stand-in
  * IntersectionObserver first reports, modern only).
  */
@@ -221,8 +221,8 @@ run(async () => {
       fe && fe.previousElementSibling && fe.previousElementSibling.getAttribute('idomkey') === 'factoid-0',
       fe && fe.previousElementSibling && fe.previousElementSibling.outerHTML);
     t(n('factoid shows the count and the Dislikes label'),
-      shown(win) === '4.3k' && fe.querySelector('.ytLrVideoDescriptionHeaderRendererLabel').textContent === 'Dislikes'
-      && fe.getAttribute('aria-label') === '4.3k Dislikes' && fe.getAttribute('idomkey') === 'factoid-ryd',
+      shown(win) === '4.3K' && fe.querySelector('.ytLrVideoDescriptionHeaderRendererLabel').textContent === 'Dislikes'
+      && fe.getAttribute('aria-label') === '4.3K Dislikes' && fe.getAttribute('idomkey') === 'factoid-ryd',
       fe && fe.outerHTML);
     t(n('stats row gets the ryd-ready layout and the stylesheet is in'),
       p.container.classList.contains('ryd-ready') && !!win.document.getElementById('ryd-persistent-styles'));
@@ -239,7 +239,7 @@ run(async () => {
     p.container.removeChild(factoidEl(win));
     await wait(350); // 200 ms debounce after the mutation
     t(n('factoid comes back after YouTube re-renders the row'),
-      win.document.querySelectorAll('#ryd-dislike-factoid').length === 1 && shown(win) === '4.3k', String(shown(win)));
+      win.document.querySelectorAll('#ryd-dislike-factoid').length === 1 && shown(win) === '4.3K', String(shown(win)));
 
     // ---- Remote navigation inside the panel ----
     const it = p.items;
@@ -309,7 +309,7 @@ run(async () => {
     p2.items[0].focus();
     await wait(30);
     t(n('a reopened panel is found again and gets its own factoid'),
-      b.ryd().panelElement === p2.panel && p2.container.contains(factoidEl(win)) && shown(win) === '4.3k',
+      b.ryd().panelElement === p2.panel && p2.container.contains(factoidEl(win)) && shown(win) === '4.3K',
       String(shown(win)));
     t(n('no RYD errors, no console errors'), !b.errors.length && !b.rydErrors.length,
       b.errors.concat(b.rydErrors).join(' | '));
@@ -318,7 +318,7 @@ run(async () => {
     b.ryd().observeBodyForPanel();
     await wait(10);
     t(n('a re-check of the open panel keeps one factoid'),
-      win.document.querySelectorAll('#ryd-dislike-factoid').length === 1 && shown(win) === '4.3k');
+      win.document.querySelectorAll('#ryd-dislike-factoid').length === 1 && shown(win) === '4.3K');
 
     // ---- Leaving the watch page ----
     await go(win, '#/browse');
@@ -328,15 +328,17 @@ run(async () => {
       String(shiftCss(win)));
     t(n('after leaving, the panel\'s keys are left alone'), key(win, p2.items[0], 'ArrowDown', 40) === true);
     await go(win, '#/watch?v=vidAAAAAAAA');
-    t(n('back on a watch page: the factoid is back'), shown(win) === '4.3k', String(shown(win)));
+    t(n('back on a watch page: the factoid is back'), shown(win) === '4.3K', String(shown(win)));
     await go(win, '#');
     t(n('an empty hash counts as leaving'), b.ryd() === null && !factoidEl(win));
   }
 
   // ---- What the factoid says for each count (English) ----
   {
-    const table = [[0, '0'], [999, '999'], [1000, '1k'], [1049, '1k'], [1050, '1.1k'], [999949, '999.9k'],
-      [999950, '1m'], [1234567, '1.2m'], [25000000, '25m']];
+    // As YouTube writes the likes beside it: cut, never rounded, one decimal
+    // below 10 only (49,781,834 views are "49M" in an answer of 2026-12).
+    const table = [[0, '0'], [999, '999'], [1000, '1K'], [1099, '1K'], [2300, '2.3K'], [4360, '4.3K'], [9999, '9.9K'], [12860, '12K'],
+      [999999, '999K'], [1000000, '1M'], [1960000, '1.9M'], [49781834, '49M'], [999999999, '999M'], [1290000000, '1.2B'], [12900000000, '12B']];
     const byId = {};
     table.forEach(([c], i) => { byId['fmt' + String(i).padStart(8, '0')] = c; });
     const b = await boot((id) => (id in byId ? byId[id] : 7), { video: 'fmt00000000' });
@@ -350,7 +352,7 @@ run(async () => {
       got.push(shown(win));
     }
     const want = table.map((r) => r[1]);
-    t(n('counts read 0, 999, 1k, 1k, 1.1k, 999.9k, 1m, 1.2m, 25m'), got.join() === want.join(),
+    t(n('counts are cut to one decimal below 10 and none above, with a capital K, M or B'), got.join() === want.join(),
       got.join() + ' / want ' + want.join());
     t(n('a new video gets a new request and one factoid'),
       b.requests.length === table.length && win.document.querySelectorAll('#ryd-dislike-factoid').length === 1,
@@ -394,8 +396,9 @@ run(async () => {
 
   // ---- Answers that are not a count ----
   {
+    const odd = { vidNOFIELDS: { likes: 3 }, vidNULLNULL: { dislikes: null }, vidTEXTTEXT: { dislikes: '12' }, vidMINUSONE: { dislikes: -1 } };
     const b = await boot((id, k) => (id === 'vidAAAAAAAA' ? (k === 1 ? { status: 503 } : 77)
-      : id === 'vidNOFIELDS' ? { body: { likes: 3 } } : { status: 500 }), { fastRetry: true, hash: '/browse' });
+      : id === 'vidLATENUMB' ? (k === 1 ? { body: {} } : 0) : odd[id] ? { body: odd[id] } : { status: 500 }), { fastRetry: true, hash: '/browse' });
     const { win } = b;
     openPanel(win);
     await go(win, '#/watch?v=vidAAAAAAAA');
@@ -404,16 +407,28 @@ run(async () => {
     t(n('server error: retried, then the count'), shown(win) === '77' && b.asked.vidAAAAAAAA === 2,
       shown(win) + ' after ' + b.asked.vidAAAAAAAA);
 
-    await go(win, '#/watch?v=vidNOFIELDS');
+    // An answer with no number in it says nothing: not that there are none.
+    const read = [];
+    for (const id of Object.keys(odd)) {
+      await go(win, '#/watch?v=' + id);
+      await wait(20);
+      read.push(shown(win));
+    }
+    t(n('no count in the answer (none, null, text, below 0): the dash, not 0'), read.join() === [DASH, DASH, DASH, DASH].join(), read.join());
+    await go(win, '#/watch?v=vidLATENUMB');
     await wait(20);
-    t(n('an answer without dislikes reads 0'), shown(win) === '0', String(shown(win)));
+    const first = shown(win);
+    await wait(300);
+    t(n('...asked again as after an error, and a real 0 is one'), first === DASH && shown(win) === '0' && b.asked.vidLATENUMB === 2,
+      first + ' then ' + shown(win) + ' after ' + b.asked.vidLATENUMB);
 
     await go(win, '#/watch?v=vidFAILFAIL');
     // Retries after 120, 240 and 360 ms; a fourth would come 480 ms later.
     await wait(1600);
     t(n('a server that keeps failing is asked four times in all, then left'),
       b.asked.vidFAILFAIL === 4 && shown(win) === DASH, b.asked.vidFAILFAIL + ' / ' + shown(win));
-    t(n('each failure is logged'), b.rydErrors.length === 5, b.rydErrors.length + ' errors');
+    // The 503, the five answers without a count, the four 500s.
+    t(n('each failure is logged'), b.rydErrors.length === 10, b.rydErrors.length + ' errors');
   }
 
   // ---- Video change while a request runs ----
@@ -489,7 +504,7 @@ run(async () => {
     await wait(700);
     const fe = factoidEl(win);
     t(n('compact layout: the factoid uses its classes'),
-      fe && fe.classList.contains('nOJlw') && shown(win, 'axf6h') === '1.2m'
+      fe && fe.classList.contains('nOJlw') && shown(win, 'axf6h') === '1.2M'
       && fe.querySelector('.Ph2lNb').textContent === 'Dislikes' && p.container.classList.contains('ryd-ready'),
       fe && fe.outerHTML);
     t(n('a header 1 px taller than measured (in rem) moves nothing'), shiftCss(win) === '', JSON.stringify(shiftCss(win)));
@@ -548,16 +563,34 @@ run(async () => {
     openPanel(b.win);
     await wait(700);
     const fe = factoidEl(b.win);
-    const want = new Intl.NumberFormat('fr-fr', { notation: 'compact', maximumFractionDigits: 1 }).format(4321);
     t(n('fr-FR: the French label and French compact number'),
       fe && fe.querySelector('.ytLrVideoDescriptionHeaderRendererLabel').textContent === 'Je n’aime pas'
-      && shown(b.win) === want, fe && fe.textContent);
+      && shown(b.win).replace(/\s/g, ' ') === '4,3 k', fe && fe.textContent);
+  }
+  {
+    // The units are the language's own (ten thousands in Japanese, hundred
+    // thousands in Hindi, none below a million in German), cut the same way.
+    const table = [['hu', 9, '9'], ['hu', 4360, '4,3 E'], ['hu', 12860, '12 E'], ['hu', 999999, '999 E'], ['fr', 1960000, '1,9 M'], ['ja', 4360, '4360'],
+      ['ja', 12860, '1.2万'], ['ja', 49781834, '4978万'], ['hi', 199999, '1.9 लाख'], ['de', 12860, '12.860'], ['de', 1960000, '1,9 Mio.']];
+    const id = (i) => 'lng' + String(i).padStart(8, '0');
+    let lang = '';
+    const b = await boot((v) => table[+v.slice(3)][1], { video: id(0), hash: '/browse' });
+    b.win.ytcfg = { get: (k) => (k === 'HL' ? lang : undefined) };
+    openPanel(b.win);
+    const got = [];
+    for (let i = 0; i < table.length; i++) {
+      lang = table[i][0];
+      await go(b.win, '#/watch?v=' + id(i));
+      await wait(i ? 20 : 700);
+      got.push(String(shown(b.win)).replace(/\s/g, ' '));
+    }
+    t(n('other languages: their own units, cut and not rounded'), got.join() === table.map((r) => r[2]).join(), got.join());
   }
   {
     const b = await boot(() => 4321, { hl: 'fr', noCompact: true });
     openPanel(b.win);
     await wait(700);
-    t(n('no compact number format (webOS 3-6): 4.3k in French too'), shown(b.win) === '4.3k', String(shown(b.win)));
+    t(n('no compact number format (webOS 3-5): 4.3K in French too'), shown(b.win) === '4.3K', String(shown(b.win)));
   }
   {
     const b = await boot(() => 4321, { hl: 'ja' });

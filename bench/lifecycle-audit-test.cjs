@@ -50,6 +50,102 @@ run(async () => {
       `made ${timersMade}/${listenersAdded}, left ${timers.size}/${listeners.size}`);
   }
 
+  // A server, a clock and timers in the test's hands. `plan`: what each request meets, in order: a connection
+  // found dead after so many ms, an answer, one whose text is cut short, an error status, or nothing at all.
+  const server = (modern, plan, online = true) => {
+    const env = { now: 1e12, next: 0, calls: 0, timers: new Map() };
+    const later = (fn, ms) => { env.timers.set(++env.next, { fn, at: env.now + ms }); return env.next; };
+    const ctx = {
+      Promise, console, navigator: { onLine: online }, Date: { now: () => env.now },
+      setTimeout: later, clearTimeout: (id) => { env.timers.delete(id); },
+      fetch: (url, init) => new Promise((resolve, reject) => {
+        const [what, ms] = plan[env.calls++];
+        if (init && init.signal) init.signal.addEventListener('abort', () => { reject(Object.assign(new Error('aborted'), { name: 'AbortError' })); });
+        if (what === 'dead') later(() => { reject(new TypeError('Failed to fetch')); }, ms);
+        if (what === 'answer') later(() => { resolve({ ok: true, status: 200, json: async () => ({ a: 1 }) }); }, ms);
+        if (what === 'cut') later(() => { resolve({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected end of JSON input'); } }); }, ms);
+        if (what === 'busy') later(() => { resolve({ ok: false, status: 503 }); }, ms);
+      })
+    };
+    if (modern) ctx.AbortController = AbortController;
+    vm.runInNewContext(source('fetch-timeout.js') + '\nthis.fetchJSON = fetchJsonWithTimeout;', ctx);
+    env.advance = async (ms) => {
+      const to = env.now + ms;
+      await flush();
+      for (; ;) {
+        const due = [...env.timers].filter(([, job]) => job.at <= to).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        env.timers.delete(due[0]);
+        env.now = due[1].at;
+        due[1].fn();
+        await flush();
+      }
+      env.now = to;
+    };
+    // What came of a request, as text: '-' while it is out.
+    env.ask = (timeoutMs, opts) => {
+      const asked = { text: '-' };
+      ctx.fetchJSON('/test', timeoutMs, opts).then((res) => { asked.text = `${res.status} ${JSON.stringify(res.data)}`; }, (e) => { asked.text = e.name === 'AbortError' ? 'aborted' : e.message; });
+      return asked;
+    };
+    return env;
+  };
+  for (const modern of [false, true]) {
+    const which = modern ? 'with AbortController' : 'without AbortController';
+    /** One request against `plan`: what came of it after `ms`, and how many went out. */
+    const once = async (plan, timeoutMs, ms, online) => {
+      const env = server(modern, plan, online);
+      const asked = env.ask(timeoutMs);
+      await env.advance(ms);
+      const then = `${asked.text}, ${env.calls} sent`;
+      await env.advance(60000);
+      return env.timers.size === 0 && `${asked.text}, ${env.calls} sent` === then ? then : `${then}; later ${asked.text}, ${env.calls} sent, ${env.timers.size} timers`;
+    };
+    const is = (name, got, wanted) => t(`one resend, ${which}: ${name}`, got === wanted, got);
+    is('a dead connection, then the answer', await once([['dead', 70], ['answer', 90]], 5000, 160), '200 {"a":1}, 2 sent');
+    is('one that fails within the second', await once([['dead', 999], ['answer', 1]], 5000, 1000), '200 {"a":1}, 2 sent');
+    is('not one that took longer', await once([['dead', 1000], ['answer', 1]], 5000, 1001), 'Failed to fetch, 1 sent');
+    is('only one', await once([['dead', 5], ['dead', 5], ['answer', 5]], 5000, 15), 'Failed to fetch, 2 sent');
+    is('not on an error status', await once([['busy', 5], ['answer', 5]], 5000, 10), '503 null, 1 sent');
+    is('not on an answer cut short', await once([['cut', 5], ['answer', 5]], 5000, 10), 'Unexpected end of JSON input, 1 sent');
+    is('not on a time-out', await once([['none'], ['answer', 5]], 500, 505), 'timeout, 1 sent');
+    is('not once the time is up', await once([['dead', 510], ['answer', 5]], 500, 515), 'timeout, 1 sent');
+    is('under the deadline of the first', await once([['dead', 400], ['answer', 200]], 500, 500), 'timeout, 2 sent');
+    is('not offline', await once([['dead', 5], ['answer', 5]], 5000, 10, false), 'Failed to fetch, 1 sent');
+
+    // The network is gone though the TV does not say so: the callers' own retries are not doubled.
+    const env = server(modern, Array.from({ length: 20 }, () => ['dead', 5]));
+    const sent = [];
+    for (const pause of [0, 1200, 2000, 4000, 2745, 1]) {
+      await env.advance(pause);
+      const before = env.calls;
+      env.ask(5000);
+      await env.advance(10);
+      sent.push(env.calls - before);
+    }
+    // The first at 0, its second try failed at 10 ms; the others at 1210, 3220, 7230, 9985 and 9996 ms.
+    t(`one resend, ${which}: none for ten seconds after one that failed too`, sent.join() === '2,1,1,1,1,1', sent.join());
+    await env.advance(20);
+    const before = env.calls;
+    env.ask(5000);
+    await env.advance(10);
+    t(`...then again, ${which}`, env.calls - before === 2, String(env.calls - before));
+    // The TV gets its time from the network, once there is one: an hour back.
+    env.now -= 3600000;
+    env.ask(5000);
+    await env.advance(10);
+    t(`...and with the clock set back since, ${which}`, env.calls - before === 4, String(env.calls - before));
+  }
+  {
+    const env = server(true, [['none'], ['answer', 5]]);
+    const controller = new AbortController();
+    const asked = env.ask(5000, { signal: controller.signal });
+    await env.advance(10);
+    controller.abort();
+    await env.advance(10);
+    t('one resend: not when the caller gives up', asked.text === 'aborted' && env.calls === 1 && env.timers.size === 0, `${asked.text} ${env.calls} ${env.timers.size}`);
+  }
+
   // The resolveCommand lookup, with a clock and timers in the test's hands.
   const resolver = () => {
     const env = { now: 0, next: 0, timers: new Map(), looks: [] };
@@ -357,8 +453,8 @@ run(async () => {
     const win = new EventTarget();
     win.location = { hash: '#/watch?v=current0001' };
     const ctx = {
-      window: win, console, setTimeout, clearTimeout, showNotification() { },
-      ResolveCommandRegistry: { getInstance: () => new Promise((resolve) => { release = resolve; }) }
+      window: win, console, setTimeout, clearTimeout, showNotification() { }, stopsAtEnd: () => false,
+      ResolveCommandRegistry: { setHooks: async () => { }, getInstance: () => new Promise((resolve) => { release = resolve; }) }
     };
     vm.runInNewContext(source('video-queue.js') + '\nthis.addToQueue = addToQueue;', ctx);
     const registry = { dispatchCommand: (command) => { dispatched.push(command.watchEndpoint.videoId); } };
@@ -390,13 +486,13 @@ run(async () => {
       const win = new EventTarget();
       win.location = { hash: '#/watch?v=current0001' };
       env.ctx = {
-        window: win, console: { warn() { } }, setTimeout, clearTimeout,
+        window: win, console: { warn() { } }, setTimeout, clearTimeout, stopsAtEnd: () => false,
         showNotification: (note) => { env.notes.push(note); },
-        ResolveCommandRegistry: { getInstance: () => new Promise((resolve, reject) => { env.lookups.push({ resolve, reject }); }) }
+        ResolveCommandRegistry: { setHooks: async () => { }, getInstance: () => new Promise((resolve, reject) => { env.lookups.push({ resolve, reject }); }) }
       };
       vm.runInNewContext(source('video-queue.js') +
         '\nthis.addToQueue = addToQueue; this.clearQueue = clearQueue; this.playNextInQueue = playNextInQueue;' +
-        ' this.noteQueuePlayability = noteQueuePlayability;', env.ctx);
+        ' this.noteQueuePlayability = noteQueuePlayability; this.playQueued = playQueued;', env.ctx);
       env.registry = { dispatchCommand: (command) => { env.dispatched.push(command.watchEndpoint.videoId); } };
       env.state = (s, videoId) => win.dispatchEvent(Object.assign(new Event('yt-player-state-change'), { detail: { state: s, videoId } }));
       return env;
@@ -418,6 +514,25 @@ run(async () => {
       env.lookups[1].resolve(env.registry);
       await flush();
       t('...and the second plays at the end of the first', env.dispatched.join() === 'aaaaaaaaaaa,bbbbbbbbbbb', env.dispatched.join());
+    }
+    {
+      // One chosen from the list while the first command waits: that one plays,
+      // and the others keep their order.
+      const env = queueEnv();
+      for (const id of ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']) env.ctx.addToQueue(id, id);
+      env.ctx.playNextInQueue();
+      env.ctx.playQueued('ccccccccccc');
+      for (const lookup of env.lookups) lookup.resolve(env.registry);
+      await flush();
+      t('queue: one chosen from the list during the lookup plays, not the one that waits', env.dispatched.join() === 'ccccccccccc', env.dispatched.join());
+      for (const id of ['ccccccccccc', 'aaaaaaaaaaa']) {
+        env.ctx.window.location.hash = `#/watch?v=${id}`;
+        env.state(1, id);
+        env.state(0, id);
+        env.lookups[env.lookups.length - 1].resolve(env.registry);
+        await flush();
+      }
+      t('...and the others play after it, in their order', env.dispatched.join() === 'ccccccccccc,aaaaaaaaaaa,bbbbbbbbbbb', env.dispatched.join());
     }
     {
       // An earlier attempt for the same video fails after a newer one started
@@ -636,9 +751,11 @@ run(async () => {
   }
 
   for (const file of ['most-replayed.js', 'time-remaining.js']) {
-    // Intervals by handle: clearing must stop the one that runs.
-    const intervals = new Map();
+    // Timers by handle: clearing must stop the one that runs. One set by setTimeout is gone when it fires.
+    const timers = new Map();
     let next = 0, reads = 0;
+    const set = (repeats) => (fn) => { timers.set(++next, { fn, repeats }); return next; };
+    const clear = (handle) => { timers.delete(handle); };
     const doc = new EventTarget();
     doc.hidden = false;
     doc.querySelector = () => { reads++; return null; };
@@ -648,25 +765,29 @@ run(async () => {
     const ctx = {
       document: doc, window: win, SELECTORS: { PLAYER_ID: 'player' },
       configRead: () => true, configAddChangeListener() { }, isWatchPage: () => watch,
-      getVideo: () => null, setInterval(fn) { intervals.set(++next, fn); return next; },
-      clearInterval(handle) { intervals.delete(handle); }
+      getVideo: () => null, setInterval: set(true), setTimeout: set(false), clearInterval: clear, clearTimeout: clear
     };
     vm.runInNewContext(source(file), ctx);
-    t(`${file}: one visible timer`, intervals.size === 1);
+    t(`${file}: one visible timer`, timers.size === 1);
+    const [[handle, { fn, repeats }]] = timers;
+    if (!repeats) timers.delete(handle);
+    fn();
+    t(`${file}: still one after it has fired`, timers.size === 1);
     const before = reads;
+    const made = next;
     doc.hidden = true; doc.dispatchEvent(new Event('visibilitychange'));
-    t(`${file}: hidden, the running interval is the one cleared, with no page read`,
-      intervals.size === 0 && reads === before, `${intervals.size} ${reads - before}`);
+    t(`${file}: hidden, the running timer is the one cleared, with no page read`,
+      timers.size === 0 && reads === before, `${timers.size} ${reads - before}`);
     doc.dispatchEvent(new Event('visibilitychange'));
-    t(`${file}: repeated hidden event has no work`, reads === before && intervals.size === 0);
+    t(`${file}: repeated hidden event has no work`, reads === before && timers.size === 0);
     doc.hidden = false; doc.dispatchEvent(new Event('visibilitychange'));
-    t(`${file}: resume immediately checks the page, with exactly one interval`, intervals.size === 1 && reads > before);
+    t(`${file}: resume immediately checks the page, with exactly one timer`, timers.size === 1 && reads > before);
     doc.dispatchEvent(new Event('visibilitychange'));
-    t(`${file}: no duplicate visible timer`, intervals.size === 1 && next === 2);
+    t(`${file}: no duplicate visible timer`, timers.size === 1 && next === made + 1);
     watch = false; win.dispatchEvent(new Event('foxtended-page-update'));
-    t(`${file}: leaving watch clears timer`, intervals.size === 0);
+    t(`${file}: leaving watch clears timer`, timers.size === 0);
     doc.dispatchEvent(new Event('visibilitychange'));
-    t(`${file}: browse page stays idle`, intervals.size === 0 && next === 2);
+    t(`${file}: browse page stays idle`, timers.size === 0 && next === made + 1);
   }
   finished = true;
 });

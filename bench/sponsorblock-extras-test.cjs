@@ -234,6 +234,21 @@ run(async () => {
       JSON.stringify([stored(env.win).sbTimeSaved, stored(env.win).sbSkipCount]));
     t(n('report off: nothing is sent'), env.reported.length === 0, env.reported.join());
   }
+  // Pressed twice because the TV did not answer, both read together: done once.
+  // The second would go on to the highlight, as a press a moment later does.
+  for (const [label, cfg, at] of [['a segment offered to skip', { sbMode_sponsor: 'manual_skip' }, 60], ['a skip taken back', {}, 30.2]]) {
+    const env = await boot(cfg, [seg('sponsor', 30, 60), seg('poi_highlight', 400, 400, 'poi')]);
+    await env.playTo(30.2);
+    for (let i = 0; i < 2; i++) {
+      for (const [code, type] of [[BLUE, 'keydown'], [167, 'keydown'], [BLUE, 'keyup'], [167, 'keyup']]) {
+        trustedKey(env.win, code, env.win.document.body, type);
+      }
+    }
+    await wait(200);
+    t(n(`${label}, Blue pressed twice on a busy TV: once, to ${at} s`), env.state.time === at, String(env.state.time));
+    await press(env.win, BLUE);
+    t(n(`${label}: ...the next Blue goes to the highlight`), env.state.time === 400, String(env.state.time));
+  }
   for (const [label, seekAway, swallowed] of [
     ['undo after a seek', 70, false],
     ['undo after a seek close by', 61, false],
@@ -1511,6 +1526,12 @@ run(async () => {
     await env.playTo(61);
     t(n('skip button: gone once the segment is behind'), !env.win.document.querySelector('.foxtended-sb-skip-button'));
   }
+  for (const [what, cfg, name] of [['a number', { shortcut_key_4: 'sb_manual_skip', shortcut_key_457: 'sb_manual_skip' }, '4'], ['Info', { shortcut_key_457: 'sb_manual_skip' }, 'Info'], ['none', {}, 'none']]) {
+    const env = await boot(Object.assign({ sbMode_sponsor: 'manual_skip', shortcut_key_blue: 'none' }, cfg), [seg('sponsor', 30, 60)]);
+    await env.playTo(30.2);
+    const key = env.win.document.querySelector('.foxtended-sb-skip-key');
+    t(n(`skip button: names the key, ${what}`), !!env.win.document.querySelector('.foxtended-sb-skip-button') && (key ? key.textContent : 'none') === name, key ? key.textContent : 'none');
+  }
 
   // ---- Undo, the highlight's guard and a new <video> ----
   {
@@ -1530,6 +1551,9 @@ run(async () => {
     await wait(100);
     t(n('undo and highlight: the undo is not taken back to the highlight'), Math.abs(env.state.time - 93.2) < 0.01, env.state.seeks.join());
     t(n('undo and highlight: ...with the guard still on after the undo seek'), !!guard && env.sb()._highlightGuard === guard);
+    env.video.currentTime = 40;
+    await wait(100);
+    t(n("undo and highlight: ...so YouTube's own seek after it is still answered"), env.state.time === 90, env.state.seeks.join());
   }
   {
     // The highlight's guard holds, then the channel goes on Never Skip on
@@ -1547,6 +1571,36 @@ run(async () => {
     env.video.currentTime = 85;
     await wait(100);
     t(n('highlight guard, channel listed: a seek before the highlight stays'), env.state.time === 85, env.state.seeks.join());
+  }
+  for (const listed of [true, false]) {
+    // The same with no press at all: the channel counted as not listed, its name
+    // being unknown after ten retries (held, run by hand), and is known now.
+    const held = [];
+    const opts = {
+      author: '',
+      beforeEvaluate: (w) => {
+        const realSet = w.setTimeout.bind(w);
+        w.setTimeout = (fn, ms, ...args) => {
+          if (ms !== 1000) return realSet(fn, ms, ...args);
+          held.push(fn);
+          return -900 - held.length;
+        };
+      }
+    };
+    const env = await boot({ sbMode_highlight: 'auto_skip', sbWhitelistChannels: ['Some Channel'] }, [seg('poi_highlight', 90, 90, 'poi')], opts);
+    const name = `highlight guard, a channel known later (${listed ? 'listed' : 'not listed'})`;
+    for (let i = 0; i < 40 && !env.state.seeks.length; i++) {
+      if (held.length) held.shift()();
+      await wait(10);
+    }
+    const guard = env.sb()._highlightGuard;
+    t(n(name + ': precondition: jumped after the retries, guard on'), env.state.seeks.join() === '90' && !!guard && env.sb().channelRetries === 10,
+      `${env.state.seeks.join()} ${env.sb().channelRetries}`);
+    if (guard) env.win.clearTimeout(guard.timer);
+    opts.author = listed ? 'Some Channel' : 'Other Channel';
+    env.video.currentTime = 40;
+    await wait(100);
+    t(n(name + (listed ? ": YouTube's own seek stays" : ": YouTube's own seek is answered")), env.state.time === (listed ? 40 : 90), env.state.seeks.join());
   }
   {
     const clock = {};

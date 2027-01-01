@@ -5,6 +5,7 @@
 // Middle and End) are used as they are, like the hqdefault YouTube's tiles
 // already show: drawing them took up to 2 s while a TV started the app.
 import { configRead } from '../config.js';
+import { navPauseLeft } from '../thumbnail-quality.js';
 import { currentGeneration } from './state.js';
 import {
   COPY_WIDTHS,
@@ -14,6 +15,7 @@ import {
   CACHE_LIMIT,
   IMAGE_TIMEOUT_MS,
   MAX_DRAWS,
+  SLIDE_WAIT_MAX_MS,
   dataUrlFor
 } from './constants.js';
 
@@ -85,6 +87,9 @@ function whenDrawSlot(key, videoId, draw) {
   return task;
 }
 
+/** How long (ms) what would stall a slide of the rows still waits, `waited` ms after it was due; 0 or less: not at all. */
+export const slidePause = (waited) => Math.min(navPauseLeft(), SLIDE_WAIT_MAX_MS - waited);
+
 /** Whether canvas can make blobs here (Chrome 50+); webOS 3 and 4 make data URLs. */
 const canBlob = () =>
   typeof HTMLCanvasElement !== 'undefined' && !!HTMLCanvasElement.prototype.toBlob;
@@ -134,8 +139,13 @@ function drawCopy(url, videoId, width, key) {
     img.crossOrigin = 'anonymous';
     /** Not loaded (204 for a frame not rendered yet, a network error): no copy. */
     img.onerror = () => done(null);
-    /** Loaded: draws the copy. */
-    img.onload = () => {
+    /** Loaded, `waited` ms ago: draws the copy once no row slides. */
+    const draw = (waited) => {
+      const pause = slidePause(waited);
+      if (pause > 0) {
+        setTimeout(draw, pause, waited + pause);
+        return;
+      }
       const w = img.naturalWidth;
       const h = img.naturalHeight;
       if (!w || !h) {
@@ -145,8 +155,8 @@ function drawCopy(url, videoId, width, key) {
       /** Remembers the copy and its weight, if there is one, and resolves with it. */
       const finish = (copy, weight) => {
         if (settled || !configRead('enableDeArrow') || drawnFor !== epoch) {
-          // Timed out while toBlob ran, or DeArrow switched off or every copy
-          // dropped meanwhile: nobody takes this copy, and it is not kept.
+          // Timed out during a slide or while toBlob ran, or DeArrow switched off
+          // or every copy dropped meanwhile: nobody takes this copy, and it is not kept.
           if (copy && copy.indexOf('blob:') === 0) URL.revokeObjectURL(copy);
           if (!settled) done(null);
           return;
@@ -186,6 +196,7 @@ function drawCopy(url, videoId, width, key) {
         finish(null, 0);
       }
     };
+    img.onload = () => draw(0);
     img.src = url;
   });
 }

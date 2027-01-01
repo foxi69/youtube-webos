@@ -6,6 +6,9 @@
  * Where the flag sits in a real response is not known here: the fixtures put
  * it in several places, which is what the search by name is for.
  *
+ * And YouTube's own switches (player-animation.js): the two for the player,
+ * by their settings, and the one for answers without indents, always on.
+ *
  * Usage: node bench/preview-handover-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
 const { createReporter, bootPage, wait, UA, setting } = require('./harness.cjs');
@@ -86,6 +89,30 @@ function flags(node, out = []) {
 }
 
 const panelSwitch = (win, key = 'continuePreviews') => setting(win, key);
+
+// How YouTube's TV app writes its config: each path into the objects that are
+// there, and its switches as a new object, a copy of the old one with the
+// given values over it. Returns what puts the old one back (YouTube's too).
+function writePath(win, path, value) {
+  const keys = path.split('.');
+  let at = win;
+  while (keys.length > 1) {
+    const key = keys.shift();
+    if (at[key]) at = at[key]; else at = at[key] = {};
+  }
+  at[keys[0]] = value;
+}
+function writeSwitches(win, values) {
+  const before = (win.tectonicConfig && win.tectonicConfig.featureSwitches) || {};
+  writePath(win, 'tectonicConfig.featureSwitches', Object.assign({}, before, values));
+  return () => writePath(win, 'tectonicConfig.featureSwitches', before);
+}
+/** Its start: the TV, then the switches as its server wants them. */
+function youTubeStarts(win, values) {
+  writePath(win, 'tectonicConfig.deviceInfo', { brand: 'LG' });
+  writePath(win, 'tectonicConfig.clientData', {});
+  writeSwitches(win, values);
+}
 
 run(async () => {
   {
@@ -223,5 +250,102 @@ run(async () => {
         win.tectonicConfig.featureSwitches.supportsPlayerResizeAnimation === false, JSON.stringify(win.tectonicConfig));
     }
     t('no page errors', errors.length === 0, errors.join(' | '));
+  }
+
+  // ---- The app before YouTube's own start, and YouTube's later writes ----
+  {
+    const { win, errors } = boot(Object.assign({}, ALL_OFF, { shrinkVideoBesideMenus: true, continuePreviews: true }), LEARNT);
+    t('app first: precondition, YouTube has no config yet', win.tectonicConfig === undefined);
+    youTubeStarts(win, { supportsPlayerResizeAnimation: false, isSqueezebackCapable: false, otherSwitch: 7 });
+    const sw = () => win.tectonicConfig.featureSwitches;
+    t('app first: the switches of YouTube\'s start get both of ours', sw().supportsPlayerResizeAnimation === true &&
+      sw().isSqueezebackCapable === true, JSON.stringify([sw().supportsPlayerResizeAnimation, sw().isSqueezebackCapable]));
+    t('app first: the rest of the config is YouTube\'s', sw().otherSwitch === 7 && win.tectonicConfig.deviceInfo.brand === 'LG',
+      JSON.stringify(win.tectonicConfig));
+    // A later write that names neither (YouTube's server settings, a game).
+    writeSwitches(win, { otherSwitch: 8 });
+    t('a later write of other switches: both stay on', sw().supportsPlayerResizeAnimation === true &&
+      sw().isSqueezebackCapable === true && sw().otherSwitch === 8, JSON.stringify([sw().supportsPlayerResizeAnimation, sw().isSqueezebackCapable, sw().otherSwitch]));
+    panelSwitch(win).click();
+    t('switched off after it: YouTube\'s false is back, not our own value', sw().supportsPlayerResizeAnimation === false &&
+      sw().isSqueezebackCapable === true, JSON.stringify([sw().supportsPlayerResizeAnimation, sw().isSqueezebackCapable]));
+    writeSwitches(win, { otherSwitch: 9 });
+    panelSwitch(win, 'shrinkVideoBesideMenus').click();
+    t('the other one off two writes later: YouTube\'s false as well', sw().isSqueezebackCapable === false &&
+      sw().supportsPlayerResizeAnimation === false && sw().otherSwitch === 9, JSON.stringify(sw()));
+    t('no page errors', errors.length === 0, errors.join(' | '));
+  }
+  {
+    // YouTube turns a switch on by itself, at its start or later: what is
+    // given back is that.
+    for (const later of [false, true]) {
+      const { win } = boot(Object.assign({}, ALL_OFF, { continuePreviews: true }), LEARNT);
+      youTubeStarts(win, { supportsPlayerResizeAnimation: !later });
+      if (later) writeSwitches(win, { supportsPlayerResizeAnimation: true });
+      const sw = () => win.tectonicConfig.featureSwitches;
+      const on = sw().supportsPlayerResizeAnimation;
+      panelSwitch(win).click();
+      t(`YouTube's own true${later ? ', written later,' : ''} stays when the setting goes off`, on === true &&
+        sw().supportsPlayerResizeAnimation === true, JSON.stringify([on, sw().supportsPlayerResizeAnimation]));
+    }
+  }
+  {
+    // YouTube puts the old switches back when a game ends.
+    const { win } = boot(Object.assign({}, ALL_OFF, { continuePreviews: true }), LEARNT);
+    youTubeStarts(win, { supportsPlayerResizeAnimation: false });
+    const sw = () => win.tectonicConfig.featureSwitches;
+    const undo = writeSwitches(win, { gameOn: true });
+    const on = sw().gameOn === true && sw().supportsPlayerResizeAnimation;
+    undo();
+    t('the old switches put back: ours still on', on === true && !('gameOn' in sw()) && sw().supportsPlayerResizeAnimation === true,
+      JSON.stringify([on, sw()]));
+    const undoLater = writeSwitches(win, { gameOn: true });
+    panelSwitch(win).click();
+    undoLater();
+    t('the old switches put back after the setting went off: off in them too', !('gameOn' in sw()) &&
+      sw().supportsPlayerResizeAnimation === false, JSON.stringify([sw().supportsPlayerResizeAnimation, sw()]));
+  }
+  {
+    const { win, errors } = boot({ continuePreviews: true });
+    youTubeStarts(win, { supportsPlayerResizeAnimation: false });
+    win.tectonicConfig.featureSwitches = null;
+    t('no switches at all: YouTube finds an object with ours', win.tectonicConfig.featureSwitches &&
+      win.tectonicConfig.featureSwitches.supportsPlayerResizeAnimation === true, JSON.stringify(win.tectonicConfig));
+    for (const inner of [{ supportsPlayerResizeAnimation: false }, Object.freeze({ supportsPlayerResizeAnimation: false })]) {
+      const config = Object.freeze({ featureSwitches: inner });
+      let threw = null;
+      try { win.tectonicConfig = config; } catch (e) { threw = e; }
+      t(`a config${Object.isFrozen(inner) ? ' and switches' : ''} that take no change: YouTube's write goes through`,
+        threw === null && win.tectonicConfig === config, threw && threw.message);
+    }
+    t('no page errors', errors.length === 0, errors.join(' | '));
+  }
+
+  // ---- YouTube's answers without their indents: always asked for ----
+  {
+    const NAME = 'disablePrettyPrintInnertubeResponses';
+    // As YouTube reads a switch, at each of its requests.
+    const asked = (win) => {
+      const switches = win.tectonicConfig && win.tectonicConfig.featureSwitches;
+      return switches && switches[NAME] !== undefined ? switches[NAME] : false;
+    };
+    const { win, errors } = boot(ALL_OFF, LEARNT);
+    const before = asked(win);
+    youTubeStarts(win, { [NAME]: false, jsonCondensedResponse: false, supportsPlayerResizeAnimation: false });
+    const start = asked(win);
+    writeSwitches(win, { otherSwitch: 8 });
+    const later = asked(win);
+    writeSwitches(win, { [NAME]: false });
+    t('compact answers, every setting off, the app before YouTube\'s start: asked for from then on',
+      before === false && start === true && later === true && asked(win) === true, JSON.stringify([before, start, later, asked(win)]));
+    const { jsonCondensedResponse, supportsPlayerResizeAnimation, otherSwitch } = win.tectonicConfig.featureSwitches;
+    t('...and no other switch of YouTube\'s is touched', jsonCondensedResponse === false &&
+      supportsPlayerResizeAnimation === false && otherSwitch === 8, JSON.stringify([jsonCondensedResponse, supportsPlayerResizeAnimation, otherSwitch]));
+    t('no page errors', errors.length === 0, errors.join(' | '));
+    const after = boot(ALL_OFF, LEARNT, { featureSwitches: { [NAME]: false } });
+    t('compact answers, the app after YouTube\'s start: asked for', asked(after.win) === true);
+    panelSwitch(after.win).click();
+    panelSwitch(after.win).click();
+    t('compact answers: a setting turned on and off again leaves them on', asked(after.win) === true);
   }
 });

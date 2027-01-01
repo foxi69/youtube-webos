@@ -164,6 +164,13 @@ run(async () => {
       { gridVideoRenderer: { thumbnail: thumbs('gridvideo01') } },
       { compactVideoRenderer: { thumbnail: thumbs('compactvid1') } },
       { videoRenderer: { thumbnail: thumbs('videorender') } },
+      // A playlist in the search: its picture is drawn as the top one of a stack. Its long-press menu has a copy of its own.
+      {
+        lockupViewModel: {
+          contentImage: { collectionThumbnailViewModel: { primaryThumbnail: { thumbnailViewModel: { image: { sources: [{ url: HQ('stackedlist') }] } } } } },
+          rendererContext: { commandContext: { onLongPress: { innertubeCommand: { showMenuCommand: { thumbnail: thumbs('stackedlist') } } } } }
+        }
+      },
       'not an item'
     ];
     const kinds = homeItems(parse(home([shelf(items)])));
@@ -176,12 +183,14 @@ run(async () => {
       kinds[5].lockupViewModel.contentImage.thumbnailViewModel.image.sources[0].url,
       kinds[6].gridVideoRenderer.thumbnail.thumbnails[0].url,
       kinds[7].compactVideoRenderer.thumbnail.thumbnails[0].url,
-      kinds[8].videoRenderer.thumbnail.thumbnails[0].url
+      kinds[8].videoRenderer.thumbnail.thumbnails[0].url,
+      kinds[9].lockupViewModel.contentImage.collectionThumbnailViewModel.primaryThumbnail.thumbnailViewModel.image.sources[0].url,
+      kinds[9].lockupViewModel.rendererContext.commandContext.onLongPress.innertubeCommand.showMenuCommand.thumbnail.thumbnails[0].url
     ];
     const ids = ['playlistrow', 'tileviewmod', 'longpress01', 'previewbtn1', 'pivotvideo1', 'lockupvm001', 'gridvideo01',
-      'compactvid1', 'videorender'];
+      'compactvid1', 'videorender', 'stackedlist', 'stackedlist'];
     t('every item kind: a playlist row, a view model tile, the long-press menu\'s copy, a preview button, a pivot, ' +
-      'a lockup and the legacy renderers', read.join() === ids.map(MAX).join(), read.join(' '));
+      'a lockup, the legacy renderers, a playlist\'s stack and its menu\'s copy', read.join() === ids.map(MAX).join(), read.join(' '));
 
     // Browse tabs (a channel, the library).
     const tabs = parse({
@@ -243,6 +252,26 @@ run(async () => {
     const chat = cont({ liveChatContinuation: { actions: [{ item: { thumbnail: thumbs('livechat001') } }] } });
     t('a live chat poll is not searched for thumbnails',
       chat.continuationContents.liveChatContinuation.actions[0].item.thumbnail.thumbnails[0].url === HQ('livechat001'));
+    // Comments come as an item section, and so may tiles.
+    const section = (contents) => cont({ itemSectionContinuation: { contents } }).continuationContents.itemSectionContinuation.contents;
+    const comment = (id) => ({ commentRenderer: { authorThumbnail: thumbs(id) } });
+    const threads = section([{ commentThreadRenderer: { comment: comment('comment0001') } }]);
+    const replies = section([comment('comment0002'), { commentThreadRenderer: { comment: comment('comment0003') } }]);
+    t('comments, a comment with its replies: not searched for thumbnails',
+      threads[0].commentThreadRenderer.comment.commentRenderer.authorThumbnail.thumbnails[0].url === HQ('comment0001') &&
+      replies[0].commentRenderer.authorThumbnail.thumbnails[0].url === HQ('comment0002') &&
+      replies[1].commentThreadRenderer.comment.commentRenderer.authorThumbnail.thumbnails[0].url === HQ('comment0003'),
+      JSON.stringify([threads, replies]));
+    const others = [
+      section([tile('itemsection')])[0],
+      section([null, tile('nullsection')])[1],
+      cont({ itemSectionContinuation: { header: tile('nocontents1') } }).continuationContents.itemSectionContinuation.header,
+      cont({ itemSectionContinuation: null, other: tile('nosection01') }).continuationContents.other,
+      cont({ itemSectionContinuation: { contents: [comment('comment0004')] }, other: tile('besidecomm1') }).continuationContents.other,
+      cont({ otherContinuation: { contents: [comment('comment0005'), tile('othersectio')] } }).continuationContents.otherContinuation.contents[1]
+    ];
+    t('an item section of tiles, one with nothing first or without contents, none, comments beside another list or under another name: searched',
+      others.map(tileUrl).join() === ['itemsection', 'nullsection', 'nocontents1', 'nosection01', 'besidecomm1', 'othersectio'].map(MAX).join(), others.map(tileUrl).join(' '));
     const actions = parse({
       responseContext: { _pad: pad },
       onResponseReceivedActions: [{ appendContinuationItemsAction: { continuationItems: [tile('appendaction')] } }, null],

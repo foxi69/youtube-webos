@@ -5,8 +5,8 @@
  * config.js.
  */
 import {
-  aiVideoModes, clockBackgroundModes, clockModes, configGetDefault, configRead, dearrowThumbnailFallbacks,
-  dearrowTitleFormats, forceQualityModes, logoStyles, maxVideoAgeModes, minVideoLengthModes, sbMinSegmentLengthModes,
+  aiVideoModes, clockBackgroundModes, clockHourModes, clockModes, configGetDefault, configRead, dearrowThumbnailFallbacks,
+  dearrowTitleFormats, forceQualityModes, logoStyles, maxVideoAgeModes, minVideoLengthModes, outsideActions, sbMinSegmentLengthModes,
   sbModes, sbModesHighlight, searchDurationModes, searchFeatureModes, searchTypeModes, searchUploadDateModes,
   seekStepModes, shortcutActions, startPageModes, subtitleBackgroundModes, subtitleDelayModes, subtitleOpacityModes,
   subtitleOutlineModes, subtitlePositionModes, subtitlesAtStartModes, subtitleTextColorModes, thumbnailQualityModes,
@@ -47,7 +47,7 @@ export const TOPICS = [
       ['minVideoLength', 'Takes out videos shorter than this.'],
       ['maxVideoAge', 'Takes out videos uploaded longer ago than this.'],
       'Never show these',
-      ['blockedChannels', 'Videos of these channels are taken out everywhere.'],
+      ['blockedChannels', "Videos of these channels are taken out everywhere but on the channel's own page and in playlists."],
       ['blockedKeywords', 'Takes out videos with one of these words in the title.']
     ]
   },
@@ -120,6 +120,7 @@ export const TOPICS = [
       ['enableReturnYouTubeDislike', 'Brings the number back. The id of every video you open goes to Return YouTube Dislike.'],
       ['hideEndcards', 'The video tiles that cover the picture in the last seconds.'],
       ['hidePromoButtons', "Three buttons in the player's row.", 'next video'],
+      ['hideLiveChat', "The viewers' messages over a live stream. Hidden, the TV does not load them either.", 'next video'],
       ['shrinkVideoBesideMenus', 'The video gets smaller and plays on next to the comments and menus, not behind them.'],
       ['searchOverVideo', 'Yellow opens the search and the video plays on behind it. Yellow again returns to the video.'],
       ['openCommentsAtEnd', 'Opens the comments when the video is over. Only with autoplay off.'],
@@ -157,7 +158,7 @@ export const TOPICS = [
   {
     name: 'DeArrow', scene: 'dearrow', picture: true, rows: [
       ['enableDeArrow', 'Swaps clickbait titles and pictures for ones written by viewers.'],
-      ['dearrowShowBadge', 'Puts the DeArrow logo on those titles and pictures.'],
+      ['dearrowShowBadge', 'Puts the DeArrow logo on the tiles of those videos.'],
       'Titles',
       ['dearrowCrowdTitles', 'Uses the title viewers voted for.'],
       ['dearrowCasualMode', 'A title that voters found funny, clever or clear stays as it is.'],
@@ -172,9 +173,19 @@ export const TOPICS = [
     name: 'Remote', scene: 'remote', picture: true, rows: [
       'Colour keys',
       ['shortcut_key_red', 'One press in the app does this.'],
-      ['shortcut_key_green', 'One press in the app does this. Some key has to open the settings.'],
+      ['shortcut_key_green', 'One press in the app does this. One press of a colour or number key has to open the settings.'],
       ['shortcut_key_yellow', "One press in the app does this. With None, YouTube's own search key works."],
       ['shortcut_key_blue', 'One press in the app does this.'],
+      'Colour keys, outside a video',
+      ['shortcut_outside_red', 'What one press does on every page but a video or a Short.'],
+      ['shortcut_outside_green', 'What one press does on every page but a video or a Short.'],
+      ['shortcut_outside_yellow', 'What one press does on every page but a video or a Short.'],
+      ['shortcut_outside_blue', 'What one press does on every page but a video or a Short.'],
+      'Colour keys, held for 2 seconds',
+      ['shortcut_hold_red', 'With one set, what one press does waits until you let go.'],
+      ['shortcut_hold_green', 'With one set, what one press does waits until you let go.'],
+      ['shortcut_hold_yellow', 'With one set, what one press does waits until you let go.'],
+      ['shortcut_hold_blue', 'With one set, what one press does waits until you let go.'],
       'Number keys, on remotes that have them',
       ['shortcut_key_1', 'One press in the app does this.'],
       ['shortcut_key_2', 'One press in the app does this.'],
@@ -185,7 +196,14 @@ export const TOPICS = [
       ['shortcut_key_7', 'One press in the app does this.'],
       ['shortcut_key_8', 'One press in the app does this.'],
       ['shortcut_key_9', 'One press in the app does this.'],
-      ['shortcut_key_0', 'One press in the app does this.']
+      ['shortcut_key_0', 'One press in the app does this.'],
+      'More buttons, on remotes that have them',
+      ['shortcut_key_33', 'One press in the app does this. Not every TV passes this button on to apps.'],
+      ['shortcut_key_34', 'One press in the app does this. Not every TV passes this button on to apps.'],
+      ['shortcut_key_413', "One press in the app does this. With None, YouTube's own Stop works: it leaves the video. Not every TV passes this button on to apps."],
+      ['shortcut_key_457', 'One press in the app does this. Not every TV passes this button on to apps.'],
+      ['shortcut_key_1056', 'One press in the app does this. Not every TV passes this button on to apps.'],
+      ['shortcut_key_458', 'One press in the app does this. Not every TV passes this button on to apps.']
     ]
   },
   {
@@ -200,6 +218,7 @@ export const TOPICS = [
       ['logoStyle', 'The logo at the top of every page.'],
       'Clock',
       ['clockMode', 'Shows the time in the corner.'],
+      ['clockHours', "For the clock, and for the time a video ends. The TV's language decides, unless you pick."],
       ['clockDuringPlayback', 'Keeps the clock on the screen while a video plays.'],
       ['clockHiddenInMenus', 'Hides the clock on Home, Search and the other pages. It shows only with a video.'],
       ['showWatchTime', 'Beside the clock: how long videos have played since the app started.'],
@@ -271,13 +290,14 @@ const TABLES = {
   subtitleOpacity: subtitleOpacityModes, seekStep: seekStepModes, timeRemainingMode: timeRemainingModes,
   sbMinSegmentLength: sbMinSegmentLengthModes, sbMode_highlight: sbModesHighlight,
   dearrowTitleFormatting: titleFormatChoices(dearrowTitleFormats), dearrowThumbnailFallback: dearrowThumbnailFallbacks,
-  uiTheme: uiThemes, logoStyle: logoStyles, clockMode: clockModes, clockBackground: clockBackgroundModes
+  uiTheme: uiThemes, logoStyle: logoStyles, clockMode: clockModes, clockHours: clockHourModes,
+  clockBackground: clockBackgroundModes
 };
 
 // Switches that take something away say so; the two named "disable..." are shown the right way round.
 const HIDES = ['enableAdBlock', 'removeGlobalShorts', 'removeLiveVideos', 'removeUpcomingVideos', 'removeMembersOnly',
   'removeMixes', 'removeTopLiveGames', 'removeMostRelevant', 'hideRecommendedVideos', 'hideWatchedVideos',
-  'hideDuplicateVideos', 'hideEndcards', 'hidePromoButtons'];
+  'hideDuplicateVideos', 'hideEndcards', 'hidePromoButtons', 'hideLiveChat'];
 const REVERSED = ['disableNotifications', 'disableAnimations'];
 
 function percents(from, to, by) {
@@ -297,7 +317,7 @@ function makeChoices(key) {
   if (key === 'videoShelfOpacity') return percents(100, 0, 5);
   if (key === 'uiBrightness') return percents(100, 40, 10);
   const table = key === 'thumbnailSize' ? tileSizeModes : TABLES[key] ||
-    (key.indexOf('sbMode_') === 0 ? sbModes : key.indexOf('shortcut_key_') === 0 ? shortcutActions : null);
+    (key.indexOf('sbMode_') === 0 ? sbModes : key.indexOf('shortcut_outside_') === 0 ? outsideActions : key.indexOf('shortcut_') === 0 ? shortcutActions : null);
   if (table) {
     const list = Object.keys(table).map((value) => ({ value, text: table[value] }));
     // An object lists number keys upwards: here 100%, YouTube's own size, comes first.
@@ -337,6 +357,7 @@ export function needOf(row) {
   if (scene === 'dearrow' && key !== 'enableDeArrow' && !configRead('enableDeArrow')) return 'Turn on DeArrow first.';
   if (key === 'dearrowThumbnailFallback' && !configRead('dearrowCrowdThumbnails')) return 'Turn on Better pictures first.';
   if (['clockDuringPlayback', 'clockHiddenInMenus', 'showWatchTime', 'clockBackground'].indexOf(key) !== -1 && configRead('clockMode') === 'off') return 'Turn on the clock first.';
+  if (key === 'clockHours' && configRead('clockMode') === 'off' && ['end', 'both'].indexOf(configRead('timeRemainingMode')) === -1) return 'Turn on the clock first, or Ends at under Player.';
   if ((key === 'enablePlaybackSpeed' || key === 'rememberPlaybackSpeed') && !speedRuns()) return 'Not on this TV.';
   if (key === 'rememberPlaybackSpeed' && !configRead('enablePlaybackSpeed')) return 'Turn on the speed menu first.';
   if (key === 'videoShelfOpacity' && !configRead('enableOledCareMode')) return 'Turn on OLED care first.';

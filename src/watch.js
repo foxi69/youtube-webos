@@ -1,14 +1,13 @@
 import { configRead, configAddChangeListener, configRemoveChangeListener } from './config';
-import { debounce, isShortsPage, isWatchPage } from './utils';
+import { debounce, isShortsPage, isWatchPage, localTimeFormat } from './utils';
 import { watchTimeMs, formatWatchTime } from './watch-time.js';
 import './watch.css';
 
-// Intl is supported in Chrome 24+, safe for webOS 3. The date is the locale's
-// short form ("Oct 12, 2:05 PM", "okt. 12. 14:05"), with the weekday added in
-// daydatetime ("Mon, Oct 12, 2:05 PM") and written out in fulldaydatetime
-// ("Monday, Oct 12, 2:05 PM"), in the locale's order: Hungarian puts it after
-// the date ("okt. 12., H 14:05"; a short weekday is one letter in some
-// languages).
+// The date is the locale's short form ("Oct 12, 2:05 PM", "okt. 12. 14:05"),
+// with the weekday added in daydatetime ("Mon, Oct 12, 2:05 PM") and written
+// out in fulldaydatetime ("Monday, Oct 12, 2:05 PM"), in the locale's order:
+// Hungarian puts it after the date ("okt. 12., H 14:05"; a short weekday is one
+// letter in some languages).
 const CLOCK_FORMATS = {
   time: { hour: 'numeric', minute: 'numeric' },
   datetime: { month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' },
@@ -18,7 +17,7 @@ const CLOCK_FORMATS = {
 
 class Watch {
   constructor(mode) {
-    this._formatter = null;
+    this._format = null;
     // Standard properties
     this._watch = null;
     this._timer = null;
@@ -82,14 +81,14 @@ class Watch {
 
   /** Time only, or the date with it; shown at once. */
   setMode(mode) {
-    this._formatter = new Intl.DateTimeFormat(navigator.language, CLOCK_FORMATS[mode] || CLOCK_FORMATS.time);
+    this._format = localTimeFormat(CLOCK_FORMATS[mode] || CLOCK_FORMATS.time, configRead('clockHours'));
     this.refreshText();
   }
 
   /** The time, and with Show Watch Time the playback of this session after it. */
   refreshText() {
     if (!this._watch) return;
-    let text = this._formatter.format(new Date());
+    let text = this._format(Date.now());
     if (configRead('showWatchTime')) text += ` \u00b7 ${formatWatchTime(watchTimeMs())} watched`;
     // textContent is faster than innerText
     this._watch.textContent = text;
@@ -221,3 +220,4 @@ applyClockMode(configRead('clockMode'));
 configAddChangeListener('clockMode', (evt) => {
   applyClockMode(evt.detail.newValue);
 });
+configAddChangeListener('clockHours', () => { applyClockMode(configRead('clockMode')); });

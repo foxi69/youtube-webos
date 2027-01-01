@@ -14,6 +14,7 @@ import { configRead, configWrite } from './config.js';
 import { showNotification } from './notifications.js';
 import { ResolveCommandRegistry } from './app_api/index';
 import { addToQueue, clearQueue, queuedVideos } from './video-queue.js';
+import { isOnPageOf, itemHandle } from './feed-filters.js';
 import { dropKeptPages } from './page-store.js';
 
 // Marks our own menu entries, so a tile seen twice does not get them twice,
@@ -111,22 +112,24 @@ function channelItem(panel) {
   return serviceItem('Go to channel', actionEndpoint('openChannel', { panelId: panel.panelId, params: panel.params }));
 }
 
-function feedbackItems(panel) {
+function feedbackItems({ panelId, params }, { videoId }) {
   return [
-    serviceItem('Not interested', actionEndpoint('feedback', { panelId: panel.panelId, params: panel.params, index: 0 })),
-    serviceItem("Don't recommend channel", actionEndpoint('feedback', { panelId: panel.panelId, params: panel.params, index: 1 }))
+    serviceItem('Not interested', actionEndpoint('feedback', { panelId, params, index: 0, videoId })),
+    serviceItem("Don't recommend channel", actionEndpoint('feedback', { panelId, params, index: 1, videoId }))
   ];
 }
 
+// The ID Play opens: a tile's contentId need not be it.
+const playedId = (info) => info.watchEndpoint.videoId || info.videoId;
+
 function queueItem(info) {
-  // The ID Play opens: a tile's contentId need not be it.
-  const videoId = info.watchEndpoint.videoId || info.videoId;
-  return serviceItem('Add to queue', actionEndpoint('addToQueue', { videoId, title: info.title }));
+  return serviceItem('Add to queue', actionEndpoint('addToQueue', { videoId: playedId(info), title: info.title }));
 }
 
-function blockChannelItem(info) {
+// `stays`: in a playlist, which keeps a blocked channel's videos.
+function blockChannelItem(info, item, stays) {
   if (!info.channel) return null;
-  return serviceItem('Block channel: ' + info.channel, actionEndpoint('blockChannel', { name: info.channel }));
+  return serviceItem('Block channel: ' + info.channel, actionEndpoint('blockChannel', { name: info.channel, handle: itemHandle(item), videoId: info.videoId, stays }));
 }
 
 function buildMenu(info, extraItems) {
@@ -162,8 +165,8 @@ function buildMenu(info, extraItems) {
   };
 }
 
-/** Adds our entries to the long-press menu of a video tile, in place. */
-export function extendLongPressMenu(item) {
+/** Adds our entries to the long-press menu of a video tile, in place. `inPlaylist`: the video is one of a playlist shown whole. */
+export function extendLongPressMenu(item, inPlaylist) {
   const info = tileInfo(item);
   if (!info) return;
 
@@ -174,15 +177,15 @@ export function extendLongPressMenu(item) {
       if (items[i] && items[i].menuServiceItemRenderer && items[i].menuServiceItemRenderer[MARKER]) return;
     }
     items.push(queueItem(info));
-    const block = blockChannelItem(info);
+    const block = blockChannelItem(info, item, inPlaylist);
     if (block) items.push(block);
     return;
   }
 
   const panel = feedbackPanel(command);
   if (!panel || !info.title) return;
-  const extra = [channelItem(panel), queueItem(info)].concat(feedbackItems(panel));
-  const block = blockChannelItem(info);
+  const extra = [channelItem(panel), queueItem(info)].concat(feedbackItems(panel, info));
+  const block = blockChannelItem(info, item, inPlaylist);
   if (block) extra.push(block);
   const menu = buildMenu(info, extra);
   info.holder[info.holderKey] = info.holderKey === 'onLongPress' ? { innertubeCommand: menu } : menu;
@@ -227,6 +230,24 @@ function focusedCard() {
   if (fromFocus) return fromFocus;
   const marked = document.querySelectorAll('ytlr-tile-renderer.zylon-focus, yt-lockup-view-model.zylon-focus, ytlr-playlist-panel-video-wrapper-renderer.zylon-focus');
   return marked.length ? marked[marked.length - 1] : null;
+}
+
+/** Adds the focused video to the queue, as its long-press menu's entry does. */
+export function addFocusedToQueue() {
+  const card = focusedCard();
+  if (!card) {
+    showNotification('No video tile focused');
+    return;
+  }
+  const data = card.__instance && card.__instance.props && card.__instance.props.data;
+  const item = card.nodeName === PLAYLIST_ROW ? data && data.primaryRenderer
+    : card.nodeName === 'YTLR-TILE-RENDERER' ? { tileRenderer: data } : { lockupViewModel: data };
+  const info = item && tileInfo(item);
+  if (!info) {
+    showNotification('Only a video can be queued');
+    return;
+  }
+  addToQueue(playedId(info), info.title);
 }
 
 /**
@@ -321,6 +342,17 @@ function sendFeedback(panel, index) {
   });
 }
 
+/**
+ * Takes a video's tile off the page, by the tile's contentId and with YouTube's
+ * own command for it: the row or grid that holds it moves the focus on, and
+ * goes itself with its last tile.
+ */
+function takeOut(childId) {
+  ResolveCommandRegistry.getInstance()
+    .then((registry) => { registry.dispatchCommand({ removeItemAction: { childId } }); })
+    .catch((err) => { console.warn('[LongPress] The video stays on the page:', err); });
+}
+
 /** Adds a channel to Blocked Channels (Filters tab). */
 export function blockChannel(name) {
   const channel = String(name || '').trim();
@@ -342,6 +374,8 @@ function runAction(custom) {
   const params = custom.params || {};
   if (custom.action === 'blockChannel') {
     blockChannel(params.name);
+    // Its own page, or a playlist, goes on showing its videos.
+    if (!params.stays && !isOnPageOf(String(params.name), params.handle)) takeOut(params.videoId);
   } else if (custom.action === 'addToQueue') {
     addToQueue(String(params.videoId), String(params.title));
   } else if (custom.action === 'clearQueue') {
@@ -350,7 +384,11 @@ function runAction(custom) {
     openChannel({ panelId: String(params.panelId), params: String(params.params) });
   } else if (custom.action === 'feedback') {
     const panel = { panelId: String(params.panelId), params: String(params.params) };
-    sendFeedback(panel, Number(params.index) || 0).catch((err) => {
+    const page = location.hash;
+    sendFeedback(panel, Number(params.index) || 0).then(() => {
+      // On a page opened since, the same video stays.
+      if (location.hash === page) takeOut(params.videoId);
+    }).catch((err) => {
       console.warn('[LongPress] Feedback failed:', err);
       showNotification('Feedback not available');
     });

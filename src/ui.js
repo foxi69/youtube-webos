@@ -1,4 +1,4 @@
-import { configAddChangeListener, configRead, configWrite } from './config.js';
+import { configAddChangeListener, configRead, configWrite, otherKeys, outsideActions, shortcutActions } from './config.js';
 import './ui.css';
 import './auto-login.js';
 import './return-dislike.js';
@@ -10,27 +10,31 @@ import { toggleChannelWhitelist, titleTrayChannel } from './sponsorblock-extras.
 import { formatTime } from './sponsorblock-labels.js';
 import { toggleAudioOnly } from './audio-only.js';
 import { sendKey, isPointerOk, REMOTE_KEYS, COLOR_CODE_MAP, isWatchPage, isShortsPage, isSearchPage, SELECTORS, getVideo, SYNTHETIC_KEY_FLAG, isSyntheticKeyEcho, isAutoplayOn, isGuestMode, isLiveStream, openVideoId, rendererChapterStarts, rendererChapters } from './utils.js';
-import { initTrackingBlock, destroyTrackingBlock, listSettings } from './adblock.js';
+import { initTrackingBlock, destroyTrackingBlock, isChatHidden, listSettings } from './adblock.js';
 import { dropKeptPages } from './page-store.js';
 import logoOrangeUrl from './icons/logo-orange.png';
 import logoBlueUrl from './icons/logo-blue.png';
 import logoRedUrl from './icons/logo-red.png';
 import logoDarkUrl from './icons/logo-dark.png';
-import { pickTrack, currentTarget } from './subtitle-translate.js';
+import { pickTrack, currentTarget, listedCode } from './subtitle-translate.js';
+import { originalInstead } from './translated-tracks.js';
 import { showNotification, setNotificationOled, setNotificationTheme } from './notifications.js';
-import { openFocusedLongPressMenu } from './long-press-menu.js';
+import { addFocusedToQueue, openFocusedLongPressMenu } from './long-press-menu.js';
 import { createSettingsPanel } from './settings-panel.js';
-import { clearQueue, playNextInQueue } from './video-queue.js';
-import { toggleRepeat } from './repeat-video.js';
+import { clearQueue, nextFromQueue, playNextInQueue, playQueued, queuedVideos } from './video-queue.js';
+import { setStop, stopsAtEnd, toggleRepeat, toggleStop } from './repeat-video.js';
 import { onWebClientRefused } from './web-client.js';
 import { ResolveCommandRegistry } from './app_api/index';
 import { closeSearchOverVideo } from './search-over-video.js';
+import { backToVideo, openPage } from './open-page.js';
+import { continueVideo } from './continue-video.js';
+import { countPress, lastPressAt } from './viewer-presses.js';
 
 // YouTube puts every element that scrolls back to its top (a capture "scroll"
 // listener on window), which pinned the settings pages there: the remote moved
 // the focus below the panel's edge and the page never followed. Registered
 // at load, this stops the event before YouTube's sees the panel's own
-// scrolling, or the chapter list's (Show Chapters), when it comes first.
+// scrolling, or a list's (Show chapters, Show the queue), when it comes first.
 const OWN_SCROLLERS = '.foxtended-ui-container, .foxtended-dialog-backdrop, .foxtended-chapter-list';
 window.addEventListener('scroll', (evt) => {
   const target = evt.target;
@@ -70,9 +74,14 @@ window.addEventListener('wheel', (evt) => {
 let lastSafeFocus = null;
 let panelReturnFocus = null;
 let oledKeepAliveTimer = null;
+// The black screen, while it is on.
+let blackScreen = null;
 
 let lastShortcutTime = 0;
 let lastShortcutKey = -1;
+// The code it came with, and whether that key came up again since.
+let lastShortcutCode = 0;
+let lastShortcutReleased = false;
 let shortcutDebounceTime = 100;
 // Burst actions opt out of the debounce so seeks can be repeated quickly, but
 // they still have to swallow the duplicate one physical press produces: the
@@ -81,17 +90,32 @@ let shortcutDebounceTime = 100;
 // repeats inside 50ms; a held seek key's repeats go through, so holding it
 // keeps seeking.
 const BURST_DUPLICATE_MS = 50;
+// Where two quick taps mean two. A switch, or Skip, tapped again on a TV that does
+// not answer is meant once: twice would undo it, or go on to the highlight.
+const STEP_ACTIONS = ['seek_15_fwd', 'seek_15_back', 'chapter_skip', 'chapter_skip_prev', 'speed_up', 'speed_down', 'sleep_timer'];
 
 // Seek Burst Variables
 let seekAccumulator = 0;
 let pendingSeekOffset = 0;
 let seekResetTimer = null;
 let seekApplyTimer = null;
+// Where the last of these jumps went: a video still on its way there says so.
+let seekedTo = NaN;
+// When the last jump of the run of presses was made, and when SponsorBlock first
+// skipped on from one of them; 0 before that.
+let seekedAt = 0;
+let skippedOnAt = 0;
+// How long a jump waits for another seek to land.
+const SEEK_WAIT_MS = 5000;
+// How long the viewer takes to see where SponsorBlock took the video: presses
+// closer behind it belong to those before it.
+const SEEN_MS = 500;
 let activeSeekNotification = null;
 
 let activePlayPauseNotification = null;
-// Repeat Video's message: updated, or shown again, by the next press.
-let repeatNotification = null;
+// The message of Repeat Video and Stop after this video, only one of which is
+// on: updated, or shown again, by the next press of either.
+let endNotification = null;
 let playPauseNotificationTimer = null;
 
 // Lazy load variable
@@ -105,7 +129,11 @@ let listSettingsBefore = '';
 let panelInitBlock = false;
 
 const shortcutCache = {};
-// Define keys including colors
+// What each colour key does when it is held, 'none' for nothing.
+const holdCache = {};
+// ...and outside a video, 'same' for what it does in one.
+const outsideCache = {};
+// Define keys including colors. One of these has to open the settings: otherKeys may not reach the app.
 const shortcutKeys = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'red', 'green', 'yellow', 'blue'];
 
 const cachedSelectors = {
@@ -198,6 +226,7 @@ const ACTION_SCOPES = {
   audio_only: 'VIDEO',
   video_zoom: 'VIDEO',
   repeat_video: 'VIDEO',
+  stop_after_video: 'VIDEO',
   jump_to_live: 'VIDEO',
   next_video: 'VIDEO',
   toggle_stats: 'VIDEO',
@@ -212,10 +241,16 @@ const ACTION_SCOPES = {
   like_video: 'VIDEO',
   sb_whitelist_channel: 'VIDEO',
   // From any page: the queue is filled on Home, and can be started there.
+  queue_add: 'GLOBAL',
+  queue_list: 'GLOBAL',
   queue_next: 'GLOBAL',
   queue_clear: 'GLOBAL',
   // Tiles are on the browse pages and below the player too.
-  long_press_menu: 'GLOBAL'
+  long_press_menu: 'GLOBAL',
+  open_subscriptions: 'GLOBAL',
+  open_history: 'GLOBAL',
+  open_watch_later: 'GLOBAL',
+  continue_video: 'GLOBAL'
 };
 
 function updateShortcutCache(key) {
@@ -223,10 +258,33 @@ function updateShortcutCache(key) {
 }
 
 // Initialize cache and listeners
-shortcutKeys.forEach(key => {
+shortcutKeys.concat(Object.keys(otherKeys)).forEach(key => {
   updateShortcutCache(key);
   configAddChangeListener(`shortcut_key_${key}`, () => updateShortcutCache(key));
 });
+for (const color of ['red', 'green', 'yellow', 'blue']) {
+  for (const [cache, row] of [[holdCache, 'hold'], [outsideCache, 'outside']]) {
+    const update = () => { cache[color] = configRead(`shortcut_${row}_${color}`); };
+    update();
+    configAddChangeListener(`shortcut_${row}_${color}`, update);
+  }
+}
+
+const isVideoPage = () => isWatchPage() || isShortsPage();
+/** Most actions are for the player. An unknown one counts as such. */
+const needsVideo = (action) => (ACTION_SCOPES[action] || 'VIDEO') === 'VIDEO';
+/** Whether the page shown can run this action. */
+const canRunHere = (action) => !needsVideo(action) || isVideoPage();
+
+// The choices for outside a video (config.js).
+for (const action of Object.keys(shortcutActions)) {
+  if (action === 'none' || !needsVideo(action)) outsideActions[action] = shortcutActions[action];
+}
+
+/** What one press of a key does outside a video. */
+const pressOutside = (name) => (!outsideCache[name] || outsideCache[name] === 'same' ? shortcutCache[name] : outsideCache[name]);
+/** What one press of a key does on the page shown. */
+const pressHere = (name) => (isVideoPage() ? shortcutCache[name] : pressOutside(name));
 
 // --- Helpers ---
 // Element#matches / Element#closest polyfills now live in polyfills.js,
@@ -256,6 +314,8 @@ const ARROW_KEY_CODE = {
 // Built from REMOTE_KEYS in utils.js — one source of truth for color codes
 // and their per-remote alternates.
 const getKeyColor = (charCode) => COLOR_CODE_MAP.get(charCode) || null;
+/** A key by its name: the codes of one colour are one key, a digit is the digit, any other its code. */
+const keyOf = (code) => getKeyColor(code) || (code >= 48 && code <= 57 ? String(code - 48) : code);
 
 // --- DOM Utility Functions ---
 
@@ -302,12 +362,16 @@ function currentVideoChannel() {
 
 /** Ends the OLED blackout, if it is on. */
 function endOledBlackout() {
-  const overlay = document.getElementById('oled-black-overlay');
-  if (!overlay) return false;
-  overlay.remove();
+  if (!blackScreen) return;
+  blackScreen.remove();
+  blackScreen = null;
   document.documentElement.classList.remove('foxtended-oled-blackout');
   if (oledKeepAliveTimer) { clearInterval(oledKeepAliveTimer); oledKeepAliveTimer = null; }
-  return true;
+}
+
+function blackScreenOff() {
+  endOledBlackout();
+  showNotification('Black screen off');
 }
 
 // Left on, the app would come back black: with Quick Start+ it keeps running
@@ -332,7 +396,7 @@ function showOptionsPanel(visible) {
   if (visible && !optionsPanelVisible) {
     panelReturnFocus = document.activeElement;
     // Left open, it would take the settings' arrows, OK and Back.
-    closeChapterList();
+    closeList();
     // The blackout sits above the panel, which would open unseen.
     endOledBlackout();
 
@@ -348,7 +412,7 @@ function showOptionsPanel(visible) {
         // The first coloured one, also when a number opens them too.
         menuKey: () => {
           const colours = { red: '#e5383b', green: '#2fae4e', yellow: '#f5c518', blue: '#2f6fe0' };
-          return colours[shortcutKeys.find((k) => colours[k] && shortcutCache[k] === 'config_menu')] || '';
+          return colours[shortcutKeys.find((k) => colours[k] && (shortcutCache[k] === 'config_menu' || outsideCache[k] === 'config_menu'))] || '';
         }
       });
       document.body.appendChild(optionsPanel);
@@ -443,7 +507,7 @@ function resetPendingSeek() {
   clearTimeout(seekApplyTimer);
   clearTimeout(seekResetTimer);
   seekApplyTimer = seekResetTimer = null;
-  seekAccumulator = pendingSeekOffset = 0;
+  seekAccumulator = pendingSeekOffset = seekedAt = skippedOnAt = 0;
   seekContext = null;
   if (activeSeekNotification) activeSeekNotification.remove();
   activeSeekNotification = null;
@@ -452,7 +516,7 @@ function resetPendingSeek() {
 function cancelDelayedPlaybackActions() {
   playbackActionGeneration++;
   resetPendingSeek();
-  closeChapterList();
+  closeList();
   // A chapter lookup waiting for the old playback lets go: a press on the new
   // one is taken, and may send its own Enter.
   if (chapterLoad.loading) {
@@ -663,10 +727,80 @@ async function skipChapter(direction = 'next') {
   }
 }
 
-// --- Show Chapters ---
-// The open chapter list: { box, rows, items, index, video }, or null.
-let chapterList = null;
+// --- The list pop-up: Show chapters, Show the queue ---
+// The open list: { box, rows, index, pick, closed }, or null.
+let listPopup = null;
 
+function selectListRow(index) {
+  const { box, rows } = listPopup;
+  if (rows[listPopup.index]) rows[listPopup.index].classList.remove('selected');
+  listPopup.index = index;
+  const row = rows[index];
+  row.classList.add('selected');
+  // Scrolled by hand: scrollIntoView takes no options before Chrome 61. From
+  // the boxes, not offsetTop: rows are fractions of a pixel high, and whole
+  // pixels left every fifth row's bottom a pixel or two out of sight.
+  const list = box.querySelector('.foxtended-chapter-rows');
+  const listBox = list.getBoundingClientRect();
+  const rowBox = row.getBoundingClientRect();
+  if (rowBox.top < listBox.top) list.scrollTop -= Math.ceil(listBox.top - rowBox.top);
+  else if (rowBox.bottom > listBox.bottom) list.scrollTop += Math.ceil(rowBox.bottom - listBox.bottom);
+}
+
+function closeList() {
+  if (!listPopup) return;
+  const { box, closed } = listPopup;
+  listPopup = null;
+  box.remove();
+  if (closed) closed();
+}
+
+function pickListRow(index) {
+  const { pick } = listPopup;
+  closeList();
+  pick(index);
+}
+
+/**
+ * Opens a list with a row for each of `items` ({ mark, text }), the one at
+ * `selected` chosen first. pick(index) runs for the row taken, once the list
+ * has closed; closed() whenever it closes. Returns the rows.
+ */
+function showList({ title, className, items, selected, pick, closed }) {
+  const theme = configRead('uiTheme');
+  const rows = items.map((item, i) => createElement('div', {
+    className: 'foxtended-chapter-row',
+    events: { click: () => { if (listPopup) pickListRow(i); } }
+  }, createElement('span', { className: 'foxtended-chapter-time', text: item.mark }),
+  createElement('span', { className: 'foxtended-chapter-name', text: item.text })));
+  const box = createElement('div', {
+    className: `foxtended-chapter-list ${className}` +
+      (configRead('enableOledCareMode') ? ' oled-care' : '') +
+      (theme === 'classic-red' || theme === 'fox' ? ` theme-${theme}` : '')
+  }, createElement('div', { className: 'foxtended-chapter-title', text: title }),
+  createElement('div', { className: 'foxtended-chapter-rows' }, ...rows));
+  document.body.appendChild(box);
+  listPopup = { box, rows, index: -1, pick, closed };
+  selectListRow(selected);
+  return rows;
+}
+
+/** Show the queue: its videos, next first; OK plays one. The same key again closes it. */
+function showQueueList() {
+  swallowHeldKey();
+  if (listPopup) { closeList(); return; }
+  const videos = queuedVideos();
+  if (!videos.length) { showNotification('The queue is empty'); return; }
+  showList({
+    title: `Queue (${videos.length})`,
+    className: 'foxtended-queue-list',
+    items: videos.map((video, i) => ({ mark: String(i + 1), text: video.title })),
+    selected: 0,
+    pick: (index) => playQueued(videos[index].videoId)
+  });
+}
+
+// --- Show chapters ---
 /**
  * What Show Chapters lists: the video's own chapters (named from the bar's
  * data; from the bar's widths, unnamed, when the data has no start times),
@@ -690,52 +824,11 @@ function currentChapterIndex(items, now) {
   return current;
 }
 
-function selectChapterRow(index) {
-  const { box, rows } = chapterList;
-  if (rows[chapterList.index]) rows[chapterList.index].classList.remove('selected');
-  chapterList.index = index;
-  const row = rows[index];
-  row.classList.add('selected');
-  // Scrolled by hand: scrollIntoView takes no options before Chrome 61. From
-  // the boxes, not offsetTop: rows are fractions of a pixel high, and whole
-  // pixels left every fifth row's bottom a pixel or two out of sight.
-  const list = box.querySelector('.foxtended-chapter-rows');
-  const listBox = list.getBoundingClientRect();
-  const rowBox = row.getBoundingClientRect();
-  if (rowBox.top < listBox.top) list.scrollTop -= Math.ceil(listBox.top - rowBox.top);
-  else if (rowBox.bottom > listBox.bottom) list.scrollTop += Math.ceil(rowBox.bottom - listBox.bottom);
-}
-
-function closeChapterList() {
-  if (!chapterList) return;
-  chapterList.video.removeEventListener('timeupdate', chapterList.follow);
-  chapterList.box.remove();
-  chapterList = null;
-}
-
-function pickChapter(index) {
-  const { video, items } = chapterList;
-  closeChapterList();
-  if (video.isConnected) video.currentTime = items[index].start;
-}
-
 function openChapterList(video, items) {
   const current = currentChapterIndex(items, video.currentTime);
-  const theme = configRead('uiTheme');
-  const rows = items.map((item, i) => createElement('div', {
-    className: 'foxtended-chapter-row' + (i === current ? ' current' : ''),
-    events: { click: () => { if (chapterList) pickChapter(i); } }
-  }, createElement('span', { className: 'foxtended-chapter-time', text: formatTime(item.start) }),
-  createElement('span', { className: 'foxtended-chapter-name', text: item.name || `Chapter ${i + 1}` })));
-  const box = createElement('div', {
-    className: 'foxtended-chapter-list' +
-      (configRead('enableOledCareMode') ? ' oled-care' : '') +
-      (theme === 'classic-red' || theme === 'fox' ? ` theme-${theme}` : '')
-  }, createElement('div', { className: 'foxtended-chapter-title', text: 'Chapters' }),
-  createElement('div', { className: 'foxtended-chapter-rows' }, ...rows));
-  document.body.appendChild(box);
   // The mark follows the playback while the list is open; the selection stays.
-  let marked = current;
+  let marked = -1;
+  let rows = [];
   const follow = () => {
     const now = currentChapterIndex(items, video.currentTime);
     if (now === marked) return;
@@ -743,9 +836,16 @@ function openChapterList(video, items) {
     if (rows[now]) rows[now].classList.add('current');
     marked = now;
   };
+  rows = showList({
+    title: 'Chapters',
+    className: '',
+    items: items.map((item, i) => ({ mark: formatTime(item.start), text: item.name || `Chapter ${i + 1}` })),
+    selected: current === -1 ? 0 : current,
+    pick: (index) => { if (video.isConnected) video.currentTime = items[index].start; },
+    closed: () => video.removeEventListener('timeupdate', follow)
+  });
+  follow();
   video.addEventListener('timeupdate', follow);
-  chapterList = { box, rows, items, index: -1, video, follow };
-  selectChapterRow(current === -1 ? 0 : current);
 }
 
 /** Show Chapters: opens the list, or closes it when open (the same key again). */
@@ -753,7 +853,7 @@ async function showChapterList() {
   // Its key is held back until released, opening or closing (as Back's is):
   // its repeats and its keyup never reach YouTube.
   swallowHeldKey();
-  if (chapterList) { closeChapterList(); return; }
+  if (listPopup) { closeList(); return; }
   const loaded = await loadChapters();
   if (!loaded) return;
   const { video, chapterEls, wasForcedNow, closeForcedControls } = loaded;
@@ -767,13 +867,13 @@ async function showChapterList() {
 }
 
 /**
- * The list's keys, ahead of YouTube's: Up/Down move, OK jumps to the chapter,
+ * A list's keys, ahead of YouTube's: Up/Down move, OK takes the selected row,
  * Back closes. Left/Right do nothing (they would seek). The key that closed
  * the list is held back until released, as the settings panel's is. Keys the
  * mod sends itself pass. Other keys go on, a bound one still runs its action.
  */
-function handleChapterListKey(evt) {
-  if (!chapterList || isSyntheticKey(evt)) return;
+function handleListKey(evt) {
+  if (!listPopup || isSyntheticKey(evt)) return;
   const code = evt.keyCode;
   const k = REMOTE_KEYS;
   const handled = code === k.UP.code || code === k.DOWN.code || code === k.LEFT.code || code === k.RIGHT.code ||
@@ -781,34 +881,99 @@ function handleChapterListKey(evt) {
   if (!handled) return;
   evt.preventDefault();
   evt.stopImmediatePropagation();
-  // The pointer's OK is not for the selected row: the click jumps to the one pressed.
+  // The pointer's OK is not for the selected row: the click takes the one pressed.
   if (evt.type !== 'keydown' || isPointerOk(evt)) return;
-  const last = chapterList.rows.length - 1;
-  if (code === k.UP.code) selectChapterRow(Math.max(0, chapterList.index - 1));
-  else if (code === k.DOWN.code) selectChapterRow(Math.min(last, chapterList.index + 1));
-  else if (code === k.ENTER.code) { pickChapter(chapterList.index); swallowHeldKey(); }
-  else if (code === k.BACK.code || code === 27) { closeChapterList(); swallowHeldKey(); }
+  const last = listPopup.rows.length - 1;
+  if (code === k.UP.code) selectListRow(Math.max(0, listPopup.index - 1));
+  else if (code === k.DOWN.code) selectListRow(Math.min(last, listPopup.index + 1));
+  else if (code === k.ENTER.code) { pickListRow(listPopup.index); swallowHeldKey(); }
+  else if (code === k.BACK.code || code === 27) { closeList(); swallowHeldKey(); }
 }
 
 /**
- * The Magic Remote's wheel while the list is open: a notch down selects the
- * next chapter, up the one before. Taken from YouTube and from Scroll Wheel
+ * The Magic Remote's wheel while a list is open: a notch down selects the
+ * next row, up the one before. Taken from YouTube and from Scroll Wheel
  * Seeks (registered below, after this), so it never seeks behind the list.
  */
-function handleChapterListWheel(evt) {
-  if (!chapterList || !evt.deltaY) return;
+function handleListWheel(evt) {
+  if (!listPopup || !evt.deltaY) return;
   evt.preventDefault();
   evt.stopImmediatePropagation();
-  const last = chapterList.rows.length - 1;
-  selectChapterRow(Math.max(0, Math.min(last, chapterList.index + (evt.deltaY > 0 ? 1 : -1))));
+  const last = listPopup.rows.length - 1;
+  selectListRow(Math.max(0, Math.min(last, listPopup.index + (evt.deltaY > 0 ? 1 : -1))));
 }
-window.addEventListener('wheel', handleChapterListWheel, { passive: false, capture: true });
+window.addEventListener('wheel', handleListWheel, { passive: false, capture: true });
+
+/** The run of presses is over: the next one jumps at once, and counts from zero. */
+function endSeekRun() {
+  clearTimeout(seekResetTimer);
+  seekResetTimer = null;
+  // The jump still waits for another seek: it ends the run once it is made.
+  if (seekApplyTimer) return;
+  seekAccumulator = seekedAt = skippedOnAt = 0;
+  seekContext = null;
+}
+
+/** The skip SponsorBlock made since the run's last jump, which led into a segment: { from, to, at }, or null. */
+function skipSinceJump() {
+  const skip = seekedAt && window.sponsorblock ? window.sponsorblock.standingSkip() : null;
+  return skip && skip.at >= seekedAt ? skip : null;
+}
+
+/**
+ * Where the run of presses counts on from: where the video is, or, skipped on
+ * from the run's last jump, where that led. Counted from the segment's end a
+ * viewer who goes back never gets to before it, and one who goes on loses what
+ * comes after it.
+ */
+function seekBase(video) {
+  const skip = skipSinceJump();
+  return skip ? skip.from : video.currentTime;
+}
+
+/**
+ * Where a jump leads, as the seek bar writes it: ' · 12:40'. Nothing for a
+ * live stream, or a video whose length is not known yet.
+ */
+function seekPlace(video) {
+  if (!isFinite(video.duration) || isLiveStream(document.getElementById(SELECTORS.PLAYER_ID), video)) return '';
+  return ` · ${formatTime(Math.floor(Math.min(video.duration, seekBase(video) + pendingSeekOffset)))}`;
+}
+
+/** Moves the video by what the presses have added up to, unless it is another one by now. */
+function applyPendingSeek(video, waitUntil) {
+  seekApplyTimer = null;
+  if (!seekContext || !seekContext()) { resetPendingSeek(); return; }
+  // YouTube's player does not notice a jump made while a seek of its own is open
+  // (to where the video was left, as it starts): 3 s later it goes back there. So
+  // the jump waits for that one to land. One of these jumps, or SponsorBlock's on
+  // from it, it follows.
+  if (video.seeking && video.currentTime !== seekedTo && !skipSinceJump() && Date.now() < waitUntil) {
+    seekApplyTimer = setTimeout(() => applyPendingSeek(video, waitUntil), 100);
+    return;
+  }
+  if (pendingSeekOffset !== 0) {
+    // Apply the total calculated seek in one single operation
+    video.currentTime = seekBase(video) + pendingSeekOffset;
+    pendingSeekOffset = 0;
+    seekedTo = video.currentTime;
+    seekedAt = Date.now();
+  }
+  if (!seekResetTimer) endSeekRun();
+}
 
 function performBurstSeek(seconds, video) {
   if (!video) video = getVideo();
   if (!video) return;
   if (seekContext && !seekContext()) resetPendingSeek();
-  if (!seekContext) seekContext = capturePlaybackContext(video);
+  // Forward after a look at where SponsorBlock took the video: on from there, a run of its own.
+  const skip = seconds > 0 && skipSinceJump();
+  if (skip) {
+    skippedOnAt = skippedOnAt || skip.at;
+    if (Date.now() - skippedOnAt > SEEN_MS) endSeekRun();
+  }
+  const isFirst = !seekContext;
+  if (isFirst) seekContext = capturePlaybackContext(video);
 
   // Reset accumulators if direction changes (e.g. going from +15 to -15)
   if ((seekAccumulator > 0 && seconds < 0) || (seekAccumulator < 0 && seconds > 0)) {
@@ -822,36 +987,25 @@ function performBurstSeek(seconds, video) {
 
   // Reset the "UI Fade Out" timer
   if (seekResetTimer) clearTimeout(seekResetTimer);
+  seekResetTimer = setTimeout(endSeekRun, 1200);
 
   // Update UI immediately (lightweight operation)
   const directionSymbol = seekAccumulator > 0 ? '+' : '';
-  const msg = `Skipped ${directionSymbol}${seekAccumulator}s`;
+  const msg = `Skipped ${directionSymbol}${seekAccumulator}s${seekPlace(video)}`;
 
-  if (activeSeekNotification) {
+  // One at a time: also the next run's takes the place of one still on the screen.
+  if (activeSeekNotification && activeSeekNotification.isShown()) {
     activeSeekNotification.update(msg);
   } else {
     activeSeekNotification = showNotification(msg);
   }
 
-  // Debounce the heavy video seek operation
+  // The first press jumps at once. Those that follow are gathered, for 200 ms
+  // after the last: rapid presses, or a held key, are then one heavy seek.
   if (seekApplyTimer) clearTimeout(seekApplyTimer);
-
-  seekApplyTimer = setTimeout(() => {
-    seekApplyTimer = null;
-    if (!seekContext || !seekContext()) { resetPendingSeek(); return; }
-    if (pendingSeekOffset !== 0) {
-      // Apply the total calculated seek in one single operation
-      video.currentTime += pendingSeekOffset;
-      pendingSeekOffset = 0;
-    }
-  }, 200); // 200ms buffer allows rapid key presses without freezing the UI
-
-  seekResetTimer = setTimeout(() => {
-    seekAccumulator = 0;
-    activeSeekNotification = null;
-    seekResetTimer = null;
-    seekContext = null;
-  }, 1200);
+  const waitUntil = Date.now() + SEEK_WAIT_MS;
+  if (isFirst) applyPendingSeek(video, waitUntil);
+  else seekApplyTimer = setTimeout(() => applyPendingSeek(video, waitUntil), 200);
 }
 
 // --- Magic Remote scroll-wheel seeking ---
@@ -870,10 +1024,64 @@ function handleScrollSeek(evt) {
   if (!video || !video.duration) return;
   evt.preventDefault();
   evt.stopPropagation();
+  countPress();
   performBurstSeek(evt.deltaY > 0 ? -SCROLL_SEEK_STEP_S : SCROLL_SEEK_STEP_S, video);
 }
 
 window.addEventListener('wheel', handleScrollSeek, { passive: false, capture: true });
+
+// --- A held key's repeats ---
+// Whether the keydown being read is one, and when the page read the one before it.
+let keyRepeats = false;
+let keyReadAt = 0;
+// A held key repeats sooner than this.
+const RELEASE_LOST_MS = 1000;
+
+/**
+ * Not by evt.repeat alone: Chromium 38 leaves it off one repeat in every 2 s. One
+ * that follows another repeat of the same key soon, with no release between, is one.
+ */
+function noteRepeat(evt) {
+  if (isSyntheticKey(evt)) return;
+  keyRepeats = evt.repeat || (keyRepeats && keyOf(evt.keyCode) === heldKey && Date.now() - keyReadAt < RELEASE_LOST_MS);
+  keyReadAt = Date.now();
+}
+
+// --- Black screen: any button only brings the picture back ---
+// The Magic Remote's pointer coming and going. No keys, though they are sent as such.
+const POINTER_CODES = [1536, 1537];
+
+/** Takes the press away from the app and from YouTube. Before every other key listener of this file. */
+function handleBlackScreenKey(evt) {
+  // A repeat is of a key pressed before.
+  if (!blackScreen || keyRepeats || isSyntheticKey(evt) || POINTER_CODES.includes(evt.keyCode)) return;
+  const key = keyOf(evt.keyCode);
+  // The press that turned it on: a colour's second code, or a second tap on a busy TV.
+  if (isSamePress(key, evt.keyCode, 'oled_toggle', shortcutDebounceTime)) return;
+  evt.preventDefault();
+  evt.stopImmediatePropagation();
+  blackScreenOff();
+  // Tapped twice on a busy TV, it does not go black again.
+  lastShortcutTime = Date.now();
+  lastShortcutKey = key;
+  heldKey = key;
+  swallowHeldKey();
+}
+
+// YouTube makes an OK of the pointer's mousedown, so none of a click goes on to it.
+// The focus stays where it is without the mousedown's default.
+function handleBlackScreenClick(evt) {
+  if (!blackScreen) return;
+  evt.preventDefault();
+  evt.stopImmediatePropagation();
+  if (evt.type === 'click') blackScreenOff();
+}
+
+window.addEventListener('keydown', noteRepeat, true);
+window.addEventListener('keydown', handleBlackScreenKey, true);
+['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach((type) => {
+  window.addEventListener(type, handleBlackScreenClick, true);
+});
 
 // --- Left/Right Seek Step ---
 // While the player controls are hidden, Left and Right seek by the chosen step
@@ -892,10 +1100,11 @@ function playerControlsShown(notFound = true) {
 }
 
 function handleSeekStepKey(evt) {
-  // The chapter list open: Left and Right are its own (it ignores them), never
-  // a seek behind it. This listener runs before the list's.
-  if (isSyntheticKey(evt) || chapterList) return;
+  // A list open: Left and Right are its own (it ignores them), never a seek
+  // behind it. This listener runs before the list's, and before the one that
+  // swallows what is left of a press.
   const code = evt.keyCode;
+  if (isSyntheticKey(evt) || listPopup || keyOf(code) === swallowedKey) return;
   if (code !== REMOTE_KEYS.LEFT.code && code !== REMOTE_KEYS.RIGHT.code) return;
   if (evt.type === 'keyup') {
     // The keyup of a press we seeked with is ours too.
@@ -994,16 +1203,16 @@ function captionTracks(player, trackList) {
 
 // A track to switch on when the player cannot choose one itself: in the TV's
 // language, picked as Subtitles When a Video Starts picks (pickTrack: its own
-// words before speech recognition), its region or script first (zh-TW, then
-// zh); else the video's default; else the first. No translation entry in any
-// of the three. The first alone is no choice: the list is in alphabetical
-// order (Afrikaans first on a TED talk with many translations, measured on
-// the TV).
+// words before speech recognition), its region first, then its script, then
+// any (zh-TW, zh-Hant, zh); else the video's default; else the first. No
+// translation entry in any of the three. The first alone is no choice: the
+// list is in alphabetical order (Afrikaans first on a TED talk with many
+// translations, measured on the TV).
 function pickCaptionTrack(tracks) {
   if (!tracks || !tracks.length) return null;
   const tag = String((typeof navigator !== 'undefined' && navigator.language) || '').toLowerCase();
   const base = tag.split('-')[0];
-  const inTvLanguage = (tag ? pickTrack(tracks, tag) : null) || (base && base !== tag ? pickTrack(tracks, base) : null);
+  const inTvLanguage = tag ? pickTrack(tracks, tag) || pickTrack(tracks, listedCode(tag)) || pickTrack(tracks, base) : null;
   if (inTvLanguage) return inTvLanguage;
   for (let i = 0; i < tracks.length; i++) if (usableTrack(tracks[i]) && (tracks[i].is_default || tracks[i].isDefault)) return tracks[i];
   for (let i = 0; i < tracks.length; i++) if (usableTrack(tracks[i])) return tracks[i];
@@ -1042,7 +1251,8 @@ function toggleSubtitlesLogic(player) {
           // The viewer's subtitle language, when one is set.
           // Also among the video's own tracks, before the player's choice:
           // the list can lack the one in that language.
-          const preferred = preferredCaptionTrack(tracks) || preferredCaptionTrack(videoCaptionTracks(player));
+          // While YouTube refuses to translate, what it is made from.
+          const preferred = originalInstead(player, preferredCaptionTrack(tracks) || preferredCaptionTrack(videoCaptionTracks(player)));
           if (preferred) switchOn(preferred);
           // Else the player's own choice, as its captions button makes it:
           // the viewer's last language, else the video's (English on that
@@ -1085,16 +1295,23 @@ function toggleSubtitlesLogic(player) {
 }
 
 function toggleCommentsLogic() {
-  const target = findPlayerButton(isCommentsButton) || resolveCached('comments', COMMENT_SELECTORS);
+  const chatTarget = document.querySelector('ytlr-live-chat-toggle-button yt-button-container, yt-button-container[aria-label="Live chat"]');
+  let target = findPlayerButton(isCommentsButton);
+  if (!target && !chatTarget && isChatHidden(openVideoId())) {
+    // The chat's button is gone from the row: the places in COMMENT_SELECTORS are another one's.
+    target = document.querySelector(END_COMMENT_SELECTORS);
+    if (!target) {
+      showNotification(configRead('hideLiveChat') ? 'Live chat is hidden in the settings' : 'Live chat comes with the next video');
+      return;
+    }
+  }
+  if (!target) target = resolveCached('comments', COMMENT_SELECTORS);
   let commBtn = target ? target.closest('yt-button-container, ytlr-button') : null;
   let isLiveChat = false;
 
-  if (!commBtn) {
-    const chatTarget = document.querySelector('ytlr-live-chat-toggle-button yt-button-container, yt-button-container[aria-label="Live chat"]');
-    if (chatTarget) {
-      commBtn = chatTarget;
-      isLiveChat = true;
-    }
+  if (!commBtn && chatTarget) {
+    commBtn = chatTarget;
+    isLiveChat = true;
   }
 
   const isBtnActive = commBtn && (commBtn.getAttribute('aria-pressed') === 'true' || commBtn.getAttribute('aria-selected') === 'true');
@@ -1122,15 +1339,8 @@ const END_KEY_WINDOW_MS = 3000;
 const END_OPEN_DELAY_MS = 1000;
 const END_COMMENT_SELECTORS = 'yt-button-container[aria-label="Comments"], ' +
   '[idomkey="TRANSPORT_CONTROLS_BUTTON_TYPE_COMMENTS"] ytlr-button';
-// A press of the Magic Remote's pointer counts as one.
-let lastViewerKeyAt = 0;
 let commentsOpenedFor = null;
 let endTimer = null;
-const noteViewerKey = (evt) => {
-  if (!evt[SYNTHETIC_KEY_FLAG]) lastViewerKeyAt = Date.now();
-};
-window.addEventListener('keydown', noteViewerKey, true);
-window.addEventListener('mousedown', noteViewerKey, true);
 window.addEventListener('yt-player-state-change', ({ detail }) => {
   if (!detail) return;
   const videoId = detail.videoId;
@@ -1148,7 +1358,7 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
   endTimer = setTimeout(() => {
     endTimer = null;
     // Read again: switched off with the pointer during the delay, no key counted.
-    if (!configRead('openCommentsAtEnd') || lastViewerKeyAt > endedAt - END_KEY_WINDOW_MS) return;
+    if (!configRead('openCommentsAtEnd') || lastPressAt() > endedAt - END_KEY_WINDOW_MS) return;
     if (!isWatchPage() || isShortsPage() || openVideoId() !== videoId) return;
     if (commentsOpenedFor === videoId || isEngagementPanelVisible() || isAutoplayOn()) return;
     // No button (comments turned off, or none): nothing, and no toast.
@@ -1306,7 +1516,7 @@ function nextVideoLogic(video) {
   const isCurrent = capturePlaybackContext(video);
   ResolveCommandRegistry.getInstance()
     .then((registry) => {
-      if (isCurrent()) registry.dispatchCommand({ signalAction: { signal: 'PLAYER_PLAY_NEXT' } });
+      if (isCurrent() && !nextFromQueue()) registry.dispatchCommand({ signalAction: { signal: 'PLAYER_PLAY_NEXT' } });
     })
     .catch((err) => {
       console.warn('[Shortcut] Next video failed:', err);
@@ -1353,13 +1563,15 @@ function jumpToLiveLogic(video) {
 }
 
 // --- Sleep Timer ---
-// Each press steps to the next duration; past the last one it switches off.
+// Each press steps to the next duration; past the last one it is Stop after this
+// video, where there is one to end, and then it switches off.
 // When it runs out the video is paused, so the TV's own idle timer and
 // screensaver take over as if the viewer had stopped watching (the screensaver
 // not over the Black screen: screensaver-fix.js).
 const SLEEP_TIMER_STEPS_MIN = [15, 30, 60, 90, 120];
 let sleepTimerStep = -1;
 let sleepTimerId = null;
+let sleepTimerEndsAt = 0;
 
 function clearSleepTimer() {
   if (sleepTimerId) { clearTimeout(sleepTimerId); sleepTimerId = null; }
@@ -1375,7 +1587,7 @@ function pauseNextVideo() {
   let endsAt = ranOutAt + 60000;
   const onPlaying = (evt) => {
     const now = Date.now();
-    if (lastViewerKeyAt >= ranOutAt || now > endsAt) document.removeEventListener('playing', onPlaying, true);
+    if (lastPressAt() >= ranOutAt || now > endsAt) document.removeEventListener('playing', onPlaying, true);
     else if (evt.target === getVideo()) {
       evt.target.pause();
       endsAt = Math.min(endsAt, now + 5000);
@@ -1384,22 +1596,40 @@ function pauseNextVideo() {
   document.addEventListener('playing', onPlaying, true);
 }
 
-function cycleSleepTimer() {
-  const next = sleepTimerStep + 1;
+function endSleepTimer() {
   clearSleepTimer();
-  if (next >= SLEEP_TIMER_STEPS_MIN.length) {
-    showNotification('Sleep timer off');
+  // The TV slept and did not report the app hidden: last night's timer.
+  if (Date.now() > sleepTimerEndsAt + 60000) return;
+  const video = getVideo();
+  if (video && !video.paused) video.pause();
+  if (isWatchPage() && (!video || video.ended || !video.played || !video.played.length)) pauseNextVideo();
+  showNotification('Sleep timer: playback paused');
+}
+
+// Timers may stand still while the TV sleeps or the app is hidden: back on the
+// screen, the rest goes by the clock. One whose time went by meanwhile is
+// over: last night's would pause a video of the next day.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !sleepTimerId) return;
+  clearTimeout(sleepTimerId);
+  const left = sleepTimerEndsAt - Date.now();
+  if (left > 0) sleepTimerId = setTimeout(endSleepTimer, left);
+  else clearSleepTimer();
+});
+
+function cycleSleepTimer() {
+  const last = SLEEP_TIMER_STEPS_MIN.length;
+  // With no time set, Stop after this video is the step it is at, also when that was turned on by its own key.
+  const next = (sleepTimerStep < 0 && stopsAtEnd() ? last : sleepTimerStep) + 1;
+  clearSleepTimer();
+  if (next >= last) {
+    showNotification(setStop(next === last) ? 'Sleep timer: end of this video' : 'Sleep timer off');
     return;
   }
   sleepTimerStep = next;
   const minutes = SLEEP_TIMER_STEPS_MIN[next];
-  sleepTimerId = setTimeout(() => {
-    clearSleepTimer();
-    const video = getVideo();
-    if (video && !video.paused) video.pause();
-    if (isWatchPage() && (!video || video.ended || !video.played || !video.played.length)) pauseNextVideo();
-    showNotification('Sleep timer: playback paused');
-  }, minutes * 60000);
+  sleepTimerEndsAt = Date.now() + minutes * 60000;
+  sleepTimerId = setTimeout(endSleepTimer, minutes * 60000);
   showNotification(`Sleep timer: ${minutes} min`);
 }
 
@@ -1411,8 +1641,8 @@ function handleShortcutAction(action) {
   }
 
   if (action === 'oled_toggle') {
-    if (endOledBlackout()) {
-      showNotification('Black screen off');
+    if (blackScreen) {
+      blackScreenOff();
     } else {
       // Above SponsorBlock's popup (9999) and Skip button (1200), both on
       // the body, so the screen stays black (its seek-bar marks stay in
@@ -1420,8 +1650,8 @@ function handleShortcutAction(action) {
       // container (10001), so the toasts - this feature's own included -
       // are read. The clock (1199) is hidden by the class instead, so it
       // does not burn in on a black screen.
-      const overlay = createElement('div', { id: 'oled-black-overlay', style: { position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: '#000', zIndex: 10000 } });
-      document.body.appendChild(overlay);
+      blackScreen = createElement('div', { id: 'oled-black-overlay', style: { position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', background: '#000', zIndex: 10000 } });
+      document.body.appendChild(blackScreen);
       document.documentElement.classList.add('foxtended-oled-blackout');
 
       // Two presses of Up every 30 minutes keep YouTube's own last-activity
@@ -1442,6 +1672,14 @@ function handleShortcutAction(action) {
     cycleSleepTimer();
     return;
   }
+  if (action === 'queue_add') {
+    addFocusedToQueue();
+    return;
+  }
+  if (action === 'queue_list') {
+    showQueueList();
+    return;
+  }
   if (action === 'queue_clear') {
     clearQueue();
     return;
@@ -1452,6 +1690,13 @@ function handleShortcutAction(action) {
   }
   if (action === 'long_press_menu') {
     openFocusedLongPressMenu();
+    return;
+  }
+  if (action === 'continue_video' || action.indexOf('open_') === 0) {
+    // YouTube would leave its account picker for it, with the account used last.
+    if (document.body.classList.contains(SELECTORS.ACCOUNT_SELECTOR)) showNotification('Choose an account first');
+    else if (action === 'continue_video') continueVideo();
+    else openPage(action);
     return;
   }
   if (action === 'refresh_page') {
@@ -1470,12 +1715,12 @@ function handleShortcutAction(action) {
   // Before the <video> is asked for: on Shorts it may not be there yet, and
   // the key still says there is no video to repeat. One message, updated, so
   // On and Off are not both on the screen after two quick presses.
-  if (action === 'repeat_video') {
-    const msg = toggleRepeat();
+  if (action === 'repeat_video' || action === 'stop_after_video') {
+    const msg = action === 'repeat_video' ? toggleRepeat() : toggleStop();
     // Notifications off: none is shown, and none kept (it would be a no-op).
     if (configRead('disableNotifications')) return;
-    if (repeatNotification) repeatNotification.update(msg);
-    else repeatNotification = showNotification(msg);
+    if (endNotification) endNotification.update(msg);
+    else endNotification = showNotification(msg);
     return;
   }
 
@@ -1610,15 +1855,15 @@ const isSyntheticKey = (evt) => !!evt[SYNTHETIC_KEY_FLAG] || evt.isTrusted === f
 // The key that closed the settings panel (Back, Escape, an Enter, the menu
 // key) is swallowed until it is released: a held Back keeps repeating, and
 // once the panel's own handler is gone the repeats would reach YouTube as a
-// page back. heldKeyCode is the trusted key currently down, so
+// page back. heldKey is the trusted key currently down (by keyOf()), so
 // showOptionsPanel(false) knows which one closed it. Keys this mod sends
 // itself pass (play/pause sends Back).
-let heldKeyCode = null;
-let swallowedKeyCode = null;
+let heldKey = null;
+let swallowedKey = null;
 let swallowTimer = null;
 
 function releaseSwallowedKey() {
-  swallowedKeyCode = null;
+  swallowedKey = null;
   if (swallowTimer) { clearTimeout(swallowTimer); swallowTimer = null; }
 }
 
@@ -1629,33 +1874,135 @@ function armSwallowTimer(ms) {
 }
 
 function swallowHeldKey() {
-  if (heldKeyCode === null) return;
-  swallowedKeyCode = heldKeyCode;
+  if (heldKey === null) return;
+  swallowedKey = heldKey;
   armSwallowTimer(2000);
 }
 
 window.addEventListener('keydown', (evt) => {
   if (isSyntheticKey(evt)) return;
-  const code = evt.keyCode;
-  if (swallowedKeyCode !== null && code === swallowedKeyCode) {
+  const key = keyOf(evt.keyCode);
+  if (key === swallowedKey) {
     // A held key keeps sliding the window; its keyup ends it.
-    if (evt.repeat) armSwallowTimer(1000);
+    if (keyRepeats) armSwallowTimer(1000);
     evt.preventDefault();
     evt.stopImmediatePropagation();
     return;
   }
-  heldKeyCode = code;
+  heldKey = key;
 }, true);
 
 window.addEventListener('keyup', (evt) => {
   if (isSyntheticKey(evt)) return;
-  if (evt.keyCode === heldKeyCode) heldKeyCode = null;
-  if (swallowedKeyCode !== null && evt.keyCode === swallowedKeyCode) {
+  if (evt.keyCode === lastShortcutCode) lastShortcutReleased = true;
+  const key = keyOf(evt.keyCode);
+  if (key === heldKey) heldKey = null;
+  if (colourDown && key === colourDown.name) {
+    evt.preventDefault();
+    evt.stopImmediatePropagation();
+    // A busy page reads the release before its own timer has run: the times the
+    // remote sent the two tell how long the key was down. Chromium 38 gives the
+    // dates the page read them, which say nothing of it: one press there.
+    if (colourDown.timer && evt.timeStamp < 1e12 && evt.timeStamp - colourDown.at >= HOLD_MS) colourHeld();
+    colourUp();
+  }
+  if (key === swallowedKey) {
     releaseSwallowedKey();
     evt.preventDefault();
     evt.stopImmediatePropagation();
   }
 }, true);
+
+// --- A colour key held for a second action ---
+// With one set (shortcut_hold_*), what one press does waits for the release.
+// { name, code, at, last, timer } from the press to the release, `last` when the
+// page last read it going down; no timer once the second action has run. Null
+// with no such key down.
+let colourDown = null;
+const HOLD_MS = 2000;
+const HOLD_LATE_MS = 100;
+
+/** Runs the second action once its time is up, unless the key is let go before. */
+function waitForHold() {
+  const due = Date.now() + HOLD_MS;
+  colourDown.timer = setTimeout(() => {
+    // Late, the page was busy, and a release may wait to be read: it goes
+    // first. Once is enough, however busy the page still is.
+    if (Date.now() - due > HOLD_LATE_MS) colourDown.timer = setTimeout(colourHeld, HOLD_LATE_MS);
+    else colourHeld();
+  }, HOLD_MS);
+}
+
+function runColour(action) {
+  shortcutDebounceTime = 100;
+  lastShortcutTime = Date.now();
+  lastShortcutKey = colourDown.name;
+  lastShortcutCode = colourDown.code;
+  lastShortcutReleased = false;
+  handleShortcutAction(action);
+}
+
+function colourHeld() {
+  clearTimeout(colourDown.timer);
+  colourDown.timer = null;
+  const action = holdCache[colourDown.name];
+  // The settings can be open by now (the pointer), and the page another.
+  if (!optionsPanelVisible && canRunHere(action)) runColour(action);
+}
+
+/** The key is let go: one press, unless it was held. */
+function colourUp() {
+  const { name, timer } = colourDown;
+  clearTimeout(timer);
+  if (timer && !optionsPanelVisible) {
+    const action = pressHere(name);
+    if (action !== 'none' && canRunHere(action)) {
+      runColour(action);
+      lastShortcutReleased = true;
+    } else if (name !== 'yellow' || action !== 'none' || (!closeSearchOverVideo(false) && !leaveSearchResults(false))) {
+      sendKey(REMOTE_KEYS[name.toUpperCase()]);
+    }
+  }
+  colourDown = null;
+}
+
+// A key's release never comes when a panel of the TV opens over the app, or
+// the app is left, while it is down.
+function forgetKeysDown() {
+  heldKey = null;
+  if (colourDown) clearTimeout(colourDown.timer);
+  colourDown = null;
+}
+window.addEventListener('blur', forgetKeysDown);
+document.addEventListener('visibilitychange', () => { if (document.hidden) forgetKeysDown(); });
+
+// Yellow bound to nothing goes from the search results back to the search bar,
+// where YouTube would open its voice search. When it last did, and whether the
+// key has been down since.
+let leftResultsAt = 0;
+let leftResultsHeld = false;
+// The press's second code comes in the same tick, but on a slow TV only after
+// the page has moved the focus.
+const YELLOW_PRESS_MS = 500;
+
+function leaveSearchResults(repeat) {
+  if (repeat ? leftResultsHeld : Date.now() - leftResultsAt < YELLOW_PRESS_MS) return true;
+  const focused = document.activeElement;
+  leftResultsHeld = !repeat && isSearchPage() && !!focused && !!focused.closest('ytlr-search-results');
+  if (!leftResultsHeld) return false;
+  simulateBack();
+  leftResultsAt = Date.now();
+  return true;
+}
+
+/** Whether this key belongs to the last press that ran an action, less than `ms` ago. */
+function isSamePress(keyName, code, action, ms) {
+  // The time is when the page reads the key: after a busy moment two quick taps
+  // come together. The same code after its keyup is a tap of its own, the key's
+  // other code is not. abs(): the TV can set its clock back.
+  const isNewTap = lastShortcutReleased && code === lastShortcutCode && STEP_ACTIONS.indexOf(action) !== -1;
+  return Math.abs(Date.now() - lastShortcutTime) < ms && lastShortcutKey === keyName && !isNewTap;
+}
 
 const eventHandler = (evt) => {
   // Keys this mod synthesises (screensaver keep-alive sends Yellow, play/pause
@@ -1679,15 +2026,44 @@ const eventHandler = (evt) => {
     keyName = String(evt.keyCode - 48);
   }
 
-  if (!keyName) return true; // Not a managed key
+  // With no action these are left alone, with the settings open too.
+  if (otherKeys[code] && shortcutCache[code] !== 'none') keyName = code;
+
+  if (!keyName) {
+    // Not a managed key, unless Back leads from the page to the video below it.
+    if ((code !== REMOTE_KEYS.BACK.code && code !== 27) || keyRepeats || !backToVideo()) return true;
+    // Held, its repeats would leave the video again.
+    swallowHeldKey();
+    evt.preventDefault();
+    evt.stopImmediatePropagation();
+    return false;
+  }
+
+  // A held colour key goes on: its repeats, or its second code. Down anew after
+  // a pause, its release was lost: another press.
+  if (colourDown && colourDown.name === keyName) {
+    const lost = !keyRepeats && Date.now() - colourDown.last > RELEASE_LOST_MS;
+    colourDown.last = Date.now();
+    if (!lost) {
+      evt.preventDefault();
+      evt.stopImmediatePropagation();
+      return false;
+    }
+    clearTimeout(colourDown.timer);
+    colourDown = null;
+  }
 
   // Get Action
-  const action = shortcutCache[keyName];
+  const held = holdCache[keyName] || 'none';
+  // A key that opens the settings when held, or on other pages than this one, closes them with one press.
+  const closes = optionsPanelVisible && [shortcutCache, outsideCache, holdCache].some((cache) => cache[keyName] === 'config_menu');
+  const action = closes ? 'config_menu' : pressHere(keyName);
   // With the settings open the only shortcut is the key that closes them; Red
   // puts the chosen setting back to its default.
   if (optionsPanelVisible && action !== 'config_menu') {
-    if (keyName === 'red' && !evt.repeat) {
-      // The second code of the same press would confirm the reset of a list.
+    if (keyName === 'red' && !keyRepeats) {
+      // The second code of the same press would confirm the reset of a list, and
+      // so would a second tap read with the first, before the question is seen.
       const pressed = Date.now();
       if (lastShortcutKey !== 'red' || pressed - lastShortcutTime >= BURST_DUPLICATE_MS) {
         lastShortcutTime = pressed;
@@ -1699,19 +2075,27 @@ const eventHandler = (evt) => {
     evt.stopImmediatePropagation();
     return false;
   }
+  if (held !== 'none' && !optionsPanelVisible && canRunHere(held)) {
+    evt.preventDefault();
+    evt.stopImmediatePropagation();
+    // A repeat with no press before it: the app was left with the key down.
+    if (!keyRepeats && !isSamePress(keyName, code, action, shortcutDebounceTime)) {
+      // The release of another one was lost: its time ends here.
+      if (colourDown) clearTimeout(colourDown.timer);
+      colourDown = { name: keyName, code, at: evt.timeStamp, last: Date.now(), timer: null };
+      waitForHold();
+    }
+    return false;
+  }
   if (!action || action === 'none') {
-    if (keyName !== 'yellow' || !closeSearchOverVideo(evt.repeat)) return true;
+    if (keyName !== 'yellow' || (!closeSearchOverVideo(keyRepeats) && !leaveSearchResults(keyRepeats))) return true;
     evt.preventDefault();
     evt.stopImmediatePropagation();
     return false;
   }
 
-  // Scope & Context Checking (O(1) Efficiency)
-  const isVideoPage = isWatchPage() || isShortsPage();
-  const actionScope = ACTION_SCOPES[action] || 'VIDEO'; // Default unknown actions to VIDEO for safety
-
   // Release the key instantly if the action's required scope doesn't match the page
-  if (actionScope === 'VIDEO' && !isVideoPage) return true;
+  if (!canRunHere(action)) return true;
 
   // A bound key, from here on the mod's, reaches no other listener on window
   // either: YouTube's sits there too, after this one, and stopPropagation()
@@ -1727,25 +2111,23 @@ const eventHandler = (evt) => {
   // A held bound key: its repeats are one press and never reach YouTube (a
   // held digit would jump the video to a percentage). The seeks batch their
   // presses, repeats included, so a held seek key keeps seeking.
-  if (evt.repeat && !isBurstAction) {
+  if (keyRepeats && !isBurstAction) {
     evt.preventDefault();
     evt.stopPropagation();
     return false;
   }
 
-  const now = Date.now();
-
-  const dedupeWindow = isBurstAction ? BURST_DUPLICATE_MS : shortcutDebounceTime;
-
-  if (now - lastShortcutTime < dedupeWindow && lastShortcutKey === keyName) {
+  if (isSamePress(keyName, code, action, isBurstAction ? BURST_DUPLICATE_MS : shortcutDebounceTime)) {
     evt.preventDefault();
     evt.stopPropagation();
     return false;
   }
 
   shortcutDebounceTime = 100;
-  lastShortcutTime = now;
+  lastShortcutTime = Date.now();
   lastShortcutKey = keyName;
+  lastShortcutCode = code;
+  lastShortcutReleased = false;
 
   evt.preventDefault();
   evt.stopPropagation();
@@ -1760,10 +2142,10 @@ const eventHandler = (evt) => {
 // a trusted yellow keydown at all. The userScript runs before YouTube's app
 // code, so registering here first resolves our binding before theirs. Keys
 // with no binding return without preventDefault and propagate as before.
-// The chapter list's keys: after the held-key tracking above (a key that
-// closes the list is held back with it), before the shortcuts and YouTube.
-window.addEventListener('keydown', handleChapterListKey, true);
-window.addEventListener('keyup', handleChapterListKey, true);
+// A list's keys: after the held-key tracking above (a key that closes the
+// list is held back with it), before the shortcuts and YouTube.
+window.addEventListener('keydown', handleListKey, true);
+window.addEventListener('keyup', handleListKey, true);
 window.addEventListener('keydown', eventHandler, true);
 
 // --- Initialization & CSS Injection ---
@@ -2335,18 +2717,20 @@ function applyTheme(theme) {
   syncPointerButtonTheme();
 }
 
-// The key that opens the settings panel. With none bound (the viewer gave the
-// menu key another action), Green opens it again; `announce` says so in a
-// toast. Runs at start and whenever the panel closes, so a binding changed in
-// the panel takes effect without a restart.
+// The key that opens the settings panel, one that does so on Home first. With
+// none bound (the viewer gave the menu key another action), Green opens it
+// again; `announce` says so in a toast. Runs at start and whenever the panel
+// closes, so a binding changed in the panel takes effect without a restart.
 function ensureMenuKey(announce) {
-  const key = shortcutKeys.find(k => shortcutCache[k] === 'config_menu');
+  const key = shortcutKeys.find(k => pressOutside(k) === 'config_menu') || shortcutKeys.find(k => shortcutCache[k] === 'config_menu');
   if (key) return key;
   console.warn('[UI] No menu keybind found. Forcing Green button to Open Settings.');
   configWrite('shortcut_key_green', 'config_menu');
-  if (announce) showNotification('Press [GREEN] to open the settings');
+  if (announce) showNotification(menuKeyHint('green'));
   return 'green';
 }
+
+const menuKeyHint = (key) => `Press [${key.toUpperCase()}] ${pressOutside(key) === 'config_menu' ? '' : 'in a video '}to open the settings`;
 
 const startupMenuKey = ensureMenuKey(false);
 
@@ -2520,8 +2904,8 @@ syncTrackingBlock();
   const check = () => {
     if (pageReady() || Date.now() - startedAt > 30000) {
       // The key bound at start (a viewer may have moved the menu off Green).
-      const label = startupMenuKey.toUpperCase();
-      setTimeout(() => showNotification(`Press [${label}] to open the settings`, 6000), 1000);
+      const hint = menuKeyHint(startupMenuKey);
+      setTimeout(() => showNotification(hint, 6000), 1000);
       return;
     }
     setTimeout(check, 500);

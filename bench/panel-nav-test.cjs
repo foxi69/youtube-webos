@@ -387,7 +387,7 @@ run(async () => {
   // These work in the background: there is nothing to see.
   const UNSEEN = ['sbReportSkips', 'perAccountSettings', 'enableTrackingBlock', 'blockWebosCast', 'checkForUpdates'];
   // How many drawings the choices share: the same picture is right for some, as Off and Max are both 2160p60 here.
-  const SHARED = { minVideoLength: 4, maxVideoAge: 2, forceQuality: 6, subtitlesAtStart: 2, subtitleTranslateLang: 6, subtitleTextColor: 8 };
+  const SHARED = { minVideoLength: 4, maxVideoAge: 2, forceQuality: 6, subtitlesAtStart: 2, subtitleTranslateLang: 6, subtitleTextColor: 8, clockHours: 2 };
   const bare = [];
   const still = [];
   let walked = 0;
@@ -456,7 +456,7 @@ run(async () => {
     `${walked} ${bare.join()} left out: ${dead.join()}`);
   t(n('...and it changes with the choice, but for what works unseen'), !still.length, still.join());
 
-  for (const [topic, main, key, seen] of [['Appearance', 'clockMode', 'clockBackground', /20:15/], ['DeArrow', 'enableDeArrow', 'dearrowCrowdTitles', /With DeArrow/], ['SponsorBlock', 'enableSponsorBlock', 'sbMode_sponsor', /skipped/]]) {
+  for (const [topic, main, key, seen] of [['Appearance', 'clockMode', 'clockBackground', /8:15 PM/], ['Appearance', 'clockMode', 'clockHours', /8:15 PM/], ['DeArrow', 'enableDeArrow', 'dearrowCrowdTitles', /With DeArrow/], ['SponsorBlock', 'enableSponsorBlock', 'sbMode_sponsor', /skipped/]]) {
     const other = setting(win, main);
     const was = other.value;
     if (main === 'clockMode') other.pick('Off'); else other.set(false);
@@ -464,6 +464,26 @@ run(async () => {
     await wait(250);
     t(n(`${key}, greyed out: its drawing still shows what it does`), lit().classList.contains('dead') && seen.test(drawing()), drawing().slice(-300));
     if (main === 'clockMode') other.pick(was); else other.set(/On/.test(was));
+  }
+
+  // 12 or 24 hours: the time in the drawings, of the clock and of a video's end.
+  {
+    const rows = ['clockMode', 'clockHours', 'timeRemainingMode'].map((key) => setting(win, key));
+    const was = rows.map((row) => row.value);
+    rows[0].pick('Date and time');
+    for (const [hours, clock, end] of [['12 hours', '18 Dec, 8:15 PM<', 'ends at 8:26 PM<'], ['24 hours', '18 Dec, 20:15<', 'ends at 20:26<']]) {
+      rows[1].pick(hours);
+      goTo('Appearance', 'clockHours');
+      await wait(250);
+      t(n(`${hours}: the clock's drawing has them`), drawing().includes(clock), drawing().slice(0, 900));
+      for (const [left, before] of [['Ends at', '>'], ['Both', '>10:42 left, ']]) {
+        rows[2].pick(left);
+        goTo('Player', 'timeRemainingMode');
+        await wait(250);
+        t(n(`...and the one of ${left}`), drawing().includes(before + end), drawing().slice(-300));
+      }
+    }
+    for (const i of [2, 1, 0]) rows[i].pick(was[i]);
   }
 
   {
@@ -533,10 +553,45 @@ run(async () => {
   const closeCues = () => panel().querySelectorAll('[data-do="close"] .k').length;
   const redCue = () => !!panel().querySelector('[data-do="default"] .kr');
   t(n('Red is named for Default'), redCue());
+  setting(win, 'shortcut_hold_red').pick('Open settings');
+  goTo('SponsorBlock', 'sbMode_intro');
+  t(n('...but not when it opens the settings held: one press of it closes them'), !redCue() && !!panel().querySelector('[data-do="default"]'));
+  setting(win, 'shortcut_hold_red').pick('None');
+  setting(win, 'shortcut_outside_red').pick('Open settings');
+  goTo('SponsorBlock', 'sbMode_intro');
+  t(n('...nor when it opens them outside a video'), !redCue() && !!panel().querySelector('[data-do="default"]'));
+  setting(win, 'shortcut_outside_red').pick('Same as in a video');
+  // Green alone opens them, and only outside a video: it is still the one named for Close.
+  setting(win, 'shortcut_outside_green').pick('Open settings');
+  menuOn('green', 'None');
+  const closeKey = panel().querySelector('[data-do="close"] .k');
+  t(n('the key that opens the settings outside a video is named for Close'), !!closeKey && closeKey.style.background === 'rgb(47, 174, 78)', closeKey ? closeKey.style.background : 'none');
+  menuOn('green', 'Open settings');
+  setting(win, 'shortcut_outside_green').pick('Same as in a video');
   menuOn('red', 'Open settings');
   t(n('...but not when it closes the settings'), !redCue() && !!panel().querySelector('[data-do="default"]') && closeCues() === 1);
   menuOn('1', 'Open settings');
   t(n('...nor when a number key opens them too'), !redCue() && closeCues() === 1, closeCues() + ' close');
+
+  // The drawing of the remote rings the button of each row.
+  {
+    const ringOf = async (key) => {
+      goTo('Remote', key);
+      await wait(250);
+      const ring = panel().querySelector('.rem svg rect[stroke]');
+      return ring ? `${ring.getAttribute('x')} ${ring.getAttribute('y')}` : 'none';
+    };
+    const rings = [];
+    for (const color of ['red', 'green', 'yellow', 'blue']) {
+      const own = [];
+      for (const row of ['key', 'outside', 'hold']) own.push(await ringOf(`shortcut_${row}_${color}`));
+      rings.push(own.every((ring) => ring === own[0]) ? own[0] : own.join('/'));
+    }
+    t(n('the drawing of the remote rings the button of the row'), rings.join() === '41 243,99 243,157 243,215 243', rings.join());
+    const others = [];
+    for (const key of ['0', '33', '34', '413', '457', '1056', '458']) others.push(await ringOf('shortcut_key_' + key));
+    t(n('...each has one of its own'), new Set(others.concat(rings, 'none')).size === 12, others.join());
+  }
 
   // ---- The focus stays in the settings ----
   d.getElementById('outside').focus();

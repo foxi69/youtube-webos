@@ -58,17 +58,81 @@ export function itemTitle(item) {
   return video ? textOf(video.title) : null;
 }
 
-/** The channel: the first metadata line of a tile or a lockup, a video's byline. */
+/**
+ * A tile's title and lines, looked for as YouTube's app does: under its
+ * picture, over it (a film), or in what a tile of the carousel has the carousel
+ * show while it is in focus. Over the picture only a video's: the Library's own
+ * pages (History, Watch Later) have their names there too, and those stay.
+ */
+function tileMetadata(item) {
+  const tile = item.tileRenderer;
+  const under = tile.metadata?.tileMetadataRenderer;
+  if (under) return under;
+  const over = tile.contentType === 'TILE_CONTENT_TYPE_VIDEO' && tileOverlays(item)?.find((overlay) => overlay?.tileMetadataRenderer);
+  if (over) return over.tileMetadataRenderer;
+  const focus = tile.onFocusCommand;
+  const command = [focus].concat(focus?.commandExecutorCommand?.commands).find((entry) => entry?.updateCarouselHeaderCommand);
+  return command?.updateCarouselHeaderCommand.spotlight?.entityMetadataRenderer;
+}
+
+/** The title for the filters: also one that is not under the picture, where DeArrow (itemTitle) could not put another. */
+export function shownTitle(item) {
+  return item.tileRenderer ? textOf(tileMetadata(item)?.title) : itemTitle(item);
+}
+
+/** A tile's lines, the channel's first; the carousel calls them bylines. */
+function tileLines(item) {
+  const metadata = tileMetadata(item);
+  return metadata?.lines || metadata?.bylines;
+}
+
 /** The text of a tile's or a lockup's channel line, as it comes, or undefined. */
 function channelText(item) {
-  const tile = item.tileRenderer;
-  if (tile) return tile.metadata?.tileMetadataRenderer?.lines?.[0]?.lineRenderer?.items?.[0]?.lineItemRenderer?.text;
+  if (item.tileRenderer) return tileLines(item)?.[0]?.lineRenderer?.items?.[0]?.lineItemRenderer?.text;
   const rows = item.lockupViewModel?.metadata?.lockupMetadataViewModel?.metadata?.contentMetadataViewModel?.metadataRows;
   return rows?.[0]?.metadataParts?.[0]?.text;
 }
 
-export function itemChannel(item) {
-  if (item.tileRenderer || item.lockupViewModel) return textOf(channelText(item));
+/** Whether an item is a channel. A game is one to YouTube too, not to us: a channel can have its name. */
+function isChannelItem(item) {
+  const tile = item.tileRenderer;
+  return tile ? tile.contentType === 'TILE_CONTENT_TYPE_CHANNEL' && tile.style !== 'TILE_STYLE_YTLR_GAME'
+    : item.lockupViewModel.contentType === 'LOCKUP_CONTENT_TYPE_CHANNEL';
+}
+
+/**
+ * Whether an item is a game people stream now, in any language: its tile says
+ * how many watch it, where that of a game nobody streams has no line at all
+ * (the Gaming page as a guest, 2026-12-28).
+ */
+export function isLiveGame(item) {
+  const tile = item && item.tileRenderer;
+  return !!tile && tile.contentType === 'TILE_CONTENT_TYPE_CHANNEL' && tile.style === 'TILE_STYLE_YTLR_GAME' && !!textOf(channelText(item));
+}
+
+/** The two parts of what a long-press menu says over its entries: "Name • @handle", where the name can hold a bullet too. */
+function menuChannel(item) {
+  const command = item.tileRenderer ? item.tileRenderer.onLongPressCommand
+    : item.lockupViewModel?.rendererContext?.commandContext?.onLongPress?.innertubeCommand;
+  const match = /^(.+)\s•\s(@\S+)$/.exec(textOf(command?.showMenuCommand?.subtitle) || '');
+  return { name: match && match[1], handle: match && match[2] };
+}
+
+/** The @handle of the channel in an item's long-press menu, or null. */
+export function itemHandle(item) {
+  return menuChannel(item).handle;
+}
+
+/**
+ * The channel: the first metadata line of a tile or a lockup, a video's
+ * byline. A channel itself has its name for its title, and a Short can name its
+ * channel in its menu alone, with its views for its first line.
+ */
+export function itemChannel(item, isShort) {
+  if (item.tileRenderer || item.lockupViewModel) {
+    if (isChannelItem(item)) return shownTitle(item);
+    return (isShort && menuChannel(item).name) || textOf(channelText(item));
+  }
   const video = videoRendererOf(item);
   if (!video) return null;
   return textOf(video.ownerText) || textOf(video.shortBylineText) || textOf(video.longBylineText);
@@ -211,9 +275,8 @@ function collectStrings(value, out, depth, skip) {
  * in the order they are shown: everything but the title.
  */
 function ageTexts(item) {
-  const tile = item.tileRenderer;
   let part;
-  if (tile) part = tile.metadata?.tileMetadataRenderer?.lines;
+  if (item.tileRenderer) part = tileLines(item);
   else if (item.lockupViewModel) part = item.lockupViewModel.metadata?.lockupMetadataViewModel?.metadata;
   else {
     const video = videoRendererOf(item);
@@ -347,7 +410,7 @@ export function playingPlaylistId(data) {
  * YouTube Music's albums and charts, which are generated too but are not
  * mixes, so they stay.
  */
-function isMixId(id) {
+export function isMixId(id) {
   return typeof id === 'string' && id.indexOf('RD') === 0 && id.indexOf('RDCLAK') !== 0;
 }
 
@@ -410,6 +473,48 @@ export function namedPage(data) {
     }
   }
   return '';
+}
+
+// The channels whose pages were opened: their names in lower case and their @handles, by the page's id.
+const pageChannels = new Map();
+const PAGE_CHANNELS_MAX = 50;
+
+/**
+ * The channel whose own page a response is of; undefined on any other page.
+ * Only the page itself names it, in its header: what loads further down and
+ * the pages of its videos and Shorts name the same page (as a guest,
+ * 2026-12-28). A series has such a header too, with its own title in it, and a
+ * game's page has a channel's id, with another header.
+ */
+export function pageChannel(data) {
+  const page = namedPage(data);
+  if (page.indexOf('UC') !== 0) return undefined;
+  const header = data.contents?.tvBrowseRenderer?.content?.tvSurfaceContentRenderer?.header?.channelHeaderRenderer;
+  if (header) {
+    pageChannels.delete(page);
+    if (pageChannels.size >= PAGE_CHANNELS_MAX) pageChannels.delete(pageChannels.keys().next().value);
+    pageChannels.set(page, {
+      // YouTube's app takes the name from either of the two.
+      name: (textOf(header.title) || textOf(header.attributedTitle) || '').toLowerCase(),
+      handle: textOf(header.subtitle?.lineRenderer?.items?.[0]?.lineItemRenderer?.text)
+    });
+  }
+  return pageChannels.get(page);
+}
+
+/**
+ * Whether a channel is the one of that page. The header can have its name in
+ * the viewer's language where its videos do not (MrBeast in Japanese and
+ * Arabic, 2026-12-28): the @handle is the same in both.
+ */
+export function isSameChannel(owner, name, handle) {
+  return !!owner && (name.toLowerCase() === owner.name || (!!handle && handle === owner.handle));
+}
+
+/** Whether the page on screen goes on showing this channel's videos once it is blocked: its own page, or a playlist's. */
+export function isOnPageOf(name, handle) {
+  const page = browseIdOf(null);
+  return page.indexOf('VL') === 0 || isSameChannel(pageChannels.get(page), name, handle);
 }
 
 /** The browse page a response belongs to: the one it names, else the one in the address (`#/browse?c=FE...`). */

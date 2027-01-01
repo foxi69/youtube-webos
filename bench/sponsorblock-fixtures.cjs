@@ -34,10 +34,17 @@ const seg = (category, start, end, actionType = 'skip') =>
  * playTo: playback reaching a time (a 'timeupdate' there); seekTo: a seek, as
  * the remote makes one ('seeking', then 'seeked'); setDuration: a new length.
  * state.dropSeeked: that many next seeks send no 'seeked' (lost, as on the TV).
+ * state.land: (target) => where a seek comes out, for a TV that comes out
+ * before the target; the time reads the target until then.
+ * state.seeking: a seek is under way; set by the test, one of YouTube's own.
+ * state.seekMs: how long a seek takes (5 ms).
+ * A seek that comes out tells the time first, then 'seeked', as browsers do:
+ * with another one made in between, the first one's 'seeked' still comes.
  */
 function fakeVideo(win, video, duration) {
-  const state = { time: 0, paused: false, muted: false, seeks: [], ready: 4, duration, dropSeeked: 0 };
+  const state = { time: 0, paused: false, muted: false, seeks: [], ready: 4, duration, dropSeeked: 0, land: null, seeking: false, seekMs: 5 };
   const fire = (type) => video.dispatchEvent(new win.Event(type));
+  let landing = null;
   Object.defineProperties(video, {
     currentTime: {
       configurable: true,
@@ -45,18 +52,29 @@ function fakeVideo(win, video, duration) {
       set: (v) => {
         state.time = v;
         state.seeks.push(v);
+        state.seeking = true;
+        // One 'seeked' for a seek that another one replaces.
+        clearTimeout(landing);
+        const lost = state.dropSeeked > 0;
+        if (lost) state.dropSeeked--;
+        landing = setTimeout(() => {
+          state.seeking = false;
+          if (lost) return;
+          if (state.land) state.time = state.land(v);
+          fire('timeupdate');
+          fire('seeked');
+        }, state.seekMs);
         fire('seeking');
-        if (state.dropSeeked > 0) state.dropSeeked--;
-        else setTimeout(() => fire('seeked'), 5);
       }
     },
     duration: { configurable: true, get: () => state.duration },
     paused: { configurable: true, get: () => state.paused },
-    seeking: { configurable: true, get: () => false },
+    seeking: { configurable: true, get: () => state.seeking },
     readyState: { configurable: true, get: () => state.ready },
     muted: { configurable: true, get: () => state.muted, set: (v) => { state.muted = !!v; } },
     play: { configurable: true, value: () => { state.paused = false; fire('playing'); return Promise.resolve(); } },
-    pause: { configurable: true, value: () => { state.paused = true; fire('pause'); } }
+    // The browser tells the time once more as it pauses.
+    pause: { configurable: true, value: () => { state.paused = true; fire('timeupdate'); fire('pause'); } }
   });
   const playTo = async (time) => {
     state.time = time;
@@ -86,6 +104,8 @@ function fakeVideo(win, video, duration) {
  *   duration     the video's length (600 s)
  *   startAt      where the video is at the start
  *   readyState   the <video>'s readyState (4)
+ *   seeking      a seek of YouTube's own is under way at the start
+ *   land         where a seek comes out (fakeVideo's state.land)
  *   author       the player gets getVideoData(), with this channel name; read
  *                on each call, so a test can change it on `opts`
  *   videoId      the video getVideoData() reports (VIDEO_ID); read on each call
@@ -150,6 +170,8 @@ async function bootSponsorBlock(cfg, segments, opts = {}) {
     v = fakeVideo(win, doc.querySelector('video'), 'duration' in opts ? opts.duration : 600);
     if (opts.startAt) v.state.time = opts.startAt;
     if (opts.readyState !== undefined) v.state.ready = opts.readyState;
+    if (opts.seeking) v.state.seeking = true;
+    if (opts.land) v.state.land = opts.land;
   }
   if (opts.holdClock) {
     const held = win.Date.now();

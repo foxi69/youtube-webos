@@ -20,8 +20,12 @@ export const titlesActive = () => deArrowOn() || !!configRead('dearrowUntranslat
  *   id                                  the video id
  *   original, originalThumb, duration   what YouTube sent: for formatting,
  *                                       random frames and putting it back
+ *   playerOnly                          seen over the player alone, in no tile
+ *                                       yet: no thumbnail is asked for
  *   raw                                 the branding answer (null: none)
  *   fetched, fetching                   whether it was answered / the request
+ *   askAgainAt                          when that answer is too old to be
+ *                                       believed (0: never asked)
  *   brandingSkipped                     "fetched" with DeArrow off, never
  *                                       asked: asked once DeArrow is on
  *   queued                              waiting in the lookup queue
@@ -33,7 +37,8 @@ export const titlesActive = () => deArrowOn() || !!configRead('dearrowUntranslat
  *   stale                               decided under settings since changed:
  *                                       decided again once a tile shows it
  *   shownTitle, shownThumb              what the tiles were last given
- *   tiles                               its tiles in the stored responses (tiles.js)
+ *   tiles                               its tiles in the stored responses, its
+ *                                       title over the player too (tiles.js)
  * }
  */
 export const videos = new Map();
@@ -41,6 +46,15 @@ export const videos = new Map();
 // The older videos once there are too many, each as not looked up yet and without its
 // tiles in the responses: small, and enough for a cached page gone back to (sweep.js).
 export const forgotten = new Map();
+
+/** The video of an id, also one let go, which is then among the others again; undefined for none. */
+export function knownVideo(id) {
+  if (forgotten.has(id)) {
+    if (!videos.has(id)) videos.set(id, forgotten.get(id));
+    forgotten.delete(id);
+  }
+  return videos.get(id);
+}
 
 /**
  * Whether a video shows something the community submitted: what the badge

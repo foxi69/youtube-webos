@@ -134,13 +134,32 @@ function shiftCaptions(track, delayMs) {
   for (const event of track.events) {
     if (!event || typeof event !== 'object' || typeof event.tStartMs !== 'number') continue;
     const start = event.tStartMs + delayMs;
-    // Moved before 0: it starts at 0, and its end moves as much as the
-    // others' (the part before 0 is cut off; one over by then is 0 long).
-    if (start < 0 && typeof event.dDurationMs === 'number') event.dDurationMs = Math.max(0, event.dDurationMs + start);
+    if (start < 0) cutAtZero(event, start);
     event.tStartMs = Math.max(0, start);
     moved++;
   }
   return moved;
+}
+
+/**
+ * An event moved to `start`, before 0: the part before 0 is cut off. Its words
+ * and its end, which count from its start, move as much as the others'.
+ */
+function cutAtZero(event, start) {
+  if (Array.isArray(event.segs)) {
+    for (const word of event.segs) {
+      if (word && word.tOffsetMs > 0) word.tOffsetMs = Math.max(0, word.tOffsetMs + start);
+    }
+  }
+  // No length given, or 0, which is none to the player: it stays so.
+  if (!(event.dDurationMs > 0)) return;
+  event.dDurationMs += start;
+  if (event.dDurationMs > 0) return;
+  // Over by then: no words, and 1 ms, as with 0 the player shows a line for 5 s
+  // and a window for the whole video. The empty list stays: a line without one
+  // is an error to the player, and the video has no subtitles then.
+  event.dDurationMs = 1;
+  event.segs = [];
 }
 
 // Kept current: read on every JSON.parse the app makes.

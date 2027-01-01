@@ -124,6 +124,31 @@ export function uiLang() {
   return String(navigator.language || 'en').toLowerCase();
 }
 
+const HOUR_CYCLES = { '12h': 'h12', '24h': 'h23' };
+const timeFormats = {};
+
+/**
+ * Writes a time (ms) on the TV's clock, in its locale's format. Chromium 38
+ * and 53 (webOS 3-4) format local times by a time zone table of their own,
+ * from 2014 and 2016: a country that has changed its time since got it an hour
+ * off. Date asks the TV, so its time is what is formatted, as UTC, which needs
+ * no table. `hours` is clockHours: '12h', '24h', or else as the locale has them.
+ * One formatter is made for each of these and each `options`.
+ */
+export function localTimeFormat(options, hours) {
+  const key = hours + JSON.stringify(options);
+  if (!timeFormats[key]) {
+    const cycle = HOUR_CYCLES[hours];
+    // webOS 3 to 5 (Chromium up to 68) know neither hourCycle nor Intl.Locale;
+    // hour12 gives the right hours there. Newer ones (seen in 87 to 120) write
+    // 24:05 for it in English, and in Hungarian 0:05 in the afternoon for 12:05.
+    const how = cycle && (Intl.Locale ? { hourCycle: cycle } : { hour12: hours === '12h' });
+    const format = new Intl.DateTimeFormat(navigator.language, Object.assign({ timeZone: 'UTC' }, options, how));
+    timeFormats[key] = (ms) => format.format(new Date(ms - new Date(ms).getTimezoneOffset() * 60000));
+  }
+  return timeFormats[key];
+}
+
 export const isWatchPage = () => _isWatchPage;
 export const isShortsPage = () => _isShortsPage;
 export const isSearchPage = () => _isSearchPage;
@@ -223,10 +248,11 @@ export function isGuestMode() {
   }
 }
 
-// Whether the video playing is a live stream (Jump to Live, Repeat Video):
-// true for a <video> with no end, else the player's own word for it (on the TV
-// a video on demand has isLive: false). null when the player does not say (no
-// player, no getVideoData, it threw, no boolean isLive): not known.
+// Whether the video playing is a live stream (Jump to Live, Repeat Video, Stop
+// after this video): true for a <video> with no end, else the player's own word
+// for it (on the TV a video on demand has isLive: false). null when the player
+// does not say (no player, no getVideoData, it threw, no boolean isLive): not
+// known.
 export function isLiveStream(player, video) {
   if (video.duration === Infinity) return true;
   try {
