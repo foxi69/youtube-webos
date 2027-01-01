@@ -11,7 +11,7 @@
  * Legacy runs as webOS 3, where the emoji fix is on; modern as webOS 23, where
  * it must change nothing.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, stepTime, setting } = require('./harness.cjs');
 
 // `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
@@ -22,6 +22,7 @@ const OPEN = '​', CLOSE = '‌';
 const SMILE = '😀';
 
 const { t, run } = createReporter();
+stepTime();
 
 const tile = (id, extra = {}) => ({
   tileRenderer: Object.assign({

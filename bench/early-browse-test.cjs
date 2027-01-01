@@ -5,9 +5,10 @@
  *
  * Usage: node bench/early-browse-test.cjs [bundle] [legacy|modern]
  */
-const { createReporter, bootPage, wait, UA } = require('./harness.cjs');
+const { createReporter, bootPage, wait, stepTime, UA } = require('./harness.cjs');
 
 const { t, run } = createReporter();
+stepTime();
 const pageClass = (page) => (page ? 'WEB_PAGE_TYPE_' + page : 'landscape');
 const BROWSE = 'https://www.youtube.com/youtubei/v1/browse?prettyPrint=false';
 

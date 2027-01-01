@@ -168,9 +168,9 @@ async function main() {
   const top = (points) => Math.min(...points.map((p) => p[1])).toFixed(1);
   t('a peak of one marker is as high as its value', top(graph([0, 0, 1, 0, 0])) === '0.0', top(graph([0, 0, 1, 0, 0])) + ' of 100 below the top');
   const flat = graph([0, 1, 1, 0, 0, 1]);
-  t('it stays in the box beside steep parts', flat.every((p) => p[1] >= 0 && p[1] <= 100), JSON.stringify(flat.filter((p) => p[1] < 0 || p[1] > 100)));
+  t('it stays in the box beside steep parts', flat.length > 0 && flat.every((p) => p[1] >= 0 && p[1] <= 100), JSON.stringify(flat.filter((p) => p[1] < 0 || p[1] > 100)));
   const along = graph([0.5, 0.1, 0.9, 0.2, 0.4], [1, 90, 1, 1, 60]);
-  t('it never runs back, with markers of any length', along.every((p, i) => i === 0 || p[0] >= along[i - 1][0]), JSON.stringify(along));
+  t('it never runs back, with markers of any length', along.length > 0 && along.every((p, i) => i === 0 || p[0] >= along[i - 1][0]), JSON.stringify(along));
   const uri = m.buildHeatmapUri(a, 6.42);
   t('uri is an SVG data URI without raw quotes or spaces',
     uri.indexOf('data:image/svg+xml,') === 0 && !/["' ]/.test(uri.slice(19)), uri.slice(0, 80));
