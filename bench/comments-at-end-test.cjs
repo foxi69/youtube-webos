@@ -192,6 +192,21 @@ run(async () => {
     await wait(20000);
     t(n(`closed, and ${name} within the 5 s: ${after ? 'the next video starts' : 'it does not start by itself'}`), env.next() === after, env.next());
   }
+  for (const [name, hidden, after] of [['the app left', true, ''], ['the app left and back', false, 'PLAYER_PLAY_NEXT']]) {
+    const env = await opened({ autoplay: true });
+    trustedKey(env.win, DOWN);
+    await wait(3000);
+    env.panel(false);
+    let away = true;
+    Object.defineProperty(env.doc, 'hidden', { configurable: true, get: () => away });
+    await wait(3000);
+    away = hidden;
+    await wait(5000);
+    const said = env.toasts();
+    await wait(15000);
+    t(n(`closed, and ${name} within the 5 s: ${after ? 'the next video starts' : 'none starts in the background'}`), env.next() === after, env.next());
+    t(n('...and nothing is said, also when YouTube has no next video'), !/no next video/.test(said), said);
+  }
   for (const [name, happens] of [
     ['the video plays again under them', (env) => env.state(1)],
     ['the video is sought back, and paused there', (env) => env.state(2)],

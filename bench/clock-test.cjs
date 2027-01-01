@@ -548,7 +548,18 @@ run(async () => {
     video.dispatchEvent(new env.win.Event('pause'));
     await sleep(400);
     const seen = [env.text()];
-    for (let i = 0; i < 3; i++) { await sleep(12000); seen.push(env.text()); }
+    // In the background it is drawn on the minute alone.
+    Object.defineProperty(env.doc, 'hidden', { value: true, configurable: true });
+    await sleep(2000);
+    let reads = 0;
+    Object.defineProperty(video, 'paused', { get: () => { reads++; return true; }, configurable: true });
+    await sleep(10000);
+    seen.push(env.text());
+    const away = reads;
+    delete env.doc.hidden;
+    env.doc.dispatchEvent(new env.win.Event('visibilitychange'));
+    for (let i = 0; i < 2; i++) { await sleep(12000); seen.push(env.text()); }
+    t(n('paused, the app in the background: the end is not followed'), away === 0 && reads > 20, `${away} ${reads}`);
     t(n('paused: the end turns by the second, as on the player\'s bar'), seen.join() === '15:00 \u00b7 ends 15:09,15:00 \u00b7 ends 15:09,15:00 \u00b7 ends 15:10,15:00 \u00b7 ends 15:10', seen.join());
     env.win.close();
   }

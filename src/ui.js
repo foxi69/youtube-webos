@@ -1623,7 +1623,7 @@ const CLOSE_LOOK_MS = 250;
 const CLOSED_LOOKS = 20;
 const UNOPENED_LOOKS = 40;
 
-/** Starts the next video 5 s after the side panel opened at the end of `videoId` is closed, unless a key is pressed in them. */
+/** Starts the next video 5 s after the side panel opened at the end of `videoId` is closed, unless a key is pressed in them or the app is left. */
 function playNextOnceClosed(videoId) {
   let opened = false;
   let gone = 0;
@@ -1637,7 +1637,7 @@ function playNextOnceClosed(videoId) {
     const pressed = opened && !open && lastPressAt() !== closedBy;
     if (!pressed && gone < (opened ? CLOSED_LOOKS : UNOPENED_LOOKS)) return;
     clearInterval(closeWatch);
-    if (opened && !pressed && openVideoId() === videoId) nextVideoLogic(getVideo());
+    if (opened && !pressed && !document.hidden && openVideoId() === videoId) nextVideoLogic(getVideo(), true);
   }, CLOSE_LOOK_MS);
 }
 
@@ -1809,13 +1809,15 @@ function playPauseLogic(video) {
 // The command of YouTube's own Next button: the next one of the playlist, or
 // the one autoplay would go on with. The player's nextVideo() does nothing
 // outside a playlist.
-function nextVideoLogic(video) {
+/** `byItself`: no press asked for it, so none is told that there is no next video. */
+function nextVideoLogic(video, byItself) {
   // The lookup can take a while: another video opened meanwhile is not skipped.
   const isCurrent = capturePlaybackContext(video);
   ResolveCommandRegistry.getInstance()
     .then((registry) => {
       if (isCurrent() && !nextFromQueue()) registry.dispatchCommand({ signalAction: { signal: 'PLAYER_PLAY_NEXT' } });
       else return;
+      if (byItself) return;
       // YouTube sends some guests no next video, without its own Next button: the
       // command does nothing then. Another one takes over in well under a second.
       setTimeout(() => { if (isCurrent()) showNotification('YouTube has no next video here'); }, 2000);

@@ -248,7 +248,11 @@ export function createSettingsPanel(app) {
       const known = new Set(names || []);
       names = (names || []).concat(configRead(key).filter((name) => !known.has(name)));
       const channel = key === 'blockedChannels' ? app.videoChannel() : '';
-      return [{ box: true }].concat(channel && lineOf(channel) === undefined ? [{ channel, joint: app.jointName(), text: 'Block this video\'s channel: ' + channel }] : [],
+      // A joint video's other tiles bear all its channels' names as one, the uploader's first.
+      const named = channel ? app.jointName() : '';
+      const joint = named.indexOf(channel) === 0 && lineOf(named) === undefined ? named : '';
+      const isNew = channel && (joint || lineOf(channel) === undefined);
+      return [{ box: true }].concat(isNew ? [{ channel, joint, text: 'Block this video\'s channel: ' + channel }] : [],
         names.map((name, index) => {
           const out = !listed.has(name);
           return { text: String(name), index, out, note: out ? 'Taken out' : '' };
@@ -319,9 +323,8 @@ export function createSettingsPanel(app) {
       if (tvTypes || typed()) addName(key);
       else openKeys();
     } else if (option.channel) {
-      // A joint video's other tiles bear all its channels' names as one.
       if (option.joint) blockChannel(option.joint);
-      blockChannel(option.channel);
+      if (lineOf(option.channel) === undefined) blockChannel(option.channel);
       optAt = 0;
     } else if ('index' in option) turn(key, names[option.index]);
     else if (key === 'subscriptionsFilters') {
@@ -439,7 +442,7 @@ export function createSettingsPanel(app) {
 
   let under = null; // not looked for since the screen was opened
   function lookUnder() {
-    const id = /\/vi(?:_webp)?\/([\w-]{11})\//;
+    const id = /\/vi(?:_\w+)?\/([\w-]{11})\//; // a picture YouTube translated: /vi_lc/
     let video = '';
     try {
       const player = isWatchPage() && document.getElementById(SELECTORS.PLAYER_ID);

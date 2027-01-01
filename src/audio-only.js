@@ -25,6 +25,7 @@ const AUDIO_ONLY_TYPE = 'MUSIC_VIDEO_TYPE_ATV';
 
 // The album tracks that came as sound alone because YouTube hides their video.
 const hiddenTracks = new Set();
+const HIDDEN_TRACKS_MAX = 50;
 
 // Asked for: the mode is on with Audio-Only Mode Streams Audio Only.
 let streaming = false;
@@ -68,7 +69,11 @@ export function makeAudioOnly(data) {
     const { videoId, musicVideoType } = response.videoDetails;
     // YouTube hides the video of an album track on its page. A preview is no such page.
     const hidden = musicVideoType === AUDIO_ONLY_TYPE && isWatchPage() && configRead('audioOnlyStream') && atNormalSpeed();
-    hiddenTracks[hidden ? 'add' : 'delete'](videoId);
+    hiddenTracks.delete(videoId);
+    if (hidden) {
+      if (hiddenTracks.size >= HIDDEN_TRACKS_MAX) hiddenTracks.delete(hiddenTracks.values().next().value);
+      hiddenTracks.add(videoId);
+    }
     if (!hidden && !streamsAudioOnly()) continue;
     if (searchedFrom && videoId !== searchedFrom) continue;
     if (!isObject(response.playerConfig)) response.playerConfig = {};

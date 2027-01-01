@@ -351,6 +351,15 @@ run(async () => {
     speed = 1;
     await pressTwice();
     t('Sound only on an album track that is sound alone already: not loaded again; on one with its picture: loaded', presses.join() === 'true 0,false 0,true 1,false 2', presses.join());
+    // The last 50 of them are kept in mind.
+    const others = (from, to) => { for (let i = from; i < to; i++) { const r = track(); r.videoDetails.videoId = 'othersong' + i; env.parse(r); } };
+    presses.length = 0;
+    env.parse(song());
+    others(10, 59);
+    await pressTwice();
+    others(59, 60);
+    await pressTwice();
+    t('...the last 50 of them', presses.join() === 'true 2,false 2,true 3,false 4', presses.join());
   }
   {
     // While one plays: the speed and the setting count as they are when a response comes.

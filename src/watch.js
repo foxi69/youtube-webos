@@ -132,7 +132,7 @@ class Watch {
     // Safety check on the minute mark
     this.updateVisibility();
     // While the video is paused its end moves on, and its minute turns at a second of its own.
-    const moving = configRead('clockEndTime') && getVideo()?.paused && endsText();
+    const moving = !document.hidden && configRead('clockEndTime') && getVideo()?.paused && endsText();
     this._timer = setTimeout(() => this.startClock(), moving ? 1000 : (60 - new Date().getSeconds()) * 1000);
   }
 

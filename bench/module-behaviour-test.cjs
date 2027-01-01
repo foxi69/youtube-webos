@@ -234,8 +234,11 @@ run(async () => {
   }
 
   // ---- refused-video: why a video does not play ----
-  for (const [name, status, formats, want] of [
+  for (const [name, status, formats, want, details] of [
     ['refused', 'LOGIN_REQUIRED', null, 'YouTube did not play this video: LOGIN_REQUIRED, error 150'],
+    ['refused, the answer with its id', 'LOGIN_REQUIRED', null, 'YouTube did not play this video: LOGIN_REQUIRED, error 150', { videoId: 'abc' }],
+    ['the last answer was about another one', 'LOGIN_REQUIRED', null, 'YouTube did not play this video: error 150', { videoId: 'other' }],
+    ['the last answer was about a stream that has yet to start', 'LIVE_STREAM_OFFLINE', null, 'YouTube did not play this video: error 150', { videoId: 'other' }],
     ['protected formats alone', 'OK', [{ drmFamilies: ['WIDEVINE'] }, { drmFamilies: ['WIDEVINE'] }], 'YouTube did not play this video: protected (DRM), error 150'],
     ['some of them protected', 'OK', [{ drmFamilies: ['WIDEVINE'] }, {}], 'YouTube did not play this video: error 150'],
     ['a stream that has yet to start', 'LIVE_STREAM_OFFLINE', null, '']
@@ -252,7 +255,7 @@ run(async () => {
     win.dispatchEvent(new win.CustomEvent('yt-navigate-finish', { detail: { pageType: 'watch' } }));
     await wait(300);
     pump(); pump();
-    win.JSON.parse(JSON.stringify({ responseContext: { visitorData: 'v'.repeat(500) }, playabilityStatus: { status }, ...(formats && { streamingData: { adaptiveFormats: formats } }) }));
+    win.JSON.parse(JSON.stringify({ responseContext: { visitorData: 'v'.repeat(500) }, playabilityStatus: { status }, videoDetails: details, ...(formats && { streamingData: { adaptiveFormats: formats } }) }));
     if (heard.onError) heard.onError(150);
     pump(); pump();
     const said = (/YouTube did not play[^<]*/.exec(win.document.body.innerHTML) || [''])[0];

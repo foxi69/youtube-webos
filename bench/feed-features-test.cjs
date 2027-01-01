@@ -1645,6 +1645,15 @@ run(async () => {
     t('...in the ways a language writes it', got === '1498 1499 1500 | 1501 1502 1503 | 1498 1499 1500 | - - -', got);
     got = [page(three('f'), 'CAES'), part(three('g'), '4qmFsgJ%zz'), part(three('h'))].map(seen).join(' | ');
     t('...a token that does not say it: no numbers after the first part, rather than wrong ones', got === '1 2 3 | - - - | - - -', got);
+    // The places of the last 50 playlists opened are kept.
+    const others = (from, to) => { for (let i = from; i < to; i++) parse(page(three('o'), 3, 'PLother' + i)); };
+    parse(page(three('l'), 3, 'PLfirst'));
+    others(0, 49);
+    got = seen(part(three('m').slice(1), undefined, 'PLfirst'));
+    parse(page(three('l'), 3, 'PLfirst'));
+    others(50, 100);
+    got += ' | ' + seen(part(three('m').slice(1), undefined, 'PLfirst'));
+    t('...of the last 50 playlists opened', got === '4 5 | - -', got);
     // A chart's videos have their place in their menu, whatever the part says.
     const charted = (id, index) => tile(id, { style: 'TILE_STYLE_YTLR_VERTICAL_LIST', longPress: { showMenuCommand: { menu: { menuRenderer: { items: [{ menuNavigationItemRenderer: { navigationEndpoint: { watchEndpoint: { videoId: id, index } } } }] } } } } });
     got = [page(three('k'), 3), part([charted('chart1_____', 40), tile('chart2_____'), charted('chart3_____', 42)], 6)].map(seen).join(' | ');

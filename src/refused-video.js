@@ -1,4 +1,5 @@
 import { showNotification } from './notifications.js';
+import { openVideoId } from './utils.js';
 
 /**
  * Says why a video does not play: YouTube's own page gives only a sentence, if any. For
@@ -6,13 +7,16 @@ import { showNotification } from './notifications.js';
  */
 const SHOWN_MS = 8000;
 
-// The last answer about a video: its status, and whether all its formats are protected (DRM).
+// The last answer about a video: which one, its status, and whether all its formats are protected (DRM).
 let answer = null;
 
 /** Read from each answer with a playability status. */
-export function notePlayability({ playabilityStatus, streamingData }) {
+export function notePlayability({ playabilityStatus, videoDetails, streamingData }) {
+  const live = playabilityStatus.liveStreamability?.liveStreamabilityRenderer;
   const formats = streamingData?.adaptiveFormats;
   answer = {
+    // A refused video's answer can come without its id.
+    videoId: (videoDetails || live)?.videoId || openVideoId(),
     status: playabilityStatus.status,
     isProtected: Array.isArray(formats) && formats.length > 0 && formats.every((f) => f?.drmFamilies)
   };
@@ -21,7 +25,8 @@ export function notePlayability({ playabilityStatus, streamingData }) {
 /** The player's onError. Not for a stream that has yet to start, which is no fault. */
 export function onPlayerError(event) {
   const code = event && typeof event === 'object' ? event.data : event;
-  const { status, isProtected } = answer || {};
+  // One about another video says nothing of this one.
+  const { status, isProtected } = answer && answer.videoId === openVideoId() ? answer : {};
   if (status === 'LIVE_STREAM_OFFLINE') return;
   const why = [];
   if (status && status !== 'OK') why.push(status);

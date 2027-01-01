@@ -114,12 +114,28 @@ run(async () => {
     win.document.querySelector('ytlr-watch-page').__instance = { props: { data: { contents: { singleColumnWatchNextResults: { results: { results: {
       contents: [{}, { itemSectionRenderer: { contents: [{}, { videoMetadataRenderer: { owner } }] } }] } } } } } } };
     const channels = setting(win, 'blockedChannels');
-    const lines = Array.from(channels.open()).map((line) => line.textContent).filter((text) => /^Block this/.test(text)).join();
+    const offered = () => Array.from(channels.open()).map((line) => line.textContent).filter((text) => /^Block this/.test(text)).join();
+    const blocked = async () => {
+      await wait(300);
+      return JSON.parse(win.localStorage.getItem('foxtended-configuration')).blockedChannels.slice().sort().join();
+    };
+    const lines = offered();
     channels.pick('Block this video\'s channel: DESH');
-    await wait(300);
-    const blocked = JSON.parse(win.localStorage.getItem('foxtended-configuration')).blockedChannels;
+    const first = await blocked();
     t('a joint video: its uploader is offered, and blocked with the name its other tiles have',
-      lines === 'Block this video\'s channel: DESH' && blocked.slice().sort().join() === 'DESH,DESH and Young Fly', lines + ' ' + blocked.join());
+      lines === 'Block this video\'s channel: DESH' && first === 'DESH,DESH and Young Fly', lines + ' ' + first);
+    t('...both on the list: not offered', offered() === '', offered());
+    channels.pick('DESH and Young Fly'); // taken out
+    const again = offered();
+    channels.pick('Block this video\'s channel: DESH');
+    const both = await blocked();
+    t('...its uploader alone on the list: offered for the name of its other tiles', again === lines && both === first, again + ' ' + both);
+    // The page is of the video opened next already, the tray not yet.
+    for (const name of ['DESH and Young Fly', 'DESH']) channels.pick(name);
+    win.document.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ author: 'Next One' });
+    channels.pick('Block this video\'s channel: Next One');
+    const next = await blocked();
+    t('...the tray still of the video before: only the channel of this one is blocked', next === 'Next One', next);
   }
 
   // ---- Case 3: Block the Channel of This Video when the player's author is empty (webOS 25) ----
@@ -419,7 +435,7 @@ run(async () => {
   {
     const { win, errors } = boot('WEB_PAGE_TYPE_BROWSE', '<ytlr-thumbnail-details></ytlr-thumbnail-details>');
     const tile = win.document.querySelector('ytlr-thumbnail-details');
-    const show = (id) => tile.setAttribute('style', `background-image: url("https://i.ytimg.com/vi/${id}/mqdefault.jpg")`);
+    const show = (id, path = 'vi') => tile.setAttribute('style', `background-image: url("https://i.ytimg.com/${path}/${id}/mqdefault.jpg")`);
     show('firstPict-1');
     let looks = 0;
     win.document.querySelector = function (sel) {
@@ -435,7 +451,7 @@ run(async () => {
     const glass = setting(win, 'removeBlackBorders');
     glass.click();
     state();
-    show('second_Pic2');
+    show('second_Pic2', 'vi_lc'); // a picture YouTube translated
     glass.click(); // off
     glass.click();
     state();

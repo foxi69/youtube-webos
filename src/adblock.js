@@ -1288,6 +1288,7 @@ function decoratePlaylistRows(list, config, page) {
 
 // Playlist -> { starts, count }: the places its parts seen so far begin at, and how many videos it has.
 const partsOf = new Map();
+const PLAYLISTS_MAX = 50;
 
 /**
  * The place in its playlist, from 0, a part begins at; the first one comes with its `page`. NaN where
@@ -1295,7 +1296,11 @@ const partsOf = new Map();
  * ones without a word, and only the place the next part begins at counts them.
  */
 function placeOfPart(list, page) {
-  if (page) partsOf.set(list.playlistId, { starts: [0], count: videoCount(page) });
+  if (page) {
+    partsOf.delete(list.playlistId);
+    if (partsOf.size >= PLAYLISTS_MAX) partsOf.delete(partsOf.keys().next().value);
+    partsOf.set(list.playlistId, { starts: [0], count: videoCount(page) });
+  }
   const { starts, count } = partsOf.get(list.playlistId) || { starts: [] };
   const token = list.continuations?.[0]?.nextContinuationData?.continuation;
   const last = starts[starts.length - 1];
