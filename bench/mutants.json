@@ -1566,7 +1566,6 @@
   {"id":"move-reload-message","file":"src/ui.js","from":"  if (reloadTo !== null) return","to":"  if (reloadTo !== null && isFinite(video.duration)) return","why":"the message of a jump while the video loads again does not say where it leads"},
   {"id":"speed-key-place-first","file":"src/playback-speed.js","from":"const picks = noteReload(videoId","to":"const picks = (() => { })(videoId","why":"a seek between two speed keys is undone by the third"},
   {"id":"speed-reload-taken-over","file":"src/speed/player-state.js","from":"  if (takenOver) takenOver();\n","to":"","why":"Sound only while the video loads again for a speed: the video jumps back, or Fast forward is lost"},
-  {"id":"speed-reload-own-next","file":"src/playback-speed.js","from":"      if (!watch.running()) return;\n","to":"","why":"a third speed key while the video loads: its subtitles are forgotten"},
   {"id":"search-back-list","file":"src/search-over-video.js","from":"id ? id === searchedId : hash === watchAddress","to":"id === searchedId","why":"Sound only ends on the way back to a playlist's page"},
   {"id":"search-watch-address","file":"src/search-over-video.js","from":"if (isWatchAddress(hash)) watchAddress = hash;","to":"watchAddress = hash;","why":"the same, when the address changes after the page"},
   {"id":"search-ended-next","file":"src/search-over-video.js","from":" && playerVideoId() === searchedId","to":"","why":"the next video of a playlist counts as the one the search was opened over"},

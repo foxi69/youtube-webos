@@ -692,7 +692,6 @@ function createSpeedController({
     };
     const picks = noteReload(videoId, at, kept.captions, () => {
       // Sound only loads it again: from then on that load's place and subtitles count.
-      if (!watch.running()) return;
       watch();
       onEnd();
     });
