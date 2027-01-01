@@ -6,6 +6,7 @@
  */
 import { configActiveProfile, configAddChangeListener } from './config.js';
 import { showNotification } from './notifications.js';
+import { getVideo } from './utils.js';
 import { ResolveCommandRegistry } from './app_api/index';
 import { stopsAtEnd } from './repeat-video.js';
 
@@ -40,6 +41,8 @@ const PLAYED_MAX = 10;
 // PREVIOUS_MS.
 let previousAt = 0;
 const PREVIOUS_MS = 5000;
+// Further into a video than about this, in seconds, Previous only starts it over.
+const STARTS_OVER_S = 6;
 
 // The queues as stored, by owner: an account with settings of its own
 // (config.js), or SHARED for all the others.
@@ -157,7 +160,6 @@ function playNext() {
   const item = queue.shift();
   if (!item) return false;
   store();
-  previousAt = 0;
   // An object of its own for each attempt, so a late answer to an earlier one for the
   // same video finds it no longer current. `from` is the video the watch page showed when
   // it began, `at` the time.
@@ -271,8 +273,14 @@ window.addEventListener('hashchange', () => {
 ResolveCommandRegistry.setHooks({
   signalAction: (resolveCommand, payload, extra) => {
     const signal = payload.signalAction && payload.signalAction.signal;
-    if (signal === 'PLAYER_PLAY_NEXT' && nextFromQueue()) return true;
-    if (signal === 'PLAYER_PLAY_PREVIOUS') previousAt = Date.now();
+    if (signal === 'PLAYER_PLAY_NEXT') {
+      previousAt = 0;
+      if (nextFromQueue()) return true;
+    }
+    if (signal === 'PLAYER_PLAY_PREVIOUS') {
+      const video = opening ? null : getVideo();
+      previousAt = video && video.currentTime > STARTS_OVER_S ? 0 : Date.now();
+    }
     return resolveCommand(payload, extra);
   }
 }).catch((err) => {

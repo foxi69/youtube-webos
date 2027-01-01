@@ -160,13 +160,34 @@ run(async () => {
       `${JSON.stringify(stored(env.win).sbWhitelistChannels)} ${env.toasts()}`);
   }
   {
-    // A playlist's address can name no video: the player's is the one open.
-    const env = await boot({ shortcut_key_8: 'sb_whitelist_channel' }, [seg('sponsor', 30, 60)]);
+    // A playlist's address can name no video: the player's is the one open, once it is no longer the one before.
+    const opts = {};
+    const env = await boot({ shortcut_key_8: 'sb_whitelist_channel' }, [seg('sponsor', 30, 60)], opts);
     env.win.location.hash = '#/watch?list=PL0123456789A';
     await wait(50);
     await press(env.win, 56);
-    t(n('whitelist action, a playlist with no video in its address: the channel playing goes on the list'),
-      JSON.stringify(stored(env.win).sbWhitelistChannels) === '["Some Channel"]', JSON.stringify(stored(env.win).sbWhitelistChannels));
+    t(n('whitelist action, a playlist with no video in its address, the video before reported: its channel is not added'),
+      JSON.stringify(stored(env.win).sbWhitelistChannels || []) === '[]' && /not known yet/.test(env.toasts()),
+      `${JSON.stringify(stored(env.win).sbWhitelistChannels)} ${env.toasts()}`);
+    opts.videoId = 'zzzzzzzzzzz';
+    opts.author = 'List Channel';
+    await press(env.win, 56);
+    t(n('...once its own video is reported: that channel goes on the list'),
+      JSON.stringify(stored(env.win).sbWhitelistChannels) === '["List Channel"]', JSON.stringify(stored(env.win).sbWhitelistChannels));
+  }
+  {
+    // It can begin with the video that was open before.
+    const clock = {};
+    const env = await boot({ shortcut_key_8: 'sb_whitelist_channel' }, [seg('sponsor', 30, 60)], { clock });
+    env.win.location.hash = '#/watch?list=PL0123456789A';
+    await wait(50);
+    clock.now += 9000;
+    await press(env.win, 56);
+    const early = JSON.stringify(stored(env.win).sbWhitelistChannels || []);
+    clock.now += 1000;
+    await press(env.win, 56);
+    t(n('...or after ten seconds with the same video: the playlist began with it'),
+      early === '[]' && JSON.stringify(stored(env.win).sbWhitelistChannels) === '["Some Channel"]', `${early} ${JSON.stringify(stored(env.win).sbWhitelistChannels)}`);
   }
   {
     // webOS 25: the player has no author, the title tray names the channel.

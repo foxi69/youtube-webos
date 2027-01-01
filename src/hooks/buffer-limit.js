@@ -188,16 +188,6 @@ function waitForRoom(sb, queue, append, error, retry) {
   // again by then.
   queue.forEach(function (call) { if (call.keep) call.keep(); });
   sb[refused] = { error: error, retry: retry };
-  // The player gives up what it was sending (a seek, a new start): the appends
-  // held here go, and the other calls behind them are done first, as asked.
-  sb.abort = function () {
-    if (!sb.updating) {
-      for (var i = queue.length - 1; i >= 0; i--) if (queue[i].keep) queue.splice(i, 1);
-      endWait(sb);
-      retry();
-    }
-    return Object.getPrototypeOf(sb).abort.call(sb);
-  };
   // A remove() asked behind it goes now: it may make the room. At its end the append
   // is tried again.
   var i = 1;
@@ -214,9 +204,19 @@ function waitForRoom(sb, queue, append, error, retry) {
   }
 }
 
-function endWait(sb) {
+/**
+ * abort() while calls of the player's are held back. The player gives up what it was
+ * sending (a seek, a new start), and its next piece starts anew: the appends held back,
+ * maybe the middle of a segment, go. The writes and removes among them are done, as asked.
+ */
+function dropHeldAppends(sb, queue, drain) {
+  var abort = Object.getPrototypeOf(sb).abort;
+  // Ends what runs, a trim too. Refused, it changes nothing here either.
+  abort.call(sb);
+  for (var i = queue.length - 1; i >= 0; i--) if (queue[i].keep) queue.splice(i, 1);
   sb[refused] = null;
-  delete sb.abort;
+  drain();
+  return abort.call(sb);
 }
 
 /**
@@ -235,7 +235,7 @@ function holdOnBuffer(sb, op) {
       sb[trimming] = false;
       while (queue.length && !sb.updating) {
         var waited = sb[refused];
-        if (waited) endWait(sb);
+        sb[refused] = null;
         var call = queue.shift();
         try {
           call();
@@ -254,6 +254,7 @@ function holdOnBuffer(sb, op) {
       if (!queue.length) {
         sb.removeEventListener('updateend', drain); // no {once:true} on CR38
         sb[queued] = null;
+        delete sb.abort;
       }
       // Then the source's calls held behind these: a write starts no update, so
       // no updateend would run them.
@@ -262,6 +263,7 @@ function holdOnBuffer(sb, op) {
       if (after) for (var i = 0; i < after.length; i++) after[i]();
     };
     sb.addEventListener('updateend', drain);
+    sb.abort = function () { return dropHeldAppends(sb, queue, drain); };
   }
   queue.push(op);
   return true;

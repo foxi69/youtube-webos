@@ -123,9 +123,9 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 
 // A run stopped hard (no signal handler) leaves a mutant in place: refuse to
 // start on a tree with changed sources, or it would become the baseline.
-const changed = spawnSync('git', ['status', '--porcelain', '--', 'src'], { cwd: ROOT, encoding: 'utf8' });
+const changed = spawnSync('git', ['status', '--porcelain', '--', 'src', 'tools'], { cwd: ROOT, encoding: 'utf8' });
 if (changed.status !== 0 || changed.stdout.trim()) {
-  console.error('src/ has changes (a mutant left by a stopped run?); put them back first:\n' + (changed.stdout || changed.stderr));
+  console.error('src/ or tools/ has changes (a mutant left by a stopped run?); put them back first:\n' + (changed.stdout || changed.stderr));
   process.exit(2);
 }
 

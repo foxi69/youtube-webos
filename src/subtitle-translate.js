@@ -737,7 +737,7 @@ function onTranslationRefused({ videoId, code, askedAt, again }) {
   if (playerVideoId(player) !== videoId) return;
   const refused = captionsOption(player, 'track');
   if (!translatedFrom(refused) || !isTargetTrack(refused, code)) return;
-  sayRefused(videoId, showOriginal(player, refused), askedAt - lastUserKeyAt <= PICK_MS);
+  sayRefused(videoId, showOriginal(player, refused), askedAt >= lastUserKeyAt && askedAt - lastUserKeyAt <= PICK_MS);
 }
 
 window.addEventListener('foxtended-translation-refused', (evt) => { onTranslationRefused(evt.detail); });
@@ -770,6 +770,8 @@ window.addEventListener('foxtended-page-update', (evt) => {
     cancelStart();
     return;
   }
+  // The wait begun for the preview of a tile: the video opened from it starts anew.
+  cancelStart();
   // A watch page entered with the video already running gets no PLAYING change.
   const player = captionsPlayer();
   try {
