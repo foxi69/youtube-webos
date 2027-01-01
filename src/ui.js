@@ -1229,11 +1229,17 @@ function performBurstSeek(seconds, video, held) {
     seekAccumulator = 0;
   }
 
-  seekAccumulator += seconds;
   // Only added up here. A video that loads again for another speed has no time
   // to add to: it goes on from there once it plays.
+  const before = moveLoading(video, 0) ?? pendingSeekOffset;
   const reloadTo = moveLoading(video, seconds);
-  if (reloadTo === null) pendingSeekOffset += seconds;
+  if (reloadTo === null) {
+    pendingSeekOffset += seconds;
+    const start = startingPlace(video);
+    if (start) loadingTarget(video, start);
+  }
+  // The message counts no further forward than the last place on one that loads either.
+  seekAccumulator += seconds > 0 ? (reloadTo ?? pendingSeekOffset) - before : seconds;
 
   // The run is over 1.2 s after its last press.
   if (seekResetTimer) clearTimeout(seekResetTimer);

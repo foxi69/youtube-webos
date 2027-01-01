@@ -146,6 +146,8 @@ export function watchPosition(win, player, at, onPlaying, quality, targetId, onE
       const id = idOf();
       if (videoId && id && id !== videoId) return null;
     } catch { /* busy: still this one */ }
+    // Only asked where that is.
+    if (!seconds) return at;
     if (!moved) {
       const from = at;
       within = (place) => Math.min(place, lastPlace(from));
