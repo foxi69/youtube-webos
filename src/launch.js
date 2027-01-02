@@ -31,6 +31,12 @@ function getYTURL() {
   return ytURL;
 }
 
+/** Loads the app again as its icon opens it, not on the video, the search or the cast it was started with. */
+export function restartApp() {
+  window.history.replaceState(null, '', getYTURL().toString());
+  window.location.reload();
+}
+
 function concatSearchParams(a, b) {
   b.forEach((value, key) => {
     a.append(key, value);

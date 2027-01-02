@@ -11,7 +11,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, stepTime, wait: sleep } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, setting, settingRows, stepTime, wait: sleep } = require('./harness.cjs');
 
 // `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
@@ -34,9 +34,10 @@ const ENV = ['env_forceFullAnimation', 'env_enableWebSpeech', 'env_enableVoice']
 
 /**
  * The bundle started with `launchParams` (a string, or undefined for none), or
- * the scripts of `launcher` in the launcher page, the TV `onLine` or not.
+ * the scripts of `launcher` in the launcher page, the TV `onLine` or not, at
+ * `url`, and `again`: on a page that was loaded again.
  */
-function boot(launchParams, cfg = {}, { launcher, onLine = true } = {}) {
+function boot(launchParams, cfg = {}, { launcher, onLine = true, url, again } = {}) {
   const logs = [];
   // Objects as JSON, so a value inside a logged object shows in the privacy check.
   const asText = (v) => {
@@ -47,7 +48,7 @@ function boot(launchParams, cfg = {}, { launcher, onLine = true } = {}) {
   const navigations = [];
   const { win, errors } = bootPage({
     code: launcher || code,
-    url: launcher && 'file:///media/developer/apps/usr/palm/applications/io.github.foxi69.foxtended/index.html',
+    url: launcher ? 'file:///media/developer/apps/usr/palm/applications/io.github.foxi69.foxtended/index.html' : url,
     console: { info: keep('info'), log: keep('log'), warn: keep('warn') },
     launchParams: launchParams === undefined ? null : launchParams,
     raf: 'timer',
@@ -61,6 +62,7 @@ function boot(launchParams, cfg = {}, { launcher, onLine = true } = {}) {
       win.fetch = () => new Promise(() => { });
       jsdomUtils().implForWrapper(win.location)._locationObjectSetterNavigate = (url) => { navigations.push(serializeURL(url)); };
       Object.defineProperty(win.navigator, 'onLine', { get: () => onLine, configurable: true });
+      win.performance.navigation = { type: again ? 1 : 0 };
     }
   });
   const goOnline = () => { onLine = true; win.dispatchEvent(new win.Event('online')); };
@@ -167,9 +169,13 @@ run(async () => {
       ['https://www.youtube.com/v/' + ID, video()],
       ['vnd.youtube:' + ID, video()],
       ['vnd.youtube://' + ID + '?t=5', video('&t=5')],
-      ['vnd.youtube.launch:' + ID, video()]
+      ['vnd.youtube.launch:' + ID, video()],
+      // The first list and time count, and a sign written as a code is no part of a list's name.
+      ['https://www.youtube.com/watch?v=' + ID + '&list=PL1&list=PL2&t=5&t=9', video('&list=PL1&t=5')],
+      ['https://youtu.be/' + ID + '?list=PL1%26x%3D1&t=5', video('&list=PL1&t=5')],
+      ['https://youtu.be/' + ID + '?t=abc&list=', video()]
     ];
-    t(n('a video\'s link from another app opens the video, in its list and at its time'), links.length === 19 && wrong(links).length === 0, wrong(links).join('\n     '));
+    t(n('a video\'s link from another app opens the video, in its list and at its time'), links.length === 22 && wrong(links).length === 0, wrong(links).join('\n     '));
     const own = [
       ['http://www.youtube.com/tv?v=' + ID, `https://www.youtube.com/tv?v=${ID}&${FLAGS}`],
       ['https://youtube.com/tv?v=' + ID + '&t=5', `https://www.youtube.com/tv?v=${ID}&t=5&${FLAGS}`],
@@ -204,9 +210,15 @@ run(async () => {
       // Other sites.
       ['https://example.com/watch?v=' + ID, `https://www.youtube.com/tv?${FLAGS}&https%3A%2F%2Fexample.com%2Fwatch%3Fv=${ID}#/`],
       ['https://notyoutube.com/watch?v=' + ID, `https://www.youtube.com/tv?${FLAGS}&https%3A%2F%2Fnotyoutube.com%2Fwatch%3Fv=${ID}#/`],
-      ['https://youtu.be.example.com/' + ID, `https://www.youtube.com/tv?${FLAGS}&https%3A%2F%2Fyoutu.be.example.com%2F${ID}=#/`]
+      ['https://youtu.be.example.com/' + ID, `https://www.youtube.com/tv?${FLAGS}&https%3A%2F%2Fyoutu.be.example.com%2F${ID}=#/`],
+      ['https://www.youtube.com.example.com/tv?v=' + ID, `https://www.youtube.com/tv?${FLAGS}&https%3A%2F%2Fwww.youtube.com.example.com%2Ftv%3Fv=${ID}#/`],
+      ['https://www.youtube.com@example.com/tv?v=' + ID, `https://www.youtube.com/tv?${FLAGS}&https%3A%2F%2Fwww.youtube.com%40example.com%2Ftv%3Fv=${ID}#/`],
+      // No whole id.
+      ['vnd.youtube:', `https://www.youtube.com/tv?${FLAGS}&vnd.youtube%3A=#/`],
+      ['vnd.youtube://abc', `https://www.youtube.com/tv?${FLAGS}&vnd.youtube%3A%2F%2Fabc=#/`],
+      ['https://www.youtube.com/watch%3Fv%3D' + ID, `https://www.youtube.com/watch%3Fv%3D${ID}?${FLAGS}`]
     ];
-    t(n('what LG, casting and other launches bring opens the very address it did'), kept.length === 25 && wrong(kept).length === 0, wrong(kept).join('\n     '));
+    t(n('what LG, casting and other launches bring opens the very address it did'), kept.length === 30 && wrong(kept).length === 0, wrong(kept).join('\n     '));
   }
   {
     const url = go({ contentTarget: { intent: 'PlayContent', intentParam: 'lofi beats' } });
@@ -338,5 +350,48 @@ run(async () => {
     t(n('...and no errors'), e.errors.length === 0, e.errors.join(' | '));
     const warnings = e.logs.filter((l) => /Failed to parse launchParams/.test(l)).length;
     t(n('...warned once, not on every read'), warnings === 1, String(warnings));
+  }
+  {
+    const e = boot(JSON.stringify({ contentTarget: 'v=abc' }), startPage, { again: true });
+    await sleep(200);
+    t(n('launched into a video, and the page loaded again on Home: Start Page opens'), opened(e), e.navigations.join(' '));
+  }
+  {
+    const e = boot(JSON.stringify({ contentTarget: 'v=abc' }), startPage, { again: true, url: 'https://www.youtube.com/tv?v=abcdefghijk#/' });
+    await sleep(200);
+    t(n('...loaded again with a video in its address: Start Page leaves it'), !opened(e), e.navigations.join(' '));
+  }
+
+  // ---- Restart the app, in the settings ----
+  const reloads = (e) => e.errors.filter((x) => /Not implemented: navigation/.test(x)).length;
+  const CHOSEN = 'foxtended-account-chosen';
+  // The video that waits for an account.
+  const HELD = 'foxtended-pending-video';
+  for (const signsIn of [true, false]) {
+    const started = 'https://www.youtube.com/tv?env_enableVoice=1&v=abcdefghijk&list=PL1&t=30&launch=voice&vq=cats#/watch?v=abcdefghijk&t=30';
+    const e = boot(JSON.stringify({ contentTarget: 'v=abcdefghijk' }), { enableAutoLogin: true, autoSelectAccount: signsIn }, { url: started });
+    await sleep(200);
+    e.win.history.replaceState(null, '', started);
+    e.win.sessionStorage.setItem(CHOSEN, '1');
+    e.win.sessionStorage.setItem(HELD, started);
+    const row = setting(e.win, '@restart');
+    const before = reloads(e);
+    row.click();
+    t(n('Restart the app: the first OK asks for a second, and nothing else'), row.value === 'Press OK again' && e.win.location.href === started && reloads(e) === before && e.win.sessionStorage.getItem(CHOSEN) === '1',
+      `${row.value} ${e.win.location.href} ${reloads(e) - before}`);
+    row.click();
+    t(n("...the second loads the app again, on the address of its icon without this start's video, playlist and search"),
+      e.win.location.href === `https://www.youtube.com/tv?${envFlags().join('&')}#/` && reloads(e) === before + 1, `${e.win.location.href} ${reloads(e) - before}`);
+    t(n(`...with Sign in by itself ${signsIn ? 'on: the account chosen stays' : 'off: the next page asks who is watching'}`),
+      e.win.sessionStorage.getItem(CHOSEN) === (signsIn ? '1' : null), String(e.win.sessionStorage.getItem(CHOSEN)));
+    t(n('...and a video held back is not opened there'), e.win.sessionStorage.getItem(HELD) === null, String(e.win.sessionStorage.getItem(HELD)));
+  }
+  {
+    const rows = settingRows(env.win);
+    const says = (words) => rows.map((row) => row.key).filter((key) => setting(env.win, key).text.indexOf(words) !== -1).join();
+    const { topic, name } = rows.find((row) => row.key === '@restart') || {};
+    t(n('the settings that wait for the next start say where the row is'), says(` Applies from the next start (${topic}, ${name}).`) === 'startPage,hiddenSidebarEntries,enableAutoLogin,autoSelectAccount', `${topic}, ${name}`);
+    const video = setting(env.win, 'hidePromoButtons').text;
+    t(n('...one that waits for the next video does not'), / Applies from the next video\.$/.test(video), video);
   }
 });

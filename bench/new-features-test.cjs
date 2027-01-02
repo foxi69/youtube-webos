@@ -7,7 +7,8 @@
  *
  * `modern`: Chrome 87 instead of Chrome 38; the user agent is webOS 23 on both.
  */
-const { createReporter, bootPage, trustedKey, wait, UA, setting, settingRows } = require('./harness.cjs');
+const { createReporter, bootPage, stepTime, trustedKey, wait, UA, setting, settingRows } = require('./harness.cjs');
+stepTime();
 
 const PREMIUM_URL = 'https://www.gstatic.com/youtube/img/branding/livingroom/premium/wordmark_truncated/fullcolor_white_57_2x_v2.png';
 const DEFAULT_URL = 'https://www.gstatic.com/youtube/img/branding/livingroom/youtube/wordmark/fullcolor_white_57_2x_v2.png';
@@ -181,6 +182,17 @@ reporter.run(async () => {
     const ids = shelfItems(out).map((i) => i.lockupViewModel.contentId);
     t('[live] live items removed', JSON.stringify(ids) === JSON.stringify(['a', 'd']), JSON.stringify(ids));
     t('[live] badge found even when it is not overlays[0]', ids.indexOf('c') === -1);
+  }
+  {
+    // A radio station's picture is in a stack, as a playlist's.
+    const { win, NS } = boot({ removeLiveVideos: true });
+    await wait(300);
+    const stacked = (id, live) => {
+      const { contentId, contentImage } = lockupItem(id, live).lockupViewModel;
+      return { lockupViewModel: { contentId, contentImage: { collectionThumbnailViewModel: { primaryThumbnail: contentImage } } } };
+    };
+    const ids = shelfItems(win.JSON.parse(NS(browse([stacked('station', true), stacked('playlist', false)])))).map((i) => i.lockupViewModel.contentId);
+    t('[live] a live radio station goes, a playlist stays', ids.join() === 'playlist', ids.join());
   }
   {
     const { win, NS } = boot({ removeLiveVideos: false });
@@ -612,6 +624,13 @@ reporter.run(async () => {
     t('[settings] AI videos shows the stored choice, and says what Hidden needs',
       row.value === 'Hidden' && /Hidden needs Ads set to Hidden/.test(row.text), row.value + ' ' + row.text);
     t('[settings] AI videos can be set with the ads shown', !row.dead && row.pick('Marked') === 'Marked' && setting(h.win, 'enableAdBlock').value === 'Shown', row.value);
+    h.win.close();
+  }
+  {
+    const h = boot({});
+    await wait(300);
+    const row = setting(h.win, 'audioOnlyStream');
+    t('[settings] Sound only says what happens to the picture', row.value === 'Picture hidden' && row.step() === 'Picture not downloaded', row.value);
     h.win.close();
   }
   {

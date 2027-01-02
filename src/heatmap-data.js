@@ -191,12 +191,15 @@ export function buildHeatmapPath(markers, total) {
   return d;
 }
 
-/** A data: URI of the graph, for a CSS background, or '' when there is none. */
+/**
+ * A data: URI of the graph, for a CSS background, or '' when there is none. Above the
+ * highest point there is room for the half of the line that lies outside the shape.
+ */
 export function buildHeatmapUri(markers, total) {
   const d = buildHeatmapPath(markers, total);
   if (!d) return '';
   const svg =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 100" preserveAspectRatio="none">' +
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -5 1000 105" preserveAspectRatio="none">' +
     `<path d="${d}" fill="#fff" fill-opacity="0.35" stroke="#fff" stroke-opacity="0.6" stroke-width="2" vector-effect="non-scaling-stroke"/>` +
     '</svg>';
   return 'data:image/svg+xml,' + encodeURIComponent(svg);

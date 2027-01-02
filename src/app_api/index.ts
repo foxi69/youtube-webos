@@ -179,7 +179,9 @@ export class ResolveCommandRegistry {
       };
 
       const poll = () => {
-        const scan = waited === scanAt;
+        // The TV can halt the app between two looks, past the deadline: the last is at all names.
+        const last = Date.now() >= deadline;
+        const scan = last || waited === scanAt;
         let hook: string | null;
         // A scan that throws (a YouTube getter) ends this lookup, so a later
         // one can start anew.
@@ -190,7 +192,7 @@ export class ResolveCommandRegistry {
         }
         if (hook) return resolve(hook);
 
-        if (Date.now() >= deadline) {
+        if (last) {
           return reject(
             new Error(
               `No resolveCommand hook target in window._yttv after ${this.POLL_TIMEOUT_MS}ms`

@@ -152,7 +152,7 @@ const configs = [
 
   {
     // Pasted as it is into the DevTools console of a TV, without Babel: a
-    // plain browser script in ES5 (bench/fox-clock-diag.md).
+    // plain browser script in ES5.
     files: ['bench/fox-clock-diag.js'],
     languageOptions: {
       sourceType: 'script',

@@ -800,6 +800,69 @@ run(async () => {
       !/Jumped/.test(env.toasts()), env.toasts());
   }
 
+  // ---- Start the video over: YouTube's player goes to 0:00, or to the oldest place of a live stream ----
+  // `data`: what the player says of the video, `back`: how far back it lets a live stream go (null: not at all).
+  const overEnv = async ({ data = {}, back = 0, opts, state } = {}) => {
+    const env = await boot({ shortcut_key_5: 'start_over', shortcut_key_1: 'seek_15_fwd' }, opts);
+    const player = env.doc.getElementById('ytlr-player__player-container-player');
+    const asked = [];
+    player.getVideoData = () => Object.assign({ video_id: VIDEO_ID, isLive: false }, data);
+    player.getProgressState = () => ({ allowSeeking: back !== null, seekableStart: back });
+    player.getCurrentTime = () => env.vs.time;
+    // To the player, 0 in a live stream can mean live: it stays where it is.
+    player.seekTo = (to, ahead) => { asked.push(`${to} ${ahead}`); if (back !== null && !(data.isLive && to === 0)) env.vs.time = Math.max(back, to); };
+    player.playVideo = () => { asked.push('play'); env.vs.paused = false; };
+    Object.defineProperty(env.video, 'readyState', { configurable: true, get: () => 4 });
+    Object.assign(env.vs, state);
+    return Object.assign(env, { asked, player });
+  };
+  for (const [name, state] of [['playing', {}], ['paused', { paused: true }], ['at its end', { paused: true, time: 600 }]]) {
+    const env = await overEnv({ state });
+    await env.press(D(5));
+    t(n(`start over, ${name}: the player goes to 0:00 and plays`), env.asked.join() === '0 true,play' && env.vs.time === 0 && !env.vs.paused, env.asked.join());
+    t(n('...and a notice, one'), env.toasts() === 'Started over', env.toasts());
+    env.win.close();
+  }
+  for (const over of [false, true]) {
+    // Two more presses of Fast forward are gathered, and jump 200 ms after the last.
+    const env = await overEnv();
+    for (let i = 0; i < 3; i++) await env.press(D(1), {}, 'keydown');
+    if (over) await env.press(D(5));
+    await wait(400);
+    t(n(over ? 'start over right after Fast forward: what was still to jump does not' : 'Fast forward three times: the last two jump together'),
+      env.vs.jumps.join() === (over ? '105' : '105,115') && env.vs.time === (over ? 0 : 115), `${env.vs.jumps.join()} ${env.asked.join()} at ${env.vs.time}`);
+    if (over) {
+      await env.press(D(1));
+      t(n('...and the next Fast forward counts from the start'), env.vs.time === 5 && env.toasts() === 'Skipped +5s · 0:05', `${env.vs.time} ${env.toasts()}`);
+    }
+    env.win.close();
+  }
+  for (const [name, back, asked, time, says] of [
+    ['a live stream: as far back as it goes', 40, '40 true,play', 40, 'Started over'],
+    ['a live stream that goes back to its first second', 0, '0.1 true,play', 0.1, 'Started over'],
+    ['a live stream that cannot go back: only said', null, '', 100, 'This live stream cannot go back']
+  ]) {
+    const env = await overEnv({ data: { isLive: true }, back });
+    await env.press(D(5));
+    t(n(`start over, ${name}`), env.asked.join() === asked && env.vs.time === time && env.toasts() === says, `${env.asked.join()} at ${env.vs.time} ${env.toasts()}`);
+    env.win.close();
+  }
+  {
+    const env = await overEnv();
+    env.player.seekTo = () => { throw new Error('not ready'); };
+    await env.press(D(5));
+    t(n('start over: the player refusing is said'), env.toasts() === 'Start over not available' && env.errors.length === 0, `${env.toasts()} ${env.errors}`);
+    env.win.close();
+  }
+  for (const page of ['WEB_PAGE_TYPE_SHORTS', 'WEB_PAGE_TYPE_BROWSE', 'WEB_PAGE_TYPE_SEARCH', 'WEB_PAGE_TYPE_ACCOUNT_SELECTOR']) {
+    const env = await overEnv({ opts: { page } });
+    await env.press(D(5));
+    const works = page === 'WEB_PAGE_TYPE_SHORTS';
+    t(n(`start over on ${page}: ${works ? 'the Short starts over' : 'nothing'}`), env.asked.join() === (works ? '0 true,play' : '') &&
+      env.toasts() === (works ? 'Started over' : ''), `${env.asked.join()} ${env.toasts()}`);
+    env.win.close();
+  }
+
   // ---- Next video: the command of YouTube's own Next button ----
   for (const refuses of [false, true]) {
     const env = await boot({ shortcut_key_5: 'next_video' });
@@ -811,6 +874,17 @@ run(async () => {
     t(n(refuses ? 'next video: YouTube refusing is said' : 'next video: YouTube\'s own command, once, with no message'),
       refuses ? /Next video not available/.test(env.toasts())
         : sent.length === 1 && sent[0].signalAction.signal === 'PLAYER_PLAY_NEXT' && !/Next video/.test(env.toasts()), JSON.stringify(sent) + env.toasts());
+  }
+
+  // YouTube sends some guests no next video (its own Next button is gone then too), and its command does nothing.
+  for (const goesOn of [false, true]) {
+    const env = await boot({ shortcut_key_5: 'next_video' });
+    const resolveCommand = () => { if (goesOn) env.win.location.hash = '#/watch?v=anothervid1'; return true; };
+    env.win._yttv = { resolver: Object.assign(function Resolver() { }, { instance: { resolveCommand } }) };
+    await env.press(D(5));
+    await until(() => /next video/i.test(env.toasts()), 2600);
+    t(n(goesOn ? 'next video: nothing is said when the next one opens' : 'next video: YouTube having none is said'),
+      /YouTube has no next video here/.test(env.toasts()) === !goesOn, env.toasts());
   }
 
   // Pressed while YouTube's resolver is still looked for.
@@ -1493,6 +1567,17 @@ run(async () => {
     };
     let r = await over(async (tv) => { await tv.cover(); await tv.back(); });
     t(n(`${name}: a page opened over the video and Back, and it is still on`), r.now === atEnd, r.now);
+    // YouTube's player gone from under the page, and the video opened anew.
+    r = await over(async (tv, env) => {
+      await tv.cover();
+      const { getPlayerState, getVideoData } = env.player;
+      env.player.getPlayerState = () => { throw new TypeError('no player'); };
+      env.player.getVideoData = () => null;
+      tv.unload();
+      Object.assign(env.player, { getPlayerState, getVideoData });
+      await tv.back();
+    });
+    t(n('...with the player gone meanwhile it is off'), r.now !== atEnd, r.now);
     // Sound only on a paused video cues it: stopped, unloaded, under its own id.
     r = await over(async (tv) => { await tv.cover(); await tv.back(); tv.stop(); tv.unload(); tv.load(VIDEO_ID); });
     t(n('...and after Sound only there, too'), r.now === atEnd, r.now);
@@ -1642,7 +1727,7 @@ run(async () => {
       ['OK, held', [13], 700, 'keydown 13,keydown 13,keydown 13,keydown 13,keyup 13', '0,0,0'],
       ['a colour with nothing on it, two codes', [KEY.BLUE, 167], 60, `keydown ${KEY.BLUE},keydown 167,keyup ${KEY.BLUE},keyup 167`, '0,0,0'],
       ['a number with an action', [D(1)], 60, 'keyup 49', '0,1,0'],
-      ['P+ with an action', [33], 60, 'keyup 33', '0,1,0'],
+      ['Channel up with an action', [33], 60, 'keyup 33', '0,1,0'],
       ['P- with none', [34], 60, 'keydown 34,keyup 34', '0,0,0'],
       ['Right with Left and Right jump, held', [39], 700, '', '0,2,0'],
       ['a colour with an action, two codes', [KEY.YELLOW, 170], 60, `keyup ${KEY.YELLOW},keyup 170`, '1,0,0'],
@@ -2223,13 +2308,16 @@ run(async () => {
 
     // Its length is known to YouTube's player alone.
     player.getDuration = () => 600;
-    for (const [name, place, stream, asks, says] of [
+    for (const [name, place, stream, asks, says, length = NaN] of [
       ['12 s before the end: to 5 s before it', 588, false, '593,595', 'Skipped +7s · 9:55'],
+      // webOS 26: the length is there before the rest of the metadata.
+      ['12 s before the end, its length known to the TV as well', 588, false, '593,595', 'Skipped +7s · 9:55', 600],
       ['from the last seconds: past the end', 596, false, '601,611', 'Skipped +15s · 10:11'],
       ['a live stream: no limit', 588, true, '593,603', 'Skipped +15s']
     ]) {
       opens();
       live = stream;
+      env.vs.duration = length;
       answered(place);
       for (let i = 0; i < 3; i++) await env.press(D(1));
       const told = messages();
@@ -2331,6 +2419,13 @@ run(async () => {
     trustedKey(env.win, D(1), env.doc.body, 'keyup');
     said = await jump(39, 550);
     t(n('...kept to 5 s before the end of the video'), said === 'Skipped +45s · 9:55' && env.vs.jumps.slice(-1)[0] === 595, `${said} ${env.vs.jumps.join()}`);
+    await jump(D(1), 588);
+    env.vs.time = 594;
+    trustedKey(env.win, D(1), env.doc.body);
+    trustedKey(env.win, D(1), env.doc.body, 'keyup');
+    env.vs.time = 595.2; // played on before the jump is made
+    await wait(210);
+    t(n('...a jump that comes late does not lead back'), env.vs.jumps.slice(-2).join() === '593,595.2', env.vs.jumps.slice(-3).join());
     said = await jump(D(2), 3);
     t(n('...and to its start'), said === 'Skipped -5s · 0:00', said);
     env.vs.duration = 7200.4;
@@ -3695,9 +3790,9 @@ run(async () => {
       `${offered.join()} / ${works.join()}`);
   }
 
-  // ---- P+, P-, Stop, Info, List and Guide, on remotes that have them ----
+  // ---- Channel up, Channel down, Stop, Info, List and Guide, on remotes that have them ----
   {
-    const MORE = { 'P+': 33, 'P-': 34, Stop: 413, Info: 457, List: 1056, Guide: 458 };
+    const MORE = { 'Channel up': 33, 'Channel down': 34, Stop: 413, Info: 457, List: 1056, Guide: 458 };
     const names = Object.keys(MORE);
     const setAll = (action) => names.reduce((cfg, name) => Object.assign(cfg, { ['shortcut_key_' + MORE[name]]: action }), {});
     const more = async (cfg, opts = {}) => {
@@ -3724,7 +3819,7 @@ run(async () => {
       const left = await none.tapAll();
       const set = await more(setAll('sleep_timer'), { page: 'WEB_PAGE_TYPE_' + page });
       const taken = await set.tapAll();
-      t(n(`P+, P-, Stop, Info, List, Guide (${page}): YouTube's as they come, the app's with an action`), left === LEFT && taken === slept(page), `${left} / ${taken}`);
+      t(n(`Channel up, Channel down, Stop, Info, List, Guide (${page}): YouTube's as they come, the app's with an action`), left === LEFT && taken === slept(page), `${left} / ${taken}`);
       if (page !== 'WATCH') continue;
       const again = await set.tapAll({ repeat: true });
       t(n('...held, the action runs once, and YouTube gets no repeat'), again === names.map((name) => `${name}: taken`).join(' | '), again);
@@ -3740,16 +3835,16 @@ run(async () => {
     env.doc.getElementById('box').focus();
     const typed = await env.tapAll();
     env.doc.getElementById('box').blur();
-    t(n('in a text box Page Up and Page Down are the keyboard\'s'), typed === LEFT && await env.tap('P+') === 'taken  Sleep timer: 15 min', typed);
+    t(n('in a text box Page Up and Page Down are the keyboard\'s'), typed === LEFT && await env.tap('Channel up') === 'taken  Sleep timer: 15 min', typed);
 
     env = await more(setAll('next_video'), { page: 'WEB_PAGE_TYPE_BROWSE' });
     t(n('an action for the player, on Home: the key is YouTube\'s'), await env.tapAll() === LEFT);
 
     env = await more({ shortcut_key_33: 'seek_15_fwd' });
-    await env.tap('P+');
-    for (let i = 0; i < 3; i++) await env.tap('P+', { repeat: true });
+    await env.tap('Channel up');
+    for (let i = 0; i < 3; i++) await env.tap('Channel up', { repeat: true });
     await wait(500);
-    t(n('P+ held on Fast forward goes on'), env.vs.jumps.join() === '105,120', env.vs.jumps.join());
+    t(n('Channel up held on Fast forward goes on'), env.vs.jumps.join() === '105,120', env.vs.jumps.join());
 
     // They open and close the settings, but are not the key that has to: the TV may never send them.
     env = await more({ shortcut_key_457: 'config_menu', shortcut_key_green: 'video_zoom' });

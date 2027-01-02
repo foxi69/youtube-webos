@@ -9,7 +9,7 @@
  * The label service is faked at XMLHttpRequest: each video id gets the answer
  * the case sets. jump() moves the page's Date.now forward.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime } = require('./harness.cjs');
 
 // `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
@@ -17,6 +17,7 @@ const code = readBundle();
 const BADGE = 'data-foxtended-ai-badge';
 
 const { t, run } = createReporter();
+stepTime();
 
 const until = async (check, ms) => {
   const end = Date.now() + ms;

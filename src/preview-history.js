@@ -15,6 +15,7 @@
  * finds.
  */
 import { emptyUrl } from './hooks/empty-url.js';
+import { noteWatched } from './watched-bar.js';
 
 const DEBUG = false;
 
@@ -150,6 +151,7 @@ if (typeof originalFetch === 'function') {
       // What YouTube answers a ping with; nobody reads it.
       return Promise.resolve(typeof Response === 'function' ? new Response(null, { status: 204 }) : { ok: true, status: 204 });
     }
+    noteWatched(url);
     const cpn = cpnOf(url);
     const pending = startBefore(cpn);
     if (!pending) return originalFetch.apply(this, arguments);
@@ -176,6 +178,7 @@ XMLHttpRequest.prototype.open = function (method, url) {
     // event.
     return originalOpen.call(this, 'GET', emptyUrl(), arguments.length > 2 ? arguments[2] : true);
   }
+  if (stats) noteWatched(urlStr);
   const cpn = stats && cpnOf(urlStr);
   this.__foxtendedCpn = cpn || null;
   return originalOpen.apply(this, arguments);

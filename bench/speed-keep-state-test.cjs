@@ -132,8 +132,9 @@ runTest(() => Promise.all([import(source('speed/player-state.js')), import(sourc
   }
   {
     const s = setup(EN);
+    const before = noteReload('abcdefghijk', 0, null);
     noteCaptionsPicked();
-    keepCaptions(s.win, s.player, {}, 'abcdefghijk');
+    keepCaptions(s.win, s.player, {}, 'abcdefghijk', before);
     s.run();
     noteReload('abcdefghijk', 0, null);
     t('subtitles picked during buffering prevent even the first restoration', s.player.track === EN && s.player.sets.length === 0);

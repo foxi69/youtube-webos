@@ -25,8 +25,8 @@ function leave() {
 
 function leaveIfStopped() {
   if (below === null) return;
-  let state = STOPPED;
-  try { state = document.getElementById(SELECTORS.PLAYER_ID).getPlayerState(); } catch { /* no player: nothing is kept */ }
+  let state;
+  try { state = document.getElementById(SELECTORS.PLAYER_ID).getPlayerState(); } catch { leave(); return; } // no player: nothing is kept
   if (state === STOPPED && (!below || playerVideoId() === below)) leave();
 }
 

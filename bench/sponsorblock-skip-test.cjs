@@ -462,6 +462,37 @@ run(async () => {
       `${jumps(env)} at ${env.state.time}`);
   }
   {
+    const env = await boot({}, [seg('sponsor', 30, 63)], { land: keyframe });
+    await env.playTo(10);
+    await env.playTo(30.2);
+    await happens(env, 'playing');
+    await env.playTo(60.25);
+    await playOn(env, 66);
+    env.state.land = null;
+    env.sb().undoLastSkip();
+    t(n('a jump made twice, taken back: to where the first one started'), jumps(env) === '63,63.02,30.2', jumps(env));
+  }
+  {
+    // The first one comes out before the segment.
+    const env = await boot({}, [seg('sponsor', 30, 63)], { land: () => 28 });
+    await env.playTo(10);
+    await env.playTo(30.2);
+    env.state.land = null;
+    await playOn(env, 66);
+    env.sb().undoLastSkip();
+    t(n('a jump that came out before the segment and was made again, taken back'), jumps(env) === '63,63.02,30.2', jumps(env));
+  }
+  {
+    // One at the very start, that the TV comes out of where it began.
+    const env = await boot({}, [seg('intro', 0, 1.5)], { land: () => 0 });
+    await env.playTo(0.1);
+    const made = jumps(env);
+    env.state.land = null;
+    await playOn(env, 3);
+    env.sb().undoLastSkip();
+    t(n('a jump that came out right where it started, taken back'), made !== '' && env.state.time < 1, `${jumps(env)} at ${env.state.time}`);
+  }
+  {
     const env = await boot({}, [seg('sponsor', 30, 63)], { land: (to) => to - 0.9 });
     await env.playTo(10);
     await env.playTo(30.2);
@@ -607,6 +638,9 @@ run(async () => {
     await jumpNearEnd('a part inside another, near its end', {}, [seg('outro', 280, 300), seg('sponsor', 285, 298)], 275 + rest);
     await jumpNearEnd('two parts, the first one\'s end in the second', {}, [seg('outro', 280, 299), seg('sponsor', 285, 300)], 275 + rest);
     await jumpNearEnd('two parts, 2 s between them', {}, [seg('sponsor', 270, 293), seg('outro', 295, 300)], 267 + rest);
+    await jumpNearEnd('a part with a Skip button inside one that is skipped', { sbMode_selfpromo: 'manual_skip' }, [seg('outro', 280, 300), seg('selfpromo', 285, 295)], 290 + rest);
+    await jumpNearEnd('a part with a Skip button, listed past the end', { sbMode_outro: 'manual_skip' }, [seg('outro', 290, 310)], 295);
+    await jumpNearEnd('a part of a longer version, wholly past the end', {}, [seg('outro', 305, 320)], 295);
     await jumpNearEnd('a channel never skipped on', { sbWhitelistChannels: ['some channel'] }, auto, 295);
     await jumpNearEnd('from within the 5 s before the part', {}, auto, 337, { at: 277 });
     // A part that will play does not count.
@@ -930,6 +964,80 @@ run(async () => {
       `${jumps(env)} at ${env.state.time}`);
     await env.playTo(30.2);
     t(n('...and the next one'), jumps(env) === `${start},60`, `${jumps(env)} at ${env.state.time}`);
+  }
+
+  // ---- The edge of the skip's message has the colour the part has on the seek bar ----
+  {
+    const hex = (colour) => (/^rgb/.test(colour) ? '#' + colour.match(/\d+/g).map((c) => (+c).toString(16).padStart(2, '0')).join('') : colour);
+    const messages = (env) => Array.from(env.doc.querySelectorAll('.foxtended-notification-container .message'))
+      .filter((el) => /^Skipped/.test(el.textContent)).map((el) => `${el.textContent} ${hex(el.style.borderLeftColor) || 'theme'}`).join(' | ');
+    const env = await boot({ sbMode_selfpromo: 'manual_skip', sbMode_filler: 'manual_skip', sponsorColor: '#123456' }, [
+      seg('intro', 0, 8), seg('sponsor', 30, 60), seg('sponsor', 100, 120), seg('sponsor', 120.1, 140), seg('sponsor', 200, 220), seg('intro', 220.1, 230),
+      seg('selfpromo', 300, 310), seg('filler', 312, 320)
+    ]);
+    t(n('a part skipped as the video opens: the edge in its colour'), messages(env) === 'Skipped intro #00ffff', messages(env));
+    for (const [at, name, want] of [
+      [30.2, "in the viewer's own colour", 'Skipped sponsored segment #123456'],
+      [100.2, 'two parts of one kind in one skip: its colour', 'Skipped sponsored segment #123456'],
+      [200.2, "two kinds in one skip: the theme's colour", 'Skipped sponsored and intro segment theme']
+    ]) {
+      await env.playTo(at - 5);
+      await wait(4100);
+      await env.playTo(at);
+      t(n(`a skip's message, ${name}`), messages(env) === want, messages(env));
+    }
+    await env.playTo(295);
+    await wait(4100);
+    // Both messages have the same words: the second is the first one again.
+    for (const [at, want] of [[300.2, '#ffff00'], [312.2, '#7300ff']]) {
+      await env.playTo(at);
+      env.sb().handleBlueButton();
+      await wait(100);
+      t(n(`a part skipped by hand at ${at}: the edge in its colour`), messages(env).split(' | ').indexOf(`Skipped Segment ${want}`) !== -1, messages(env));
+    }
+    env.win.close();
+  }
+  for (const one of [true, false]) {
+    // The start chain takes in parts of two kinds, or of one.
+    const env = await boot({}, [seg('intro', 0, 15), seg(one ? 'intro' : 'sponsor', 15.1, 40)]);
+    const el = env.doc.querySelector('.foxtended-notification-container .message');
+    t(n(`${one ? 'two parts of one kind' : 'two kinds'} from 0:00: the edge ${one ? 'in its' : "in the theme's"} colour`), !!el && /^Skipped intro/.test(el.textContent) && el.style.borderLeftColor.replace(/ /g, '') === (one ? 'rgb(0,255,255)' : ''),
+      el && `${el.textContent} ${el.style.borderLeftColor}`);
+    env.win.close();
+  }
+
+  // ---- Start the video over ----
+  for (const once of [false, true]) {
+    const env = await boot({ shortcut_key_5: 'start_over', skipSegmentsOnce: once }, [seg('intro', 0, 8), seg('sponsor', 30, 60)]);
+    env.player.seekTo = (to) => { env.video.currentTime = to; };
+    env.player.playVideo = () => { env.video.play(); };
+    const rounds = [];
+    for (let i = 0; i < 4; i++) {
+      const from = env.state.seeks.length;
+      if (i) {
+        trustedKey(env.win, 53, env.doc.body, 'keydown');
+        trustedKey(env.win, 53, env.doc.body, 'keyup');
+        await wait(120);
+      }
+      for (const at of [10, 30.2, 62]) await env.playTo(at);
+      rounds.push(env.state.seeks.slice(from).join());
+    }
+    t(n(once ? 'start over, Skip Segments Once: what was skipped plays' : 'start over: every part is skipped in each round'),
+      rounds.join(' | ') === (once ? '60 | 0 | 0 | 0' : '60 | 0,8,60 | 0,8,60 | 0,8,60'), rounds.join(' | '));
+    env.win.close();
+  }
+  {
+    const env = await boot({ shortcut_key_5: 'start_over', sbMode_highlight: 'auto_skip' }, [seg('poi_highlight', 200, 200)]);
+    env.player.seekTo = (to) => { env.video.currentTime = to; };
+    env.player.playVideo = () => { env.video.play(); };
+    await wait(40);
+    const first = jumps(env);
+    trustedKey(env.win, 53, env.doc.body, 'keydown');
+    await wait(120);
+    for (const at of [1, 5]) await env.playTo(at);
+    t(n('start over, Go straight to it: the highlight is gone to as the video opens, not again'), first === '200' && jumps(env) === '200,0' && env.state.time === 5,
+      `${first} ${jumps(env)} at ${env.state.time}`);
+    env.win.close();
   }
 
   // ---- Less than half a second of a part left: not worth the jump ----

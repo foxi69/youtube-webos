@@ -184,9 +184,6 @@ function waitForRoom(sb, queue, append, error, retry) {
     sb[refusals] = (sb[refusals] || 0) + 1;
   }
   queue.unshift(append);
-  // It and those behind it get bytes of their own: the player may use its memory
-  // again by then.
-  queue.forEach(function (call) { if (call.keep) call.keep(); });
   sb[refused] = { error: error, retry: retry };
   // A remove() asked behind it goes now: it may make the room. At its end the append
   // is tried again.
@@ -213,10 +210,14 @@ function dropHeldAppends(sb, queue, drain) {
   var abort = Object.getPrototypeOf(sb).abort;
   // Ends what runs, a trim too. Refused, it changes nothing here either.
   abort.call(sb);
-  for (var i = queue.length - 1; i >= 0; i--) if (queue[i].keep) queue.splice(i, 1);
+  for (var i = queue.length - 1; i >= 0; i--) if (queue[i].isAppend) queue.splice(i, 1);
   sb[refused] = null;
+  // The source's calls wait for the second abort(), which a source that has ended refuses.
+  var after = sb[afterDrain];
+  sb[afterDrain] = null;
   drain();
-  return abort.call(sb);
+  abort.call(sb);
+  if (after) for (i = 0; i < after.length; i++) after[i]();
 }
 
 /**
@@ -234,16 +235,15 @@ function holdOnBuffer(sb, op) {
     var drain = function () {
       sb[trimming] = false;
       while (queue.length && !sb.updating) {
-        var waited = sb[refused];
         sb[refused] = null;
         var call = queue.shift();
         try {
           call();
-          // In at last, at a time the player does not know of: what it asks
-          // meanwhile is held back as during a trim.
-          if (waited) sb[trimming] = sb.updating;
+          // The player has heard the trim's updateend and may take this for done:
+          // what it asks meanwhile is held back as during a trim.
+          sb[trimming] = sb.updating;
         } catch (e) {
-          if (call.keep && e && e.name === 'QuotaExceededError') {
+          if (call.isAppend && e && e.name === 'QuotaExceededError') {
             waitForRoom(sb, queue, call, e, drain);
             break;
           }
@@ -388,12 +388,12 @@ function patchAppend(sb) {
     if (self[refused] && !self.updating) self[refused].retry();
     if (self[refused]) throw self[refused].error;
     var append = function () { origAppend.call(self, data); };
-    var own = false;
-    append.keep = function () {
-      if (!own) data = copyOf(data);
-      own = true;
-    };
-    if (holdOnBuffer(self, append)) return;
+    append.isAppend = true;
+    if (holdOnBuffer(self, append)) {
+      // The player may use its memory again once this returns.
+      data = copyOf(data);
+      return;
+    }
     self[trimming] = false;
     return origAppend.call(self, data);
   };

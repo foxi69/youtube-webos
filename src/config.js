@@ -73,11 +73,32 @@ export const clockHourModes = {
   '24h': '24 hours'
 };
 
+/** How the clock is drawn (clock-faces.js). */
+export const clockFaces = {
+  digits: 'Digits',
+  dial: 'Dial',
+  flip: 'Flip cards',
+  segments: 'Seven segments'
+};
+
+/** Where the clock stands. Top right goes left by itself on a playlist's page (watch.js). */
+export const clockCorners = {
+  topRight: 'Top right',
+  topLeft: 'Top left',
+  bottomRight: 'Bottom right',
+  bottomLeft: 'Bottom left'
+};
+
 /** The clock's box: the see-through dark grey, or the old faint one. */
 export const clockBackgroundModes = {
   glass: 'Glass',
   faint: 'Faint'
 };
+
+/** The live chat's side of the picture, its size and what is behind its messages (live-chat-look.js). */
+export const liveChatSides = { right: 'Right', left: 'Left' };
+export const liveChatSizes = { 100: '100%', 80: '80%', 65: '65%' };
+export const liveChatBackgrounds = { solid: 'Solid', faint: 'Faint' };
 
 // Show Video Quality: a notice when a video starts, the tag under the title, or both.
 export const videoQualityDisplayModes = {
@@ -121,12 +142,14 @@ export const thumbnailQualityModes = {
 export const shortcutActions = {
   none: 'None',
   refresh_page: 'Reload the page',
+  show_hidden: 'Show hidden videos',
   chapter_skip: 'Next chapter',
   chapter_skip_prev: 'Previous chapter',
   chapter_list: 'Show chapters',
   sb_skip_prev: 'Back to the last skipped part',
   seek_15_fwd: 'Fast forward',
   seek_15_back: 'Rewind',
+  start_over: 'Start the video over',
   play_pause: 'Play or pause',
   toggle_subs: 'Subtitles',
   toggle_comments: 'Comments',
@@ -165,7 +188,7 @@ export const shortcutActions = {
 };
 
 /** Buttons only some remotes have, by their key codes. Not every TV passes them on to apps. */
-export const otherKeys = { 33: 'P+', 34: 'P-', 413: 'Stop', 457: 'Info', 1056: 'List', 458: 'Guide' };
+export const otherKeys = { 33: 'Channel up', 34: 'Channel down', 413: 'Stop', 457: 'Info', 1056: 'List', 458: 'Guide' };
 
 /** What a colour key can do outside a video. ui.js adds None and the actions that work there. */
 export const outsideActions = { same: 'Same as in a video' };
@@ -237,6 +260,17 @@ export const minVideoLengthModes = {
   5: '5 min',
   10: '10 min',
   20: '20 min'
+};
+
+/** Hide Videos Longer Than, in minutes; '0' is off. It starts above where Shorter Than ends, so that the two never hide every video. */
+export const maxVideoLengthModes = {
+  0: 'Off',
+  30: '30 min',
+  60: '1 hour',
+  90: '1.5 hours',
+  120: '2 hours',
+  180: '3 hours',
+  240: '4 hours'
 };
 
 /**
@@ -434,6 +468,7 @@ const configOptions = new Map([
   ['removeLiveVideos', { default: false, desc: 'Live videos' }],
   ['removeUpcomingVideos', { default: false, desc: 'Upcoming videos' }],
   ['removeMembersOnly', { default: false, desc: 'Members-only videos' }],
+  ['removeFilmsToBuy', { default: false, desc: 'Films to buy' }],
   ['aiVideos', { default: 'show', desc: 'AI videos' }],
   ['removeTopLiveGames', { default: false, desc: 'Top live games' }],
   // YouTube's generated Mix playlists (feed-filters.js isMixItem).
@@ -444,6 +479,7 @@ const configOptions = new Map([
   // Feed filters (feed-filters.js). Like the filters above, they need Ad Blocking on.
   ['hideWatchedVideos', { default: false, desc: 'Watched videos' }],
   ['minVideoLength', { default: '0', desc: 'Shorter than' }],
+  ['maxVideoLength', { default: '0', desc: 'Longer than' }],
   ['maxVideoAge', { default: '0', desc: 'Older than' }],
   ['hideDuplicateVideos', { default: false, desc: 'Repeated videos' }],
   // What was picked for Subscriptions alone, by kind (subscriptionsKinds): whether it is hidden there. Never
@@ -452,6 +488,8 @@ const configOptions = new Map([
   // Names as YouTube shows them; compared without case.
   ['blockedChannels', { default: [], desc: 'Blocked channels' }],
   ['blockedKeywords', { default: [], desc: 'Words in the title' }],
+  ['blockedWordsInNames', { default: false, desc: 'Words in names too' }],
+  ['hiddenRows', { default: [], desc: 'Rows on Home' }],
   ['enableSponsorBlock', { default: true, desc: 'SponsorBlock' }],
   ['enableMutedSegments', { default: false, desc: 'Parts that only mute' }],
   ['sbPeriodicRefresh', { default: true, desc: 'Look for new parts' }],
@@ -483,6 +521,10 @@ const configOptions = new Map([
   ['hidePromoButtons', { default: false, desc: 'Ask, Thanks, Shopping' }],
   // The chat taken out of a live stream's page, so that YouTube never loads it (adblock.js).
   ['hideLiveChat', { default: false, desc: 'Live chat' }],
+  // live-chat-look.js
+  ['liveChatSide', { default: 'right', desc: 'Chat side' }],
+  ['liveChatSize', { default: '100', desc: 'Chat size' }],
+  ['liveChatBackground', { default: 'solid', desc: 'Chat background' }],
   // ui.js: the comments panel at the end of a watched video, autoplay off only.
   ['openCommentsAtEnd', { default: false, desc: 'Comments at the end' }],
   // next-short.js
@@ -494,12 +536,14 @@ const configOptions = new Map([
   // Drops the dubbed audio tracks from the player response, so the original plays.
   ['forceOriginalAudio', { default: false, desc: 'Original language' }],
   // audio-only.js: Audio-Only Mode asks the player for the sound alone.
-  ['audioOnlyStream', { default: false, desc: 'Sound only saves data' }],
+  ['audioOnlyStream', { default: false, desc: 'Sound only' }],
   ['videoZoom', { default: 'fit', desc: 'Zoom' }],
   // YouTube's own "squeezeback" beside a side menu (player-animation.js).
   ['shrinkVideoBesideMenus', { default: false, desc: 'Shrink beside menus' }],
   // search-over-video.js
   ['searchOverVideo', { default: false, desc: 'Search over the video' }],
+  // caption-sentences.js: automatic subtitles a sentence at a time.
+  ['subtitleSentences', { default: false, desc: 'Whole sentences' }],
   ['subtitlePosition', { default: 'default', desc: 'Position' }],
   // caption-style.js: the subtitles' times moved (subtitleDelayModes).
   ['subtitleDelay', { default: 'off', desc: 'Delay' }],
@@ -520,10 +564,14 @@ const configOptions = new Map([
   ['autoSelectAccount', { default: true, desc: 'Sign in by itself' }],
   ['logoStyle', { default: 'default', desc: 'YouTube logo' }],
   ['clockMode', { default: 'off', desc: 'Clock' }],
+  ['clockFace', { default: 'digits', desc: 'Clock face' }],
+  ['clockCorner', { default: 'topRight', desc: 'Clock corner' }],
   ['clockHours', { default: 'tv', desc: '12 or 24 hours' }],
   ['clockDuringPlayback', { default: false, desc: 'Also during a video' }],
   ['clockHiddenInMenus', { default: false, desc: 'Not in the menus' }],
   ['clockOnlyAfterKey', { default: false, desc: 'Only after a key press' }],
+  // The end of the video open, after the time (time-remaining.js).
+  ['clockEndTime', { default: false, desc: 'When the video ends' }],
   // How long videos have played since the app started, after the time (watch-time.js).
   ['showWatchTime', { default: false, desc: 'Time watched' }],
   ['clockBackground', { default: 'glass', desc: 'Clock background' }],
@@ -592,7 +640,9 @@ const configOptions = new Map([
   ['keepFocusedRowSize', { default: false, desc: "Keep the chosen row's size" }],
   // The focused tile's cut title scrolls up in its box (scroll-titles.js).
   ['scrollLongTitles', { default: false, desc: 'Scroll long titles' }],
-  // "Not interested", "Don't recommend channel" and "Block channel" in the
+  // On the pictures of a playlist's videos, its place in the list (adblock.js, addNumber).
+  ['playlistNumbers', { default: false, desc: 'Numbers in playlists' }],
+  // "Not interested", "Don't recommend channel", "Block channel" and "Hide row" in the
   // long-press menu of a video (long-press-menu.js).
   ['extendLongPressMenu', { default: false, desc: 'More in the long-press menu' }],
   // DeArrow (dearrow/): crowdsourced titles and thumbnails, from

@@ -14,7 +14,7 @@
  * CI, where that is a failure.
  */
 // The functions given to page.evaluate() and addInitScript() run in the page.
-/* global window, document, getComputedStyle, WheelEvent, Image */
+/* global window, document, getComputedStyle, WheelEvent, Image, requestAnimationFrame */
 const fs = require('fs');
 const path = require('path');
 
@@ -304,15 +304,18 @@ const t = (name, ok, extra) => {
   const clock = await page.evaluate(() => {
     const el = document.createElement('div');
     el.className = 'webOs-watch';
-    el.textContent = '12:00';
+    const box = document.createElement('span');
+    box.className = 'foxtended-clock-box';
+    box.textContent = '12:00';
+    el.appendChild(box);
     document.body.appendChild(el);
-    const cs = getComputedStyle(el);
+    const cs = getComputedStyle(box);
     const out = { bg: cs.backgroundColor, color: cs.color };
     document.documentElement.classList.add('oled-theme-active');
-    out.oled = getComputedStyle(el).backgroundColor;
+    out.oled = getComputedStyle(box).backgroundColor;
     document.documentElement.classList.remove('oled-theme-active');
     el.classList.add('foxtended-clock-faint');
-    out.faint = getComputedStyle(el).backgroundColor;
+    out.faint = getComputedStyle(box).backgroundColor;
     el.classList.remove('foxtended-clock-faint');
     el.classList.add('foxtended-clock-left');
     out.left = getComputedStyle(el).left;
@@ -324,6 +327,30 @@ const t = (name, ok, extra) => {
     clock.bg === 'rgba(40, 40, 40, 0.8)' && clock.color === 'rgb(255, 255, 255)' &&
     clock.oled === 'rgba(15, 15, 15, 0.3)' && clock.faint === 'rgba(15, 15, 15, 0.3)', JSON.stringify(clock));
   t(n('on a playlist page the clock sits on the left'), clock.left === '0px' && clock.right !== '0px', JSON.stringify(clock));
+
+  // YouTube focuses a list as soon as it shows it, and focus() on what is still hidden is lost.
+  const stuck = await page.evaluate(async () => {
+    document.documentElement.classList.add('foxtended-no-animations');
+    const app = document.body.appendChild(document.createElement('ytlr-app'));
+    const panel = app.appendChild(document.createElement('div'));
+    panel.style.visibility = 'hidden';
+    let inner = panel;
+    for (let i = 0; i < 6; i++) inner = inner.appendChild(document.createElement('div'));
+    inner.tabIndex = 0;
+    // Drawn hidden first.
+    await new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); });
+    const end = new Promise((r) => { app.addEventListener('transitionend', (e) => r(e.propertyName)); setTimeout(r, 5000, 'none'); });
+    panel.style.visibility = 'visible';
+    panel.style.transform = 'translateX(9px)';
+    inner.focus();
+    const out = { focused: document.activeElement === inner };
+    out.ended = await end;
+    app.remove();
+    document.documentElement.classList.remove('foxtended-no-animations');
+    return out;
+  });
+  t(n('Animations off: a list just shown takes the focus, and YouTube still hears a move end'),
+    stuck.focused && stuck.ended === 'transform', JSON.stringify(stuck));
 
   // Show Video Quality's tag: dark grey and rounded, light grey with OLED-Care.
   const qtag = await page.evaluate(() => {
@@ -341,6 +368,83 @@ const t = (name, ok, extra) => {
   });
   t(n('the quality tag is dark grey and rounded, light grey with OLED-Care'),
     qtag.normal === 'rgba(40, 40, 40, 0.8) 8px' && qtag.oled.indexOf('rgba(255, 255, 255, 0.2) ') === 0, JSON.stringify(qtag));
+
+  // The label of an all-ad video stands in the title, which has a shadow of its own in YouTube's page.
+  const labelled = await page.evaluate(() => {
+    const tray = document.body.appendChild(document.createElement('ytlr-video-title-tray'));
+    const title = tray.appendChild(document.createElement('div'));
+    title.setAttribute('idomkey', 'title-text');
+    title.style.textShadow = 'rgb(0, 0, 0) 0px 2px 4px';
+    const out = [null, '::before'].map((part) => getComputedStyle(title, part).textShadow);
+    tray.remove();
+    return out;
+  });
+  t(n('the word on the label of an all-ad video has no shadow, the title keeps its own'), labelled.join(' / ') === 'rgb(0, 0, 0) 0px 2px 4px / none', labelled.join(' / '));
+
+  // The live chat, with YouTube's own rules after the bundle's, as on its page: two messages, the newer one last.
+  const chat = await page.evaluate(() => {
+    const root = document.documentElement;
+    const siteStyle = document.head.appendChild(document.createElement('style'));
+    siteStyle.textContent = 'html{font-size:24px}ytlr-watch-default{display:block;position:absolute;top:0;left:0;width:100%;height:100%}' +
+      '.DEPcRc{bottom:0;display:block;height:100%;position:absolute;right:0;width:21.875rem}.MXXtDf{bottom:0;overflow:hidden;position:absolute;top:0;width:100%}' +
+      '.JjIq5d{bottom:-1rem;margin:2.75rem 4rem 2.75rem 3rem;position:absolute;width:14.875rem}.ghHSZe{position:absolute}' +
+      '.SoC2id{display:block;background-color:#060606;height:4rem;width:10rem}.GdyuCd{display:block;background-color:transparent}.app-quality-root .SoC2id{background-color:#0f0f0f}';
+    const watch = document.querySelector('ytlr-app').appendChild(document.createElement('ytlr-watch-default'));
+    watch.tabIndex = -1;
+    watch.innerHTML = '<ytlr-live-chat class="DEPcRc" tabindex="-1"><div class="MXXtDf"><div class="JjIq5d">' +
+      '<ytlr-live-chat-text-message-renderer class="ghHSZe SoC2id" style="transform:translateY(-10rem)"></ytlr-live-chat-text-message-renderer>' +
+      '<ytlr-live-chat-client-message class="ghHSZe SoC2id" style="transform:translateY(-5rem)"></ytlr-live-chat-client-message>' +
+      '<ytlr-live-chat-paid-message-renderer class="ghHSZe GdyuCd"></ytlr-live-chat-paid-message-renderer></div></div></ytlr-live-chat><button>Pause</button>';
+    const list = watch.firstChild, [text, client, paid] = watch.querySelectorAll('.ghHSZe');
+    const held = document.activeElement;
+    const place = () => [list.firstChild, text, client].map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round).join(' '); }).join(' | ');
+    const fills = () => [text, client, paid].map((el) => getComputedStyle(el).backgroundColor).join(' ');
+    const seen = () => getComputedStyle(text).visibility;
+    const withClasses = (names, what) => {
+      const own = root.className;
+      root.className = [own].concat(names.map((c) => 'foxtended-chat-' + c)).join(' ');
+      const got = what();
+      root.className = own;
+      return got;
+    };
+    const got = { own: place(), ownFills: fills() };
+    for (const names of ['left', '80', '65', 'left 80', 'left 65', 'faint']) got[names] = withClasses(names.split(' '), place);
+    got.faintFills = withClasses(['faint'], fills);
+    // Where the focus is: the video, the chat, a button of the player's bar, the video again. YouTube marks what has it.
+    const walk = () => [watch, list, watch.lastChild, watch].map((el) => {
+      list.classList.toggle('zylon-focus', el === list);
+      el.focus();
+      return `${document.activeElement === el ? '' : 'no focus, '}${seen()}`;
+    }).join();
+    got.ownSeen = walk();
+    got.leftSeen = withClasses(['left'], walk);
+    got.smallSeen = withClasses(['80', 'faint'], walk);
+    // Beside a smaller video YouTube gives the chat its size and place.
+    list.style.cssText = 'height:600px;right:40px;width:400px';
+    watch.lastChild.focus();
+    const squeezed = () => place() + ' ' + seen();
+    got.besideOwn = squeezed();
+    got.beside = withClasses(['left', '80'], squeezed);
+    if (held && held.focus) held.focus();
+    watch.remove();
+    siteStyle.remove();
+    return got;
+  });
+  const chatIs = (what, got, want) => t(n('live chat, ' + what), got === want, `${got}, not ${want}`);
+  chatIs('nothing picked: where YouTube puts it', chat.own, '1395 0 1920 1080 | 1467 798 1707 894 | 1467 918 1707 1014');
+  chatIs('Left: as far from the left edge as it was from the right, at the same height', chat.left, '24 0 549 1080 | 96 798 336 894 | 96 918 336 1014');
+  // The list is as high as the screen at every size: the older messages leave at its top.
+  chatIs('80%: smaller towards the lower right corner', chat['80'], '1481 -8 1901 1072 | 1538 846 1730 923 | 1538 942 1730 1019');
+  chatIs('65%: smaller still', chat['65'], '1545 -16 1886 1065 | 1592 882 1748 944 | 1592 960 1748 1022');
+  chatIs('80% on the left: towards the lower left corner', chat['left 80'], '38 -8 458 1072 | 96 846 288 923 | 96 942 288 1019');
+  chatIs('65% on the left', chat['left 65'], '49 -16 390 1065 | 96 882 252 944 | 96 960 252 1022');
+  chatIs('Faint: it stays where it was', chat.faint, chat.own);
+  chatIs('Faint: the boxes let the video through, a paid message keeps its colours', `${chat.ownFills} > ${chat.faintFills}`,
+    'rgb(6, 6, 6) rgb(6, 6, 6) rgba(0, 0, 0, 0) > rgba(6, 6, 6, 0.55) rgba(6, 6, 6, 0.55) rgba(0, 0, 0, 0)');
+  chatIs('Left: gone while a button of the bar has the focus, back with the video', chat.leftSeen, 'visible,visible,hidden,visible');
+  chatIs('on the right it is always there', `${chat.ownSeen} ${chat.smallSeen}`, 'visible,visible,visible,visible visible,visible,visible,visible');
+  chatIs('beside a smaller video: as YouTube draws it, on any choice', chat.beside, '1480 480 1880 1080 | 1552 798 1792 894 | 1552 918 1792 1014 visible');
+  chatIs('...which is what it does without one', chat.besideOwn, chat.beside);
 
   // The wheel over the settings panel never reaches YouTube's listener on
   // document, which turns each notch into an arrow key. The events must stay
@@ -654,9 +758,10 @@ const t = (name, ok, extra) => {
   await page.evaluate(() => { document.body.classList.add('WEB_PAGE_TYPE_BROWSE'); });
   await pickDim(1);
   await page.keyboard.press('ArrowDown');
-  await page.waitForTimeout(14000);
+  // Well away from the 15 s on both sides, for a busy machine.
+  await page.waitForTimeout(11000);
   const nearly = await dim();
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(6000);
   const dark = await dim();
   await page.keyboard.press('ArrowUp');
   const lit = await dim();

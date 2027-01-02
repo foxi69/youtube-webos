@@ -109,11 +109,44 @@ run(async () => {
   setting(win, 'enableAutoLogin').set(true);
 
   // The clock's rows, and the one that OLED care keeps on.
-  const clock = ['clockDuringPlayback', 'clockHiddenInMenus', 'clockOnlyAfterKey', 'showWatchTime', 'clockBackground'];
+  const clock = ['clockFace', 'clockCorner', 'clockDuringPlayback', 'clockHiddenInMenus', 'clockOnlyAfterKey', 'clockEndTime', 'showWatchTime', 'clockBackground'];
   setting(win, 'clockMode').pick('Off');
   t(n('the clock off: its rows wait for it'), clock.every((key) => /Turn on the clock first/.test(setting(win, key).text)));
   setting(win, 'clockMode').pick('Time');
   t(n('the clock on: they can be changed'), clock.every((key) => !setting(win, key).dead));
+  // In a lower corner the clock is seen with a video only by Also during a video.
+  const waits = [];
+  for (const [corner, during] of [['Bottom left', false], ['Bottom left', true], ['Top left', false]]) {
+    setting(win, 'clockCorner').pick(corner);
+    setting(win, 'clockDuringPlayback').set(during);
+    waits.push(/Turn on Also during a video first\./.test(setting(win, 'clockEndTime').text), setting(win, 'clockEndTime').dead);
+  }
+  setting(win, 'clockCorner').pick('Top right');
+  t(n('When the video ends waits for Also during a video with the clock at the bottom'), waits.join() === 'true,true,false,false,false,false', waits.join());
+  // At the bottom, not in the menus and not during a video the clock would be nowhere: the third of these cannot be picked.
+  const nowhere = [];
+  const state = (corner, during, menus) => {
+    setting(win, 'clockHiddenInMenus').set(false);
+    setting(win, 'clockDuringPlayback').set(during);
+    setting(win, 'clockCorner').pick(corner);
+    if (menus) setting(win, 'clockHiddenInMenus').set(true);
+  };
+  const waiting = (key, words) => { const row = setting(win, key); return `${row.dead} ${row.text.indexOf(words) === 0}`; };
+  state('Bottom left', false, false);
+  nowhere.push(waiting('clockHiddenInMenus', 'Turn on Also during a video first.'));
+  state('Bottom left', true, true);
+  nowhere.push(waiting('clockHiddenInMenus', 'Turn on'), waiting('clockDuringPlayback', 'Turn off Not in the menus first.'));
+  state('Top left', false, true);
+  nowhere.push(waiting('clockHiddenInMenus', 'Turn on'), waiting('clockDuringPlayback', 'Turn off'));
+  setting(win, 'clockCorner').pick('Bottom right');
+  nowhere.push(setting(win, 'clockCorner').value);
+  setting(win, 'clockCorner').pick('Top right');
+  nowhere.push(setting(win, 'clockCorner').value);
+  setting(win, 'clockDuringPlayback').set(true);
+  setting(win, 'clockCorner').pick('Bottom right');
+  nowhere.push(setting(win, 'clockCorner').value);
+  state('Top right', false, false);
+  t(n('the clock cannot be set to be nowhere'), nowhere.join() === 'true true,false false,true true,false false,false false,Top left,Top right,Bottom right', nowhere.join());
   // 12 or 24 hours is for the clock and for the time a video ends.
   for (const [mode, left, waits] of [['Time', 'Off', false], ['Off', 'Off', true], ['Off', 'Time left', true], ['Off', 'Ends at', false], ['Off', 'Both', false]]) {
     setting(win, 'clockMode').pick(mode);

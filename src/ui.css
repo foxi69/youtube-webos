@@ -108,6 +108,9 @@
 #foxtended-pointer-btn.foxtended-below-clock {
   top: 9vh;
 }
+#foxtended-pointer-btn.foxtended-below-clock.foxtended-below-face {
+  top: 13.5vh;
+}
 
 #foxtended-pointer-btn:hover {
   background: rgba(255, 122, 26, 0.35);
@@ -411,6 +414,17 @@
 
 .foxtended-queue-list .foxtended-chapter-time {
   width: 3.7vh;
+}
+
+/* Clear queue, the first row: a bin where the videos have their number, and a line under it. */
+.foxtended-queue-list .foxtended-chapter-row:first-child {
+  margin-bottom: 0.5vh;
+  border-bottom: 0.09vh solid rgba(255, 255, 255, 0.3);
+}
+
+.foxtended-queue-list .foxtended-chapter-row:first-child .foxtended-chapter-time {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'/%3E%3C/svg%3E") no-repeat 0 50%;
+  background-size: 2.2vh 2.2vh;
 }
 
 .foxtended-chapter-name {

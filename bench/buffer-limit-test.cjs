@@ -64,9 +64,9 @@ function installGlobals() {
       this.updating = true;
       this._removing = true;
     }
-    // As a real one: ends a running append or remove at once, its updateend comes later (announce()). A closed source refuses it.
+    // As a real one: ends a running append or remove at once, its updateend comes later (announce()). Only an open source takes it.
     abort() {
-      if (this._source && this._source.readyState === 'closed') throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' });
+      if (this._source && this._source.readyState !== 'open') throw Object.assign(new Error('InvalidStateError'), { name: 'InvalidStateError' });
       this.aborts = (this.aborts || 0) + 1;
       if (this.updating) this.settle();
     }
@@ -1015,7 +1015,7 @@ run(async () => {
         return appendBuffer.call(this, data);
       };
       let ended = 0;
-      g.MediaSource.prototype.endOfStream = () => { ended++; };
+      g.MediaSource.prototype.endOfStream = function () { ended++; this.readyState = 'ended'; };
       const protoAbort = g.SourceBuffer.prototype.abort;
       const { initBufferLimit } = await loadLimit();
       initBufferLimit();
@@ -1143,6 +1143,15 @@ run(async () => {
       t('full: a later abort() goes straight through', sb.aborts === before + 1);
     }
     {
+      // The stream's end asked for behind it: the browser refuses abort() on a source that has ended.
+      const { ms, sb, ask, seen, ended } = await setup();
+      ms.endOfStream();
+      const waits = ended() === 0;
+      const threw = ask(() => sb.abort());
+      t('full: abort() with the stream\'s end held back does not throw, and the stream ends after it', waits && threw === null && ended() === 1 && ms.readyState === 'ended',
+        `${waits} ${threw} ended ${ended()} ${ms.readyState} ${seen()}`);
+    }
+    {
       // The remove the player made room with is still running.
       const { sb, inside, ask, seen } = await setup();
       sb.remove(70, 90);
@@ -1192,6 +1201,56 @@ run(async () => {
       sb.full = false;
       sb.appendBuffer('next');
       t(`full: the piece waits with its own bytes (${name})`, inside.join() === (name === 'an ArrayBuffer' ? '9.1.2.9@0' : '1.2@0'), seen());
+    }
+
+    // The player hears the trim's updateend too, and asks for more while what it asked for before is only going in.
+    for (const [what, first] of [['a piece', (sb) => sb.appendBuffer('one')], ['a remove', (sb) => sb.remove(100, 110)]]) {
+      const g = installGlobals();
+      const { initBufferLimit } = await loadLimit();
+      initBufferLimit();
+      const ms = new globalThis.MediaSource();
+      g.video(100, URL.createObjectURL(ms));
+      const sb = ms.addSourceBuffer('video/mp4');
+      sb.appendUpdates = true;
+      g.round();
+      first(sb);
+      sb.finish(); // the trim ends
+      const runs = sb.updating;
+      let threw = null;
+      try { sb.appendBuffer('two'); } catch (e) { threw = e.name; }
+      const during = sb.appended.includes('two');
+      sb.finish();
+      t(`trim: an append while ${what} held back goes in waits for it`, runs && threw === null && !during && sb.appended.slice(-1)[0] === 'two',
+        `${runs} ${threw} ${during} ${sb.appended}`);
+    }
+
+    // Also before the browser has refused one, and behind one that goes in at last.
+    {
+      const g = installGlobals();
+      const { initBufferLimit } = await loadLimit();
+      initBufferLimit();
+      const ms = new globalThis.MediaSource();
+      g.video(100, URL.createObjectURL(ms));
+      const sb = ms.addSourceBuffer('video/mp4');
+      g.round();
+      const memory = new Uint8Array([3, 4]);
+      sb.appendBuffer(memory);
+      memory.fill(0);
+      const waited = sb.updating && !sb.appended.length;
+      sb.finish();
+      t('trim: the piece held back has its own bytes', waited && Array.from(new Uint8Array(sb.appended[0])).join() === '3,4', `${waited} ${Array.from(new Uint8Array(sb.appended[0]))}`);
+    }
+    {
+      const { sb, inside, ask, seen } = await setup();
+      sb.full = false;
+      const second = new Uint8Array([5, 6]);
+      const told = ask(() => sb.appendBuffer(second)); // the one that waited goes in, this one behind it
+      second.fill(0);
+      sb.full = true;
+      sb.finish();
+      sb.full = false;
+      sb.appendBuffer('next');
+      t('full: a piece asked for as the one that waited goes in has its own bytes', told === null && inside.join() === 'K@0,5.6@0', `${told} ${seen()}`);
     }
 
     // Those behind it wait as long. One that is refused itself later is counted then.

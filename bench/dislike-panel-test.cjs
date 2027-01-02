@@ -762,13 +762,14 @@ run(async () => {
     let seen = '';
     const note = (records) => {
       for (const r of records) {
-        if (r.target.nodeName === 'STYLE' && r.target.id !== 'foxtended-comments-close-fix') seen += '=' + r.target.id;
+        const at = r.type === 'characterData' ? r.target.parentNode : r.target;
+        if (at && at.nodeName === 'STYLE' && at.id !== 'foxtended-comments-close-fix') seen += '=' + at.id;
         for (const e of r.addedNodes) if (e.nodeName === 'STYLE') seen += '+' + e.id;
         for (const e of r.removedNodes) if (e.nodeName === 'STYLE') seen += '-' + e.id;
       }
     };
     const watch = new win.MutationObserver(note);
-    watch.observe(win.document.documentElement, { childList: true, subtree: true });
+    watch.observe(win.document.documentElement, { childList: true, characterData: true, subtree: true });
     const moved = () => {
       note(watch.takeRecords());
       const now = seen;

@@ -20,3 +20,9 @@
   letter-spacing: 0.1vh;
   pointer-events: none;
 }
+
+/* Below the number of a playlist's video (Numbers in playlists), which has that corner. */
+html.foxtended-playlist-numbers ytlr-playlist-video-list-renderer [data-foxtended-ai-badge]::after,
+html.foxtended-playlist-numbers ytlr-pivot [data-foxtended-ai-badge]::after {
+  top: 4.8vh;
+}

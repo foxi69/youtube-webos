@@ -26,7 +26,8 @@ const NOOP_HANDLE = { remove: () => { }, update: () => { }, isShown: () => false
 // The messages on screen, by their text.
 const liveMessages = new Map();
 
-export function showNotification(text, time = 3000) {
+/** `edge`: the colour of the message's left edge, the theme's own without one. */
+export function showNotification(text, time = 3000, edge = '') {
   if (configRead('disableNotifications')) return NOOP_HANDLE;
 
   const container = ensureContainer();
@@ -35,6 +36,7 @@ export function showNotification(text, time = 3000) {
   // while it still waits for its fade-in.
   const existing = liveMessages.get(text);
   if (existing && existing.elmInner.isConnected) {
+    existing.elmInner.style.borderLeftColor = edge;
     // One kept until its owner removes it (time 0) stays so; a timed one asked
     // to be kept loses its timer.
     if (time > 0) {
@@ -47,6 +49,7 @@ export function showNotification(text, time = 3000) {
   }
 
   const elmInner = makeEl('div', 'message message-hidden', text);
+  elmInner.style.borderLeftColor = edge;
   const elm = makeEl('div');
   elm.appendChild(elmInner);
   container.appendChild(elm);

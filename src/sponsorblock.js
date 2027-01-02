@@ -2,7 +2,7 @@ import sha256 from './sha256.js';
 import { configAddChangeListener, configRemoveChangeListener, segmentTypes, configGetAll, configRead, configWrite, configActiveProfile } from './config';
 import { showNotification } from './notifications.js';
 import { setMarkedParts } from './sponsorblock-parts.js';
-import sponsorBlockLabels, { isFullVideoSegment, shorterThan } from './sponsorblock-labels.js';
+import sponsorBlockLabels, { categoryColor, isFullVideoSegment, shorterThan } from './sponsorblock-labels.js';
 import { isLegacyWebOS } from './webos-utils.js';
 import { getVideo, isWatchAddress, openVideoId, playerVideoId, rendererChapterStarts, videoIdOf } from './utils.js';
 import { currentChannelName, isChannelWhitelisted } from './sponsorblock-extras.js';
@@ -328,6 +328,8 @@ class SponsorBlockHandler {
         parent.style.setProperty('display', 'block', 'important');
       }
       result = { container: ytPB, asSibling: true };
+      // Hidden by its opacity, it does not take the marks beside it along.
+      if (this._attrObserver && ytPB !== this.progressBar) this._attrObserver.observe(ytPB, { attributes: true, attributeFilter: ['style'] });
     }
 
     this._anchorCache = result;
@@ -1035,10 +1037,16 @@ class SponsorBlockHandler {
         .filter((cat, idx, arr) => arr.indexOf(cat) === idx)
         .map(cat => this.getCategoryName(cat));
 
-      showNotification(`Skipped ${categories.join(', ')}`);
+      this.showSkip(categories.join(', '), chain.segments);
     });
 
     return true;
+  }
+
+  /** Says what was skipped, with an edge in its colour on the seek bar. Parts of several kinds have the theme's. */
+  showSkip(what, segments) {
+    const { category } = segments[0];
+    showNotification(`Skipped ${what}`, 3000, segments.every((seg) => seg.category === category) ? categoryColor(category) : '');
   }
 
   getCategoryName(category) {
@@ -1097,18 +1105,19 @@ class SponsorBlockHandler {
   placeBeforeEnd(seconds, duration) {
     const once = configRead('skipSegmentsOnce');
     const isSkipped = (seg) => seg.mode === 'auto_skip' && seg.originalIndex !== this.tempWhitelistIndex &&
-      !(once && this.skippedSegmentIndices.has(seg.originalIndex)) && !this.isUndone(seg);
-    let end = duration;
-    for (;;) {
-      // Of the parts in those seconds the one that ends last: others can lie inside it.
-      let last = null;
-      for (const seg of this.skipSegments) {
-        if (seg.start < end && seg.end > end - seconds && (!last || seg.end > last.end) && isSkipped(seg)) last = seg;
-      }
-      if (!last) return end - seconds;
-      seconds -= Math.max(0, end - last.end);
-      end = last.start;
+      !(once && this.skippedSegmentIndices.has(seg.originalIndex));
+    // Back from the end, from one start or end of a segment to the next: a skip stops at one that is not skipped.
+    const edges = [0, duration];
+    for (const seg of this.skipSegments) edges.push(seg.start, seg.end);
+    const places = edges.filter((place) => place <= duration).sort((a, b) => b - a);
+    for (let i = 1; i < places.length; i++) {
+      const over = this.skipSegments.filter((seg) => seg.start <= places[i] && seg.end > places[i]);
+      if (over.some(isSkipped) && !over.some((seg) => seg.mode !== 'auto_skip' || this.isUndone(seg))) continue;
+      const length = places[i - 1] - places[i];
+      if (length >= seconds) return places[i - 1] - seconds;
+      seconds -= length;
     }
+    return 0;
   }
 
   /**
@@ -1513,7 +1522,9 @@ class SponsorBlockHandler {
       // led into the segment.
       const skip = this.lastAutoSkip;
       if (skip && !this.video.seeking) {
-        if (skip.landed || Math.abs(this.video.currentTime - skip.to) > 2) this.lastAutoSkip = null;
+        const at = this.video.currentTime;
+        // It can come out early, in the segment again (tryJump).
+        if (skip.landed || at > skip.to + 2 || at < skip.from) this.lastAutoSkip = null;
         else skip.landed = true;
       }
       // Gone back to before a skip, not by the skip itself coming out there: it is made afresh.
@@ -2299,7 +2310,7 @@ class SponsorBlockHandler {
           `${uniqueNames[0]} and ${uniqueNames[1]}` :
           `${uniqueNames.slice(0, -1).join(', ')}, and ${uniqueNames[uniqueNames.length - 1]}`;
 
-      showNotification(`Skipped ${formattedName} segment`);
+      this.showSkip(`${formattedName} segment`, crossed);
     });
 
     this.log('info', `Skipped to ${jumpTarget}`);
@@ -2442,7 +2453,7 @@ class SponsorBlockHandler {
 
         this.clearManualNotification();
 
-        this.requestAF(() => showNotification('Skipped Segment'));
+        this.requestAF(() => this.showSkip('Segment', [manualSeg]));
 
         setTimeout(() => { this.isSkipping = false; }, 500);
         return true;

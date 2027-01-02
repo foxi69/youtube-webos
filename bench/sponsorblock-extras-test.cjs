@@ -210,6 +210,36 @@ run(async () => {
       JSON.stringify(stored(other.win).sbWhitelistChannels || []) === '[]', JSON.stringify(stored(other.win).sbWhitelistChannels));
   }
 
+  {
+    // 1.0.1 listed a joint video on webOS 25 by all its channels' names; now it is its uploader's.
+    const JOINT = 'DESH and Young Fly';
+    const bootJoint = async (author) => {
+      const env = await boot({ shortcut_key_8: 'sb_whitelist_channel', sbWhitelistChannels: [JOINT, 'Other Channel'] }, [seg('sponsor', 30, 60)], { author, beforeEval: page });
+      await wait(3000);
+      await env.playTo(30.2);
+      return env;
+    };
+    // There before the app looks for the channel, as the title of the video before is.
+    const page = ({ document }) => {
+      document.body.insertAdjacentHTML('beforeend', '<ytlr-watch-page></ytlr-watch-page><ytlr-video-title-tray><ytlr-video-metadata-line>' +
+        `<yt-formatted-string>${JOINT}</yt-formatted-string></ytlr-video-metadata-line></ytlr-video-title-tray>`);
+      const owner = { videoOwnerRenderer: { title: { runs: [{ text: 'DESH' }, { text: ' and ' }, { text: 'Young Fly' }] } } };
+      document.querySelector('ytlr-watch-page').__instance = { props: { data: { contents: { singleColumnWatchNextResults: { results: { results: {
+        contents: [{ itemSectionRenderer: { contents: [{ videoMetadataRenderer: { owner } }] } }] } } } } } } };
+    };
+    const env = await bootJoint('');
+    t(n('a joint video on the list by all its channels: nothing is skipped'), env.state.time === 30.2, env.state.time);
+    await press(env.win, 56);
+    t(n('...and the action takes it off'), JSON.stringify(stored(env.win).sbWhitelistChannels) === '["Other Channel"]' && /skips on DESH again/.test(env.toasts()),
+      `${JSON.stringify(stored(env.win).sbWhitelistChannels)} ${env.toasts()}`);
+    const next = await bootJoint('Next One');
+    t(n('...another channel\'s video, the title still of that one: skipped'), next.state.time === 60, next.state.time);
+    const prefix = await bootJoint('DES');
+    t(n('...also when its name is the beginning of that one\'s'), prefix.state.time === 60, prefix.state.time);
+    const capitals = await bootJoint('desh');
+    t(n('...the uploader in other capitals: nothing is skipped'), capitals.state.time === 30.2, capitals.state.time);
+  }
+
   // ---- Undo with Blue, the time saved ----
   // The page's clock stands still unless moved, so the 8 s window cannot run out by itself.
   {
@@ -1377,7 +1407,7 @@ run(async () => {
     trustedKey(env.win, ENTER, env.win.document.body, 'keydown', { repeat: true });
     trustedKey(env.win, ENTER, env.win.document.body, 'keyup');
     t(n('show chapters: OK acts at the press, held it moves nothing, and the list does not speak of it'),
-      words === 'Chapters|' && taken && passed.length === 0, `${words} ${taken} ${env.state.time} ${passed.join(' ')}`);
+      words === 'Chapters|' && taken && env.state.time === 60 && passed.length === 0, `${words} ${taken} ${env.state.time} ${passed.join(' ')}`);
     // Open while playing: the mark follows a chapter change, the selection stays where it was.
     await env.playTo(30);
     await press(env.win, KEY_4);
@@ -1448,6 +1478,24 @@ run(async () => {
     t(n('show chapters: the settings opened during the lookup keep the screen, no list over them'),
       !!panel && panel.style.display === 'block' && !env.win.document.querySelector('.foxtended-chapter-list'),
       `${panel && panel.style.display} ${!!env.win.document.querySelector('.foxtended-chapter-list')}`);
+  }
+  {
+    // The queue opened while they load: one list, the queue, which its key closes.
+    const env = await boot({ shortcut_key_4: 'chapter_list', shortcut_key_5: 'queue_list' }, [], { bar: BAR_MULTI,
+      storage: { 'foxtended-queue': JSON.stringify({ shared: [{ videoId: 'aaaaaaaaaaa', title: 'Queued' }] }) } });
+    env.win.document.querySelector('ytlr-multi-markers-player-bar-renderer').__instance =
+      { props: { data: { chapters: [{ start: 0, title: { simpleText: 'Intro' } }, { start: 60, title: { simpleText: 'Main' } }] } } };
+    await env.playTo(70);
+    const press = (code) => { for (const type of ['keydown', 'keyup']) trustedKey(env.win, code, env.win.document.body, type); };
+    const lists = () => Array.from(env.win.document.querySelectorAll('.foxtended-chapter-list'), (el) => (el.classList.contains('foxtended-queue-list') ? 'queue' : 'chapters')).join();
+    press(52);
+    await wait(100);
+    press(53);
+    await wait(900);
+    const open = lists();
+    press(53);
+    await wait(900);
+    t(n('show chapters: the queue opened during the lookup stays the only list, and closes'), open === 'queue' && lists() === '', `${open} / ${lists()}`);
   }
   {
     // No chapters of its own: the community's, with their names; between two of them none is playing.

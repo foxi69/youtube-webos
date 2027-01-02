@@ -1712,18 +1712,22 @@ run(async () => {
     tv.win.close();
   }
 
-  // The video left, another language chosen, and Back to it: it goes on with the answer it had, by the settings of now. In the hour
-  // too: a track of its own in that language, else the original.
-  for (const [language, refused, from, to] of [
-    ['Deutsch (German)', true, '.en', '.de'],
-    ['Français (French)', true, '.en', '.en'],
-    ['Deutsch (German)', false, 't.en.hu', '.de']
+  // The video left, another language chosen, and Back to it. Unloaded meanwhile, it starts by the settings of now, with the answer
+  // it had; in the hour too: a track of its own in that language, else the original. Still loaded, it goes on as it was: the
+  // setting is for the next video.
+  for (const [language, refused, loaded, from, to] of [
+    ['Deutsch (German)', true, false, '.en', '.de'],
+    ['Français (French)', true, false, '.en', '.en'],
+    ['Deutsch (German)', false, false, 't.en.hu', '.de'],
+    ['Deutsch (German)', true, true, '.en', '.en'],
+    ['Deutsch (German)', false, true, 't.en.hu', 't.en.hu']
   ]) {
     const tv = await bootTv(AUTO, refused ? REFUSING : WORKING);
     const { body } = tv.win.document;
     tv.load(enDe());
     await tv.start();
     const before = tv.on.vssId;
+    Object.defineProperty(tv.win.document.querySelector('video'), 'readyState', { configurable: true, value: loaded ? 4 : 0 });
     body.className = 'WEB_PAGE_TYPE_BROWSE';
     await wait(30);
     setting(tv.win, 'subtitleTranslateLang').pick(language);
@@ -1731,7 +1735,7 @@ run(async () => {
     await wait(30);
     tv.p.emit(3);
     await tv.start();
-    t(n(`${refused ? 'in the hour' : 'nothing refused (control)'}, Back to a video with ${language} chosen since: ${from} before, ${to} now`),
+    t(n(`${refused ? 'in the hour' : 'nothing refused (control)'}, Back to a video ${loaded ? 'still loaded' : 'unloaded'} with ${language} chosen since: ${from} before, ${to} now`),
       before === from && (tv.on || {}).vssId === to && !tv.errors.length, `${before} | ${(tv.on || {}).vssId} | ${tv.asked} | ${tv.errors}`);
     tv.win.close();
   }

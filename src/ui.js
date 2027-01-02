@@ -6,11 +6,12 @@ import { initVideoQuality } from './video-quality.js';
 import { initLogoStyle } from './logo-style.js';
 import { initMathLetters } from './math-letters.js';
 import { initPlaybackSpeed, stepSpeed, resetSpeed, toggleSpeed, toggleFixedSpeed, moveReload } from './playback-speed.js';
-import { toggleChannelWhitelist, titleTrayChannel } from './sponsorblock-extras.js';
+import { toggleChannelWhitelist, titleTrayChannel, jointName } from './sponsorblock-extras.js';
 import { formatTime } from './sponsorblock-labels.js';
 import { toggleAudioOnly } from './audio-only.js';
-import { sendKey, isPointerOk, REMOTE_KEYS, COLOR_CODE_MAP, isWatchPage, isShortsPage, isSearchPage, SELECTORS, getVideo, SYNTHETIC_KEY_FLAG, isSyntheticKeyEcho, isAutoplayOn, isGuestMode, isLiveStream, openVideoId, rendererChapterStarts, rendererChapters } from './utils.js';
-import { initTrackingBlock, destroyTrackingBlock, isChatHidden, listSettings } from './adblock.js';
+import { sendKey, isPointerOk, isWindowOpen, REMOTE_KEYS, COLOR_CODE_MAP, isWatchPage, isShortsPage, isSearchPage, SELECTORS, getVideo, SYNTHETIC_KEY_FLAG, isSyntheticKeyEcho, isAutoplayOn, isGuestMode, isLiveStream, openVideoId, rendererChapterStarts, rendererChapters } from './utils.js';
+import { initTrackingBlock, destroyTrackingBlock, isChatHidden, listSettings, toggleHidden } from './adblock.js';
+import { showsHidden } from './feed-filters.js';
 import { dropKeptPages } from './page-store.js';
 import logoOrangeUrl from './icons/logo-orange.png';
 import logoBlueUrl from './icons/logo-blue.png';
@@ -207,11 +208,13 @@ const ACTION_SCOPES = {
   oled_toggle: 'GLOBAL',
   sleep_timer: 'GLOBAL',
   refresh_page: 'NON_VIDEO',
+  show_hidden: 'GLOBAL',
   chapter_skip: 'VIDEO',
   chapter_skip_prev: 'VIDEO',
   chapter_list: 'VIDEO',
   seek_15_fwd: 'VIDEO',
   seek_15_back: 'VIDEO',
+  start_over: 'VIDEO',
   play_pause: 'VIDEO',
   toggle_subs: 'VIDEO',
   toggle_comments: 'VIDEO',
@@ -400,6 +403,7 @@ function showOptionsPanel(visible) {
         // Its own X and Back work at once; the half second is for the key that opened it.
         close: () => { panelInitBlock = false; showOptionsPanel(false); },
         videoChannel: currentVideoChannel,
+        jointName,
         logo: () => LOGO_URLS[currentLogoVariant()],
         repeats: () => keyRepeats,
         // The first coloured one, also when a number opens them too.
@@ -442,11 +446,12 @@ function showOptionsPanel(visible) {
     // The binding may have changed while the panel was open: if no key opens
     // it any more, Green does again.
     ensureMenuKey(true);
-    if (listSettings() !== listSettingsBefore) {
-      dropKeptPages(document.body.classList.contains('WEB_PAGE_TYPE_BROWSE') || isSearchPage());
-    }
+    if (listSettings() !== listSettingsBefore) reloadLists();
   }
 }
+
+/** Drops the pages YouTube keeps, and loads the open one again if it lists videos. */
+const reloadLists = () => dropKeptPages(document.body.classList.contains('WEB_PAGE_TYPE_BROWSE') || isSearchPage());
 
 // Trap focus inside options panel when visible
 document.addEventListener('focus', (e) => {
@@ -722,7 +727,7 @@ async function skipChapter(direction = 'next') {
 }
 
 // --- The list pop-up: Show chapters, Show the queue ---
-// The open list: { box, hint, rows, index, pick, moved, from, closed }, or null.
+// The open list: { box, hint, rows, index, pick, moved, from, closed, ask, asked }, or null.
 // `from` is where the row that is being moved was picked up, -1 with none.
 let listPopup = null;
 // OK pressed on a row that can be moved, until it is let go: { at, last, timer }
@@ -738,6 +743,8 @@ function selectListRow(index) {
   listPopup.index = index;
   const row = rows[index];
   row.classList.add('selected');
+  if (index) askFirstRow(false);
+  showListHint();
   // Scrolled by hand, as scrollIntoView takes no options before Chrome 61. From
   // the boxes, not offsetTop: rows are fractions of a pixel high, and whole
   // pixels would leave a row's bottom out of sight.
@@ -766,8 +773,20 @@ function closeList() {
   if (closed) closed();
 }
 
+/** The first row of a list with `ask` asks for a second OK, until another row is chosen. */
+function askFirstRow(on) {
+  if (!listPopup.ask || !!listPopup.asked === on) return;
+  listPopup.asked = on;
+  listPopup.rows[0].lastChild.textContent = on ? listPopup.ask.again : listPopup.ask.text;
+}
+
 function pickListRow(index) {
-  const { pick } = listPopup;
+  const { pick, ask, asked } = listPopup;
+  if (ask && !index && !asked) {
+    if (listPopup.index) selectListRow(0);
+    askFirstRow(true);
+    return;
+  }
   closeList();
   pick(index);
 }
@@ -776,8 +795,10 @@ function pickListRow(index) {
 /** Whether the list's rows can be moved: all but the first one, and only where there are two of them. */
 const canMoveRows = () => !!listPopup.moved && listPopup.rows.length > 2;
 
+/** How to move the selected row. Not on the first one, which stays where it is. */
 function showListHint() {
-  if (canMoveRows()) listPopup.hint.textContent = listPopup.from === -1 ? 'Hold OK to move' : 'Up, Down: move. OK: done';
+  const { hint, from, index } = listPopup;
+  if (canMoveRows()) hint.textContent = from !== -1 ? 'Up, Down: move. OK: done' : index ? 'Hold OK to move' : '';
 }
 
 /** OK has been down for its time: the selected row is picked up. */
@@ -857,9 +878,10 @@ function isRestOfOk(evt) {
  * Opens a list with a row for each of `items` ({ mark, text }), the one at
  * `selected` chosen first. pick(index) runs for the row taken, once the list
  * has closed; closed() whenever it closes. With moved(from, to) the rows after
- * the first can be moved, and it runs when one is put down. Returns the rows.
+ * the first can be moved, and it runs when one is put down. With `again`, what
+ * the first row says then, that row is taken at the second OK. Returns the rows.
  */
-function showList({ title, className, items, selected, pick, moved, closed }) {
+function showList({ title, className, items, selected, pick, moved, closed, again }) {
   const theme = configRead('uiTheme');
   const rows = items.map((item) => createElement('div', {
     className: 'foxtended-chapter-row',
@@ -875,8 +897,7 @@ function showList({ title, className, items, selected, pick, moved, closed }) {
   createElement('div', { className: 'foxtended-chapter-rows' }, ...rows));
   document.body.appendChild(box);
   endPreview();
-  listPopup = { box, hint, rows, index: -1, pick, moved, from: -1, closed };
-  showListHint();
+  listPopup = { box, hint, rows, index: -1, pick, moved, from: -1, closed, ask: again && { text: items[0].text, again } };
   selectListRow(selected);
   return rows;
 }
@@ -893,6 +914,7 @@ function showQueueList() {
     items: [{ mark: '', text: 'Clear queue' }].concat(videos.map((video, i) => ({ mark: String(i + 1), text: video.title }))),
     // The first video, so a quick OK clears nothing.
     selected: 1,
+    again: 'Clear queue: press OK again',
     pick: (index) => { if (index) playQueued(videos[index - 1].videoId); else clearQueue(); },
     moved: (from, to) => {
       videos.splice(to - 1, 0, videos.splice(from - 1, 1)[0]);
@@ -962,8 +984,8 @@ async function showChapterList() {
   // Its Back is the mod's own: the list lets it through to the player.
   if (wasForcedNow) closeForcedControls();
   if (!items.length) { showNotification('No chapters found'); return; }
-  // The settings panel opened during the lookup: it keeps the keys.
-  if (optionsPanelVisible) return;
+  // The settings panel or the queue opened during the lookup: it keeps the keys.
+  if (optionsPanelVisible || listPopup) return;
   openChapterList(video, items);
 }
 
@@ -1065,10 +1087,11 @@ function lastPlace(video, from, length = seekLength) {
   return from + 1 > place ? Infinity : place;
 }
 
-/** Where the presses lead: not past the last place either as the video plays on. */
+/** Where the presses lead: not past the last place either as the video plays on, nor back from behind it. */
 function seekTarget(video) {
-  const to = seekBase(video) + pendingSeekOffset;
-  return pendingSeekOffset > 0 ? Math.min(seekEnd, to) : to;
+  const base = seekBase(video);
+  const to = base + pendingSeekOffset;
+  return pendingSeekOffset > 0 ? Math.max(base, Math.min(seekEnd, to)) : to;
 }
 
 // Since when a key is held, and when its last repeat came.
@@ -1120,7 +1143,8 @@ function loadingLength(video) {
 
 /** Where the presses lead on one that loads and would start at `start`. */
 function loadingTarget(video, start) {
-  if (!seekLength) {
+  // The TV can know the length of one that loads as well: what is missing is the last place.
+  if (seekEnd === Infinity) {
     seekLength = loadingLength(video);
     seekEnd = lastPlace(video, start);
   }
@@ -1130,7 +1154,7 @@ function loadingTarget(video, start) {
 }
 
 /** Moves the place a video that loads again for another speed goes on from; null when none does. */
-const moveLoading = (video, seconds) => moveReload(seconds, (from) => lastPlace(video, from, loadingLength(video)));
+const moveLoading = (video, seconds, newRun) => moveReload(seconds, (from) => lastPlace(video, from, loadingLength(video)), newRun);
 
 /** Has it start at `place` instead. A cued one (Sound only, while paused) waits for Play, which a seek would be. */
 function startFrom(place) {
@@ -1232,7 +1256,7 @@ function performBurstSeek(seconds, video, held) {
   // Only added up here. A video that loads again for another speed has no time
   // to add to: it goes on from there once it plays.
   const before = moveLoading(video, 0) ?? pendingSeekOffset;
-  const reloadTo = moveLoading(video, seconds);
+  const reloadTo = moveLoading(video, seconds, isFirst);
   if (reloadTo === null) {
     pendingSeekOffset += seconds;
     const start = startingPlace(video);
@@ -1589,15 +1613,43 @@ function toggleCommentsLogic() {
   }
 }
 
-// Open Comments at the End of a Video. Only with autoplay off, as opening the
-// panel stops the countdown to the next video for good. Not when the viewer
-// pressed a key just before the end, and once a video: closed, it stays closed.
+// Open Comments at the End of a Video. Not when the viewer pressed a key just
+// before the end, not on the black screen or under the settings, and once a
+// video: closed, it stays closed. Opening the panel stops YouTube's countdown to
+// the next video for good: with autoplay on, that one is started here once the
+// panel is closed, after a countdown as long as YouTube's.
 const END_KEY_WINDOW_MS = 3000;
 const END_OPEN_DELAY_MS = 1000;
 const END_COMMENT_SELECTORS = 'yt-button-container[aria-label="Comments"], ' +
   '[idomkey="TRANSPORT_CONTROLS_BUTTON_TYPE_COMMENTS"] ytlr-button';
 let commentsOpenedFor = null;
 let endTimer = null;
+let closeWatch = null;
+const CLOSE_LOOK_MS = 250;
+// For how many looks in a row the panel is gone before the next video starts (5 s;
+// another panel can take its place), and when it did not open at all.
+const CLOSED_LOOKS = 20;
+const UNOPENED_LOOKS = 40;
+
+/** Starts the next video 5 s after the side panel opened at the end of `videoId` is closed, unless a key is pressed in them or the app is left. */
+function playNextOnceClosed(videoId) {
+  let opened = false;
+  let gone = 0;
+  let closedBy = 0;
+  clearInterval(closeWatch);
+  closeWatch = setInterval(() => {
+    const open = isEngagementPanelVisible();
+    opened = opened || open;
+    gone = open ? 0 : gone + 1;
+    if (gone === 1) closedBy = lastPressAt();
+    const pressed = opened && !open && lastPressAt() !== closedBy;
+    if (!pressed && gone < (opened ? CLOSED_LOOKS : UNOPENED_LOOKS)) return;
+    clearInterval(closeWatch);
+    // A window opened right after the panel, between two looks, is such a key too.
+    if (opened && !pressed && !isWindowOpen() && !document.hidden && openVideoId() === videoId) nextVideoLogic(getVideo(), true);
+  }, CLOSE_LOOK_MS);
+}
+
 window.addEventListener('yt-player-state-change', ({ detail }) => {
   if (!detail) return;
   const videoId = detail.videoId;
@@ -1606,6 +1658,7 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
     // opened over a video that plays. Any state counts, as some come before it
     // plays again.
     clearTimeout(endTimer);
+    clearInterval(closeWatch);
     endTimer = null;
   }
   if (detail.state === 1 && videoId !== commentsOpenedFor) commentsOpenedFor = null;
@@ -1616,8 +1669,9 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
     endTimer = null;
     // Read again: switched off with the pointer during the delay, no key counted.
     if (!configRead('openCommentsAtEnd') || lastPressAt() > endedAt - END_KEY_WINDOW_MS) return;
+    if (blackScreen || optionsPanelVisible) return;
     if (!isWatchPage() || isShortsPage() || openVideoId() !== videoId) return;
-    if (commentsOpenedFor === videoId || isEngagementPanelVisible() || isAutoplayOn()) return;
+    if (commentsOpenedFor === videoId || isEngagementPanelVisible()) return;
     // No button (comments turned off, or none): nothing, and no message. Only a
     // button known to be the comments one: the places in COMMENT_SELECTORS can
     // hold another one, such as Dislike.
@@ -1627,6 +1681,7 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
     if (!button) return;
     commentsOpenedFor = videoId;
     triggerInternal(button, 'Comments at the end');
+    if (isAutoplayOn()) playNextOnceClosed(videoId);
   }, END_OPEN_DELAY_MS);
 });
 
@@ -1763,12 +1818,18 @@ function playPauseLogic(video) {
 // The command of YouTube's own Next button: the next one of the playlist, or
 // the one autoplay would go on with. The player's nextVideo() does nothing
 // outside a playlist.
-function nextVideoLogic(video) {
+/** `byItself`: no press asked for it, so none is told that there is no next video. */
+function nextVideoLogic(video, byItself) {
   // The lookup can take a while: another video opened meanwhile is not skipped.
   const isCurrent = capturePlaybackContext(video);
   ResolveCommandRegistry.getInstance()
     .then((registry) => {
       if (isCurrent() && !nextFromQueue()) registry.dispatchCommand({ signalAction: { signal: 'PLAYER_PLAY_NEXT' } });
+      else return;
+      if (byItself) return;
+      // YouTube sends some guests no next video, without its own Next button: the
+      // command does nothing then. Another one takes over in well under a second.
+      setTimeout(() => { if (isCurrent()) showNotification('YouTube has no next video here'); }, 2000);
     })
     .catch((err) => {
       console.warn('[Shortcut] Next video failed:', err);
@@ -1785,6 +1846,31 @@ function toggleStatsLogic() {
   } catch (err) {
     console.warn('[Shortcut] Stats for nerds failed:', err);
     showNotification('Stats for nerds not available');
+  }
+}
+
+// --- Start the video over ---
+// By YouTube's player, as its own Previous does: a seek of the player's own, still
+// open to where the video was left, would undo a time set on the <video>. In a live
+// stream it goes to the oldest place there is.
+function startOverLogic(video) {
+  const player = document.getElementById(SELECTORS.PLAYER_ID);
+  try {
+    const live = isLiveStream(player, video) && player.getProgressState();
+    if (live && !live.allowSeeking) {
+      showNotification('This live stream cannot go back');
+      return;
+    }
+    // Presses of Fast forward still on their way, and a load for another speed, lead to other places.
+    resetPendingSeek();
+    moveReload(-Infinity);
+    // 0 is no place in a live stream: some go to live then.
+    player.seekTo(live ? Math.max(live.seekableStart || 0, 0.1) : 0, true);
+    player.playVideo();
+    showNotification('Started over');
+  } catch (err) {
+    console.warn('[Shortcut] Start over failed:', err);
+    showNotification('Start over not available');
   }
 }
 
@@ -1856,6 +1942,7 @@ function pauseNextVideo() {
 
 function endSleepTimer() {
   clearSleepTimer();
+  clearInterval(closeWatch);
   // The TV slept and did not report the app hidden: last night's timer.
   if (Date.now() > sleepTimerEndsAt + 60000) return;
   const video = getVideo();
@@ -1965,6 +2052,16 @@ function handleShortcutAction(action, held) {
     return;
   }
 
+  if (action === 'show_hidden') {
+    if (!toggleHidden()) {
+      showNotification('Nothing to show: no filter is on');
+      return;
+    }
+    reloadLists();
+    showNotification(showsHidden() ? 'Hidden videos are shown until you press this again' : 'Hidden videos are hidden again');
+    return;
+  }
+
   // Player actions: only on a watch or Shorts page.
   if (!isWatchPage() && !isShortsPage()) return;
 
@@ -1998,6 +2095,9 @@ function handleShortcutAction(action, held) {
       break;
     case 'seek_15_back':
       performBurstSeek(-5, video, held);
+      break;
+    case 'start_over':
+      startOverLogic(video);
       break;
     case 'play_pause':
       playPauseLogic(video);
@@ -2684,7 +2784,6 @@ function oledGradientCss() {
       ]
     ],
     [['.YHA8m', '.hsdF6b', '.RYo6Fb .hsdF6b'], [linear('to left', transparentToBlack)]],
-    [['.IVkfVe'], [linear('to bottom', [['', '#212121'], ['', '#000']])]],
     [['.Cy4KMb'], [linear('to right', [['', 'transparent'], ['50%', '#000'], ['', 'transparent']])]],
     [
       ['.mEwOgb .YagQS.G9vpyc .iBziif', '.mEwOgb .uhVihf .k9yTyc'],
@@ -2790,6 +2889,11 @@ function addOledStyles() {
         html.oled-theme-active ytlr-player-focus-ring { border: 0.375rem solid rgb(200, 200, 200) !important; }
         html.foxtended-frame-out ytlr-player-focus-ring { visibility: hidden !important; }
         html.oled-theme-active ytlr-surface-page { background-image: none !important; background-color: #000 !important; }
+        /* The page YouTube shows in place of the video of an album song. Behind the cover lies a large square in its colour.
+           The cover is dimmed by a shadow over it, as its opacity is YouTube's fade. */
+        html.oled-theme-active ytlr-audio-player-overlay { background-image: none !important; background-color: #000 !important; }
+        html.oled-theme-active ytlr-audio-player-overlay > div { background-image: none !important; background-color: transparent !important; }
+        html.oled-theme-active ytlr-audio-player-overlay ytlr-thumbnail-details { box-shadow: inset 0 0 0 12rem rgba(0, 0, 0, .4) !important; }
         html.oled-theme-active.oled-transparent-shelf .UGcxnc .dxLAmd,
         html.oled-theme-active.oled-transparent-shelf .UGcxnc .Dc2Zic .JkDfAc { background-color: rgba(0, 0, 0, 0) !important; }
 
@@ -2884,11 +2988,15 @@ function initGlobalStyles() {
            settings panel, notifications and the clock (all on <body>) keep
            theirs. Near-zero durations rather than "none", so that a
            transitionend or animationend YouTube waits for still fires.
+           Only what YouTube itself moves, nothing inherited: visibility would
+           reach the inside of a panel level by level, and YouTube's focus() on
+           an item that is still hidden is lost.
            Chrome 38 (webOS 3) only knows the -webkit- animation properties. */
         html.foxtended-no-animations ytlr-app,
         html.foxtended-no-animations ytlr-app *,
         html.foxtended-no-animations ytlr-app *:before,
         html.foxtended-no-animations ytlr-app *:after {
+            transition-property: opacity, transform, max-width !important;
             -webkit-transition-duration: 0.01ms !important;
             transition-duration: 0.01ms !important;
             -webkit-transition-delay: 0s !important;
@@ -2912,7 +3020,8 @@ function initGlobalStyles() {
   const CLASS_KEYS = {
     'foxtended-remove-borders': 'removeBlackBorders',
     'foxtended-no-animations': 'disableAnimations',
-    'foxtended-hide-recommended': 'hideRecommendedVideos'
+    'foxtended-hide-recommended': 'hideRecommendedVideos',
+    'foxtended-playlist-numbers': 'playlistNumbers'
   };
   for (const [cls, key] of Object.entries(CLASS_KEYS)) {
     syncClass(cls, key);
@@ -3155,7 +3264,8 @@ function showPointerButton() {
   // Not over the settings, which have a Close button there.
   if (!configRead('pointerSettingsButton') || !document.body || optionsPanelVisible) return;
   if (!pointerButton) pointerButton = createPointerButton();
-  pointerButton.classList.toggle('foxtended-below-clock', configRead('clockMode') !== 'off');
+  pointerButton.classList.toggle('foxtended-below-clock', configRead('clockMode') !== 'off' && configRead('clockCorner') === 'topRight');
+  pointerButton.classList.toggle('foxtended-below-face', configRead('clockFace') !== 'digits');
   pointerButton.classList.add('foxtended-visible');
   clearTimeout(pointerButtonTimer);
   pointerButtonTimer = setTimeout(hidePointerButton, POINTER_BUTTON_HIDE_MS);

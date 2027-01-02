@@ -8,6 +8,7 @@
  * searched for (findCtxPath).
  */
 import { configRead, configAddChangeListener } from '../config';
+import { showsHidden } from '../feed-filters';
 
 const originalStringify = JSON.stringify;
 // Read once and kept current: this runs on every JSON.stringify YouTube makes.
@@ -155,7 +156,7 @@ export const isSearchFiltered = (): boolean => lastSearchFiltered;
  */
 function withSearchFilter(value: any): any {
   if (typeof value.query !== 'string' || !value.context) return value;
-  const params = value.params ? '' : searchParams(configRead('searchUploadDate'), configRead('searchType'),
+  const params = value.params || showsHidden() ? '' : searchParams(configRead('searchUploadDate'), configRead('searchType'),
     configRead('searchDuration'), configRead('searchFeature'));
   lastSearchFiltered = !!params;
   if (!params) return value;

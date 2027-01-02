@@ -10,7 +10,7 @@
  */
 const { createReporter, bootPage, wait, stepTime } = require('./harness.cjs');
 
-function boot(cfg, html, url) {
+function boot(cfg, html, url, before = () => { }) {
   const probed = [];
   const { win, frames } = bootPage({
     html,
@@ -29,6 +29,7 @@ function boot(cfg, html, url) {
     // Before the environment is applied: the Chrome 38 one takes this fetch
     // away again, so only a modern run sees it.
     setup(win) {
+      before(win);
       win.fetch = () => Promise.reject(new Error('offline'));
       win.Element.prototype.getBoundingClientRect = function () {
         return { top: 0, left: 0, right: 200, bottom: 100, width: 200, height: 100, x: 0, y: 0 };
@@ -231,6 +232,35 @@ run(async () => {
     await wait(300);
     pump(); pump();
     t(`force max quality from ${start}: ${want ? 'upgrades' : 'leaves it'}`, set === want, `set=${set}`);
+  }
+
+  // ---- refused-video: why a video does not play ----
+  for (const [name, status, formats, want, details, page = 'WATCH', hash = '#/watch?v=abc'] of [
+    ['refused', 'LOGIN_REQUIRED', null, 'YouTube did not play this video: LOGIN_REQUIRED, error 150'],
+    ['refused, the answer with its id', 'LOGIN_REQUIRED', null, 'YouTube did not play this video: LOGIN_REQUIRED, error 150', { videoId: 'abc' }],
+    ['the last answer was about another one', 'LOGIN_REQUIRED', null, 'YouTube did not play this video: error 150', { videoId: 'other' }],
+    ['the last answer was about a stream that has yet to start', 'LIVE_STREAM_OFFLINE', null, 'YouTube did not play this video: error 150', { videoId: 'other' }],
+    ['protected formats alone', 'OK', [{ drmFamilies: ['WIDEVINE'] }, { drmFamilies: ['WIDEVINE'] }], 'YouTube did not play this video: protected (DRM), error 150'],
+    ['some of them protected', 'OK', [{ drmFamilies: ['WIDEVINE'] }, {}], 'YouTube did not play this video: error 150'],
+    ['a stream that has yet to start', 'LIVE_STREAM_OFFLINE', null, ''],
+    ['a Short, whose address names none', 'LOGIN_REQUIRED', null, 'YouTube did not play this video: LOGIN_REQUIRED, error 150', undefined, 'SHORTS', '#/'],
+    ['a preview on Home', 'LOGIN_REQUIRED', null, '', undefined, 'BROWSE', '#/']
+  ]) {
+    const heard = {};
+    // The player is there as the app starts: it is listened to on any page then.
+    const { win, pump } = boot({}, `<body class="WEB_PAGE_TYPE_${page}"><div id="ytlr-player__player-container-player"></div></body>`,
+      'https://www.youtube.com/tv' + hash, ({ document }) => Object.assign(document.getElementById('ytlr-player__player-container-player'), {
+        setPlaybackQualityRange() { }, setPlaybackQuality() { }, getPlaybackQuality: () => 'auto', getPlaybackQualityLabel: () => 'auto',
+        getAvailableQualityLevels: () => ['auto'], getVideoData: () => ({ video_id: 'abc' }), getPlayerState: () => -1,
+        pauseVideo() { }, playVideo() { }, isInline: () => false, addEventListener(type, fn) { heard[type] = fn; }
+      }));
+    await wait(300);
+    pump(); pump();
+    win.JSON.parse(JSON.stringify({ responseContext: { visitorData: 'v'.repeat(500) }, playabilityStatus: { status }, videoDetails: details, ...(formats && { streamingData: { adaptiveFormats: formats } }) }));
+    if (heard.onError) heard.onError(150);
+    pump(); pump();
+    const said = (/YouTube did not play[^<]*/.exec(win.document.body.innerHTML) || [''])[0];
+    t(`a video that does not play, ${name}: ${want ? 'the message says why' : 'no message'}`, !!heard.onError && said === want, said || 'none');
   }
 
   // Levels not listed yet (only 'auto'): nothing is asked and the video is

@@ -81,9 +81,9 @@ export const dataUrlFor = (dataUrl, videoId) => dataUrl.replace(';base64,', ';vi
 // A transparent pixel for the Blank fallback.
 export const blankThumb = (videoId) =>
   dataUrlFor('data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', videoId);
-// The video id in a thumbnail URL: YouTube's /vi/ and /vi_webp/ paths, or the
-// videoID parameter of DeArrow's own and of our data: URLs.
-export const VIDEO_ID_RE = /(?:\/vi(?:_webp)?\/|[?&;]videoID=)([\w-]{11})/;
+// The video id in a thumbnail URL: YouTube's /vi/ and /vi_webp/ paths, /vi_lc/
+// for a picture it translated, or the videoID parameter of DeArrow's own and of our data: URLs.
+export const VIDEO_ID_RE = /(?:\/vi(?:_\w+)?\/|[?&;]videoID=)([\w-]{11})/;
 
 // The tiles the sweep brings in line (sweep.js): the older tile, and the
 // lockup, whose thumbnail is an <image> with the same background-image and

@@ -27,19 +27,53 @@ export function currentChannelName(videoID) {
   }
 }
 
-/** The first item of the title tray's metadata line (the channel), or ''. */
-export function titleTrayChannel() {
+/** The first item of the title tray's metadata line (the channel; for a joint video all its channels as one name), or ''. */
+function titleTrayLine() {
   const line = document.querySelector('ytlr-video-title-tray ytlr-video-metadata-line yt-formatted-string');
   return line ? line.textContent.trim() : '';
 }
 
-/** Whether `name` is on Never Skip on These Channels (compared without case). */
+/** Who uploaded the joint video on the watch page, or '': the page names its channels one by one ("DESH", " and ", "Young Fly"). */
+function jointUploader() {
+  const sections = document.querySelector('ytlr-watch-page')?.__instance?.props?.data?.contents?.singleColumnWatchNextResults?.results?.results?.contents;
+  for (const section of Array.isArray(sections) ? sections : []) {
+    const items = section?.itemSectionRenderer?.contents;
+    for (const item of Array.isArray(items) ? items : []) {
+      const runs = item?.videoMetadataRenderer?.owner?.videoOwnerRenderer?.title?.runs;
+      if (runs?.length > 2 && typeof runs[0]?.text === 'string') return runs[0].text.trim();
+    }
+  }
+  return '';
+}
+
+/** The channel of the video on the watch page, a joint one's uploader, or ''. */
+export function titleTrayChannel() {
+  const line = titleTrayLine();
+  const uploader = line && jointUploader();
+  // Only the uploader of the video the tray names.
+  return uploader && line.indexOf(uploader) === 0 ? uploader : line;
+}
+
+/** What tiles name a joint video's channels by, all in one ("DESH and Young Fly"), or ''. */
+export function jointName() {
+  const line = titleTrayLine();
+  return line === titleTrayChannel() ? '' : line;
+}
+
+/** Tells the list's entries for channel `name` (compared without case): also those of the joint video open by all its channels' names, as 1.0.1 listed it. */
+function isEntryOf(name) {
+  const own = name.toLowerCase();
+  const names = [own];
+  const joint = jointName();
+  if (joint && titleTrayChannel().toLowerCase() === own) names.push(joint.toLowerCase());
+  return (entry) => typeof entry === 'string' && names.indexOf(entry.trim().toLowerCase()) !== -1;
+}
+
+/** Whether `name` is on Never Skip on These Channels. */
 export function isChannelWhitelisted(name) {
   if (!name) return false;
   const list = configRead('sbWhitelistChannels');
-  if (!Array.isArray(list) || !list.length) return false;
-  const lower = name.toLowerCase();
-  return list.some(entry => typeof entry === 'string' && entry.trim().toLowerCase() === lower);
+  return Array.isArray(list) && list.length > 0 && list.some(isEntryOf(name));
 }
 
 // The video the player had as an address with none in it opened (a playlist's): the
@@ -69,8 +103,8 @@ export function toggleChannelWhitelist() {
   }
   const list = Array.isArray(configRead('sbWhitelistChannels')) ? configRead('sbWhitelistChannels') : [];
   if (isChannelWhitelisted(name)) {
-    const lower = name.toLowerCase();
-    configWrite('sbWhitelistChannels', list.filter(entry => typeof entry !== 'string' || entry.trim().toLowerCase() !== lower));
+    const isIts = isEntryOf(name);
+    configWrite('sbWhitelistChannels', list.filter((entry) => !isIts(entry)));
     showNotification(`SponsorBlock skips on ${name} again`);
   } else {
     configWrite('sbWhitelistChannels', list.concat([name]));

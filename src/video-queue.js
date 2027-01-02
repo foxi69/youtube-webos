@@ -62,11 +62,22 @@ function readQueue() {
 }
 readQueue();
 
-/** Stores the queue as it is now; a guest's only lasts until the app closes. */
+/**
+ * Stores the queue as it is now, in front the video on its way: an app closed before it
+ * plays still has it. A guest's only lasts until the app closes.
+ */
 function store() {
-  if (queue.length && owner !== GUEST) kept[owner] = queuedVideos();
+  const waits = opening && !opening.cleared && !isQueued(opening.videoId);
+  const list = (waits ? [{ videoId: opening.videoId, title: opening.title }] : []).concat(queuedVideos());
+  if (list.length && owner !== GUEST) kept[owner] = list;
   else delete kept[owner];
   try { window.localStorage.setItem(STORE_KEY, JSON.stringify(kept)); } catch { /* kept until the app closes */ }
+}
+
+/** The queued video on its way from now on, or null: it plays, or does not any more. */
+function setOpening(item) {
+  opening = item;
+  store();
 }
 
 // Another account: its queue takes the place of this one's, and nothing of what
@@ -77,7 +88,7 @@ window.addEventListener('foxtended-profile-change', () => {
   if (next === owner && next !== GUEST) return;
   // One whose command still waits is not sent: it stays queued where it was.
   if (dispatching) putBack(dispatching);
-  opening = null;
+  setOpening(null);
   played.length = 0;
   owner = next;
   readQueue();
@@ -120,7 +131,9 @@ export function orderQueue(videoIds) {
 export function clearQueue() {
   queue.length = 0;
   played.length = 0;
-  // A video whose command still waits goes too; one already sent plays on.
+  // A video whose command still waits goes too; one already sent plays on, but
+  // Previous puts it back no more.
+  if (opening) opening.cleared = true;
   if (dispatching) {
     if (opening === dispatching) opening = null;
     dispatching = null;
@@ -159,7 +172,6 @@ function playNext() {
   if (dispatching) queue.unshift(dispatching);
   const item = queue.shift();
   if (!item) return false;
-  store();
   // An object of its own for each attempt, so a late answer to an earlier one for the
   // same video finds it no longer current. `from` is the video the watch page showed when
   // it began, `at` the time.
@@ -167,7 +179,7 @@ function playNext() {
   clearTimeout(refusalTimer);
   // One skipped while it was loading has had its turn: Previous leads to it.
   if (opening && !dispatching) noteTurn(opening);
-  opening = next;
+  setOpening(next);
   showNotification(`Next in queue: ${next.title} (${queue.length} left)`);
   // YouTube's own command: a new address alone loses to the step back to Home
   // that YouTube takes right after a video ends.
@@ -192,7 +204,7 @@ function playNext() {
     )
     .catch((err) => {
       console.warn('[Queue] Could not play the next video:', err);
-      if (opening === next) opening = null;
+      if (opening === next) setOpening(null);
       showNotification(`Could not play: ${next.title}`);
     });
   return true;
@@ -224,14 +236,15 @@ export function playQueued(videoId) {
  * press is YouTube's to handle.
  */
 export function nextFromQueue() {
-  if (!watchedId()) return false;
+  // Not by the id: a playlist's address can come without one.
+  if (!window.location.hash.startsWith('#/watch')) return false;
   if (pressedAtEnd()) return true;
   return playNext();
 }
 
 function skipRefused() {
   const refused = opening;
-  opening = null;
+  setOpening(null);
   // Left for another page or video while the answers settled.
   if (!refused || !window.location.hash.includes(refused.videoId)) return;
   showNotification(`Could not play: ${refused.title}`);
@@ -263,9 +276,9 @@ window.addEventListener('hashchange', () => {
   const shown = watchedId();
   if (!left || !shown || shown === left.videoId || Date.now() - previousAt > PREVIOUS_MS) return;
   previousAt = 0;
-  if (opening) opening = null;
+  if (opening) setOpening(null);
   else played.pop();
-  if (isQueued(left.videoId)) return;
+  if (left.cleared || isQueued(left.videoId)) return;
   queue.unshift(left);
   store();
 });
@@ -296,11 +309,11 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
   if (detail.state === 1 && dispatching && choseAnother(dispatching)) putBack(dispatching);
   if (detail.state === 1 && opening && detail.videoId === opening.videoId) {
     noteTurn(opening);
-    opening = null;
+    setOpening(null);
     clearTimeout(refusalTimer);
   } else if (detail.state === 1 && opening && !dispatching && choseAnother(opening)) {
     // Left for that one while it was loading.
-    opening = null;
+    setOpening(null);
   }
   // A queued video the viewer opened has had its turn and is not played again
   // at the next end. On the watch page only: a preview on the home screen is no

@@ -50,8 +50,10 @@ function store() {
   note();
   const now = JSON.stringify(videos);
   if (now === stored) return;
-  stored = now;
-  try { window.localStorage.setItem(STORE_KEY, JSON.stringify({ account, videos })); } catch { /* kept until the app closes */ }
+  try {
+    window.localStorage.setItem(STORE_KEY, JSON.stringify({ account, videos }));
+    stored = now;
+  } catch { /* kept until the app closes, and tried again at the next chance */ }
 }
 
 // Capture: media events do not bubble.

@@ -254,11 +254,31 @@ run(async () => {
     list.appendChild(track);
     list.__instance = { A() { }, props: { size: 80, layout: 'horizontal', items: [1, 2, 3], getSize: () => 1, selectedIndex: 0 } };
     shelf.appendChild(list);
+    // YouTube uses a row's element again: it still has the mark of the page before.
+    doc.querySelector('ytlr-horizontal-list-renderer').setAttribute('data-foxtended-inset', '6.5');
     doc.querySelector('ytlr-section-list-renderer > yt-virtual-list').appendChild(shelf);
     await sleep(120);
     const marks = [...doc.querySelectorAll('ytlr-horizontal-list-renderer')].map((e) => e.getAttribute('data-foxtended-inset'));
     t(n('a row at its start: its inset (4rem) is read from its first tile; a scrolled row of the page takes it'),
       marks.length === 2 && marks.every((m) => m === '4'), JSON.stringify(marks));
+  }
+
+  {
+    // Scrolled rows ask the page's others once in a pass, not each of them anew.
+    const { win, doc } = boot({ thumbnailSize: '60' }, true);
+    const { row } = page(win, doc);
+    row.props = Object.assign({}, row.props, { selectedIndex: 3 });
+    const section = doc.querySelector('ytlr-section-list-renderer');
+    for (let i = 0; i < 3; i++) {
+      const list = doc.createElement('yt-virtual-list');
+      list.__instance = { A() { }, props: { size: 80, layout: 'horizontal', items: [1, 2, 3], getSize: () => 1, selectedIndex: 2 } };
+      section.firstElementChild.appendChild(doc.createElement('ytlr-horizontal-list-renderer')).appendChild(list);
+    }
+    let asked = 0;
+    const real = section.querySelectorAll;
+    section.querySelectorAll = (selector) => { asked++; return real.call(section, selector); };
+    await sleep(120);
+    t(n('four scrolled rows: the page\'s rows are asked once'), asked === 1, `${asked} times`);
   }
 
   {

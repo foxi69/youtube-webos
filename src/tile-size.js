@@ -137,21 +137,25 @@ function measureInset(list) {
  * beside the guide, 4 on a channel page), for tile-size.css. A row YouTube
  * brings back scrolled takes the inset of another row, as a page starts all its
  * rows at the same place. An attribute, as YouTube rewrites the class when the
- * focus moves. True when the mark changed.
+ * focus moves. `known`: the inset each section's rows gave in this pass. True
+ * when the mark changed.
  */
-function markInset(list) {
+function markInset(list, known) {
   const shelf = list.closest('ytlr-shelf-renderer, ytlr-cluster-shelf-renderer') || list.parentElement;
   if (!shelf) return false;
   let inset = measureInset(list);
-  // A row away from its start keeps what it has; one with nothing yet asks
-  // its page's other rows.
+  // A row away from its start asks its page's other rows: what it has can be
+  // from another page, as YouTube uses its element again. With none, it keeps that.
   if (Number.isNaN(inset)) {
-    if (shelf.hasAttribute('data-foxtended-inset')) return false;
     const section = list.closest('ytlr-section-list-renderer');
-    for (const other of section ? section.querySelectorAll('yt-virtual-list') : []) {
-      if (other.__instance?.props?.layout !== 'horizontal') continue;
-      inset = measureInset(other);
-      if (!Number.isNaN(inset)) break;
+    if (known.has(section)) inset = known.get(section);
+    else {
+      for (const other of section ? section.querySelectorAll('yt-virtual-list') : []) {
+        if (other.__instance?.props?.layout !== 'horizontal') continue;
+        inset = measureInset(other);
+        if (!Number.isNaN(inset)) break;
+      }
+      known.set(section, inset);
     }
     if (Number.isNaN(inset)) return false;
   }
@@ -225,6 +229,7 @@ function resizeLists() {
     '.WEB_PAGE_TYPE_SEARCH ytlr-search-results ytlr-section-list-renderer yt-virtual-list'
   );
   const rows = [];
+  const insets = new Map();
   for (const list of lists) {
     const instance = list.__instance;
     const props = instance?.props;
@@ -236,7 +241,7 @@ function resizeLists() {
       continue;
     }
     hookProps(instance);
-    const insetChanged = thumb !== 1 && markInset(list);
+    const insetChanged = thumb !== 1 && markInset(list, insets);
     const prev = resized.get(instance);
     // A row already drawn at this scale, with the props it was given and the
     // same inset, needs nothing.

@@ -168,12 +168,21 @@ async function main() {
   const top = (points) => Math.min(...points.map((p) => p[1])).toFixed(1);
   t('a peak of one marker is as high as its value', top(graph([0, 0, 1, 0, 0])) === '0.0', top(graph([0, 0, 1, 0, 0])) + ' of 100 below the top');
   const flat = graph([0, 1, 1, 0, 0, 1]);
-  t('it stays in the box beside steep parts', flat.every((p) => p[1] >= 0 && p[1] <= 100), JSON.stringify(flat.filter((p) => p[1] < 0 || p[1] > 100)));
+  t('it stays in the box beside steep parts', flat.length > 0 && flat.every((p) => p[1] >= 0 && p[1] <= 100), JSON.stringify(flat.filter((p) => p[1] < 0 || p[1] > 100)));
   const along = graph([0.5, 0.1, 0.9, 0.2, 0.4], [1, 90, 1, 1, 60]);
-  t('it never runs back, with markers of any length', along.every((p, i) => i === 0 || p[0] >= along[i - 1][0]), JSON.stringify(along));
+  t('it never runs back, with markers of any length', along.length > 0 && along.every((p, i) => i === 0 || p[0] >= along[i - 1][0]), JSON.stringify(along));
   const uri = m.buildHeatmapUri(a, 6.42);
   t('uri is an SVG data URI without raw quotes or spaces',
     uri.indexOf('data:image/svg+xml,') === 0 && !/["' ]/.test(uri.slice(19)), uri.slice(0, 80));
+  // The line is 2px wide and half of it lies above the highest point. 25px and 38px are the graph's heights at 720p and 1080p.
+  const svg = decodeURIComponent(uri.slice(19));
+  const [, viewTop, viewHeight] = /viewBox="0 (\S+) 1000 (\S+)"/.exec(svg).map(Number);
+  t('the line is 2px wide on the screen (precondition)', /stroke-width="2" vector-effect="non-scaling-stroke"/.test(svg), svg.slice(-160));
+  t('the bottom of the shape is the bottom of the graph', viewTop + viewHeight === 100, `${viewTop} + ${viewHeight}`);
+  for (const height of [25, 38]) {
+    const room = -viewTop * height / viewHeight;
+    t(`a peak of full height keeps the upper half of its line, in ${height}px`, room >= 1, `${room.toFixed(2)}px above it`);
+  }
   t('no markers, no graph', m.buildHeatmapUri(null) === '' && m.buildHeatmapPath([]) === '');
 
   // ---- lookup ----

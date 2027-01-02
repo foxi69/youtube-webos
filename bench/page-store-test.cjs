@@ -94,7 +94,7 @@ run(async () => {
       sent = await after(() => setting(win, key).step());
       t(n(`${key}: loaded again`), sent === RELOADED, sent);
     }
-    for (const key of ['keepFocusedRowSize', 'playlistPreviews']) {
+    for (const key of ['keepFocusedRowSize', 'playlistPreviews', 'playlistNumbers']) {
       sent = await after(() => setting(win, key).click());
       t(n(`${key}: loaded again`), sent === RELOADED, sent);
     }
@@ -144,6 +144,16 @@ run(async () => {
     env.win._yttv.resolver.instance.resolveCommand(block);
     await wait(50);
     t(n('...blocked already: nothing'), env.names() === '');
+    const hide = { playlistEditEndpoint: { foxtendedAction: { action: 'hideRow', params: { name: 'Breaking news' } } } };
+    const hidden = [];
+    for (let i = 0; i < 2; i++) {
+      env.win._yttv.resolver.instance.resolveCommand(hide);
+      await wait(50);
+      hidden.push(env.names());
+    }
+    t(n('a row hidden from there: the page is loaded again without it; hidden already: nothing'), hidden[0] === RELOADED && hidden[1] === '', hidden.join(' | '));
+    const sent2 = await env.after(() => { setting(env.win, 'hiddenRows').open(); Array.from(env.win.document.querySelectorAll('.opt')).pop().click(); });
+    t(n('...taken off the list in the settings: loaded again once they close'), sent2 === RELOADED, sent2);
   }
   // The command resolver comes late, with a video opened by then.
   for (const page of ['BROWSE', 'WATCH', 'SHORTS']) {

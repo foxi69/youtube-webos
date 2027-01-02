@@ -151,6 +151,7 @@ run open-page-test "$B" legacy
 run shorts-leave-test "$B" legacy
 run shorts-frame-test "$B" legacy
 run next-short-test "$B" legacy
+run live-chat-look-test "$B" legacy
 run early-browse-test "$B" legacy
 run pivot-filters-test "$B"
 run settings-reset-test "$B"
@@ -229,7 +230,9 @@ run preview-autoopen-test "$B"
 run preview-end-test "$B" legacy
 run preview-countdown-test "$B"
 run preview-history-test "$B" legacy
+run watched-bar-test "$B" legacy
 run page-store-test "$B" legacy
+run show-hidden-test "$B" legacy
 run app-exit-test "$B" legacy
 
 # The same bundle again as webOS 22 and newer run it.
@@ -241,11 +244,11 @@ run webos-version-test "$M" modern
 # dependency-test (the emoji fix), speed-legacy-install-test and
 # emoji-loop-test, which are about webOS 3 and 4.
 for t in smoke adblock-test panel-test module-behaviour-test upstream-fixes-test \
-  new-features-test feed-features-test video-formats-test settings-backup-test caption-style-test subtitle-look-test oled-gradients-test speed-remember-test sponsorblock-extras-test audio-only-test queue-shelf-test queue-keys-test open-page-test shorts-leave-test next-short-test shorts-frame-test early-browse-test dislike-timing-test per-account-test \
+  new-features-test feed-features-test video-formats-test settings-backup-test caption-style-test subtitle-look-test oled-gradients-test speed-remember-test sponsorblock-extras-test audio-only-test queue-shelf-test queue-keys-test open-page-test shorts-leave-test next-short-test live-chat-look-test shorts-frame-test early-browse-test dislike-timing-test per-account-test \
   pivot-filters-test settings-reset-test clear-player-data-test preview-handover-test speed-preview-test \
   whats-new-test guide-fit-test keyboard-search-test screensaver-test quality-tag-test \
   watch-time-test search-filter-test low-memory-style-test review-fixes-test \
-  search-font-test scroll-titles-test preview-autoopen-test preview-end-test preview-countdown-test preview-history-test sponsorblock-skip-test \
+  search-font-test scroll-titles-test preview-autoopen-test preview-end-test preview-countdown-test preview-history-test watched-bar-test sponsorblock-skip-test \
   panel-nav-test fetch-hook-test most-replayed-bundle-test preview-fix-test search-over-video-test \
   screensaver-cases-test subtitle-translate-test auto-login-test about-test \
   launch-params-test clock-test menu-dim-test tile-size-test sponsorblock-bar-test sponsorblock-lifecycle-test \
@@ -253,7 +256,7 @@ for t in smoke adblock-test panel-test module-behaviour-test upstream-fixes-test
   page-bridge-test comments-fix-test rows-ahead-test settings-dependencies-test settings-keyboard-test lang-settings-fix-test app-quality-fix-test \
   emoji-font-test ai-filter-cases-test speed-cases-test thumbnail-quality-test \
   video-quality-cases-test dearrow-cases-test \
-  whos-watching-test comments-at-end-test page-store-test app-exit-test; do
+  whos-watching-test comments-at-end-test page-store-test show-hidden-test app-exit-test; do
   run "$t" "$M" modern
 done
 run dearrow-test "$M" modern

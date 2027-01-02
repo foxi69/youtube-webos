@@ -1,6 +1,6 @@
 import { configRead, hiddenOnSubscriptions } from './config.js';
 import { ResolveCommandRegistry } from './app_api/index';
-import { browseIdOf } from './feed-filters.js';
+import { browseIdOf, showsHidden } from './feed-filters.js';
 import { showNotification } from './notifications.js';
 import { isShortsPage } from './utils.js';
 
@@ -16,7 +16,7 @@ import { isShortsPage } from './utils.js';
 // The page a Short is opened from, noted before it opens: the address of a Short is Home's (#/).
 let page = browseIdOf(null);
 const notePage = () => { if (!isShortsPage()) page = browseIdOf(null); };
-const hidden = () => configRead('enableAdBlock') &&
+const hidden = () => configRead('enableAdBlock') && !showsHidden() &&
   (page === 'FEsubscriptions' ? hiddenOnSubscriptions('removeGlobalShorts') : configRead('removeGlobalShorts'));
 let visit = 0;
 

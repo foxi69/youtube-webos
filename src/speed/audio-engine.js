@@ -24,6 +24,8 @@ const MAX_BEND = 0.04;
 const CTX_STEP_TICKS = 5;
 const CTX_STALL_TICKS = 20;
 const CTX_TRIES = 10;
+// How often the browser may take the decoder back with no sound from it in between (decoderReclaimed()).
+const RECLAIM_TRIES = 5;
 // How far the decoder's own count of time may be off (us, checkCount()): late, more than WebM's
 // whole milliseconds explain; early, until the sound is seen to come before the picture.
 const COUNT_LATE_US = 2000;
@@ -92,6 +94,7 @@ export class AudioEngine {
     // finish what they were given (changeDecoder()).
     this.decoder = null;
     this.decoderCfg = null;
+    this.reclaims = 0;
     this.leaving = [];
     // A frame given to the decoder bears this number (`sent`). A seek adds one to it, so no
     // frame counts as given any more. There is none before `sentFrom` (us).
@@ -231,6 +234,8 @@ export class AudioEngine {
       })
       // One that was replaced with nothing sent in it is no error, nor is one told after destroy().
       .catch((e) => {
+        // Asked for again, it is checked again.
+        this.cfgs = this.cfgs.filter((c) => c !== cfg);
         if (!this.destroyed && (this.cfg === cfg || this.chunks.some((c) => c.cfg === cfg))) this.reportError(e);
       });
   }
@@ -244,7 +249,9 @@ export class AudioEngine {
         else data.close();
       },
       error: (e) => {
-        if (isOurs()) this.reportError(e);
+        if (!isOurs()) return;
+        if (e && e.name === 'QuotaExceededError' && this.reclaims < RECLAIM_TRIES) this.decoderReclaimed();
+        else this.reportError(e);
       }
     });
     this.decoder = decoder;
@@ -268,6 +275,22 @@ export class AudioEngine {
       if (old.state !== 'closed') old.close();
     };
     old.flush().then(end, end);
+  }
+
+  /**
+   * The browser takes the decoder back once another input or app is in front. What it still
+   * had goes to a new one, which the next pump starts (pumpDecoder()).
+   */
+  decoderReclaimed() {
+    this.reclaims++;
+    this.closeLeaving();
+    this.chunks.forEach((c) => {
+      if (this.isDecoding(c)) c.sent = -1;
+    });
+    const old = this.decoder;
+    this.decoder = null;
+    this.decoderCfg = null;
+    if (old && old.state !== 'closed') old.close();
   }
 
   /** Nothing more from the decoders before this one. */
@@ -545,6 +568,7 @@ export class AudioEngine {
       data.close();
       return;
     }
+    this.reclaims = 0;
     const t = data.timestamp / 1e6;
     const rate = data.sampleRate;
     const n = data.numberOfFrames;
@@ -573,6 +597,8 @@ export class AudioEngine {
 
   pumpDecoder() {
     if (this.failed || !this.video) return;
+    // A new decoder in the background would be taken back too.
+    if (!this.decoder && this.reclaims && this.win.document.hidden) return;
 
     const currT = this.video.currentTime;
     const endT = currT + 3;

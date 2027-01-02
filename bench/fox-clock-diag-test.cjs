@@ -341,6 +341,20 @@ test('3.3 251 ms gap with a running clock: quality drops and has to warm up agai
   sim.assertHealthy();
 });
 
+for (const how of ['goes away', 'is replaced']) {
+  test(`3.4 300 ms gap in which the context ${how}: late as well`, () => {
+    const sim = start();
+    sim.step(100, 60);
+    const engine = sim.engine;
+    sim.engine = how === 'goes away' ? null : Object.assign({}, engine, { ctx: Object.assign({}, sim.ctx) });
+    sim.step(300);
+    assert.deepStrictEqual(pick(sim.status(), 'lateCallbacks', 'lateMaxMs', 'unreliableMs'),
+      { lateCallbacks: 1, lateMaxMs: 300, unreliableMs: 300 });
+    sim.engine = engine;
+    sim.assertHealthy();
+  });
+}
+
 // ------------------------------------------------------------------------------------------ 4. CSV
 
 test('4.1 the header and every row have 28 columns, in every state', () => {

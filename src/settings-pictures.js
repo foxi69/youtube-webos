@@ -5,11 +5,12 @@
  * get(key), text(key), colour(key), and the logo's address. `line` is the id of
  * the chosen line of an open list.
  */
+import { faceAt } from './clock-faces.js';
 import { escapeText } from './markup.js';
 import { configGetDesc, hiddenOnSubscriptions, otherKeys, subscriptionsKinds } from './config.js';
 import { entryName, getSidebarEntries } from './sidebar.js';
 import { skipKeyName } from './sponsorblock-skip-button.js';
-import { localTimeFormat } from './utils.js';
+import { isRightToLeft, localTimeFormat } from './utils.js';
 import { VERSION_LABEL } from './version.js';
 import qrKofiUrl from './icons/qr-kofi.svg';
 import qrGithubUrl from './icons/qr-github.svg';
@@ -37,10 +38,14 @@ const TILES = [
   ['', 'How a clock keeps time', '11:02'], ['hideWatchedVideos', 'Bread without kneading', '9:40'],
   ['removeMixes', 'Mix: evening jazz', 'Mix'], ['', 'Repairing a 1974 radio', '31:15'], ['aiVideos', 'The lost city, rebuilt', '12:08'],
   ['removeUpcomingVideos', 'Premiere on Friday', 'Soon'], ['removeMembersOnly', 'Behind the scenes', 'Members'],
+  ['removeFilmsToBuy', 'The Lighthouse Keeper', 'Buy'],
   ['hideDuplicateVideos', 'A week in the Dolomites by train', '18:24'], ['minVideoLength', 'Trailer', '0:48'],
+  ['maxVideoLength', 'A fireplace, all night', '10:00:00'],
   ['maxVideoAge', 'Our first video, 2014', '7:21'], ['', 'Night train to Bucharest', '24:50'], ['', 'Fixing the old boat', '16:33'],
   ['', 'Soup for ten', '13:05'], ['removeTopLiveGames', 'Boss fight, live', 'LIVE'], ['removeMostRelevant', 'Most relevant for you', '6:15'],
-  ['blockedChannels', 'From a channel you block', '10:10'], ['blockedKeywords', 'A title with your word', '8:30']
+  ['blockedChannels', 'From a channel you block', '10:10'], ['blockedKeywords', 'A title with your word', '8:30'],
+  ['blockedWordsInNames', 'A channel with your word', '14:20'],
+  ['hiddenRows', 'From a row you hide', '3:45']
 ];
 
 function gone(key) {
@@ -54,15 +59,27 @@ function gone(key) {
 const CLOCK = { time: '20:15', datetime: '18 Dec, 20:15', daydatetime: 'Fri, 18 Dec, 20:15', fulldaydatetime: 'Friday, 18 December, 20:15' };
 
 // A quarter past eight and later, as the app writes it.
-const evening = (minute) => localTimeFormat({ hour: 'numeric', minute: 'numeric' }, look.get('clockHours'))(new Date(2026, 11, 18, 20, minute).getTime());
+const inEvening = (minute) => new Date(2026, 11, 18, 20, minute).getTime();
+const evening = (minute) => localTimeFormat({ hour: 'numeric', minute: 'numeric' }, look.get('clockHours'))(inEvening(minute));
 
-const clockBox = (mode, goesOut) => (CLOCK[mode] ? `<span style="${goesOut ? 'opacity:.3;' : ''}font-size:18px;font-weight:600;padding:2px 8px;border-radius:5px;background:rgba(255,255,255,${look.get('clockBackground') === 'faint' ? 0.04 : 0.14})">` +
-  `${CLOCK[mode].replace('20:15', evening(15))}${on('showWatchTime') ? ' (1 h 5 min)' : ''}</span>` : '');
+/** The clock, a face of its own at `size`. The large one lies over a video, its box on black. */
+function clockBox(mode, goesOut, size = 9, ends = '') {
+  if (!CLOCK[mode]) return '';
+  const seen = goesOut ? 'opacity:.3;' : '';
+  const face = faceAt(look.get('clockFace'), inEvening(15), look.get('clockHours'));
+  const words = [face ? '' : CLOCK[mode].replace('20:15', evening(15)), ends, on('showWatchTime') ? '1 h 5 min watched' : ''].filter(Boolean).join(' \u00b7 ');
+  const white = `rgba(255,255,255,${look.get('clockBackground') === 'faint' ? 0.04 : 0.14})`;
+  const left = size > 9 && /Left$/.test(look.get('clockCorner'));
+  return `<div style="display:flex;align-items:center${left ? ';flex-direction:row-reverse' : ''}">` +
+    (words ? `<span style="${seen}font-size:18px;font-weight:600;padding:2px 8px;border-radius:5px;background:${size > 9 ? `linear-gradient(${white},${white}),rgba(0,0,0,.5)` : white}">${words}</span>` : '') +
+    (face ? `<div style="${seen}margin-${left ? 'right' : 'left'}:${words ? 6 : 0}px;font-size:${size}px">${face}</div>` : '') + '</div>';
+}
 
 function home(key) {
-  // Too short goes whatever its kind, but for the tile this row is about.
-  const short = (x) => x.tile[0] !== key && parseInt(x.tile[2], 10) < look.get('minVideoLength');
-  let keep = TILES.map((tile, i) => ({ tile, i })).filter((x) => !gone(x.tile[0]) && !short(x));
+  // Too short or too long goes whatever its kind, but for the tile this row is about.
+  const minutes = (time) => parseInt(time, 10) * (/:.*:/.test(time) ? 60 : 1);
+  const outside = (x) => x.tile[0] !== key && (minutes(x.tile[2]) < look.get('minVideoLength') || minutes(x.tile[2]) >= (Number(look.get('maxVideoLength')) || Infinity));
+  let keep = TILES.map((tile, i) => ({ tile, i })).filter((x) => !gone(x.tile[0]) && !outside(x));
   // The kind this row is about comes to the front, so its tile is in the picture.
   const hit = keep.filter((x) => x.tile[0] === key)[0];
   if (hit) {
@@ -73,7 +90,7 @@ function home(key) {
   const logo = look.get('logoStyle');
   // A row greyed out until something else is on is drawn as with that on: here, and for DeArrow and SponsorBlock.
   const clock = key === 'clockHiddenInMenus' && on(key) ? 'off' :
-    !CLOCK[look.get('clockMode')] && /^(?:clockHours|clockHiddenInMenus|clockOnlyAfterKey|showWatchTime|clockBackground)$/.test(key) ? 'time' : look.get('clockMode');
+    !CLOCK[look.get('clockMode')] && /^(?:clockFace|clockHours|clockHiddenInMenus|clockOnlyAfterKey|showWatchTime|clockBackground)$/.test(key) ? 'time' : look.get('clockMode');
   const tiles = keep.slice(0, 6).map((x) => {
     const [kind, title, badge] = x.tile;
     return `<div class="t${x === hit ? ' hit' : ''}"><div class="p">${art(x.i)}${kind === 'hideWatchedVideos' ? '<span class="wb"></span>' : ''}` +
@@ -119,11 +136,14 @@ const EDGES = {
   bold: '3px 0 0 #000,-3px 0 0 #000,0 3px 0 #000,0 -3px 0 #000,2px 2px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000'
 };
 
-function subtitles() {
-  if (look.get('subtitlesAtStart') === 'off') return note('No subtitles at the start');
+function subtitles(key) {
+  if (look.get('subtitlesAtStart') === 'off' && key !== 'subtitleSentences') return note('No subtitles at the start');
+  const line = LINES[look.get('subtitleTranslateLang')] || 'Every evening, time stops here.';
+  // Word by word: the last ones have not come yet.
+  const text = key === 'subtitleSentences' && !on(key) ? line.split(' ').slice(0, -2).join(' ') : line;
   return `<div class="sub" style="bottom:${{ raised: 66, high: 112 }[look.get('subtitlePosition')] || 22}px;color:${LETTERS[look.get('subtitleTextColor')] || '#fff'};` +
     `opacity:${(parseInt(look.text('subtitleOpacity'), 10) || 100) / 100};text-shadow:${EDGES[look.get('subtitleOutline')] || 'none'}">` +
-    `<span style="background:${BEHIND[look.get('subtitleBackground')] || 'rgba(0,0,0,.6)'}">${LINES[look.get('subtitleTranslateLang')] || 'Every evening, time stops here.'}</span></div>` +
+    `<span style="background:${BEHIND[look.get('subtitleBackground')] || 'rgba(0,0,0,.6)'}">${text}</span></div>` +
     (look.get('subtitleDelay') !== 'off' ? note(escapeText(look.text('subtitleDelay'))) : '');
 }
 
@@ -152,7 +172,7 @@ function player(key, scene) {
   // The boxes YouTube's memory saving style puts behind the text.
   const box = key === 'removeLowMemoryStyle' && !on(key) ? 'background:#000;padding:2px 8px' : '';
   let h = '<div class="vid">' + film(narrow && look.get('videoZoom') === 'fill' ? 1.34 : 1, narrow);
-  if (scene === 'subs') return h + subtitles() + '</div>';
+  if (scene === 'subs') return h + subtitles(key) + '</div>';
 
   const shown = look.get('showVideoQuality');
   const about = [];
@@ -175,11 +195,18 @@ function player(key, scene) {
   if (key === 'hideEndcards' && !on(key)) {
     h += `<div style="position:absolute;right:24px;top:40px;display:flex">${thumbs([1, 2], 150)}</div>`;
   }
-  if (key === 'hideLiveChat' && !on(key)) {
-    h += at('right:24px;top:84px;width:226px;padding:10px 14px;border-radius:10px;background:rgba(0,0,0,.6);font-size:17px;line-height:27px;font-weight:500',
-      [['Anna', 'Hello from Oslo'], ['Ben', 'What a view!'], ['Mia', 'Is this live?']].map(([name, says]) => `<div><b style="color:#aaa">${name}</b>&nbsp; ${says}</div>`).join(''));
-  }
+  if (key === 'hideLiveChat' && !on(key)) h += chat('right:24px;top:84px;background:rgba(0,0,0,.6)');
   return h + '</div>';
+}
+
+const chat = (style) => at(`width:226px;padding:10px 14px;border-radius:10px;font-size:17px;line-height:27px;font-weight:500;${style}`,
+  [['Anna', 'Hello from Oslo'], ['Ben', 'What a view!'], ['Mia', 'Is this live?']].map(([name, says]) => `<div><b style="color:#aaa">${name}</b>&nbsp; ${says}</div>`).join(''));
+
+/** The chat over the video alone: its side, its size and its background. */
+function chatLook() {
+  const side = (look.get('liveChatSide') === 'left') === isRightToLeft() ? 'right' : 'left';
+  return `<div class="vid">${film(1)}` + chat(`${side}:24px;bottom:24px;transform:scale(${look.get('liveChatSize') / 100});transform-origin:${side} bottom;` +
+    `background:rgba(6,6,6,${look.get('liveChatBackground') === 'faint' ? 0.55 : 1})`) + '</div>';
 }
 
 // [the part, where it starts and how long it is in percent, its name in the picture]
@@ -243,8 +270,8 @@ function remote(key) {
     `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="${fill}"/>` +
     (text ? `<text x="${x + w / 2}" y="${y + h / 2 + 8}" text-anchor="middle" font-size="${text.length > 2 ? 17 : 23}" font-weight="600" fill="#fff">${text}</text>` : '');
   const digits = '1234567890'.split('').map((n, i) => button(n, 67 + (i === 9 ? 1 : i % 3) * 62, 38 + Math.floor(i / 3) * 50, 46, 34, '#3a3d40', n)).join('');
-  const others = [[1056, 67, 188], [458, 191, 188], [33, 46, 286], [34, 101, 286], [413, 156, 286], [457, 211, 286]]
-    .map(([code, x, y]) => button(String(code), x, y, 46, y > 200 ? 30 : 34, '#3a3d40', otherKeys[code])).join('');
+  const others = [[1056, 67, 188], [458, 191, 188], [33, 46, 286, 'CH+'], [34, 101, 286, 'CH-'], [413, 156, 286], [457, 211, 286]]
+    .map(([code, x, y, text]) => button(String(code), x, y, 46, y > 200 ? 30 : 34, '#3a3d40', text || otherKeys[code])).join('');
   const colours = Object.keys(COLOUR_KEYS).map((name, i) => button(name, 48 + i * 58, 250, 34, 18, COLOUR_KEYS[name])).join('');
   return '<div class="rem"><svg viewBox="0 0 592 333"><path d="M28 34C28 2 70-14 152-14s124 16 124 48v330H28z" fill="#0b1513"/><path d="M36 36C36 8 76-6 152-6s116 14 116 42v330H36z" fill="#1c1f22"/>' +
     `${digits}${others}${colours}</svg><div style="position:absolute;left:316px;right:24px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center">` +
@@ -306,6 +333,14 @@ const found = (list) => '<div class="vid" style="background:#0f0f0f">' + searchB
   [0, 1, 2].map((n) => { const [badge, text, frame] = list[(from + n) % list.length]; return tile(from + n, text || '', { w: 172, gap: 13, badge, frame, text: 'height:18px' }); }).join(''))).join('') + '</div>';
 
 const watch = (inside) => `<div class="vid">${film(1)}<div class="shade"></div><div class="vt">The lake at sundown</div>${bar('<i class="pl" style="width:42%"></i>')}${times('18:24')}${inside || ''}</div>`;
+/** The clock over the video, in its corner. In a lower one it is seen only without the player's bar. */
+function overVideo(ends) {
+  const corner = look.get('clockCorner');
+  const low = /^bottom/.test(corner);
+  const clock = at(`${/Left$/.test(corner) ? 'left' : 'right'}:22px;${low ? 'bottom' : 'top'}:18px`,
+    clockBox(CLOCK[look.get('clockMode')] ? look.get('clockMode') : 'time', false, 18, ends));
+  return low ? `<div class="vid">${film(1)}${clock}</div>` : watch(clock);
+}
 const rowsUnder = (black) => `<div class="vid">${film(1)}${at(`left:0;right:0;bottom:0;height:142px;background:rgba(0,0,0,${black})`)}${at('left:12px;bottom:22px;display:flex', thumbs([1, 2, 3], 172))}</div>`;
 const overHome = (inside) => home().slice(0, -6) + inside + '</div>';
 
@@ -345,7 +380,7 @@ const OWN = {
     return home(look.line);
   },
   fitPageBesideGuide: (is) => page(guide(['Home', 'Subscriptions', 'Library', 'History'], 'Home') + besideGuide(is ? 116 : 164)),
-  extendLongPressMenu: (is) => page(row(0, 3, { w: 164, hit: true }) + row(3, 3, { w: 164 }) + menuBox(['Play', 'Save to playlist'].concat(is ? ['Add to queue', 'Not interested', 'Don\'t recommend channel', 'Block channel'] : []), 2)),
+  extendLongPressMenu: (is) => page(row(0, 3, { w: 164, hit: true }) + row(3, 3, { w: 164 }) + menuBox(['Play', 'Save to playlist'].concat(is ? ['Add to queue', 'Not interested', 'Don\'t recommend channel', 'Block channel', 'Hide row'] : []), 2)),
   thumbnailQuality: (is, mode) => {
     const blur = { off: 3, sd: 1.2 }[mode] || 0;
     return page(tile(1, mode === 'off' ? 'As YouTube loads them' : escapeText(look.text('thumbnailQuality')), { w: 430, text: 'font-size:23px', body: blur ? `<div style="height:100%;-webkit-filter:blur(${blur}px);filter:blur(${blur}px)">${art(1)}</div>` : '' }));
@@ -355,6 +390,7 @@ const OWN = {
   thumbnailTextSize: (is, mode) => sized(Math.min(Number(look.get('thumbnailSize')) || 100, 70), mode === 'full'),
   keepFocusedRowSize: (is) => page(row(0, 4, { w: is ? 164 : 232, hit: true }) + row(3, 3, { w: 164 })),
   scrollLongTitles: (is) => page(tile(1, `<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="${is ? 'margin-left:-150px' : ''}">A week in the Dolomites by train, without a plan</span></div>`, { w: 380, hit: true, text: 'font-size:25px' })),
+  playlistNumbers: (is) => page([0, 1, 2].map((i) => `<div style="display:flex">${tile(i, '', { w: 158, hit: i === 1, body: art(i) + (is ? `<span class="bdg" style="right:auto;bottom:auto;left:6px;top:6px">${i + 14}</span>` : ''), badge: NAMES[i][2] })}<div style="padding:14px 8px;font-size:20px;font-weight:600">${NAMES[i][1]}</div></div>`).join('')),
   dearrowUntranslatedTitles: (is) => big(0, is ? 'Una settimana nelle Dolomiti in treno' : 'A week in the Dolomites by train', is ? 'As the uploader wrote it' : 'Translated by YouTube'),
   videoPreviews: (is, mode) => stopped(mode === 'off' ? '' : film(1), { off: 'Stays a picture', muted: 'Plays without sound', sound: 'Plays with sound' }[mode] || 'Plays as set in YouTube', mode === 'off' ? '18:24' : ''),
   continuePreviews: (is) => (is ? `<div class="vid">${film(1)}<div class="shade"></div>${note('Goes on full screen')}${bar('<i class="pl" style="width:6%"></i>')}<div class="tm"><span>0:12</span><span>18:24</span></div></div>` :
@@ -388,7 +424,13 @@ const OWN = {
   videoShelfOpacity: (is, strength) => rowsUnder(Number(strength) / 100),
   // True is Off here.
   disableAnimations: (off) => page((off ? '' : [[70, 0.25], [35, 0.5]].map(([x, seen]) => at(`left:${58 + x}px;top:40px;opacity:${seen}`, row(0, 3, { w: 164, text: 'visibility:hidden' }))).join('')) + `<div style="position:relative">${row(0, 3, { w: 164 })}${row(3, 3, { w: 164 })}</div>`),
-  clockDuringPlayback: (is) => watch(is ? at('right:22px;top:18px;display:flex;border-radius:5px;background:rgba(0,0,0,.5)', clockBox(CLOCK[look.get('clockMode')] ? look.get('clockMode') : 'time')) : ''),
+  liveChatSide: chatLook,
+  liveChatSize: chatLook,
+  liveChatBackground: chatLook,
+  clockFace: () => overVideo(),
+  clockCorner: () => overVideo(),
+  clockEndTime: (is) => overVideo(is ? `ends ${evening(26)}` : ''),
+  clockDuringPlayback: (is) => (is ? overVideo() : watch()),
 
   enableAutoLogin: (is) => (is ? home() : who()),
   autoSelectAccount: (is) => (is ? home() : who()),

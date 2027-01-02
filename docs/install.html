@@ -154,13 +154,15 @@
   document.querySelector('[data-copy]').addEventListener('click', function () {
     var b = this;
     var link = b.previousElementSibling.lastChild;
-    navigator.clipboard.writeText(link.data).then(function () {
-      b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1500);
-    }, function () {
-      // The browser does not allow it: the link is selected, to be copied by hand.
+    // The browser cannot or does not allow it: the link is selected, to be copied by hand.
+    var byHand = function () {
       getSelection().setBaseAndExtent(link, 0, link, link.length);
       b.textContent = 'Press Ctrl+C';
-    });
+    };
+    if (!navigator.clipboard) { byHand(); return; }
+    navigator.clipboard.writeText(link.data).then(function () {
+      b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1500);
+    }, byHand);
   });
 </script>
 </body>

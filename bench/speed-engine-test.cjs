@@ -955,7 +955,7 @@ runTest(async () => {
     env.engine.onAudioData(opus(33500, 480));
     const count = (n) => Array.from({ length: n }, (_, i) => n + i).join();
     t('interleaved: frames of 648, 960 and 480 samples are each taken apart whole',
-      env.engine.pcm.map((p) => p.n).join() === '648,960,480' && env.engine.pcm.every((p) => p.ch.length === 2 && p.ch[0].join() === count(p.n) && p.ch[1].every((v, i) => v === -p.ch[0][i])),
+      env.engine.pcm.map((p) => p.n).join() === '648,960,480' && env.engine.pcm.every((p) => p.ch.length === 2 && p.ch[0].join() === count(p.n) && p.ch[1].length === p.n && p.ch[1].every((v, i) => v === -p.ch[0][i])),
       env.engine.pcm.map((p) => `${p.n}: ${p.ch.map((c) => `${c.length} from ${c[0]}`).join()}`).join(' | '));
     env.engine.destroy();
   }
@@ -1071,6 +1071,8 @@ runTest(async () => {
     pending[2].reject(new Error('check failed'));
     await tick();
     t('configure: the configuration in use failing its check is reported', errors.length === 1, String(errors.length));
+    env.engine.configure({ ...CFG, sampleRate: 44100 });
+    t('configure: the replaced one that failed is checked anew when it comes back', pending.length === 4 && pending[3].cfg.sampleRate === 44100, String(pending.length));
     Decoder.isConfigSupported = supported;
   }
   {
@@ -2631,5 +2633,72 @@ runTest(async () => {
     // Twice: a context closed meanwhile is left alone.
     [...timeouts, ...timeouts].forEach((x) => { x.fn(); });
     t(`destroy ${name}: it closes once`, ctx.state === 'closed' && clock.closes === 1, `${ctx.state}, ${clock.closes} times`);
+  }
+  // ---- The decoder taken back by the browser (another input or app in front) ----
+  const RECLAIMED = Object.assign(new Error('Codec reclaimed due to inactivity.'), { name: 'QuotaExceededError' });
+  const takeBack = (env) => {
+    const decoder = env.decoders[env.decoders.length - 1];
+    decoder.state = 'closed';
+    decoder.error(RECLAIMED);
+  };
+  {
+    const env = await sounding();
+    env.win.document = { hidden: true };
+    // Before YouTube pauses the video too.
+    takeBack(env);
+    env.run(1);
+    env.video.paused = true;
+    env.run(1);
+    t('taken back in the background: no error, so the speed stays, and no new decoder there',
+      env.errors.length === 0 && env.engine.speed === 1.5 && env.decoders.length === 1, `${env.errors.length} errors, ${env.decoders.length} decoders`);
+    env.win.document.hidden = false;
+    env.video.paused = false;
+    env.video.fire('playing');
+    env.run(6);
+    const [level] = wave(env.ctx, env.ctx.currentTime, env.ctx.currentTime + 0.01);
+    t('...in front again: one new decoder, and the sound goes on past what was decoded before',
+      env.errors.length === 0 && env.decoders.length === 2 && level > 0.99 * VOLUME, `${env.errors.length} errors, ${env.decoders.length} decoders, level ${level}`);
+    env.engine.destroy();
+  }
+  {
+    // Frames it had been given, but not answered for.
+    const env = await sounding();
+    env.win.document = { hidden: false };
+    env.hold.on = true;
+    env.run(1);
+    const [old] = env.decoders;
+    const owed = env.hold.waiting.map((w) => w.data.timestamp);
+    takeBack(env);
+    env.hold.on = false;
+    env.run(0.1);
+    const again = env.inputs.filter((x) => x.decoder !== old).map((x) => x.ts);
+    t('taken back with frames in it: the new one gets those again', owed.length > 0 && owed.every((ts) => again.some((x) => Math.abs(x - ts) < 50)),
+      `${owed.length} owed, ${again.length} given`);
+    env.engine.destroy();
+  }
+  {
+    // Taken back every time: the error is told in the end, not tried for ever.
+    const env = await sounding();
+    env.win.document = { hidden: false };
+    env.hold.on = true;
+    for (let i = 0; i < 20 && !env.errors.length; i++) {
+      env.run(0.5);
+      takeBack(env);
+    }
+    t('taken back every time with no sound in between: the sixth is an error', env.errors.length === 1 && env.decoders.length === 6,
+      `${env.errors.length} errors, ${env.decoders.length} decoders`);
+    env.engine.destroy();
+  }
+  {
+    // Each change of input counts for itself once there is sound again.
+    const env = await sounding();
+    env.win.document = { hidden: false };
+    for (let i = 0; i < 8; i++) {
+      takeBack(env);
+      env.run(1);
+    }
+    t('taken back eight times with sound in between: no error', env.errors.length === 0 && env.decoders.length === 9,
+      `${env.errors.length} errors, ${env.decoders.length} decoders`);
+    env.engine.destroy();
   }
 });

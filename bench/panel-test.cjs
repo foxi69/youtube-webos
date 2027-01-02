@@ -104,6 +104,51 @@ run(async () => {
       own('\\.foxtended-ui-container') === 1 && /\.foxtended-ui-container \.cat/.test(win.document.head.textContent), `${own('data:font/woff')} ${own('\\.foxtended-ui-container')}`);
   }
 
+  // ---- A joint video: the tray names its channels as one, the page one by one ----
+  {
+    const { win } = boot('WEB_PAGE_TYPE_WATCH',
+      '<div id="ytlr-player__player-container-player"></div><ytlr-watch-page></ytlr-watch-page><ytlr-video-title-tray><ytlr-video-metadata-line>' +
+      '<yt-formatted-string>DESH and Young Fly</yt-formatted-string></ytlr-video-metadata-line></ytlr-video-title-tray>');
+    win.document.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ author: '' });
+    const owner = { videoOwnerRenderer: { title: { runs: [{ text: 'DESH' }, { text: ' and ' }, { text: 'Young Fly' }] } } };
+    win.document.querySelector('ytlr-watch-page').__instance = { props: { data: { contents: { singleColumnWatchNextResults: { results: { results: {
+      contents: [{}, { itemSectionRenderer: { contents: [{}, { videoMetadataRenderer: { owner } }] } }] } } } } } } };
+    const channels = setting(win, 'blockedChannels');
+    const offered = () => Array.from(channels.open()).map((line) => line.textContent).filter((text) => /^Block this/.test(text)).join();
+    const blocked = async () => {
+      await wait(300);
+      return JSON.parse(win.localStorage.getItem('foxtended-configuration')).blockedChannels.slice().sort().join();
+    };
+    const lines = offered();
+    channels.pick('Block this video\'s channel: DESH');
+    const first = await blocked();
+    t('a joint video: its uploader is offered, and blocked with the name its other tiles have',
+      lines === 'Block this video\'s channel: DESH' && first === 'DESH,DESH and Young Fly', lines + ' ' + first);
+    t('...both on the list: not offered', offered() === '', offered());
+    channels.pick('DESH and Young Fly'); // taken out
+    const again = offered();
+    channels.pick('Block this video\'s channel: DESH');
+    const both = await blocked();
+    t('...its uploader alone on the list: offered for the name of its other tiles', again === lines && both === first, again + ' ' + both);
+    // Its uploader alone again, and in one open list: that taken out as well, then the video's channel blocked.
+    channels.pick('DESH and Young Fly');
+    const line = (text) => Array.from(win.document.querySelectorAll('.foxtended-ui-container .opt')).find((el) => el.textContent.indexOf(text) === 0);
+    win.foxtended_showOptionsPanel(false);
+    channels.open();
+    line('DESH').click();
+    const none = await blocked();
+    line('Block this video\'s channel: DESH').click();
+    const anew = await blocked();
+    win.foxtended_showOptionsPanel(false);
+    t('...and that one taken out in the same open list: both are blocked', none === '' && anew === first, `${none} / ${anew}`);
+    // The page is of the video opened next already, the tray not yet.
+    for (const name of ['DESH and Young Fly', 'DESH']) channels.pick(name);
+    win.document.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ author: 'Next One' });
+    channels.pick('Block this video\'s channel: Next One');
+    const next = await blocked();
+    t('...the tray still of the video before: only the channel of this one is blocked', next === 'Next One', next);
+  }
+
   // ---- Case 3: Block the Channel of This Video when the player's author is empty (webOS 25) ----
   {
     const { win, errors } = boot('WEB_PAGE_TYPE_WATCH',
@@ -401,7 +446,7 @@ run(async () => {
   {
     const { win, errors } = boot('WEB_PAGE_TYPE_BROWSE', '<ytlr-thumbnail-details></ytlr-thumbnail-details>');
     const tile = win.document.querySelector('ytlr-thumbnail-details');
-    const show = (id) => tile.setAttribute('style', `background-image: url("https://i.ytimg.com/vi/${id}/mqdefault.jpg")`);
+    const show = (id, path = 'vi') => tile.setAttribute('style', `background-image: url("https://i.ytimg.com/${path}/${id}/mqdefault.jpg")`);
     show('firstPict-1');
     let looks = 0;
     win.document.querySelector = function (sel) {
@@ -417,7 +462,7 @@ run(async () => {
     const glass = setting(win, 'removeBlackBorders');
     glass.click();
     state();
-    show('second_Pic2');
+    show('second_Pic2', 'vi_lc'); // a picture YouTube translated
     glass.click(); // off
     glass.click();
     state();
@@ -468,9 +513,8 @@ run(async () => {
     });
     const files = ['500', '600'].map((weight) => [`foxtended-barlow ${weight}`, fs.readFileSync(path.join(__dirname, `../src/fonts/barlow-${weight}.woff`)).toString('base64')]);
     t('no letters are handed over at the start', faces.length === 0);
-    key(win, GREEN);
-    key(win, GREEN);
-    key(win, GREEN);
+    // Opened, closed and opened again.
+    for (let i = 0; i < 3; i++) { key(win, GREEN); await wait(600); }
     t('...both weights when the settings open, as they are in src/fonts, and only the first time',
       JSON.stringify(faces.map((face) => [face.name, face.base64])) === JSON.stringify(files) && files.every(([, text]) => text.length > 30000), faces.map((face) => face.name).join());
     t('...without an error', errors.length === 0, errors.join());

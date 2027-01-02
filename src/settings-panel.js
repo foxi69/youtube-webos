@@ -16,8 +16,10 @@ import { escapeText as esc, fillWith } from './markup.js';
 import { picture } from './settings-pictures.js';
 import { afterKey, keyboardMarkup } from './settings-keyboard.js';
 import { aboutRows } from './about.js';
+import { askOnNextPage } from './auto-login.js';
 import { clearPlayerData } from './clear-player-data.js';
 import { forgetVideos } from './continue-video.js';
+import { restartApp } from './launch.js';
 import { blockChannel } from './long-press-menu.js';
 import { showNotification } from './notifications.js';
 import { formatTimeSaved } from './sponsorblock-extras.js';
@@ -76,7 +78,9 @@ const FRAME = '<div class="win"><div class="mist" data-ref="mist"></div>' +
   '<div class="track" data-ref="track"><i data-ref="thumb"></i></div><div class="side"><div data-ref="pic"></div><div data-ref="words"></div></div><div class="board" data-ref="board"></div></div>' +
   '<div class="keys" data-ref="keys"></div></div>';
 
-const PLACEHOLDER = { blockedKeywords: 'A word or phrase' };
+const PLACEHOLDER = { blockedKeywords: 'A word or phrase', hiddenRows: 'Name of a row' };
+// What the lists are counted in; the others are of channels.
+const COUNTED = { blockedKeywords: 'word', hiddenRows: 'row' };
 const NOTHING = {
   hiddenSidebarEntries: 'None yet: they show here once YouTube has loaded its left menu.',
   '@segments': 'None. They show here while a video with marked parts is open.'
@@ -92,7 +96,7 @@ const isRow = (row) => typeof row !== 'string';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * @param {{ close: () => void, videoChannel: () => string, logo: () => string, menuKey: () => string, repeats: () => boolean }} app
+ * @param {{ close: () => void, videoChannel: () => string, jointName: () => string, logo: () => string, menuKey: () => string, repeats: () => boolean }} app
  * @returns the screen's element, with show(), toDefault() and roll(evt) for ui.js.
  */
 export function createSettingsPanel(app) {
@@ -185,6 +189,7 @@ export function createSettingsPanel(app) {
       },
       run: configResetCounters
     },
+    '@restart': Object.assign(twice('Restart', () => { askOnNextPage(true); restartApp(); }), { name: 'Restart the app' }),
     '@reset': Object.assign(twice('Reset', () => { configResetAll(); forgetVideos(); }), { name: 'All settings' }),
     '@clear': Object.assign(twice('Clear', clearPlayerData), { name: 'YouTube\'s player data' })
   }, aboutRows(refresh));
@@ -199,7 +204,7 @@ export function createSettingsPanel(app) {
       return own ? own + ' different' : 'Same as elsewhere';
     }
     if (kind === 'menu') return value.length ? value.length + ' hidden' : 'All shown';
-    if (kind === 'names') return value.length ? `${value.length} ${key === 'blockedKeywords' ? 'word' : 'channel'}${value.length > 1 ? 's' : ''}` : 'None';
+    if (kind === 'names') return value.length ? `${value.length} ${COUNTED[key] || 'channel'}${value.length > 1 ? 's' : ''}` : 'None';
     return textOf(key);
   }
 
@@ -210,7 +215,7 @@ export function createSettingsPanel(app) {
       const { state, fields } = configGetProfileStatus();
       more = state === 'unknown' ? 'Account not recognised, the shared settings are in use' + (fields.length ? ` (fields: ${fields.join(', ')}).` : '.') : PROFILE[state] || '';
     }
-    return text + (when ? ` Applies from the ${when}.` : '') + (more && ' ' + more);
+    return text + (when ? ` Applies from the ${when}${when === 'next start' ? ' (App, Restart the app)' : ''}.` : '') + (more && ' ' + more);
   }
 
   // ---- the choices of a row ----
@@ -243,7 +248,11 @@ export function createSettingsPanel(app) {
       const known = new Set(names || []);
       names = (names || []).concat(configRead(key).filter((name) => !known.has(name)));
       const channel = key === 'blockedChannels' ? app.videoChannel() : '';
-      return [{ box: true }].concat(channel && lineOf(channel) === undefined ? [{ channel, text: 'Block this video\'s channel: ' + channel }] : [],
+      // A joint video's other tiles bear all its channels' names as one, the uploader's first.
+      const named = channel ? app.jointName() : '';
+      const joint = named.indexOf(channel) === 0 && lineOf(named) === undefined ? named : '';
+      const isNew = channel && (joint || lineOf(channel) === undefined);
+      return [{ box: true }].concat(isNew ? [{ channel, joint, text: 'Block this video\'s channel: ' + channel }] : [],
         names.map((name, index) => {
           const out = !listed.has(name);
           return { text: String(name), index, out, note: out ? 'Taken out' : '' };
@@ -313,7 +322,12 @@ export function createSettingsPanel(app) {
     if (option.box) {
       if (tvTypes || typed()) addName(key);
       else openKeys();
-    } else if (option.channel) { blockChannel(option.channel); optAt = 0; } else if ('index' in option) turn(key, names[option.index]);
+    } else if (option.channel) {
+      if (option.joint) blockChannel(option.joint);
+      // Not one that is blocked: it would be told. One taken out of the open list just now is put back.
+      if (configRead(key).indexOf(lineOf(option.channel)) === -1) blockChannel(option.channel);
+      optAt = 0;
+    } else if ('index' in option) turn(key, names[option.index]);
     else if (key === 'subscriptionsFilters') {
       const own = Object.assign({}, configRead(key), { [option.id]: option.shown });
       if (option.own) delete own[option.id]; // as elsewhere again
@@ -429,7 +443,7 @@ export function createSettingsPanel(app) {
 
   let under = null; // not looked for since the screen was opened
   function lookUnder() {
-    const id = /\/vi(?:_webp)?\/([\w-]{11})\//;
+    const id = /\/vi(?:_\w+)?\/([\w-]{11})\//; // a picture YouTube translated: /vi_lc/
     let video = '';
     try {
       const player = isWatchPage() && document.getElementById(SELECTORS.PLAYER_ID);

@@ -2,11 +2,12 @@
  * Audio-Only Mode (src/audio-only.js): the action hides the picture; with
  * Audio-Only Mode Streams Audio Only on it also makes the player responses
  * audio-only (playAudioOnly) and loads the video again where it is, on and off.
- * Leaving the video for good ends it.
+ * Leaving the video for good ends it. An album track, which YouTube itself shows
+ * as its cover alone, is loaded as sound alone from the start.
  *
  * Usage: node bench/audio-only-test.cjs [bundle] [legacy|modern]
  */
-const { createReporter, bootPage, trustedKey, wait, stepTime } = require('./harness.cjs');
+const { createReporter, bootPage, trustedKey, wait, stepTime, setting } = require('./harness.cjs');
 
 const { t, run } = createReporter();
 stepTime();
@@ -310,5 +311,83 @@ run(async () => {
     delete player.cueVideoById;
     await env.press();
     t('paused, no cue in the player: loaded', env.loads.join() === 'aaaaaaaaaaa@42.5', env.loads.join());
+  }
+  // An album track: YouTube hides its video and shows a page with its cover.
+  const track = (type = 'ATV') => {
+    const r = response();
+    r.videoDetails.musicVideoType = 'MUSIC_VIDEO_TYPE_' + type;
+    return r;
+  };
+  const alone = (r) => !!(r.playerConfig && r.playerConfig.audioConfig && r.playerConfig.audioConfig.playAudioOnly);
+  for (const [name, cfg, { speed = 1, page = 'WATCH', type }, want] of [
+    ['is loaded as sound alone, with no key pressed', { audioOnlyStream: true }, {}, true],
+    ['with Ad Blocking off too', { audioOnlyStream: true, enableAdBlock: false }, {}, true],
+    ['not with the picture only hidden', { audioOnlyStream: false }, {}, false],
+    ['not at 1.5x', { audioOnlyStream: true }, { speed: 1.5 }, false],
+    ['not as a preview on a page', { audioOnlyStream: true }, { page: 'BROWSE' }, false],
+    ['not a music video', { audioOnlyStream: true }, { type: 'OMV' }, false],
+    ['nor a song somebody uploaded', { audioOnlyStream: true }, { type: 'UGC' }, false]
+  ]) {
+    const env = boot(cfg);
+    await wait(100);
+    env.win.foxtendedSpeed = { getSpeed: () => speed };
+    env.win.document.body.className = 'WEB_PAGE_TYPE_' + page;
+    await wait(30);
+    const r = env.parse(track(type));
+    t(`an album track: ${name}`, alone(r) === want && !env.on() && env.loads.length === 0, `${alone(r)} ${env.on()} ${env.loads.join()}`);
+    t('...and the next video has its picture', untouched(env.parse(response())));
+  }
+  {
+    // Sound only pressed: a song that came as sound alone is not loaded again, only its page goes black. One loaded at 1.5x is, at 1x again.
+    const env = boot({ audioOnlyStream: true });
+    await wait(100);
+    let speed = 1;
+    env.win.foxtendedSpeed = { getSpeed: () => speed };
+    const song = () => { const r = track(); r.videoDetails.videoId = env.playing.id; return r; };
+    const presses = [];
+    const pressTwice = async () => { for (let i = 0; i < 2; i++) { await env.press(); presses.push(`${env.on()} ${env.loads.length}`); } };
+    env.parse(song());
+    await pressTwice();
+    speed = 1.5;
+    env.parse(song());
+    speed = 1;
+    await pressTwice();
+    t('Sound only on an album track that is sound alone already: not loaded again; on one with its picture: loaded', presses.join() === 'true 0,false 0,true 1,false 2', presses.join());
+    // The last 50 of them are kept in mind.
+    const others = (from, to) => { for (let i = from; i < to; i++) { const r = track(); r.videoDetails.videoId = 'othersong' + i; env.parse(r); } };
+    presses.length = 0;
+    env.parse(song());
+    others(10, 59);
+    await pressTwice();
+    others(59, 60);
+    await pressTwice();
+    t('...the last 50 of them', presses.join() === 'true 2,false 2,true 3,false 4', presses.join());
+  }
+  {
+    // While one plays: the speed and the setting count as they are when a response comes.
+    const env = boot({ audioOnlyStream: true });
+    await wait(100);
+    let speed = 1;
+    env.win.foxtendedSpeed = { getSpeed: () => speed };
+    const said = () => (alone(env.parse(track())) ? 'sound' : 'whole');
+    const got = [said(), said()];
+    speed = 1.5;
+    got.push(said());
+    speed = 1;
+    got.push(said());
+    setting(env.win, 'audioOnlyStream').pick('Picture hidden');
+    got.push(said());
+    setting(env.win, 'audioOnlyStream').pick('Picture not downloaded');
+    got.push(said());
+    t('an album track loaded twice, at 1.5x, at 1x again, with the setting off and on again', got.join() === 'sound,sound,whole,sound,whole,sound', got.join());
+    t('...nothing is loaded again for it', env.loads.length === 0, env.loads.join());
+    // Responses that lack a part: as YouTube sent them, and the next whole one is dealt with.
+    const parts = [{ streamingData: undefined }, { streamingData: null }, { videoDetails: undefined }, { videoDetails: null }, { streamingData: [], videoDetails: 'x' }];
+    const odd = parts.map((part) => JSON.stringify(Object.assign(track(), part)));
+    const back = odd.map((text) => JSON.stringify(env.win.JSON.parse(text)));
+    t('a response without its streams or its details stays as it is', back.length === 5 && back.every((text, i) => text === odd[i]), back.find((text, i) => text !== odd[i]));
+    const wrapped = env.parse({ responseContext: { _pad: pad }, playerResponse: track() });
+    t('...and the next whole one is sound alone, also inside a watch response', said() === 'sound' && alone(wrapped.playerResponse), said());
+    t('...no page error', env.errors.length === 0, String(env.errors[0]));
   }
 });

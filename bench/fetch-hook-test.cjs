@@ -345,6 +345,14 @@ async function nativeFetchTv() {
   await call(win, '/youtubei/v1/browse');
   t(n('a request listener added with an inherited once runs once'), inherited.length === 1, inherited.length);
   reg.removeEventListener('request', onInherited);
+  // A listener can be an object with a handleEvent.
+  const handled = [];
+  const handler = { handleEvent(evt) { handled.push([this === handler, evt.detail.resource]); } };
+  reg.addEventListener('request', handler);
+  await call(win, '/youtubei/v1/browse');
+  reg.removeEventListener('request', handler);
+  await call(win, '/youtubei/v1/guide');
+  t(n('a request listener object: its handleEvent is called until it is removed'), JSON.stringify(handled) === '[[true,"/youtubei/v1/browse"]]', JSON.stringify(handled));
 
   // ---- window.__foxtended_debug__: the bodies in the log ----
   win.__foxtended_debug__ = true;
