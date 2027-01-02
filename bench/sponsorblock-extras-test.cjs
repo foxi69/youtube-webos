@@ -234,6 +234,10 @@ run(async () => {
       `${JSON.stringify(stored(env.win).sbWhitelistChannels)} ${env.toasts()}`);
     const next = await bootJoint('Next One');
     t(n('...another channel\'s video, the title still of that one: skipped'), next.state.time === 60, next.state.time);
+    const prefix = await bootJoint('DES');
+    t(n('...also when its name is the beginning of that one\'s'), prefix.state.time === 60, prefix.state.time);
+    const capitals = await bootJoint('desh');
+    t(n('...the uploader in other capitals: nothing is skipped'), capitals.state.time === 30.2, capitals.state.time);
   }
 
   // ---- Undo with Blue, the time saved ----

@@ -62,8 +62,10 @@ export function jointName() {
 
 /** Tells the list's entries for channel `name` (compared without case): also those of the joint video open by all its channels' names, as 1.0.1 listed it. */
 function isEntryOf(name) {
+  const own = name.toLowerCase();
+  const names = [own];
   const joint = jointName();
-  const names = [name, joint.indexOf(name) === 0 ? joint : name].map((one) => one.toLowerCase());
+  if (joint && titleTrayChannel().toLowerCase() === own) names.push(joint.toLowerCase());
   return (entry) => typeof entry === 'string' && names.indexOf(entry.trim().toLowerCase()) !== -1;
 }
 
