@@ -212,7 +212,7 @@ function offerUpdate(latest) {
     dropOffer();
     dropOffer = whenIdle(OFFER_WAIT_MS, () => {
       // Meanwhile the settings can have started the install or switched the check off, or yesterday's window was still open.
-      if (install.running || !isNewer(updateState.latest) || offeredToday(updateState.latest)) return;
+      if (!configRead('checkForUpdates') || install.running || !isNewer(updateState.latest) || offeredToday(updateState.latest)) return;
       openUpdateDialog(homebrew);
     });
   });
@@ -697,8 +697,8 @@ export function initAbout() {
       checkForUpdates();
       return;
     }
+    if (install.running) return; // it still needs what is known of the package
     checks++;
-    dropOffer();
     setUpdateState({ status: 'off', latest: null });
   });
   whatsNewAfterUpdate();

@@ -138,6 +138,7 @@ function drawCopy(url, videoId, width, key) {
     img.onerror = () => done(null);
     /** Loaded, `waited` ms ago: draws the copy once no row slides. */
     const draw = (waited) => {
+      if (settled) return; // given up while a row slid
       const pause = slidePause(waited);
       if (pause > 0) {
         setTimeout(draw, pause, waited + pause);

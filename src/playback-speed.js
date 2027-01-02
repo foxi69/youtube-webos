@@ -384,11 +384,12 @@ function createSpeedController({
     }
     const p = pending;
     const run = () => {
-      // Made already: of the frames and the timer below the first one makes it.
-      if (pending !== p) return;
+      // Made already, of the frames and the timer below by the first one, or put off by a later key.
+      if (pending !== p || p.run !== run) return;
       pending = null;
       applyReload(p);
     };
+    p.run = run;
     if (immediate) {
       run();
       return;
@@ -684,7 +685,16 @@ function createSpeedController({
 
   function restorePosition(player, at, videoId, kept) {
     if (stopPositionWatch) stopPositionWatch();
-    noteReload(videoId, at, kept.captions);
+    // Never played: those subtitles belong to that reload only, not to a
+    // later one of the video.
+    const onEnd = () => {
+      if (keptCaptions === kept && !kept.landed) keptCaptions = null;
+    };
+    const picks = noteReload(videoId, at, kept.captions, () => {
+      // Sound only loads it again: from then on that load's place and subtitles count.
+      watch();
+      onEnd();
+    });
     // True when it set a range (the watch then knows the video may reload).
     const setCap = () => {
       if (currentSpeed <= CAP_ABOVE) return false;
@@ -704,25 +714,22 @@ function createSpeedController({
       let capped = false;
       try { capped = setCap(); } catch { /* the video plays on at the quality it has */ }
       kept.landed = true;
-      stopCaptions = keepCaptions(win, player, kept.captions, videoId);
+      stopCaptions = keepCaptions(win, player, kept.captions, videoId, picks);
       return capped;
     };
     watchedVideoId = videoId;
-    stopPositionWatch = watchPosition(win, player, at, onPlaying, {
+    const watch = watchPosition(win, player, at, onPlaying, {
       // Below the cap, or below the viewer's own lower pick.
       isLow: () => currentSpeed > CAP_ABOVE && belowCap(player),
       setCap,
       keys: userKeyAt
-    }, videoId, () => {
-      // Never played: those subtitles belong to that reload only, not to a
-      // later one of the video.
-      if (keptCaptions === kept && !kept.landed) keptCaptions = null;
-    });
+    }, videoId, onEnd);
+    stopPositionWatch = watch;
   }
 
   /** A jump of the viewer's while the video loads again: where it goes on from now. Null when none does. */
-  function moveReload(seconds, lastPlace) {
-    const to = stopPositionWatch ? stopPositionWatch.moveBy(seconds, lastPlace) : null;
+  function moveReload(seconds, lastPlace, newRun) {
+    const to = stopPositionWatch ? stopPositionWatch.moveBy(seconds, lastPlace, newRun) : null;
     if (to !== null) moveReloadPlace(to);
     return to;
   }
@@ -1037,8 +1044,8 @@ export function reloadForQuality(quality) {
 }
 
 /** Fast forward and Rewind while the video loads again for a speed: where it goes on from now, null when none does. */
-export function moveReload(seconds, lastPlace) {
-  return speedInstance ? speedInstance.controller.moveReload(seconds, lastPlace) : null;
+export function moveReload(seconds, lastPlace, newRun) {
+  return speedInstance ? speedInstance.controller.moveReload(seconds, lastPlace, newRun) : null;
 }
 
 /** Switching Force Max Quality on releases the viewer's pick kept so far. */

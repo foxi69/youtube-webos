@@ -178,6 +178,12 @@ run(async () => {
     t(n('Next: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
   {
+    // A playlist started by its address alone, which names no video.
+    const env = await boot({}, { hash: '#/watch?list=PL0123456789' });
+    env.add('aaaaaaaaaaa');
+    t(n('Next in a playlist whose address names no video: the queued one'), await env.button('PLAYER_PLAY_NEXT') === 'aaaaaaaaaaa' && signals(env) === 0, env.tv.id);
+  }
+  {
     // The video ends and Next is pressed at that moment: one step.
     const env = await boot();
     env.add('aaaaaaaaaaa', 'bbbbbbbbbbb');
@@ -415,6 +421,19 @@ run(async () => {
     const order = await env.rest();
     t(n('...leaves it empty'), order === 'recommend01', order);
   }
+  for (const starts of [true, false]) {
+    // Cleared as a queued video still loads: it plays on, and Previous puts it back no more.
+    const env = await boot();
+    env.add('aaaaaaaaaaa', 'bbbbbbbbbbb');
+    env.command({ signalAction: { signal: 'PLAYER_PLAY_NEXT' } });
+    await wait(50);
+    env.command({ playlistEditEndpoint: { foxtendedAction: { action: 'clearQueue', params: {} } } });
+    if (starts) await env.load();
+    const how = `the queue cleared as a queued video loads, then Previous ${starts ? 'once it plays' : 'at once'}`;
+    t(n(how), env.tv.id === 'aaaaaaaaaaa' && await env.button('PLAYER_PLAY_PREVIOUS') === START, env.tv.id);
+    const order = await env.rest();
+    t(n('...leaves it empty as well'), order === 'recommend01', order);
+  }
   {
     // Left by hand while it loads, it is on its way no more.
     const env = await boot();
@@ -649,6 +668,36 @@ run(async () => {
     env = await again(env);
     t(n('...nor there after a restart'), await listed(env) === '' && env.errors.length === 0, env.errors.join(' | '));
   }
+  {
+    // The app closed while a queued video loads: that one is first again.
+    const onItsWay = async () => {
+      const env = await boot();
+      env.add(A1, A2);
+      env.state(0);
+      await wait(20);
+      return env;
+    };
+    let env = await onItsWay();
+    t(n('a queued video on its way is stored first'), env.tv.id === A1 && await listed(env) === A2 && await listed(await again(env)) === `${A1},${A2}`, `${env.tv.id} ${stored(env)}`);
+    env.add(A1);
+    t(n('...added again meanwhile: stored once'), stored(env) === JSON.stringify({ shared: [video(A2), video(A1)] }), stored(env));
+    env = await onItsWay();
+    await env.load();
+    t(n('...once it plays it is not'), stored(env) === JSON.stringify({ shared: [video(A2)] }), stored(env));
+    env = await onItsWay();
+    await env.press(KEY.LIST);
+    await env.press(KEY.UP);
+    await env.press(KEY.OK);
+    await env.press(KEY.OK);
+    t(n('...nor after Clear queue'), stored(env) === '{}', stored(env));
+    env = await boot();
+    env.add(A1);
+    env.state(0);
+    await wait(20);
+    env.win.JSON.parse(JSON.stringify({ responseContext: { visitorData: 'v'.repeat(500) }, playabilityStatus: { status: 'ERROR' } }));
+    await wait(5000);
+    t(n('...nor when YouTube refuses it'), stored(env) === '{}' && /Could not play/.test(env.toasts()), `${stored(env)} ${env.toasts()}`);
+  }
   for (const [name, record, left] of [
     ['is not JSON', '{"shared":[{"vid', ''], ['is null', 'null', ''], ['is a list', '[1]', ''], ['holds no list', '{"shared":{"length":2}}', ''],
     ['has odd entries', JSON.stringify({ shared: [null, 5, video('short'), { videoId: 'nonameatall' }, { videoId: 'titleobject', title: {} }, { videoId: 'emptytitle1', title: '' }, video('bbbbbbbbbbb'), video('has a space')] }), 'bbbbbbbbbbb']
@@ -882,7 +931,7 @@ run(async () => {
     t(n('...then Down goes on to the next one'), env.shown() === '1b,2a,3c*', env.shown());
     await env.press(KEY.UP);
     await env.press(KEY.OK);
-    t(n('a short OK plays the one moved, not the one that was there'), env.tv.id === 'aaaaaaaaaaa' && env.queued() === 'bc', `${env.tv.id} ${env.queued()}`);
+    t(n('a short OK plays the one moved, not the one that was there'), env.tv.id === 'aaaaaaaaaaa' && env.queued() === 'abc', `${env.tv.id} ${env.queued()}`);
     t(n('...none of these keys reaches YouTube'), env.keys.length === 0, env.keys.join());
     await env.load();
     t(n('...and the others play in their order'), await env.rest() === 'bbbbbbbbbbb,ccccccccccc,recommend01' && env.errors.length === 0, env.errors.join(' | '));
@@ -930,7 +979,7 @@ run(async () => {
     t(n('a click on a row puts the picked-up one down where it is, and plays nothing'), env.shown() === '1b,2a*,3c' && env.queued() === 'bac' && env.tv.id === START, `${env.shown()} ${env.queued()} ${env.tv.id}`);
     env.doc.querySelectorAll('.foxtended-chapter-row')[1].click();
     await wait(20);
-    t(n('...the next click plays the one that is there now'), !env.list() && env.tv.id === 'bbbbbbbbbbb' && env.queued() === 'ac', `${env.tv.id} ${env.queued()}`);
+    t(n('...the next click plays the one that is there now'), !env.list() && env.tv.id === 'bbbbbbbbbbb' && env.queued() === 'bac', `${env.tv.id} ${env.queued()}`);
   }
   for (const [name, move] of [['Down', (env) => env.press(KEY.DOWN)], ['the wheel', (env) => env.wheel(100)]]) {
     const env = await moving();

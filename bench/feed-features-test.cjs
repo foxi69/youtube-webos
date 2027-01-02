@@ -479,6 +479,26 @@ run(async () => {
     t('...and goes when it is the one blocked', got === 'shortspam__,shortgood__,shortviews_,shortline__,shortnomenu,lockspam___,lockgood___,ordinary___', got);
     got = left({ blockedChannels: [] }, shorts());
     t('...none blocked: all stay', got === 'shortspam__,shortgood__,shortbullet,shortviews_,shortline__,shortnomenu,lockspam___,lockgood___,ordinary___', got);
+
+    // A search for a channel brings a row of its own, a cluster shelf: its videos, and its podcasts beside them.
+    const cluster = (videos, casts, again) => ({ clusterShelfRenderer: {
+      clusters: [videos, casts].map((items) => ({ clusterRenderer: { items } })), ...(again && { contents: [{ contents: again }] }) } });
+    const rowsLeft = (cfg, ...rows) => {
+      const env = boot(cfg);
+      const { contents } = env.parse({ responseContext: { _pad: pad }, contents: { sectionListRenderer: { contents: rows } } }).contents.sectionListRenderer;
+      const names = (items) => items.map((item) => item.lockupViewModel.contentId).join('+');
+      return contents.map(({ clusterShelfRenderer: shelf }) => (shelf ? [...shelf.clusters.map((c) => c.clusterRenderer.items), ...(shelf.contents || []).map((c) => c.contents)].map(names).join('|') : 'row')).join() + env.errors.join();
+    };
+    const spam = (id) => lockup(id, { channel: 'Spam Channel' });
+    const others = () => ({ shelfRenderer: { content: { horizontalListRenderer: { items: [lockup('searchgood_')] } } } });
+    const blocked = { blockedChannels: ['Spam Channel'] };
+    const channelRow = () => cluster([spam('spamvideo1_'), spam('spamvideo2_')], [spam('spamcast___')], [spam('spamvideo1_')]);
+    got = rowsLeft(blocked, others(), channelRow());
+    t('Blocked channels: the row a search brings of the channel goes whole', got === 'row', got);
+    got = rowsLeft({ blockedChannels: [] }, others(), channelRow());
+    t('...none blocked: it stays', got === 'row,spamvideo1_+spamvideo2_|spamcast___|spamvideo1_', got);
+    got = rowsLeft(blocked, cluster([spam('spamvideo1_')], [lockup('goodcast___')]), cluster([spam('spamvideo1_')], [], [lockup('goodvideo__')]), cluster([], []));
+    t('...one with anything else in it, in either copy, stays as sent, and so does an empty one', got === 'spamvideo1_|goodcast___,spamvideo1_||goodvideo__,|', got);
   }
   // ---- Blocked channels: a blocked channel's own page ----
   {
@@ -1606,10 +1626,11 @@ run(async () => {
   {
     const b64 = (bytes) => Buffer.from(bytes, 'latin1').toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
     // The token of a playlist's next part as YouTube makes it: the place that part begins at, packed three times.
+    const sized = (bytes) => String.fromCharCode(bytes.length) + bytes;
     const token = (next, id) => {
       const place = next < 128 ? String.fromCharCode(next) : String.fromCharCode(128 | (next & 127), next >> 7);
-      const inner = '\x08\x01z\x1ePT:' + b64('\x08' + place + '"\x101234567890ABCDEF').replace(/=/g, '');
-      return encodeURIComponent(b64('\xe2\xa9\x85\xb2\x02\x5c\x12' + String.fromCharCode(id.length + 2) + 'VL' + id + '\x1a\x34' + encodeURIComponent(b64(inner))));
+      const inner = '\x08\x01z' + sized('PT:' + b64('\x08' + place + '"' + sized('1234567890ABCDEF')).replace(/=/g, ''));
+      return encodeURIComponent(b64('\xe2\xa9\x85\xb2\x02' + sized('\x12' + sized('VL' + id) + '\x1a' + sized(encodeURIComponent(b64(inner))))));
     };
     const list = (items, next, id = 'PLlong') => Object.assign({ contents: items, playlistId: id }, next && { continuations: [{ nextContinuationData: { continuation: typeof next === 'number' ? token(next, id) : next } }] });
     // The head of the page: the owner, the number of videos (in some languages behind a word), the views.
@@ -1630,6 +1651,8 @@ run(async () => {
 
     let got = [page(three('a'), 3), part(three('b'), 6), part(three('b'), 6), part(three('c').slice(1))].map(seen).join(' | ');
     t('Numbers in playlists: a playlist\'s first part starts at 1, a later one where its own token says, whenever it comes; the last one where the part before it said', got === '1 2 3 | 4 5 6 | 4 5 6 | 7 8', got);
+    got = [page(three('f'), 3), part(three('g'), 6), part(three('h'), 9), part(three('g'), 6), part(three('i').slice(1))].map(seen).join(' | ');
+    t('...also when an earlier part came once more before it', got === '1 2 3 | 4 5 6 | 7 8 9 | 4 5 6 | 10 11', got);
     const long = Array.from({ length: 1500 }, (_, i) => tile('long' + i));
     got = [page(long, 1500), part(three('d'), 1503), part(three('e'), undefined, 'PLother'), part(three('e'))].map(seen).map((x) => x.split(' ').slice(-3).join(' ')).join(' | ');
     t('...far down a long list too; the last part of another playlist, whose place nothing says, gets none', got === '1498 1499 1500 | 1501 1502 1503 | - - - | 1504 1505 1506', got);

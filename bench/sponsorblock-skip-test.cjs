@@ -462,6 +462,37 @@ run(async () => {
       `${jumps(env)} at ${env.state.time}`);
   }
   {
+    const env = await boot({}, [seg('sponsor', 30, 63)], { land: keyframe });
+    await env.playTo(10);
+    await env.playTo(30.2);
+    await happens(env, 'playing');
+    await env.playTo(60.25);
+    await playOn(env, 66);
+    env.state.land = null;
+    env.sb().undoLastSkip();
+    t(n('a jump made twice, taken back: to where the first one started'), jumps(env) === '63,63.02,30.2', jumps(env));
+  }
+  {
+    // The first one comes out before the segment.
+    const env = await boot({}, [seg('sponsor', 30, 63)], { land: () => 28 });
+    await env.playTo(10);
+    await env.playTo(30.2);
+    env.state.land = null;
+    await playOn(env, 66);
+    env.sb().undoLastSkip();
+    t(n('a jump that came out before the segment and was made again, taken back'), jumps(env) === '63,63.02,30.2', jumps(env));
+  }
+  {
+    // One at the very start, that the TV comes out of where it began.
+    const env = await boot({}, [seg('intro', 0, 1.5)], { land: () => 0 });
+    await env.playTo(0.1);
+    const made = jumps(env);
+    env.state.land = null;
+    await playOn(env, 3);
+    env.sb().undoLastSkip();
+    t(n('a jump that came out right where it started, taken back'), made !== '' && env.state.time < 1, `${jumps(env)} at ${env.state.time}`);
+  }
+  {
     const env = await boot({}, [seg('sponsor', 30, 63)], { land: (to) => to - 0.9 });
     await env.playTo(10);
     await env.playTo(30.2);
@@ -607,6 +638,9 @@ run(async () => {
     await jumpNearEnd('a part inside another, near its end', {}, [seg('outro', 280, 300), seg('sponsor', 285, 298)], 275 + rest);
     await jumpNearEnd('two parts, the first one\'s end in the second', {}, [seg('outro', 280, 299), seg('sponsor', 285, 300)], 275 + rest);
     await jumpNearEnd('two parts, 2 s between them', {}, [seg('sponsor', 270, 293), seg('outro', 295, 300)], 267 + rest);
+    await jumpNearEnd('a part with a Skip button inside one that is skipped', { sbMode_selfpromo: 'manual_skip' }, [seg('outro', 280, 300), seg('selfpromo', 285, 295)], 290 + rest);
+    await jumpNearEnd('a part with a Skip button, listed past the end', { sbMode_outro: 'manual_skip' }, [seg('outro', 290, 310)], 295);
+    await jumpNearEnd('a part of a longer version, wholly past the end', {}, [seg('outro', 305, 320)], 295);
     await jumpNearEnd('a channel never skipped on', { sbWhitelistChannels: ['some channel'] }, auto, 295);
     await jumpNearEnd('from within the 5 s before the part', {}, auto, 337, { at: 277 });
     // A part that will play does not count.
@@ -967,7 +1001,7 @@ run(async () => {
     // The start chain takes in parts of two kinds, or of one.
     const env = await boot({}, [seg('intro', 0, 15), seg(one ? 'intro' : 'sponsor', 15.1, 40)]);
     const el = env.doc.querySelector('.foxtended-notification-container .message');
-    t(n(`${one ? 'two parts of one kind' : 'two kinds'} from 0:00: the edge ${one ? 'in its' : "in the theme's"} colour`), !!el && /^Skipped intro/.test(el.textContent) && !!el.style.borderLeftColor === one,
+    t(n(`${one ? 'two parts of one kind' : 'two kinds'} from 0:00: the edge ${one ? 'in its' : "in the theme's"} colour`), !!el && /^Skipped intro/.test(el.textContent) && el.style.borderLeftColor.replace(/ /g, '') === (one ? 'rgb(0,255,255)' : ''),
       el && `${el.textContent} ${el.style.borderLeftColor}`);
     env.win.close();
   }

@@ -22,8 +22,9 @@ export function notePlayability({ playabilityStatus, videoDetails, streamingData
   };
 }
 
-/** The player's onError. Not for a stream that has yet to start, which is no fault. */
+/** The player's onError. Not for a stream that has yet to start, which is no fault, nor for a tile's preview. */
 export function onPlayerError(event) {
+  if (!openVideoId() && document.body.classList.contains('WEB_PAGE_TYPE_BROWSE')) return;
   const code = event && typeof event === 'object' ? event.data : event;
   // One about another video says nothing of this one.
   const { status, isProtected } = answer && answer.videoId === openVideoId() ? answer : {};

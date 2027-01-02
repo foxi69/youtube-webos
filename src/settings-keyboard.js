@@ -38,6 +38,7 @@ export function keyboardMarkup() {
 
 /** What a text is after a key, named by what stands on it. */
 export function afterKey(text, key) {
-  if (key === 'Delete') return text.slice(0, -1);
+  // An emoji of a keyboard on the TV's USB counts two.
+  if (key === 'Delete') return Array.from(text).slice(0, -1).join('');
   return (text + (key === 'Space' ? ' ' : key.slice(-1))).normalize('NFC');
 }

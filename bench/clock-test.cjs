@@ -363,15 +363,16 @@ run(async () => {
     t(n('Dial: drawn at once, at 8:10, and no digits, date or box'), turned('.foxtended-clock-hour') === 'rotate(245)' && turned('.foxtended-clock-minute') === 'rotate(60)' &&
       env.text() === '' && !all('.foxtended-clock-box').length, `${turned('*')} / ${env.text()}`);
     t(n('...stored'), await waitFor(() => env.stored().clockFace === 'dial', 1000), env.stored().clockFace);
-    await goTo(2026, 2, 7, 11, 59, 58, 500);
+    await goTo(2026, 2, 7, 11, 59, 57, 500);
     t(n('...two minutes and more before noon'), turned('.foxtended-clock-hour') === 'rotate(359.5)' && turned('.foxtended-clock-minute') === 'rotate(354)', turned('*'));
     // Within the minute nothing is written, then the hands alone.
     const seen = [];
-    const watch = new env.win.MutationObserver((list) => { for (const m of list) for (const el of m.addedNodes) seen.push(el.getAttribute('class')); });
+    let writes = 0;
+    const watch = new env.win.MutationObserver((list) => { writes += list.length; for (const m of list) for (const el of m.addedNodes) seen.push(el.getAttribute('class')); });
     watch.observe(env.el(), { childList: true, attributes: true, characterData: true, subtree: true });
-    await sleep(1400);
-    const quiet = seen.length;
-    await sleep(700);
+    await sleep(2000);
+    const quiet = writes;
+    await sleep(1100);
     watch.disconnect();
     t(n('...the minute turns: the two hands are drawn anew, nothing before it'), quiet === 0 && seen.join() === 'foxtended-clock-hour,foxtended-clock-minute' &&
       turned('.foxtended-clock-hour') === 'rotate(0)' && turned('.foxtended-clock-minute') === 'rotate(0)', `${quiet} ${seen} ${turned('*')}`);
@@ -561,6 +562,15 @@ run(async () => {
     for (let i = 0; i < 2; i++) { await sleep(12000); seen.push(env.text()); }
     t(n('paused, the app in the background: the end is not followed'), away === 0 && reads > 20, `${away} ${reads}`);
     t(n('paused: the end turns by the second, as on the player\'s bar'), seen.join() === '15:00 \u00b7 ends 15:09,15:00 \u00b7 ends 15:09,15:00 \u00b7 ends 15:10,15:00 \u00b7 ends 15:10', seen.join());
+    // Turned on while paused.
+    const row = setting(env.win, 'clockEndTime');
+    row.click();
+    await sleep(24000);
+    row.click();
+    const at = [env.text()];
+    for (let i = 0; i < 5; i++) { await sleep(6000); at.push(env.text()); }
+    const ends = at.map((x) => x.split('ends ')[1]);
+    t(n('...also turned on while paused'), at[0].startsWith('15:01') && ends[0] === '15:10' && ends[5] === '15:11' && at[5].startsWith('15:01'), at.join());
     env.win.close();
   }
 
@@ -594,6 +604,7 @@ run(async () => {
     has({ currentTime: 50 });
     await sleep(6000);
     t(n('...a minute on, still at the same time'), quiet === 0 && env.text() === '15:01 \u00b7 ends 15:10', `${quiet} ${env.text()}`);
+    has({ paused: true });
     await tell('pause');
     await sleep(120000);
     t(n('...paused for two minutes: later by them'), env.text() === '15:03 \u00b7 ends 15:12', env.text());

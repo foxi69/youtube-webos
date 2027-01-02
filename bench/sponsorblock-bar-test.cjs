@@ -222,6 +222,18 @@ run(async () => {
     got.push(env.overlay().style.opacity);
     t(n('hidden by an inline opacity of 0 on the bar or on the renderer in it, or by the class on that: the marks too'), got.join() === '0,1,0,1,0', got.join());
   }
+  {
+    // The parts only shown in the bar: nothing follows the video, so the change itself has to be seen.
+    const env = await boot({ sbMode_sponsor: 'seek_bar' }, [seg('sponsor', 30, 60)], { bar: BAR_NOW });
+    const outer = env.doc.querySelector('ytlr-progress-bar');
+    const got = [env.overlay().style.opacity];
+    for (const value of ['0', '']) {
+      outer.style.opacity = value;
+      await wait(100);
+      got.push(env.overlay().style.opacity);
+    }
+    t(n('only shown in the bar, the bar hidden by its opacity: the marks go and come back with it'), got.join() === '1,0,1', got.join());
+  }
 
   // ---- What follows the bar ----
   {

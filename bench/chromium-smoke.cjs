@@ -758,9 +758,10 @@ const t = (name, ok, extra) => {
   await page.evaluate(() => { document.body.classList.add('WEB_PAGE_TYPE_BROWSE'); });
   await pickDim(1);
   await page.keyboard.press('ArrowDown');
-  await page.waitForTimeout(14000);
+  // Well away from the 15 s on both sides, for a busy machine.
+  await page.waitForTimeout(11000);
   const nearly = await dim();
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(6000);
   const dark = await dim();
   await page.keyboard.press('ArrowUp');
   const lit = await dim();

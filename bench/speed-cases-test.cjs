@@ -485,6 +485,19 @@ run(async () => {
     t('and none after it', log.loads.length === 3, log.loads.join());
     win.close();
   }
+  {
+    // The frames Speed 1.5x asked for come after the next key, which waits for one more.
+    const { win, speed, log, frames } = boot({ shortcut_key_1: 'speed_up', shortcut_key_3: 'speed_1_5' });
+    await wait(600);
+    trustedKey(win, 51);
+    trustedKey(win, 49);
+    frames.pump(); frames.pump();
+    await wait(790);
+    const early = log.loads.length;
+    await wait(AFTER_DELAY_MS);
+    t('Speed 1.5x, then Speed up before a frame: one reload, after the wait', early === 0 && log.loads.length === 1 && speed.getSpeed() === 1.75, `${early} ${log.loads.join()} ${speed.getSpeed()}`);
+    win.close();
+  }
   for (const [gap, loads] of [[300, 'abcdefghijk@42,abcdefghijk@42'], [0, 'abcdefghijk@42']]) {
     // Two of them after each other: the last one holds. The player says 0 until the reloaded
     // video is there, so the second goes on from where the first was to.
@@ -650,6 +663,7 @@ run(async () => {
     ['a higher Best quality, Fast forward before it plays', { keys: [49, 'plays', 'raise', 'Fast forward'] }, 'hu'],
     ['Sound only, Fast forward before it plays', { keys: [55, 'Fast forward'] }, 'hu'],
     ["off in YouTube's menu, then Sound only", { keys: ['menu: off', 55] }, 'off'],
+    ["Sound only, played for a second, another language in YouTube's menu, Speed 1.5x", { keys: [55, 'plays', 'menu: de', 49, 'plays'] }, 'de'],
     ["Sound only, off in YouTube's menu before it plays", { keys: [55, 'there', 'menu: off'] }, 'off']
   ]) {
     const { win, p, log, frames, pickSubtitles } = boot({
@@ -662,12 +676,16 @@ run(async () => {
     let track = SUBS[from];
     p.getPlayerState = () => state;
     p.getOption = (module, option) => (option === 'track' ? track : []);
-    p.setOption = (module, option, value) => { if (option === 'track' && track) track = value; };
+    // What the app puts on since the last load.
+    let put = [];
+    const idOf = (value) => Object.keys(SUBS).find((id) => value && SUBS[id] && SUBS[id].vss_id === value.vss_id);
+    p.setOption = (module, option, value) => { if (option === 'track' && track) { track = value; put.push(idOf(value)); } };
     p.loadVideoById = function (...args) {
       load.apply(this, args);
       this.time = 0;
       state = 3;
       track = undefined;
+      put = [];
       win.setTimeout(() => video.dispatchEvent(new win.Event('emptied')), 0);
     };
     // YouTube puts on what it likes, unless the viewer has picked (its menu tells it).
@@ -718,8 +736,8 @@ run(async () => {
     if (!/^(?:menu|CC)/.test(keys[keys.length - 1])) picked = null;
     await plays('en');
     await wait(6000);
-    const now = Object.keys(SUBS).find((id) => track && SUBS[id] && SUBS[id].vss_id === track.vss_id);
-    t(`...the subtitles are ${want}${want === 'en' ? ", YouTube's own" : ' as before'}`, now === want, String(now));
+    t(`...the subtitles are ${want}${want === 'en' ? ", YouTube's own" : ' as before'}`, idOf(track) === want, String(idOf(track)));
+    t('...and the app puts on no others meanwhile', put.every((id) => id === want), put.join());
     win.close();
   }
   // Until YouTube has the answer to a load its player says 0, then the place asked for.
@@ -775,16 +793,20 @@ run(async () => {
     p.getPlayerState = () => 3;
     await wait(600);
     const places = [];
-    for (const key of [49, 56, 56, 56]) {
+    const presses = async (key) => {
       trustedKey(win, key);
       trustedKey(win, key, win.document.body, 'keyup');
       frames.pump(); frames.pump();
       await wait(300);
       if (key === 56) places.push((toasts().filter((text) => /^Skipped/.test(text)).pop() || '').replace(/^Skipped (\S+) · (\d+):(\d+)$/, (all, by, min, s) => by + ' ' + (min * 60 + +s)));
       else p.live = live;
-    }
+    };
+    for (const key of [49, 56, 56, 56]) await presses(key);
     t(`Fast forward three times while the video loads again for a speed, ${name}: ${to === 595 ? 'to 5 s before the end' : 'with no limit'}`,
       log.loads.join() === 'abcdefghijk@' + start && places.join() === said && seeks[seeks.length - 1] === to, `${log.loads.join()} | ${places.join()} | ${seeks.join()}`);
+    await wait(1300);
+    await presses(56);
+    t('...a press after a while goes on from there, also past that place', places[3] === `+5s ${to + 5}` && seeks[seeks.length - 1] === to + 5, `${places.join()} | ${seeks.join()}`);
     win.close();
   }
   {
@@ -974,6 +996,56 @@ run(async () => {
     press(56);
     t('...the next press jumps at once, and counts from zero', seeks.join() === `player ${to},video ${to + 5}` && toasts().filter((text) => /^Skipped/.test(text)).pop() === 'Skipped +5s',
       `${seeks.join()} ${toasts().join(' | ')}`);
+    win.close();
+  }
+  for (const paused of [false, true]) {
+    // Back at 1x, and Sound only while that loads: its load is the one that counts from then on.
+    const { win, p, log, frames } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_7: 'audio_only', shortcut_key_8: 'seek_15_fwd', audioOnlyStream: true });
+    const video = win.document.querySelector('video');
+    let [state, picture] = [1, true];
+    const seeks = [];
+    Object.defineProperties(video, {
+      readyState: { configurable: true, get: () => (picture ? 4 : 0) },
+      currentTime: { configurable: true, get: () => (picture ? p.time : 0), set: (at) => { p.time = at; seeks.push(`video ${at}`); } }
+    });
+    p.seekTo = (at) => { p.time = at; seeks.push(`player ${at}`); };
+    p.getPlayerState = () => state;
+    const opens = (next) => { [state, picture] = [next, false]; p.time = 0; video.dispatchEvent(new win.Event('emptied')); };
+    const load = p.loadVideoById;
+    p.loadVideoById = function (...args) { load.apply(this, args); opens(3); };
+    p.cueVideoById = ({ videoId, startSeconds }) => { log.loads.push(`cue ${videoId}@${startSeconds}`); opens(5); p.time = startSeconds; };
+    const plays = () => { [state, picture] = [1, true]; video.dispatchEvent(new win.Event('playing')); };
+    const press = (key) => {
+      trustedKey(win, key);
+      trustedKey(win, key, win.document.body, 'keyup');
+      frames.pump(); frames.pump();
+    };
+    await wait(600);
+    press(49);
+    await wait(300);
+    p.time = 42;
+    plays();
+    await wait(3000);
+    log.loads.length = 0;
+    press(49);
+    await wait(300);
+    if (paused) {
+      state = 2;
+      press(55);
+      await wait(300);
+      press(56);
+      await wait(1500);
+      t('Speed 1x and Sound only on a paused video, then Fast forward: it starts from there', log.loads.join().replace(/abcdefghijk/g, '') === '@42,cue @42,cue @47', log.loads.join());
+    } else {
+      // Gone to 0:20 on YouTube's seek bar.
+      p.time = 20;
+      press(55);
+      await wait(300);
+      p.time = 20;
+      plays();
+      await wait(3000);
+      t("Speed 1x, back on YouTube's seek bar, Sound only: it plays on from there", log.loads.join().replace(/abcdefghijk/g, '') === '@42,@20' && seeks.length === 0, `${log.loads.join()} ${seeks.join()}`);
+    }
     win.close();
   }
   {

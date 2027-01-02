@@ -130,6 +130,17 @@ run(async () => {
     channels.pick('Block this video\'s channel: DESH');
     const both = await blocked();
     t('...its uploader alone on the list: offered for the name of its other tiles', again === lines && both === first, again + ' ' + both);
+    // Its uploader alone again, and in one open list: that taken out as well, then the video's channel blocked.
+    channels.pick('DESH and Young Fly');
+    const line = (text) => Array.from(win.document.querySelectorAll('.foxtended-ui-container .opt')).find((el) => el.textContent.indexOf(text) === 0);
+    win.foxtended_showOptionsPanel(false);
+    channels.open();
+    line('DESH').click();
+    const none = await blocked();
+    line('Block this video\'s channel: DESH').click();
+    const anew = await blocked();
+    win.foxtended_showOptionsPanel(false);
+    t('...and that one taken out in the same open list: both are blocked', none === '' && anew === first, `${none} / ${anew}`);
     // The page is of the video opened next already, the tray not yet.
     for (const name of ['DESH and Young Fly', 'DESH']) channels.pick(name);
     win.document.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ author: 'Next One' });
@@ -502,9 +513,8 @@ run(async () => {
     });
     const files = ['500', '600'].map((weight) => [`foxtended-barlow ${weight}`, fs.readFileSync(path.join(__dirname, `../src/fonts/barlow-${weight}.woff`)).toString('base64')]);
     t('no letters are handed over at the start', faces.length === 0);
-    key(win, GREEN);
-    key(win, GREEN);
-    key(win, GREEN);
+    // Opened, closed and opened again.
+    for (let i = 0; i < 3; i++) { key(win, GREEN); await wait(600); }
     t('...both weights when the settings open, as they are in src/fonts, and only the first time',
       JSON.stringify(faces.map((face) => [face.name, face.base64])) === JSON.stringify(files) && files.every(([, text]) => text.length > 30000), faces.map((face) => face.name).join());
     t('...without an error', errors.length === 0, errors.join());

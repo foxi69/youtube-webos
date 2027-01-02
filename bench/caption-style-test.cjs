@@ -6,7 +6,8 @@
  *
  * Usage: node bench/caption-style-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, wait, UA, setting } = require('./harness.cjs');
+const { createReporter, bootPage, wait, UA, setting, stepTime } = require('./harness.cjs');
+stepTime();
 
 const KEY = 'yt-player-caption-display-settings';
 const DAY = 24 * 60 * 60 * 1000;

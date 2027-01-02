@@ -1567,6 +1567,17 @@ run(async () => {
     };
     let r = await over(async (tv) => { await tv.cover(); await tv.back(); });
     t(n(`${name}: a page opened over the video and Back, and it is still on`), r.now === atEnd, r.now);
+    // YouTube's player gone from under the page, and the video opened anew.
+    r = await over(async (tv, env) => {
+      await tv.cover();
+      const { getPlayerState, getVideoData } = env.player;
+      env.player.getPlayerState = () => { throw new TypeError('no player'); };
+      env.player.getVideoData = () => null;
+      tv.unload();
+      Object.assign(env.player, { getPlayerState, getVideoData });
+      await tv.back();
+    });
+    t(n('...with the player gone meanwhile it is off'), r.now !== atEnd, r.now);
     // Sound only on a paused video cues it: stopped, unloaded, under its own id.
     r = await over(async (tv) => { await tv.cover(); await tv.back(); tv.stop(); tv.unload(); tv.load(VIDEO_ID); });
     t(n('...and after Sound only there, too'), r.now === atEnd, r.now);
@@ -2297,13 +2308,16 @@ run(async () => {
 
     // Its length is known to YouTube's player alone.
     player.getDuration = () => 600;
-    for (const [name, place, stream, asks, says] of [
+    for (const [name, place, stream, asks, says, length = NaN] of [
       ['12 s before the end: to 5 s before it', 588, false, '593,595', 'Skipped +7s · 9:55'],
+      // webOS 26: the length is there before the rest of the metadata.
+      ['12 s before the end, its length known to the TV as well', 588, false, '593,595', 'Skipped +7s · 9:55', 600],
       ['from the last seconds: past the end', 596, false, '601,611', 'Skipped +15s · 10:11'],
       ['a live stream: no limit', 588, true, '593,603', 'Skipped +15s']
     ]) {
       opens();
       live = stream;
+      env.vs.duration = length;
       answered(place);
       for (let i = 0; i < 3; i++) await env.press(D(1));
       const told = messages();
@@ -2405,6 +2419,13 @@ run(async () => {
     trustedKey(env.win, D(1), env.doc.body, 'keyup');
     said = await jump(39, 550);
     t(n('...kept to 5 s before the end of the video'), said === 'Skipped +45s · 9:55' && env.vs.jumps.slice(-1)[0] === 595, `${said} ${env.vs.jumps.join()}`);
+    await jump(D(1), 588);
+    env.vs.time = 594;
+    trustedKey(env.win, D(1), env.doc.body);
+    trustedKey(env.win, D(1), env.doc.body, 'keyup');
+    env.vs.time = 595.2; // played on before the jump is made
+    await wait(210);
+    t(n('...a jump that comes late does not lead back'), env.vs.jumps.slice(-2).join() === '593,595.2', env.vs.jumps.slice(-3).join());
     said = await jump(D(2), 3);
     t(n('...and to its start'), said === 'Skipped -5s · 0:00', said);
     env.vs.duration = 7200.4;

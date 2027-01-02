@@ -161,6 +161,10 @@ run(async () => {
     t(n('a held OK types once'), once === 're' && box().value === 're', once + ' ' + box().value);
     press(KEY.OK, 4);
     t(n('Delete with nothing left does nothing'), box().value === '' && env.lit() === 'Delete' && env.isUp(), box().value);
+    box().value = 'a😀';
+    press(KEY.OK);
+    t(n('Delete takes an emoji a keyboard typed whole'), box().value === 'a', JSON.stringify(box().value));
+    press(KEY.OK);
     press(KEY.R);
     press(KEY.OK);
     t(n('Done with nothing typed only closes it'), !env.isUp() && await env.stored() === '[]' && env.doc.activeElement === box(), await env.stored());

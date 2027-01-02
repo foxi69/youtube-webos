@@ -9,7 +9,7 @@ import { initPlaybackSpeed, stepSpeed, resetSpeed, toggleSpeed, toggleFixedSpeed
 import { toggleChannelWhitelist, titleTrayChannel, jointName } from './sponsorblock-extras.js';
 import { formatTime } from './sponsorblock-labels.js';
 import { toggleAudioOnly } from './audio-only.js';
-import { sendKey, isPointerOk, REMOTE_KEYS, COLOR_CODE_MAP, isWatchPage, isShortsPage, isSearchPage, SELECTORS, getVideo, SYNTHETIC_KEY_FLAG, isSyntheticKeyEcho, isAutoplayOn, isGuestMode, isLiveStream, openVideoId, rendererChapterStarts, rendererChapters } from './utils.js';
+import { sendKey, isPointerOk, isWindowOpen, REMOTE_KEYS, COLOR_CODE_MAP, isWatchPage, isShortsPage, isSearchPage, SELECTORS, getVideo, SYNTHETIC_KEY_FLAG, isSyntheticKeyEcho, isAutoplayOn, isGuestMode, isLiveStream, openVideoId, rendererChapterStarts, rendererChapters } from './utils.js';
 import { initTrackingBlock, destroyTrackingBlock, isChatHidden, listSettings, toggleHidden } from './adblock.js';
 import { showsHidden } from './feed-filters.js';
 import { dropKeptPages } from './page-store.js';
@@ -984,8 +984,8 @@ async function showChapterList() {
   // Its Back is the mod's own: the list lets it through to the player.
   if (wasForcedNow) closeForcedControls();
   if (!items.length) { showNotification('No chapters found'); return; }
-  // The settings panel opened during the lookup: it keeps the keys.
-  if (optionsPanelVisible) return;
+  // The settings panel or the queue opened during the lookup: it keeps the keys.
+  if (optionsPanelVisible || listPopup) return;
   openChapterList(video, items);
 }
 
@@ -1087,10 +1087,11 @@ function lastPlace(video, from, length = seekLength) {
   return from + 1 > place ? Infinity : place;
 }
 
-/** Where the presses lead: not past the last place either as the video plays on. */
+/** Where the presses lead: not past the last place either as the video plays on, nor back from behind it. */
 function seekTarget(video) {
-  const to = seekBase(video) + pendingSeekOffset;
-  return pendingSeekOffset > 0 ? Math.min(seekEnd, to) : to;
+  const base = seekBase(video);
+  const to = base + pendingSeekOffset;
+  return pendingSeekOffset > 0 ? Math.max(base, Math.min(seekEnd, to)) : to;
 }
 
 // Since when a key is held, and when its last repeat came.
@@ -1142,7 +1143,8 @@ function loadingLength(video) {
 
 /** Where the presses lead on one that loads and would start at `start`. */
 function loadingTarget(video, start) {
-  if (!seekLength) {
+  // The TV can know the length of one that loads as well: what is missing is the last place.
+  if (seekEnd === Infinity) {
     seekLength = loadingLength(video);
     seekEnd = lastPlace(video, start);
   }
@@ -1152,7 +1154,7 @@ function loadingTarget(video, start) {
 }
 
 /** Moves the place a video that loads again for another speed goes on from; null when none does. */
-const moveLoading = (video, seconds) => moveReload(seconds, (from) => lastPlace(video, from, loadingLength(video)));
+const moveLoading = (video, seconds, newRun) => moveReload(seconds, (from) => lastPlace(video, from, loadingLength(video)), newRun);
 
 /** Has it start at `place` instead. A cued one (Sound only, while paused) waits for Play, which a seek would be. */
 function startFrom(place) {
@@ -1254,7 +1256,7 @@ function performBurstSeek(seconds, video, held) {
   // Only added up here. A video that loads again for another speed has no time
   // to add to: it goes on from there once it plays.
   const before = moveLoading(video, 0) ?? pendingSeekOffset;
-  const reloadTo = moveLoading(video, seconds);
+  const reloadTo = moveLoading(video, seconds, isFirst);
   if (reloadTo === null) {
     pendingSeekOffset += seconds;
     const start = startingPlace(video);
@@ -1643,7 +1645,8 @@ function playNextOnceClosed(videoId) {
     const pressed = opened && !open && lastPressAt() !== closedBy;
     if (!pressed && gone < (opened ? CLOSED_LOOKS : UNOPENED_LOOKS)) return;
     clearInterval(closeWatch);
-    if (opened && !pressed && !document.hidden && openVideoId() === videoId) nextVideoLogic(getVideo(), true);
+    // A window opened right after the panel, between two looks, is such a key too.
+    if (opened && !pressed && !isWindowOpen() && !document.hidden && openVideoId() === videoId) nextVideoLogic(getVideo(), true);
   }, CLOSE_LOOK_MS);
 }
 

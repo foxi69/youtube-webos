@@ -955,7 +955,7 @@ runTest(async () => {
     env.engine.onAudioData(opus(33500, 480));
     const count = (n) => Array.from({ length: n }, (_, i) => n + i).join();
     t('interleaved: frames of 648, 960 and 480 samples are each taken apart whole',
-      env.engine.pcm.map((p) => p.n).join() === '648,960,480' && env.engine.pcm.every((p) => p.ch.length === 2 && p.ch[0].join() === count(p.n) && p.ch[1].every((v, i) => v === -p.ch[0][i])),
+      env.engine.pcm.map((p) => p.n).join() === '648,960,480' && env.engine.pcm.every((p) => p.ch.length === 2 && p.ch[0].join() === count(p.n) && p.ch[1].length === p.n && p.ch[1].every((v, i) => v === -p.ch[0][i])),
       env.engine.pcm.map((p) => `${p.n}: ${p.ch.map((c) => `${c.length} from ${c[0]}`).join()}`).join(' | '));
     env.engine.destroy();
   }
@@ -1071,6 +1071,8 @@ runTest(async () => {
     pending[2].reject(new Error('check failed'));
     await tick();
     t('configure: the configuration in use failing its check is reported', errors.length === 1, String(errors.length));
+    env.engine.configure({ ...CFG, sampleRate: 44100 });
+    t('configure: the replaced one that failed is checked anew when it comes back', pending.length === 4 && pending[3].cfg.sampleRate === 44100, String(pending.length));
     Decoder.isConfigSupported = supported;
   }
   {

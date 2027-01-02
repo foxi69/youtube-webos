@@ -11,7 +11,7 @@
  * Legacy runs as webOS 3, where the emoji fix is on; modern as webOS 23, where
  * it must change nothing.
  */
-const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = require('./harness.cjs');
+const { createReporter, flavorFromArgs, readBundle, bootPage, wait, stepTime, setting } = require('./harness.cjs');
 
 // `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
@@ -22,6 +22,7 @@ const OPEN = '​', CLOSE = '‌';
 const SMILE = '😀';
 
 const { t, run } = createReporter();
+stepTime();
 
 const tile = (id, extra = {}) => ({
   tileRenderer: Object.assign({
@@ -391,6 +392,9 @@ run(async () => {
     const button = stream();
     delete button.contents.singleColumnWatchNextResults.conversationBar;
     t(n('...and one without the chat its button'), seen(on.P(button)) === ON, seen(on.P(button)));
+    const none = stream();
+    none.contents.singleColumnWatchNextResults = null;
+    t(n('...and one whose page is null its button too'), JSON.stringify(on.P(none).transportControls) === JSON.stringify(stream(['LIKE_BUTTON', 'ADD_TO_PLAYLIST']).transportControls));
     t(n('live chat: no page errors'), on.errors.length === 0 && alone.errors.length === 0, on.errors.concat(alone.errors).join(' | '));
     t(n('live chat: its row reads Hidden'), setting(on.win, 'hideLiveChat').value === 'Hidden', setting(on.win, 'hideLiveChat').value);
     setting(on.win, 'hideLiveChat').set(false);

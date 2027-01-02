@@ -7,7 +7,8 @@
  *
  * `modern`: Chrome 87 instead of Chrome 38; the user agent is webOS 23 on both.
  */
-const { createReporter, bootPage, trustedKey, wait, UA, setting, settingRows } = require('./harness.cjs');
+const { createReporter, bootPage, stepTime, trustedKey, wait, UA, setting, settingRows } = require('./harness.cjs');
+stepTime();
 
 const PREMIUM_URL = 'https://www.gstatic.com/youtube/img/branding/livingroom/premium/wordmark_truncated/fullcolor_white_57_2x_v2.png';
 const DEFAULT_URL = 'https://www.gstatic.com/youtube/img/branding/livingroom/youtube/wordmark/fullcolor_white_57_2x_v2.png';

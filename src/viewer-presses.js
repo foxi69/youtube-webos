@@ -39,7 +39,10 @@ window.addEventListener('input', noteUse, true);
 document.addEventListener('visibilitychange', noteUse, true);
 
 /** One that ui.js knows of alone: a notch of the wheel that moves the video. */
-export const countPress = () => { count++; };
+export const countPress = () => {
+  count++;
+  at = Date.now();
+};
 export const viewerPresses = () => count;
 export const lastPressAt = () => at;
 /** Milliseconds since the remote was last used, or since the start. */

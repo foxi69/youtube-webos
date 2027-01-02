@@ -1305,7 +1305,8 @@ function placeOfPart(list, page) {
   const token = list.continuations?.[0]?.nextContinuationData?.continuation;
   const last = starts[starts.length - 1];
   const end = token ? placeInToken(token) : count;
-  if (token) starts.push(end);
+  // Once: a part that comes again does not move the last place.
+  if (token && starts.indexOf(end) === -1) starts.push(end);
   if (!(end >= 0)) return page || !token ? last : NaN;
   const begins = end - list.contents.length;
   return starts.indexOf(begins) === -1 ? NaN : begins;
@@ -1666,6 +1667,10 @@ function isShortsPageTile(item) {
  */
 function shouldDropItem(item, config) {
   if (!item || typeof item !== 'object') return false;
+  if (item.clusterShelfRenderer) {
+    const lists = clusterLists(item.clusterShelfRenderer);
+    return lists.some((list) => list.length) && lists.every((list) => list.every((one) => shouldDropItem(one, config)));
+  }
   if (config.enableAdBlock && (hasAdRenderer(item) || isReelAd(item))) return true;
   if (config.removeGlobalShorts && (isShortsItem(item) || isShortsPageTile(item))) return true;
   if (config.removeMixes && isMixItem(item)) return true;
@@ -1766,17 +1771,21 @@ function dropsByFeedFilters(item, config) {
 function decorateItem(item, config) {
   if (!item || typeof item !== 'object') return;
   if (config.playlistNumbers && inPlaylistHere) addNumber(item);
-  if (item.clusterShelfRenderer) decorateClusterShelf(item.clusterShelfRenderer, config);
-  else if (config.extendLongPress) extendLongPressMenu(item, inPlaylistHere, rowNameHere);
+  if (item.clusterShelfRenderer) {
+    for (const list of clusterLists(item.clusterShelfRenderer)) {
+      for (const one of list) decorateItem(one, config);
+    }
+  } else if (config.extendLongPress) extendLongPressMenu(item, inPlaylistHere, rowNameHere);
 }
 
 /**
  * A search result's row of a channel's videos (a cluster shelf) holds its
  * videos twice, by cluster and as plain contents: each copy gets the rewrites.
- * The feed filters drop nothing from it, as an emptied cluster is not known to
- * go away cleanly.
+ * The filters take the row whole, where nothing of it would stay
+ * (shouldDropItem), or nothing: an emptied cluster is not known to go away
+ * cleanly.
  */
-function decorateClusterShelf(shelf, config) {
+function clusterLists(shelf) {
   const lists = [];
   if (Array.isArray(shelf.clusters)) {
     for (let i = 0; i < shelf.clusters.length; i++) lists.push(shelf.clusters[i]?.clusterRenderer?.items);
@@ -1784,10 +1793,7 @@ function decorateClusterShelf(shelf, config) {
   if (Array.isArray(shelf.contents)) {
     for (let i = 0; i < shelf.contents.length; i++) lists.push(shelf.contents[i]?.contents);
   }
-  for (let i = 0; i < lists.length; i++) {
-    if (!Array.isArray(lists[i])) continue;
-    for (let j = 0; j < lists[i].length; j++) decorateItem(lists[i][j], config);
-  }
+  return lists.filter(Array.isArray);
 }
 
 /** The watch endpoint a tile or a lockup opens, or null. */
@@ -2040,7 +2046,7 @@ const CHAT_HIDDEN_MAX = 50;
  */
 function removeLiveChat(data) {
   const page = data.contents.singleColumnWatchNextResults;
-  if (page.conversationBar?.liveChatRenderer) {
+  if (page?.conversationBar?.liveChatRenderer) {
     delete page.conversationBar;
     const videoId = data.currentVideoEndpoint?.watchEndpoint?.videoId;
     chatHiddenOn.delete(videoId);

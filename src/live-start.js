@@ -10,8 +10,9 @@ import { openVideoId } from './utils.js';
 const BEFORE_MS = 2 * 60 * 1000;
 const AFTER_MS = 10 * 60 * 1000;
 
-// The video that waits for its start and the time planned for it, or null.
-let waiting = null;
+// The time planned for each video that waits for its start, by its id. Not only the last
+// one: an answer for the video open before can come late.
+const planned = new Map();
 
 /**
  * Read from each answer with a playability status: the player's, and those to
@@ -24,17 +25,17 @@ export function noteLiveStart(data) {
   // A heartbeat's answer has no videoDetails.
   const id = (data.videoDetails || live)?.videoId || openVideoId();
   if (status !== 'LIVE_STREAM_OFFLINE') {
-    if (waiting && waiting.id === id) waiting = null;
+    planned.delete(id);
     return;
   }
   // In seconds. An answer without it changes nothing, nor does it in YouTube's app.
   const at = Number(live?.offlineSlate?.liveStreamOfflineSlateRenderer?.scheduledStartTime) * 1000;
-  if (at) waiting = { id, at };
+  // With no id, any page without a video would do.
+  if (at && id) planned.set(id, at);
 }
 
 /** Whether the video open on the watch page is to start about now. */
 export function isLiveStartNear() {
-  if (!waiting || waiting.id !== openVideoId()) return false;
-  const late = Date.now() - waiting.at;
+  const late = Date.now() - planned.get(openVideoId());
   return late >= -BEFORE_MS && late <= AFTER_MS;
 }

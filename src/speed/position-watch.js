@@ -51,7 +51,7 @@ const MAX_RATE = 2;
  * @param {string} [targetId] the video the speed changed on (else the one the player names now)
  * @param {() => void} [onEnd] runs when the check ends by itself (25 s, another
  *   video, a player that throws), not when the caller stops it
- * @returns {(() => void) & {running: () => boolean, moveBy: (seconds: number) => number|null, placeFor: (now: number) => number}}
+ * @returns {(() => void) & {running: () => boolean, moveBy: (seconds: number, lastPlace?: (from: number) => number, newRun?: boolean) => number|null, placeFor: (now: number) => number}}
  *   stops the check; running() is false once it ended; moveBy() moves the position the reload continues from while
  *   the video still loads and returns the new one, null when there is none to move; placeFor() says where another
  *   load goes on from, with the player at `now`
@@ -137,8 +137,8 @@ export function watchPosition(win, player, at, onPlaying, quality, targetId, onE
   let running = true;
   const stop = () => { running = false; win.clearInterval(timer); };
   stop.running = () => running;
-  // lastPlace(from): the last place for jumps forward from there.
-  stop.moveBy = (seconds, lastPlace = () => Infinity) => {
+  // lastPlace(from): the last place for jumps forward from there. `newRun`: the first of a run of presses.
+  stop.moveBy = (seconds, lastPlace = () => Infinity, newRun = false) => {
     // Loaded again from 0 before YouTube had its answer, it goes on where the
     // viewer left it: a place nobody knows yet.
     if (!running || played || at === null || (!at && !moved)) return null;
@@ -148,8 +148,8 @@ export function watchPosition(win, player, at, onPlaying, quality, targetId, onE
     } catch { /* busy: still this one */ }
     // Only asked where that is.
     if (!seconds) return at;
-    if (!moved) {
-      const from = at;
+    if (!moved || newRun || seconds < 0) {
+      const from = Math.max(0, at + Math.min(0, seconds));
       within = (place) => Math.min(place, lastPlace(from));
     }
     at = within(Math.max(0, at + seconds));

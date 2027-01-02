@@ -399,6 +399,19 @@ run(async () => {
     t(n('...back on the screen it goes on from its new place'), env.kept() === `[{"id":"${A}","at":350}]`, env.kept());
   }
 
+  // Refused once by the storage, in the background: asked again as the app closes, with the video still at its place.
+  {
+    let full = true;
+    const env = await boot({ storage: account('1'), refuse: (call, key) => full && call === 'setItem' && key === STORE });
+    await env.watch(A);
+    await env.playTo(301);
+    await env.hide(true);
+    const before = env.kept();
+    full = false;
+    env.win.dispatchEvent(new env.win.Event('pagehide'));
+    t(n('a place the storage refused is stored at the next chance'), before === undefined && env.kept() === `[{"id":"${A}","at":301}]`, `${before} ${env.kept()}`);
+  }
+
   // Seen to its end.
   {
     const env = await boot({ storage: account('1') });

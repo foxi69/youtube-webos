@@ -49,9 +49,10 @@ class Watch {
     configAddChangeListener('clockHiddenInMenus', this.updateVisibility);
     window.addEventListener('foxtended-page-update', this.updateVisibility);
     this.refreshText = this.refreshText.bind(this);
+    this.startClock = this.startClock.bind(this);
     configAddChangeListener('showWatchTime', this.refreshText);
     configAddChangeListener('clockFace', this.refreshText);
-    configAddChangeListener('clockEndTime', this.refreshText);
+    configAddChangeListener('clockEndTime', this.startClock);
     this.setBackground = this.setBackground.bind(this);
     configAddChangeListener('clockBackground', this.setBackground);
     this.setBackground();
@@ -243,7 +244,7 @@ class Watch {
     window.removeEventListener('foxtended-page-update', this.updateVisibility);
     configRemoveChangeListener('showWatchTime', this.refreshText);
     configRemoveChangeListener('clockFace', this.refreshText);
-    configRemoveChangeListener('clockEndTime', this.refreshText);
+    configRemoveChangeListener('clockEndTime', this.startClock);
     configRemoveChangeListener('clockBackground', this.setBackground);
     window.removeEventListener('hashchange', this.placeByPage);
     configRemoveChangeListener('clockCorner', this.placeByPage);

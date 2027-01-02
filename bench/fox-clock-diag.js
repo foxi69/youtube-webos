@@ -101,6 +101,8 @@
   function measureQuality(gap, late, s) {
     if (late) {
       unreliableMs += gap;
+      lateTotal++;
+      if (gap > lateMax) lateMax = gap;
     } else if (!s || s.cs !== 'running' || st.cs !== 'running') {
       notRunningMs += gap;
     } else {
@@ -275,10 +277,6 @@
     broken = false;
     measureQuality(gap, late, s);
     st.at = s.at; // counted: quality() must not add it again in an event row
-    if (late) {
-      lateTotal++;
-      if (gap > lateMax) lateMax = gap;
-    }
 
     if (s.cs !== st.cs) {
       endStall('state ' + st.cs + '->' + s.cs);
