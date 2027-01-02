@@ -1,25 +1,21 @@
 /**
- * Playback speed (src/playback-speed.js) against the built bundle, case by
- * case: the speed's steps (cycle, step, reset, and the remote keys mapped to
- * Playback Speed +, - and Reset) and the one reload a burst of them makes, the
- * notices (switched off, a live stream, an error), the switch turned off
- * mid-video, the stretched audio following the TV's volume, the speed button
- * and menu YouTube is made to show, its own rate changes (a player API
- * object, the player element) taken as the viewer's speed, the audio offer
- * off 1x, and the 1080p cap on the next video.
+ * Playback speed (src/playback-speed.js) in the built bundle, case by case: the
+ * speed's steps and the one reload a burst of them makes, the notices, the
+ * switch turned off mid-video, the stretched audio following the TV's volume,
+ * the speed button and menu YouTube is made to show, YouTube's own rate changes
+ * taken as the viewer's speed, the audio offer off 1x, and the 1080p cap on the
+ * next video.
  *
- * The reload's subtitles and quality are speed-reload-state-test's; the
- * previews' speed speed-preview-test's; a TV without WebCodecs
- * speed-legacy-install-test's. Web Audio, WebCodecs and MSE are faked, and
- * YouTube's player is a stand-in that records its calls.
+ * Web Audio, WebCodecs and MSE are faked, and YouTube's player is a stand-in
+ * that records its calls. The reload's subtitles and quality are in
+ * speed-reload-state-test, the previews' speed in speed-preview-test, a TV
+ * without WebCodecs in speed-legacy-install-test.
  *
  * Usage: node bench/speed-cases-test.cjs <bundle> [legacy|modern]
  */
 const { createReporter, readBundle, bootPage, failingXHR, trustedKey, wait, stepTime, flavorFromArgs, UA, setting } = require('./harness.cjs');
 
-// With `modern`, bootPage runs the bundle in a
-// Chrome 87 environment with a webOS 23 user agent, instead of a Chrome 38
-// one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const bundle = readBundle();
 const { modern } = flavorFromArgs();
 
@@ -30,8 +26,8 @@ const NOTICE_MS = 250;
 
 const { t, run } = createReporter();
 stepTime();
-// One remote press: keydown then keyup of each code (a colour button sends two
-// at once). Says whether the page kept the key from YouTube.
+// One remote press, keydown then keyup of each code (a colour button sends
+// two); returns whether the page kept the key from YouTube.
 const press = async (win, ...codes) => {
   let held = false;
   for (const type of ['keydown', 'keyup']) {
@@ -96,7 +92,7 @@ function boot(cfg = {}, { live = false, page = 'WEB_PAGE_TYPE_WATCH', userAgent 
     getPlaybackRate() { return this.rate; }
   });
   // YouTube's commands: the CC button sends its own alone; a line of the subtitle list is a list of
-  // them, which YouTube resolves inside, not through the instance (so on its TV page).
+  // them, which YouTube resolves inside, not through the instance.
   const resolve = (command) => {
     if (command.commandExecutorCommand) command.commandExecutorCommand.commands.forEach(resolve);
     else if (command.selectSubtitlesTrackCommand) p.setOption('captions', 'track', command.selectSubtitlesTrackCommand.subtitlesTrackMetadata || {});
@@ -220,9 +216,8 @@ run(async () => {
     win.close();
   }
   {
-    // The next video starts within the wait, at 1x (the speed after the
-    // error), and then the speed is picked again: the reload is still done, on
-    // that video, or it would go on at 1x with 1.5x shown.
+    // The next video starts at 1x within the wait, and then the speed is picked
+    // again: the reload is still done, on that video.
     const { win, p, speed, log } = boot();
     speed.setSpeed(1.5, { immediate: true });
     speed.onError(new Error('decoder failed'));
@@ -248,8 +243,7 @@ run(async () => {
 
   // ---- The next video opened within the wait ----
   {
-    // Next (or autoplay) after a speed key: the video opens at the speed set by then. Loaded
-    // again it only started over, or from the place in the one left while its own time was 0.
+    // Next (or autoplay) after a speed key: the video opens at that speed, not loaded again.
     const { win, p, speed, log } = boot();
     const next = () => { p.videoId = 'nextvideo01'; p.time = 0; };
     speed.step(1);
@@ -324,8 +318,8 @@ run(async () => {
     ['1x, up, made at 1.25x, down', 1, [1, -1], true, 'abcdefghijk@42'],
     ['control, 1.25x, up, down, nothing made between', 1.25, [1, -1], false, '']
   ]) {
-    // The video was only just loading (a reload, or a new one) at the first key: its sound is made at the
-    // speed of that key. Back at the speed the keys began at, that is the wrong one.
+    // The video was still loading at the first key, so its sound is made at that key's speed: back at the
+    // speed the keys began at, that is the wrong one.
     const { win, speed, log } = boot();
     const element = win.document.querySelector('video');
     const make = () => speed.createAudioSink({ speed: speed.getSpeed(), element });
@@ -492,8 +486,8 @@ run(async () => {
     win.close();
   }
   for (const [gap, loads] of [[300, 'abcdefghijk@42,abcdefghijk@42'], [0, 'abcdefghijk@42']]) {
-    // Two of them after each other: the last one holds. The player buffers and says 0 until the
-    // reloaded video is there: the second goes on from where the first was to.
+    // Two of them after each other: the last one holds. The player says 0 until the reloaded
+    // video is there, so the second goes on from where the first was to.
     const { win, p, speed, log, frames } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_2: 'speed_2' });
     const load = p.loadVideoById;
     p.loadVideoById = function (...args) { load.apply(this, args); this.time = 0; };
@@ -542,7 +536,7 @@ run(async () => {
     // Back at 1x the sound alone comes in a load again.
     [[55, 49, 49, 56, 55], '@42,@42,@42,@47'], [[55, 49, 49, 56, 'right after the answer', 55], '@42,@42,@42,@47'],
     [[55, 'the next video is opened', 49], '@42,lmnopqrstuv@0'], [[49, 'it plays', 56, 'the viewer goes back to its start', 50], '@42,@0']]) {
-    // YouTube's player says 0 until it has the answer to a load, whoever asked for it. Taken at its word, the next load started the video over.
+    // YouTube's player says 0 until it has the answer to a load: the next load must not start the video over.
     const env = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_2: 'speed_2', shortcut_key_7: 'audio_only', shortcut_key_8: 'seek_15_fwd', audioOnlyStream: true });
     const { win, p, log, frames } = env;
     const load = p.loadVideoById;
@@ -566,7 +560,7 @@ run(async () => {
   for (const [name, opens, loads, again] of [
     ['the answer 0.3 s after the key', 300, '@0,@60.8', false], ['a slow one', 2000, '@0,@0', false], ['a slow one, and another speed', 2000, '@0,@0,@60', true]
   ]) {
-    // A video opened where the viewer left it: until the answer is there the player says 0 for it as well. Loaded again from there at once, it started over.
+    // A video opened where the viewer left it: the player says 0 for it as well until the answer is there.
     const { win, p, log, frames } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_2: 'speed_2' });
     let state = 3;
     p.getPlayerState = () => state;
@@ -742,6 +736,32 @@ run(async () => {
     await wait(500);
     t(`...and once more: it goes there ${answered ? 'at once' : 'once it plays'}`, log.loads.length === 2 && told === (answered ? `${seek},${then}` : '') && seeks.join() === (answered ? told : String(then)),
       `${log.loads.join()} ${told} | ${seeks.join()}`);
+    win.close();
+  }
+  for (const [name, start, live, said, to] of [
+    ['12 s before the end', 588, false, '+5s 593,+7s 595,+7s 595', 595],
+    ['from the last seconds', 596, false, '+5s 601,+10s 606,+15s 611', 611],
+    ['a live stream', 588, true, '+5s 593,+10s 598,+15s 603', 603]
+  ]) {
+    // The <video> has no length while it loads: YouTube's player has.
+    const { win, p, log, frames, toasts } = boot({ shortcut_key_1: 'speed_1_5', shortcut_key_8: 'seek_15_fwd' });
+    p.time = start;
+    const seeks = [];
+    p.seekTo = (to) => { seeks.push(to); p.time = to; };
+    p.getDuration = () => 600;
+    p.getPlayerState = () => 3;
+    await wait(600);
+    const places = [];
+    for (const key of [49, 56, 56, 56]) {
+      trustedKey(win, key);
+      trustedKey(win, key, win.document.body, 'keyup');
+      frames.pump(); frames.pump();
+      await wait(300);
+      if (key === 56) places.push((toasts().filter((text) => /^Skipped/.test(text)).pop() || '').replace(/^Skipped (\S+) · (\d+):(\d+)$/, (all, by, min, s) => by + ' ' + (min * 60 + +s)));
+      else p.live = live;
+    }
+    t(`Fast forward three times while the video loads again for a speed, ${name}: ${to === 595 ? 'to 5 s before the end' : 'with no limit'}`,
+      log.loads.join() === 'abcdefghijk@' + start && places.join() === said && seeks[seeks.length - 1] === to, `${log.loads.join()} | ${places.join()} | ${seeks.join()}`);
     win.close();
   }
   {
@@ -1083,6 +1103,94 @@ run(async () => {
       `${speed.getSpeed()} ${log.rates.join()}`);
     win.close();
   }
+  {
+    // A bound player is not looked for again. One YouTube builds anew is bound as it plays,
+    // or at a key, before the OK that picks in the speed menu gets there.
+    const { win, p, speed, log } = boot();
+    const doc = win.document;
+    const byId = doc.getElementById;
+    let looks = 0;
+    doc.getElementById = function (id) { if (id === p.id) looks++; return byId.call(this, id); };
+    // The element can be there before what it is told by.
+    const { setPlaybackRate } = p;
+    delete p.setPlaybackRate;
+    await wait(3000);
+    p.setPlaybackRate = setPlaybackRate;
+    await wait(1100);
+    t('the player is looked for until its rate can be bound', looks >= 4 && p.__foxtendedSpeedBound === true, String(looks));
+    looks = 0;
+    await wait(10000);
+    t('once bound, nothing looks for it at rest', looks === 0, `${looks} times in 10 s`);
+    trustedKey(win, 38);
+    t('a key looks for it (control)', looks > 0, String(looks));
+
+    let last = p;
+    const rebuild = () => {
+      const next = doc.createElement('div');
+      next.id = p.id;
+      next.innerHTML = '<video></video>';
+      ['getVideoData', 'getCurrentTime', 'getPlayerState', 'loadVideoById', 'getPlaybackRate', 'getPlaybackQuality',
+        'getAvailableQualityLevels', 'setPlaybackQualityRange'].forEach((k) => { next[k] = p[k]; });
+      Object.assign(next, { videoId: p.videoId, time: 42, rate: 1 });
+      next.setPlaybackRate = function (r) { log.rates.push(r); };
+      last.replaceWith(next);
+      return (last = next);
+    };
+    const second = rebuild();
+    await wait(3000);
+    t('a player built again is not bound while nothing goes on', !second.__foxtendedSpeedBound);
+    second.querySelector('video').dispatchEvent(new win.Event('playing'));
+    t('it is as it plays', second.__foxtendedSpeedBound === true);
+    const third = rebuild();
+    // The menu's own listener, on the way of the same key.
+    doc.addEventListener('keydown', () => third.setPlaybackRate(1.5), { once: true });
+    trustedKey(win, 13);
+    t('one not played yet is at the key: the speed picked with it counts', third.__foxtendedSpeedBound === true &&
+      speed.getSpeed() === 1.5, String(speed.getSpeed()));
+    const fourth = rebuild();
+    const click = new win.Event('mousedown', { bubbles: true });
+    fourth.dispatchEvent(click);
+    t('or at a click of the pointer', fourth.__foxtendedSpeedBound === true);
+
+    // Built again between a speed key and its reload: the reload puts the new player's menu in
+    // line too, and the check on the player that is gone ends as usual.
+    await wait(5500);
+    speed.setSpeed(2, { immediate: true });
+    await wait(1000);
+    trustedKey(win, 38);
+    speed.step(-1);
+    rebuild().setPlaybackRate = (r) => { log.rates.push('new ' + r); };
+    log.rates.length = 0;
+    await wait(AFTER_DELAY_MS + 2500);
+    t('one built between a speed key and its reload: its menu is put in line, the gone one\'s is not',
+      log.rates.join() === 'new 1.75', log.rates.join());
+    win.close();
+  }
+  {
+    // A player whose setPlaybackRate cannot be replaced: the plays and keys it is looked for at still count.
+    const { win, p, speed, log, errors } = boot({ rememberPlaybackSpeed: true, savedPlaybackSpeed: 1.5 });
+    Object.defineProperty(p, 'setPlaybackRate', { value: p.setPlaybackRate, writable: false });
+    const video = win.document.querySelector('video');
+    Object.defineProperties(video, { paused: { get: () => false }, readyState: { get: () => 4 } });
+    video.dispatchEvent(new win.Event('playing'));
+    t('a player that cannot be bound: playing at 1x, it is loaded again at the speed all the same', !p.__foxtendedSpeedBound &&
+      log.loads.join() === 'abcdefghijk@42', `${speed.getSpeed()} ${log.loads.join()}`);
+    // The cap that reload asked for, picked in the menu a moment later: only the key tells it from ours.
+    const record = () => win.localStorage.setItem('yt-player-quality', JSON.stringify({
+      data: JSON.stringify({ quality: 1080, previousQuality: 0 }), creation: win.Date.now(), expiration: win.Date.now() + 1e9
+    }));
+    await wait(1500);
+    record();
+    const before = speed.viewerPick();
+    await wait(1500);
+    trustedKey(win, 13);
+    await wait(100);
+    record();
+    t('and a key pressed there is known: the quality picked with it is the viewer\'s', before === null && speed.viewerPick() === 'hd1080',
+      `${before} ${speed.viewerPick()}`);
+    t('no error on the page', errors.length === 0, errors[0]);
+    win.close();
+  }
 
   // ---- The audio offer off 1x, the cap on the next video ----
   {
@@ -1125,7 +1233,7 @@ run(async () => {
     win.close();
   }
 
-  // webOS 6 (an LG C1's user agent) off 1x, in either build: AV1 left out, VP9 kept.
+  // webOS 6 above 1x, in either build: AV1 left out, VP9 kept.
   {
     const { win, speed, parse } = boot({}, { userAgent: UA.webos23.replace('webOS.TV-2023', 'webOS.TV-2021') });
     const mimes = (r) => r.streamingData.adaptiveFormats.map((f) => f.mimeType).join(' | ');

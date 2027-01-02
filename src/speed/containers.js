@@ -40,8 +40,8 @@ export function parseBoxes(u8, start, end) {
       }
       const hi = view.getUint32(i + 8);
       const lo = view.getUint32(i + 12);
-      // Beyond any number, and any buffer: bytes from the middle of a
-      // fragment (webOS 5 appends such pieces, #97), so a cut box below.
+      // A size beyond any real one is bytes from the middle of a fragment, as
+      // webOS 5 appends them: it counts as a cut box below.
       size = hi > 0x1fffff ? Number.MAX_SAFE_INTEGER : hi * 0x100000000 + lo;
       headerSize = 16;
     } else if (size === 0) {
@@ -259,8 +259,8 @@ export function demuxFragments(u8, { timescale, trex }) {
 
   for (let i = 0; i < boxes.length; i++) {
     const box = boxes[i];
-    // A chunk may end anywhere, even inside an 8-byte box header: whatever is
-    // incomplete must be handed back so the caller can prepend it to the next chunk.
+    // A chunk may end anywhere, even inside a box header: what is incomplete is
+    // handed back, for the caller to put before the next chunk.
     if (box.truncated && box.type !== 'moof') {
       restStart = Math.min(restStart, box.start);
       continue;
@@ -350,9 +350,9 @@ export function demuxFragments(u8, { timescale, trex }) {
 
           let trunDataOffset = baseDataOffset + dataOffset;
 
-          // A malformed count must not make us loop over billions of samples:
-          // the per-sample fields have to fit in the box, and the count is
-          // capped for samples without per-sample fields.
+          // A malformed count must not loop over billions of samples: the
+          // fields of each sample have to fit in the box, and the count is
+          // capped for samples without fields.
           const bytesPerSample =
             4 *
             (((flags >> 8) & 1) +
@@ -465,8 +465,8 @@ export function readVint(u8, start) {
     value = -1;
   }
 
-  // Real WebM never has one this big: bytes from the middle of a cluster
-  // (webOS 5 appends such pieces, #97). Unreadable, like a cut one.
+  // No real WebM has one this big: bytes from the middle of a cluster, as webOS
+  // 5 appends them. Unreadable, like a cut one.
   if (value > Number.MAX_SAFE_INTEGER) return null;
 
   return { value, length };
@@ -589,9 +589,9 @@ function encodeVint(val) {
   return buf;
 }
 
-// DefaultDuration, a frame's length in ns whatever the TimecodeScale is (YouTube's VP9
-// has it), in place. Left as it was, frames further apart than it says leave gaps
-// in the buffer, and at 0.5x and 0.25x the video stops there.
+// Scales DefaultDuration in place: a frame's length in ns, whatever the TimecodeScale
+// is (YouTube's VP9 has it). Unscaled, it leaves gaps in the buffer at 0.5x and 0.25x,
+// and the video stops there.
 function scaleDefaultDuration(data, speed) {
   const tracks = levelOne(data).find((e) => e.id === '16 54 AE 6B');
   if (!tracks) return data;
@@ -774,8 +774,8 @@ export function demuxClusters(u8, { timecodeScale, trackNumber }) {
 
   const children = levelOne(u8);
   const clusters = children.filter((e) => e.id === CLUSTER);
-  // Bytes after the last complete element (e.g. a chunk that ends inside an
-  // element header, which parseElements cannot even list) belong to rest too.
+  // What follows the last complete element belongs to rest too: a chunk can end
+  // inside an element's header, which parseElements() does not list.
   const last = children[children.length - 1];
   if (
     last &&
@@ -890,10 +890,9 @@ function isAudioFormat(f) {
 }
 
 /**
- * Off 1x, the player's offer keeps only audio the engine can stretch, when it
- * has any. A TV with surround is otherwise given AC-3 or E-AC-3 (or IAMF),
- * which WebCodecs refuses, and the speed fell back to 1x ("not available for
- * this video"). The video formats are left alone. Returns the number removed.
+ * Off 1x, leaves only the audio the engine can stretch in the player's offer,
+ * when there is any: a TV with surround is otherwise given AC-3, E-AC-3 or
+ * IAMF, which WebCodecs refuses. Returns the number removed.
  */
 export function keepStretchableAudio(streamingData, stretchable = STRETCHABLE_AUDIO_RE) {
   const list = streamingData && streamingData.adaptiveFormats;
@@ -905,13 +904,11 @@ export function keepStretchableAudio(streamingData, stretchable = STRETCHABLE_AU
 }
 
 /**
- * Above 1x on webOS 6 and older, the player's offer leaves out AV1 video when
- * a VP9 or H.264 one the TV can play (`canPlay`, by MIME type) is left: the
- * speed makes the decoder show that many more frames a second, and on an LG
- * OLED C1 (webOS 6) AV1 1080p30 at 1.75x-2x dropped 7-15 frames a second,
- * where VP9 of the same video dropped none (vviniciusbarreto/youtube-webos
- * 7ce70e9). With only AV1 left (Force Video Codec: AV1) it stays. Returns
- * the number removed.
+ * Above 1x on webOS 6 and older, leaves AV1 video out of the player's offer
+ * when there is VP9 or H.264 the TV can play (`canPlay`, by MIME type): the
+ * decoder has that many more frames a second to show, and drops some in AV1.
+ * With only AV1 there (Force Video Codec: AV1) it stays. Returns the number
+ * removed. From vviniciusbarreto/youtube-webos (7ce70e9).
  */
 export function keepNonAv1Video(streamingData, canPlay = () => true) {
   const list = streamingData && streamingData.adaptiveFormats;
@@ -925,12 +922,11 @@ export function keepNonAv1Video(streamingData, canPlay = () => true) {
 }
 
 /**
- * YouTube's Speed menu lists only Normal for a video with surround audio: the
- * client reads `isMultiChannelAudio` from the player's video data. The engine
- * plays such a video in stereo off 1x (keepStretchableAudio), so that limit does
- * not apply. The player sets the value on a plain object, which reaches this
- * setter; its method of the same name on the format class is left as it is.
- * Returns a function that undoes it.
+ * Keeps the speeds in YouTube's Speed menu for a video with surround audio,
+ * which the engine plays in stereo off 1x: the menu lists only Normal where the
+ * player's video data has `isMultiChannelAudio`. The player sets that on a plain
+ * object, which reaches this setter; the format class's method of the same name
+ * is left alone. Returns a function that undoes it.
  */
 export function allowSpeedMenuOnSurround(win, isOn = () => true) {
   const KEY = 'isMultiChannelAudio';

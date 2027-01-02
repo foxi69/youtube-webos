@@ -10,8 +10,10 @@
 import { configRead, configAddChangeListener, CONFIG_KEY } from './config.js';
 import { showNotification } from './notifications.js';
 import { VERSION_LABEL } from './version.js';
-import { REMOTE_KEYS, isPointerOk } from './utils.js';
+import { REMOTE_KEYS, isPointerOk, isWindowOpen } from './utils.js';
 import { lunaCall } from './webos-utils.js';
+import { leftAloneFor } from './viewer-presses.js';
+import { endPreview } from './mute-previews.js';
 
 /* global __FOXTENDED_UPDATE_LISTING__ */
 const LISTING = typeof __FOXTENDED_UPDATE_LISTING__ === 'string' && __FOXTENDED_UPDATE_LISTING__ ? __FOXTENDED_UPDATE_LISTING__ : null;
@@ -32,7 +34,7 @@ const REQUEST_TIMEOUT_MS = 10000;
 const WHATS_NEW_WAIT_MS = 60000;
 // How long an update window waits for a browse page (a long video, say).
 const OFFER_WAIT_MS = 3 * 60 * 60 * 1000;
-// A window opens once no key was pressed for this long...
+// A window opens once the remote was left alone for this long...
 const STILL_MS = 2000;
 // ...and its buttons take no press before it can have been seen.
 const UNSEEN_MS = 700;
@@ -416,13 +418,9 @@ function loadChangelog() {
 // ---- windows (Update available, What's New) -------------------------------
 
 let dialog = null;
-// The last press, on the page's clock: the TV's date can be set while the app runs.
-let pressedAt = -Infinity;
 // By key code: whether its last press went to a window.
 const taken = {};
 const CLOSE_CODES = [REMOTE_KEYS.BACK.code, 27, 8];
-
-const notePress = () => { pressedAt = performance.now(); };
 
 function stopKey(evt) {
   evt.preventDefault();
@@ -440,11 +438,8 @@ function focusButton(index) {
 
 function onDialogKey(evt) {
   const code = evt.keyCode;
-  if (evt.type === 'keydown') {
-    notePress();
-    // Pressed anew, whether its last release was seen or missed.
-    if (!evt.repeat) taken[code] = !!dialog;
-  }
+  // Pressed anew, whether its last release was seen or missed.
+  if (evt.type === 'keydown' && !evt.repeat) taken[code] = !!dialog;
   // A key pressed in a window is kept from YouTube until it is let go (a held Back would leave the page
   // too). For one pressed before the window came, YouTube still gets the keyup.
   if (taken[code] || (dialog && evt.type !== 'keyup')) stopKey(evt);
@@ -471,9 +466,6 @@ if (typeof window !== 'undefined') {
   window.addEventListener('keydown', onDialogKey, true);
   window.addEventListener('keyup', onDialogKey, true);
   window.addEventListener('keypress', onDialogKey, true);
-  // The pointer's OK, and the one that brought the app back, pressed in another app.
-  window.addEventListener('mousedown', notePress, true);
-  document.addEventListener('visibilitychange', notePress);
 }
 
 function closeDialog() {
@@ -529,6 +521,7 @@ function openDialog({ title, subtitle, notes, extra, buttons, emptyText }) {
   box.appendChild(row);
   dialog = { root, reader, buttons: made, focus: 0 };
   document.body.appendChild(root);
+  endPreview();
   root.addEventListener('mousedown', (evt) => evt.preventDefault()); // no button takes the focus (isPointerOk)
   focusButton(0);
 
@@ -555,11 +548,9 @@ function whenIdle(maxWaitMs, fn) {
   let timer;
   const tick = () => {
     if (Date.now() - start > maxWaitMs) return;
-    const panel = document.querySelector('.foxtended-ui-container');
-    const panelOpen = panel && panel.style.display !== 'none';
     const browsing = document.body && document.body.classList.contains('WEB_PAGE_TYPE_BROWSE');
-    const rest = pressedAt + STILL_MS - performance.now();
-    if (dialog || !browsing || panelOpen || document.hidden || rest > 0) {
+    const rest = STILL_MS - leftAloneFor();
+    if (isWindowOpen() || !browsing || document.hidden || rest > 0) {
       timer = setTimeout(tick, rest > 0 ? rest : 2000);
       return;
     }

@@ -1,33 +1,30 @@
 /**
- * Playback speed as it installs on a TV without WebCodecs (webOS 4-6 and 22):
- * the bundle in an engine like Chromium 53's - no AudioDecoder, no
- * Object.hasOwn, no flatMap, and an EventTarget that cannot be constructed
- * (before Chromium 64) - with the Web Audio and MSE objects faked.
- *
- * Before #112 the speed code never ran there, so what it used of newer
- * engines went unnoticed: Object.hasOwn in the setPlaybackRate setter (every
- * player YouTube builds, at 1x too) and `extends EventTarget` for the audio
- * SourceBuffer stand-in.
+ * Playback speed as it installs on a TV without WebCodecs (webOS 4 to 6 and
+ * 22): the bundle in an engine like Chromium 53's (no AudioDecoder,
+ * Object.hasOwn or flatMap, and an EventTarget that cannot be constructed),
+ * with the Web Audio and MSE objects faked.
  *
  * Usage: node bench/speed-legacy-install-test.cjs <bundle>
  *
- * The page has a webOS 4 user agent and neither the Chrome 38 nor the
- * Chrome 87 environment: the engine is made in boot().
+ * The page has a webOS 4 user agent and neither the Chrome 38 nor the Chrome 87
+ * environment: the engine is made in boot().
  */
-const { createReporter, bootPage, stepTime, wait, UA } = require('./harness.cjs');
+const { parseSync } = require('@babel/core');
+const { createReporter, readBundle, bootPage, stepTime, wait, UA } = require('./harness.cjs');
 const { webmInit } = require('./speed-fixtures.cjs');
 
 const { t, run } = createReporter();
 stepTime();
 
-function boot({ webCodecs = false } = {}) {
+function boot({ webCodecs = false, webos3 = false } = {}) {
   const appends = [];
+  const asked = { AudioContext: 0 }; // how often the page was asked for it: the feature's first look
   const { win, errors } = bootPage({
     bodyClass: 'WEB_PAGE_TYPE_WATCH',
     url: 'https://www.youtube.com/tv#/watch?v=abcdefghijk',
     // webOS 4: the buffer limit (hooks/buffer-limit.js) wraps addSourceBuffer
     // as well, around the speed code's own wrapper.
-    userAgent: UA.webos4,
+    userAgent: webos3 ? UA.webos3 : UA.webos4,
     environment: false,
     consoleErrors: false,
     fetch: 'pending',
@@ -57,7 +54,11 @@ function boot({ webCodecs = false } = {}) {
         createGain() { return { gain: { value: 1 }, connect() { } }; }
         close() { this.state = 'closed'; }
       };
+      const { AudioContext } = win;
+      Object.defineProperty(win, 'AudioContext', { configurable: true, get() { asked.AudioContext++; return AudioContext; } });
       win.OfflineAudioContext = class { decodeAudioData() { } };
+      // As in Chromium 38: no copying and clearing of typed arrays.
+      if (webos3) ['slice', 'fill'].forEach((k) => { delete Object.getPrototypeOf(win.Float32Array.prototype)[k]; });
       const realSb = () => ({ updating: false, appendBuffer(data) { appends.push(Array.from(new Uint8Array(data))); }, remove() { }, abort() { }, buffered: { length: 0 } });
       win.MediaSource = class {
         constructor() { this.readyState = 'open'; }
@@ -70,7 +71,22 @@ function boot({ webCodecs = false } = {}) {
       win.URL.revokeObjectURL = () => { };
     }
   });
-  return { win, errors, appends };
+  return { win, errors, appends, asked };
+}
+
+// The size of the function in the bundle that says no on webOS 3 (foxtendedSpeed = null), 0 if none does.
+function sizeOfTheNo() {
+  let size = 0;
+  const walk = (node, around) => {
+    if (Array.isArray(node)) for (const n of node) walk(n, around);
+    if (!node || typeof node.type !== 'string') return;
+    if (/Function/.test(node.type)) around = node;
+    if (node.type === 'AssignmentExpression' && node.right.type === 'NullLiteral' &&
+      node.left.type === 'MemberExpression' && node.left.property.name === 'foxtendedSpeed') size = around.end - around.start;
+    for (const key in node) if (typeof node[key] === 'object' && key !== 'loc') walk(node[key], around);
+  };
+  walk(parseSync(readBundle(), { configFile: false, babelrc: false, sourceType: 'script', compact: true }).program, null);
+  return size;
 }
 
 run(async () => {
@@ -106,8 +122,8 @@ run(async () => {
     await wait(50);
     t('and it reports updateend to its listeners', ended === 1, String(ended));
   }
-  // The main thread of these TVs can be busy past 0.4 s of queued audio,
-  // which then runs out and clicks (#97, webOS 5): the queue is 1 s there.
+  // The main thread of these TVs can be busy past 0.4 s of queued audio, which
+  // then runs out and clicks: the queue is 1 s there.
   const engine = win.foxtendedSpeed.activeEngine();
   t('without WebCodecs the engine queues 1 s of audio ahead', !!engine && engine.leadS === 1, String(engine && engine.leadS));
   if (win.foxtendedSpeed.releaseAudioSink) win.foxtendedSpeed.releaseAudioSink();
@@ -161,6 +177,21 @@ run(async () => {
     } finally {
       w.close();
     }
+  }
+
+  // ---- webOS 3: no speed feature, and nothing of it is run to find that out ----
+  {
+    const old = boot({ webos3: true });
+    await wait(100);
+    t('webOS 3 has no speed feature', old.win.foxtendedSpeed === null, String(old.win.foxtendedSpeed));
+    t('and is told so before the feature starts', old.asked.AudioContext === 0, `asked ${old.asked.AudioContext} times`);
+    // Chromium 38 compiles a function whole at its first call: the feature must not be in this one.
+    const size = sizeOfTheNo();
+    t('by a small function', size > 0 && size < 1000, `${size} characters`);
+    old.win.close();
+    const { win: w, asked } = boot();
+    t('webOS 4 starts it (control)', !!w.foxtendedSpeed && asked.AudioContext > 0, String(asked.AudioContext));
+    w.close();
   }
 
   // ---- With WebCodecs (webOS 23 and newer) ----

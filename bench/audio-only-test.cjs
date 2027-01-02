@@ -1,8 +1,8 @@
 /**
  * Audio-Only Mode (src/audio-only.js): the action hides the picture; with
  * Audio-Only Mode Streams Audio Only on it also makes the player responses
- * audio-only (playAudioOnly, the TV's audio-only music type) and loads the
- * video again where it is, on and off. Leaving the video for good ends it.
+ * audio-only (playAudioOnly) and loads the video again where it is, on and off.
+ * Leaving the video for good ends it.
  *
  * Usage: node bench/audio-only-test.cjs [bundle] [legacy|modern]
  */
@@ -83,8 +83,7 @@ run(async () => {
   }
   {
     // Switched off while the player names no video for a moment: the video
-    // cannot be loaded again with its picture now, and the notice says so
-    // instead of a plain Disabled.
+    // cannot be loaded again with its picture now, and the notice says so.
     const env = boot({ audioOnlyStream: true });
     await wait(100);
     await env.press();
@@ -114,8 +113,8 @@ run(async () => {
       JSON.stringify(set));
   }
   for (const [button, code, step] of [['Fast forward', 56, 5], ['Rewind', 57, -5]]) {
-    // As YouTube's player: until it has the answer to the load it says 0 and its <video> is empty, then it names the place, and takes
-    // another. A time written to the empty <video> is where it starts, and a seek before the answer starts it at 0:00.
+    // As YouTube's player: until the load is answered its time is 0 and its <video> is empty. A time written
+    // to that <video> is where it starts; a seek before the answer starts it at 0:00.
     const env = boot({ audioOnlyStream: true, shortcut_key_8: 'seek_15_fwd', shortcut_key_9: 'seek_15_back' });
     await wait(100);
     const player = env.win.document.getElementById('ytlr-player__player-container-player');
@@ -167,9 +166,9 @@ run(async () => {
       env.on() && env.loads.length === 0 && untouched(env.parse(response())), env.loads.join());
   }
   {
-    // The TV player stalls on the sound alone at any speed but 1x: there the
-    // picture is only hidden, and back at 1x the sound alone again. A speed
-    // change loads the video again itself, so the response decides.
+    // The TV player plays the sound alone at 1x only: at any other speed just
+    // the picture is hidden. A speed change loads the video again, so that load
+    // decides.
     const env = boot({ audioOnlyStream: true });
     await wait(100);
     let speed = 1.5;
@@ -198,9 +197,9 @@ run(async () => {
     await wait(300);
     t('leaving the watch page ends it', !env.on() && untouched(env.parse(response())));
   }
-  // A page opened over the video (Subscriptions by its key, a channel) leaves it in the player, paused, and Back
-  // goes on with it. The previews of that page's tiles play in the same player and <video>: they have their picture.
-  // For a video left for good YouTube stops its player (5) (youtube.com/tv, 2026-12-28).
+  // A page opened over the video leaves it in the player, paused, and Back goes on with it. The previews of
+  // that page's tiles play in the same player and <video>, with their picture. For a video left for good
+  // YouTube stops its player (state 5).
   for (const audioOnlyStream of [true, false]) {
     const n = (s) => `${audioOnlyStream ? 'the sound alone' : 'the picture hidden'}: ${s}`;
     const over = async (how) => {
@@ -280,8 +279,7 @@ run(async () => {
     }
   }
   {
-    // A paused video is cued where it is, not loaded: it waits there with no
-    // pause to put back, and whatever the viewer then plays it with plays it.
+    // A paused video is cued where it is, not loaded, so it stays paused.
     const env = boot({ audioOnlyStream: true });
     await wait(100);
     const player = env.win.document.getElementById('ytlr-player__player-container-player');

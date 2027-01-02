@@ -15,7 +15,7 @@ stepTime();
 
 // [the setting the others wait for, what they say, some of them]
 const NEEDS = [
-  ['enableAdBlock', 'Set Ads to Hidden first.', ['removeGlobalShorts', 'blockedKeywords', 'hideRecommendedVideos', 'enableTrackingBlock']],
+  ['enableAdBlock', 'Set Ads to Hidden first.', ['removeGlobalShorts', 'subscriptionsFilters', 'blockedKeywords', 'hideRecommendedVideos', 'enableTrackingBlock']],
   ['enableSponsorBlock', 'Turn on SponsorBlock first.', ['sbMode_sponsor', 'sbMode_highlight', 'sbWhitelistChannels', 'sbReportSkips']],
   ['enableDeArrow', 'Turn on DeArrow first.', ['dearrowShowBadge', 'dearrowCrowdTitles', 'dearrowCleanEmojis']],
   ['dearrowCrowdThumbnails', 'Turn on Better pictures first.', ['dearrowThumbnailFallback']],
@@ -80,6 +80,25 @@ run(async () => {
     parent.set(true);
     t(n('...and back on: they can be changed again'), keys.every((key) => !setting(win, key).dead));
   }
+  // Next Short by itself needs Shorts on some page: Subscriptions can show them alone, and with Ads shown none are hidden.
+  const next = () => { const row = setting(win, 'nextShortAtEnd'); return `${row.dead} ${row.text.indexOf('Set Shorts to Shown first.') === 0}`; };
+  const own = (name) => setting(win, 'subscriptionsFilters').pick(name);
+  const seen = [next()];
+  setting(win, 'removeGlobalShorts').set(true);
+  seen.push(next());
+  own('Shorts');
+  seen.push(next());
+  own('Shorts');
+  seen.push(next());
+  setting(win, 'enableAdBlock').set(false);
+  seen.push(next());
+  setting(win, 'enableAdBlock').set(true);
+  setting(win, 'removeGlobalShorts').set(false);
+  own('Shorts'); // hidden there alone
+  seen.push(next());
+  own('Shorts');
+  t(n('Next Short by itself waits for Shorts only when they are hidden everywhere'), seen.join() === 'false false,true true,false false,true true,false false,false false', seen.join());
+
   setting(win, 'enableAdBlock').set(false);
   setting(win, 'enableSponsorBlock').set(false);
   setting(win, 'enableDeArrow').set(false);
@@ -90,7 +109,7 @@ run(async () => {
   setting(win, 'enableAutoLogin').set(true);
 
   // The clock's rows, and the one that OLED care keeps on.
-  const clock = ['clockDuringPlayback', 'clockHiddenInMenus', 'showWatchTime', 'clockBackground'];
+  const clock = ['clockDuringPlayback', 'clockHiddenInMenus', 'clockOnlyAfterKey', 'showWatchTime', 'clockBackground'];
   setting(win, 'clockMode').pick('Off');
   t(n('the clock off: its rows wait for it'), clock.every((key) => /Turn on the clock first/.test(setting(win, key).text)));
   setting(win, 'clockMode').pick('Time');

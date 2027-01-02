@@ -1,9 +1,10 @@
 /**
  * A play queue: videos added from the long-press menu or with a key play one
  * after another when the current video ends, before YouTube's autoplay does,
- * and at the player's Next. It lasts until the app closes. The idea is from
- * MickLesk's fork (src/video-queue.ts).
+ * and at the player's Next. It is kept until it is played or cleared, also over
+ * a restart of the app. The idea is from MickLesk's fork (src/video-queue.ts).
  */
+import { configActiveProfile, configAddChangeListener } from './config.js';
 import { showNotification } from './notifications.js';
 import { getVideo } from './utils.js';
 import { ResolveCommandRegistry } from './app_api/index';
@@ -43,6 +44,55 @@ const PREVIOUS_MS = 5000;
 // Further into a video than about this, in seconds, Previous only starts it over.
 const STARTS_OVER_S = 6;
 
+// The queues as stored, by owner: an account with settings of its own
+// (config.js), or SHARED for all the others.
+const STORE_KEY = 'foxtended-queue';
+const SHARED = 'shared';
+const GUEST = 'guest';
+let kept = {};
+try { kept = Object.assign({}, JSON.parse(window.localStorage.getItem(STORE_KEY))); } catch { /* a broken one, or no storage */ }
+const ownerNow = () => configActiveProfile() || SHARED;
+let owner = ownerNow();
+
+const isWhole = (item) => !!item && /^[\w-]{11}$/.test(item.videoId) && typeof item.title === 'string' && !!item.title;
+
+function readQueue() {
+  queue.length = 0;
+  if (Array.isArray(kept[owner])) queue.push(...kept[owner].filter(isWhole));
+}
+readQueue();
+
+/** Stores the queue as it is now; a guest's only lasts until the app closes. */
+function store() {
+  if (queue.length && owner !== GUEST) kept[owner] = queuedVideos();
+  else delete kept[owner];
+  try { window.localStorage.setItem(STORE_KEY, JSON.stringify(kept)); } catch { /* kept until the app closes */ }
+}
+
+// Another account: its queue takes the place of this one's, and nothing of what
+// was played or on its way goes over to it.
+window.addEventListener('foxtended-profile-change', () => {
+  const next = ownerNow();
+  // From guest to guest it is a new guest.
+  if (next === owner && next !== GUEST) return;
+  // One whose command still waits is not sent: it stays queued where it was.
+  if (dispatching) putBack(dispatching);
+  opening = null;
+  played.length = 0;
+  owner = next;
+  readQueue();
+});
+// The switch itself: the viewer is the same, and the queue goes along. With a
+// guest, whose own is not kept, the one of all stays stored too.
+configAddChangeListener('perAccountSettings', () => {
+  const next = ownerNow();
+  if (next !== GUEST) delete kept[owner];
+  owner = next;
+  // With none on hand, the one stored for the new owner is back.
+  if (!queue.length) readQueue();
+  store();
+});
+
 const isQueued = (videoId) => queue.some((item) => item.videoId === videoId);
 
 export function addToQueue(videoId, title) {
@@ -51,12 +101,20 @@ export function addToQueue(videoId, title) {
     return;
   }
   queue.push({ videoId, title });
+  store();
   showNotification(`Added to queue (${queue.length}): ${title}`);
 }
 
 /** The queued videos, next first: [{ videoId, title }] (a copy). */
 export function queuedVideos() {
   return queue.map((item) => ({ videoId: item.videoId, title: item.title }));
+}
+
+/** Puts the queued videos in the order of `videoIds`: one that has left stays out, one not named keeps its place. */
+export function orderQueue(videoIds) {
+  const ordered = videoIds.map((id) => queue.find((item) => item.videoId === id)).filter(Boolean);
+  queue.forEach((item, i) => { if (videoIds.includes(item.videoId)) queue[i] = ordered.shift(); });
+  store();
 }
 
 export function clearQueue() {
@@ -67,6 +125,7 @@ export function clearQueue() {
     if (opening === dispatching) opening = null;
     dispatching = null;
   }
+  store();
   showNotification('Queue cleared');
 }
 
@@ -90,6 +149,7 @@ function putBack(attempt) {
   queue.unshift(attempt);
   if (opening === attempt) opening = null;
   dispatching = null;
+  store();
 }
 
 /** Plays the next queued video; false when the queue is empty. */
@@ -99,6 +159,7 @@ function playNext() {
   if (dispatching) queue.unshift(dispatching);
   const item = queue.shift();
   if (!item) return false;
+  store();
   // An object of its own for each attempt, so a late answer to an earlier one for the
   // same video finds it no longer current. `from` is the video the watch page showed when
   // it began, `at` the time.
@@ -123,9 +184,9 @@ function playNext() {
       },
       (err) => {
         // A failed lookup is told only while this attempt is still the current
-        // one.
+        // one. The video stays first in the queue.
         if (dispatching !== next) return;
-        dispatching = null;
+        putBack(next);
         throw err;
       }
     )
@@ -204,7 +265,9 @@ window.addEventListener('hashchange', () => {
   previousAt = 0;
   if (opening) opening = null;
   else played.pop();
-  if (!isQueued(left.videoId)) queue.unshift(left);
+  if (isQueued(left.videoId)) return;
+  queue.unshift(left);
+  store();
 });
 
 ResolveCommandRegistry.setHooks({
@@ -244,7 +307,10 @@ window.addEventListener('yt-player-state-change', ({ detail }) => {
   // turn.
   if (detail.state === 1 && detail.videoId && watchedId() === detail.videoId) {
     const index = queue.findIndex((item) => item.videoId === detail.videoId);
-    if (index !== -1) noteTurn(queue.splice(index, 1)[0]);
+    if (index !== -1) {
+      noteTurn(queue.splice(index, 1)[0]);
+      store();
+    }
     // A video of the viewer's own choice: Previous from it no longer goes back
     // along the queue.
     else if (played.length && played[played.length - 1].videoId !== detail.videoId) played.length = 0;

@@ -1,15 +1,14 @@
 /**
  * Uninstalling the playback speed feature (src/playback-speed.js,
- * installSpeedFeature) while a speed reload is still being looked after: its
- * subtitle checks (player-state.js keepCaptions, up to 5 s after the reload
- * plays) and its position check (position-watch.js, 25 s) end with it, so
- * nothing changes the player's subtitles after the feature is gone. Also the
- * element's rate: one YouTube's player left from the speed before goes back to
- * 1 at 1x, and is not touched at another speed or after the uninstall.
+ * installSpeedFeature) while a speed reload is still looked after: its subtitle
+ * checks (player-state.js, keepCaptions) and its position check
+ * (position-watch.js) end with it. Also the element's rate: one left from the
+ * speed before goes back to 1 at 1x, and is not touched at another speed or
+ * after the uninstall.
  *
- * The app itself never uninstalls the feature, so the bundle cannot reach
- * this: the module is imported here, in a jsdom window with Web Audio,
- * WebCodecs and MSE faked, its timers counted.
+ * The app itself never uninstalls the feature, so the module is imported here,
+ * in a jsdom window with Web Audio, WebCodecs and MSE faked, its timers
+ * counted.
  *
  * Usage: node bench/speed-uninstall-test.cjs
  */

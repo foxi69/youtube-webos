@@ -5,9 +5,9 @@
  */
 import {
   aiVideoModes, clockBackgroundModes, clockHourModes, clockModes, configGetDefault, configRead, dearrowThumbnailFallbacks,
-  dearrowTitleFormats, forceQualityModes, logoStyles, maxVideoAgeModes, minVideoLengthModes, outsideActions, sbMinSegmentLengthModes,
-  sbModes, sbModesHighlight, searchDurationModes, searchFeatureModes, searchTypeModes, searchUploadDateModes,
-  seekStepModes, shortcutActions, startPageModes, subtitleBackgroundModes, subtitleDelayModes, subtitleOpacityModes,
+  dearrowTitleFormats, dimIdleModes, forceQualityModes, hiddenOnSubscriptions, logoStyles, maxVideoAgeModes, minVideoLengthModes, outsideActions,
+  sbMinSegmentLengthModes, sbModes, sbModesHighlight, searchDurationModes, searchFeatureModes, searchTypeModes, searchUploadDateModes,
+  seekStepModes, shortcutActions, subtitleBackgroundModes, subtitleDelayModes, subtitleOpacityModes,
   subtitleOutlineModes, subtitlePositionModes, subtitlesAtStartModes, subtitleTextColorModes, thumbnailQualityModes,
   thumbnailTextModes, tileSizeModes, timeRemainingModes, uiThemes, videoCodecModes, videoPreviewModes,
   videoQualityDisplayModes, videoZoomModes
@@ -16,6 +16,7 @@ import { titleFormatChoices } from './dearrow/index.js';
 import { canForceCodec } from './force-codec.js';
 import { GUIDE_FIT_SUPPORTED } from './guide-fit.js';
 import { speedRuns } from './playback-speed.js';
+import { startPages } from './sidebar.js';
 import { subtitleTranslateLanguages } from './subtitle-translate.js';
 import { tileSizeSupported } from './tile-size.js';
 import { isWebOS25, simulatorMode } from './webos-utils.js';
@@ -32,8 +33,8 @@ const written = () => [
     name: 'Home feed', scene: 'feed', picture: true, rows: [
       'Hide from the feed',
       ['enableAdBlock', 'Takes the ads out of Home, Search and Shorts, and stops them in videos.'],
-      ['removeGlobalShorts', 'Takes out the Shorts rows and every Short, on all pages. One that opens all the same is closed.'],
-      ['removeLiveVideos', 'Takes out streams that are live now, on all pages.'],
+      ['removeGlobalShorts', 'Takes out the Shorts rows and every Short. One that opens all the same is closed.'],
+      ['removeLiveVideos', 'Takes out streams that are live now.'],
       ['removeUpcomingVideos', 'Takes out premieres and streams that have not started.'],
       ['removeMembersOnly', 'Takes out videos you can only watch as a paying member of the channel.'],
       ['removeMixes', 'Takes out the playlists YouTube makes itself. Albums and charts stay.'],
@@ -42,6 +43,7 @@ const written = () => [
       ['hideRecommendedVideos', 'Takes out the rows of recommended videos under a playing video.'],
       ['hideWatchedVideos', 'Takes out videos you have seen 90% of. They stay in History, Library and playlists.'],
       ['hideDuplicateVideos', 'Shows a video only the first time it turns up on a page.'],
+      ['subscriptionsFilters', 'Pick what Subscriptions shows. A kind you leave alone follows the other pages.'],
       ['aiVideos', 'Videos YouTube itself labels as AI. Marked puts a badge on them. Hidden needs Ads set to Hidden.'],
       ['minVideoLength', 'Takes out videos shorter than this.'],
       ['maxVideoAge', 'Takes out videos uploaded longer ago than this.'],
@@ -67,7 +69,7 @@ const written = () => [
       'Previews',
       ['videoPreviews', 'What plays when you stop on a video in the feed.'],
       ['continuePreviews', 'OK on a playing preview goes on with it full screen, without loading again.'],
-      ['previewsOpenVideo', 'A preview left playing opens its video after about 40 seconds.'],
+      ['previewsOpenVideo', 'A preview left playing opens its video after this time.'],
       ['playlistPreviews', 'Also in Watch later. Some webOS 25 TVs play only their sound.'],
       ['fixBlackPreviews', 'For a preview that has sound but shows a black tile.'],
       'Search',
@@ -123,6 +125,7 @@ const written = () => [
       ['shrinkVideoBesideMenus', 'The video gets smaller and plays on next to the comments and menus, not behind them.'],
       ['searchOverVideo', 'Yellow opens the search and the video plays on behind it. Yellow again returns to the video.'],
       ['openCommentsAtEnd', 'Opens the comments when the video is over. Only with autoplay off.'],
+      ['nextShortAtEnd', 'At the end of a Short the next one starts. After an hour without a key the Short repeats.'],
       ['removeLowMemoryStyle', 'Takes away the boxes YouTube puts behind titles and times to save memory.']
     ]
   },
@@ -210,9 +213,10 @@ const written = () => [
       'Colours and light',
       ['uiTheme', 'The colours of this settings screen.'],
       ['removeBlackBorders', "YouTube's buttons and this screen look like glass. With OLED care this screen stays black."],
-      ['enableOledCareMode', 'True black everywhere, to spare an OLED screen.'],
+      ['enableOledCareMode', 'True black everywhere, to spare an OLED screen. The frame round a Short goes out 4 seconds after the last key.'],
       ['videoShelfOpacity', 'How strong the black behind the rows under a video is, with OLED care on.'],
       ['uiBrightness', "Dims YouTube's menus and pictures, never the playing video."],
+      ['dimIdleMenus', 'When no key is pressed, to spare an OLED screen. Any key brings the light back. Never while a video or a preview plays.'],
       ['disableAnimations', 'Off makes the menus feel quicker on an old TV.'],
       ['logoStyle', 'The logo at the top of every page.'],
       'Clock',
@@ -220,6 +224,7 @@ const written = () => [
       ['clockHours', "For the clock, and for the time a video ends. The TV's language decides, unless you pick."],
       ['clockDuringPlayback', 'Keeps the clock on the screen while a video plays.'],
       ['clockHiddenInMenus', 'Hides the clock on Home, Search and the other pages. It shows only with a video.'],
+      ['clockOnlyAfterKey', 'The clock goes out 10 seconds after the last key, to spare an OLED screen. Any key brings it back.'],
       ['showWatchTime', 'Beside the clock: how long videos have played since the app started.'],
       ['clockBackground', 'The box behind the clock.']
     ]
@@ -229,7 +234,7 @@ const written = () => [
       'Who is watching',
       ['enableAutoLogin', 'Goes past the screens YouTube stops you with at the start.', 'next start'],
       ['autoSelectAccount', 'Goes straight to your account, without asking who is watching.', 'next start'],
-      ['perAccountSettings', 'Each account keeps its own choices.'],
+      ['perAccountSettings', 'Each account keeps its own choices and queue.'],
       'On this TV',
       ['enableTrackingBlock', 'Stops part of what YouTube reports about how you use the app.'],
       ['disableNotifications', 'The short messages this app shows in the corner.'],
@@ -283,7 +288,7 @@ function offered(key) {
 }
 
 const TABLES = {
-  aiVideos: aiVideoModes, minVideoLength: minVideoLengthModes, maxVideoAge: maxVideoAgeModes, startPage: startPageModes,
+  aiVideos: aiVideoModes, minVideoLength: minVideoLengthModes, maxVideoAge: maxVideoAgeModes,
   thumbnailQuality: thumbnailQualityModes, thumbnailTextSize: thumbnailTextModes, videoPreviews: videoPreviewModes,
   searchUploadDate: searchUploadDateModes, searchDuration: searchDurationModes, searchType: searchTypeModes,
   searchFeature: searchFeatureModes, forceQuality: forceQualityModes, showVideoQuality: videoQualityDisplayModes,
@@ -291,7 +296,7 @@ const TABLES = {
   subtitleTranslateLang: subtitleTranslateLanguages, subtitleDelay: subtitleDelayModes,
   subtitlePosition: subtitlePositionModes, subtitleTextColor: subtitleTextColorModes,
   subtitleOutline: subtitleOutlineModes, subtitleBackground: subtitleBackgroundModes,
-  subtitleOpacity: subtitleOpacityModes, seekStep: seekStepModes, timeRemainingMode: timeRemainingModes,
+  subtitleOpacity: subtitleOpacityModes, seekStep: seekStepModes, dimIdleMenus: dimIdleModes, timeRemainingMode: timeRemainingModes,
   sbMinSegmentLength: sbMinSegmentLengthModes, sbMode_highlight: sbModesHighlight,
   dearrowTitleFormatting: titleFormatChoices(dearrowTitleFormats), dearrowThumbnailFallback: dearrowThumbnailFallbacks,
   uiTheme: uiThemes, logoStyle: logoStyles, clockMode: clockModes, clockHours: clockHourModes,
@@ -314,12 +319,15 @@ const made = {};
 
 /** The choices of a setting as [{ value, text }], in the order they are shown. */
 export function choicesOf(key) {
-  return made[key] || (made[key] = makeChoices(key));
+  // The start pages are not kept: YouTube's menu can come with others.
+  return key === 'startPage' ? startPages() : made[key] || (made[key] = makeChoices(key));
 }
 
 function makeChoices(key) {
   if (key === 'videoShelfOpacity') return percents(100, 0, 5);
   if (key === 'uiBrightness') return percents(100, 40, 10);
+  // On: YouTube's own time.
+  if (key === 'previewsOpenVideo') return [{ value: false, text: 'Off' }].concat([5, 10, 20, 30].map((s) => ({ value: s, text: s + ' s' })), { value: true, text: '40 s' });
   const table = key === 'thumbnailSize' ? tileSizeModes : TABLES[key] ||
     (key.indexOf('sbMode_') === 0 ? sbModes : key.indexOf('shortcut_outside_') === 0 ? outsideActions : key.indexOf('shortcut_') === 0 ? shortcutActions : null);
   if (table) {
@@ -339,10 +347,10 @@ export function refusalOf(key, value) {
   return key === 'forceVideoCodec' && !canForceCodec(value) ? 'Not on this TV' : '';
 }
 
-/** What a row is: 'names' (a list to add to and take from), 'menu' (YouTube's left menu), 'do' (an @ row) or 'choice'. */
+/** What a row is: 'names' (a list to add to and take from), 'menu' (a list of switches), 'do' (an @ row) or 'choice'. */
 export function kindOf(key) {
   if (key.charAt(0) === '@') return 'do';
-  if (key === 'hiddenSidebarEntries') return 'menu';
+  if (key === 'hiddenSidebarEntries' || key === 'subscriptionsFilters') return 'menu';
   return Array.isArray(configGetDefault(key)) ? 'names' : 'choice';
 }
 
@@ -360,13 +368,15 @@ export function needOf(row) {
   if (scene === 'sponsor' && key !== 'enableSponsorBlock' && key.charAt(0) !== '@' && !configRead('enableSponsorBlock')) return 'Turn on SponsorBlock first.';
   if (scene === 'dearrow' && key !== 'enableDeArrow' && !configRead('enableDeArrow')) return 'Turn on DeArrow first.';
   if (key === 'dearrowThumbnailFallback' && !configRead('dearrowCrowdThumbnails')) return 'Turn on Better pictures first.';
-  if (['clockDuringPlayback', 'clockHiddenInMenus', 'showWatchTime', 'clockBackground'].indexOf(key) !== -1 && configRead('clockMode') === 'off') return 'Turn on the clock first.';
+  if (['clockDuringPlayback', 'clockHiddenInMenus', 'clockOnlyAfterKey', 'showWatchTime', 'clockBackground'].indexOf(key) !== -1 && configRead('clockMode') === 'off') return 'Turn on the clock first.';
   if (key === 'clockHours' && configRead('clockMode') === 'off' && ['end', 'both'].indexOf(configRead('timeRemainingMode')) === -1) return 'Turn on the clock first, or Ends at under Player.';
   if ((key === 'enablePlaybackSpeed' || key === 'rememberPlaybackSpeed') && !speedRuns()) return 'Not on this TV.';
   if (key === 'rememberPlaybackSpeed' && !configRead('enablePlaybackSpeed')) return 'Turn on the speed menu first.';
   if (key === 'videoShelfOpacity' && !configRead('enableOledCareMode')) return 'Turn on OLED care first.';
   if (key === 'fixBlackPreviews' && configRead('enableOledCareMode')) return 'Always on with OLED care.';
   if (key === 'thumbnailTextSize' && configRead('thumbnailSize') === '100') return 'Pick a smaller thumbnail size first.';
+  // Hidden on every page: those of Subscriptions have a say of their own.
+  if (key === 'nextShortAtEnd' && configRead('enableAdBlock') && configRead('removeGlobalShorts') && hiddenOnSubscriptions('removeGlobalShorts')) return 'Set Shorts to Shown first.';
   return '';
 }
 

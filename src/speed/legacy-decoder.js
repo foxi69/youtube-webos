@@ -1,19 +1,15 @@
 /**
- * Playback speed without WebCodecs (webOS 4-6 and 22, Chromium 53-87): the
- * part of WebCodecs the speed engine uses - AudioDecoder, EncodedAudioChunk
- * and the AudioData they give - made from the Web Audio API's
- * decodeAudioData(), which every one of those TVs has.
+ * Playback speed without WebCodecs (webOS 4-6 and 22, Chromium 53-87): the part
+ * of WebCodecs the speed engine uses (AudioDecoder, EncodedAudioChunk and the
+ * AudioData they give), made from the Web Audio API's decodeAudioData().
  *
- * decodeAudioData() decodes whole files, not single frames. So the AAC frames
- * the engine sends are put in ADTS (a 7-byte header per frame, the simplest
- * file AAC has) and decoded about a second at a time. Each piece is decoded
- * with 4 frames before and 4 after it, and only its own frames' samples are
- * kept, so the pieces join without a click: measured on a webOS 4 TV
- * (Chromium 53) with the speed probe, the joined audio matched the whole-file
- * decode to -60 dB, where pieces decoded on their own clicked (#97).
+ * That decodes whole files, not single frames. So the AAC frames are put in
+ * ADTS (a 7-byte header per frame) and decoded about a second at a time, with 4
+ * frames more on either side whose samples are dropped: that way the pieces
+ * join without a click.
  *
- * Opus is left out: decodeAudioData() on Chromium 53 cannot decode it, in any
- * container. Off 1x the player is offered AAC only (playback-speed.js).
+ * Opus is left out: Chromium 53 cannot decode it this way. Off 1x the player is
+ * offered AAC only (playback-speed.js).
  */
 
 const FRAME = 1024;
@@ -21,11 +17,9 @@ const FRAME = 1024;
 const PIECE = 43;
 const PRE = 4;
 const POST = 4;
-// When no frame has come for this long (the video paused, the engine not
-// reading further ahead yet), what there is gets decoded, all but the last
-// frames, which wait for the frames after them. Never without: on a pause
-// those would click when it plays on. At the very end of a video that leaves
-// its last 4 frames (about 90 ms) unplayed. flush() decodes them too.
+// When no frame has come for this long (a pause), what there is gets decoded,
+// all but the last 4 frames, which would click without the ones after them. So
+// the very last 4 of a video stay unplayed; only flush() decodes those too.
 const FLUSH_MS = 400;
 // Frames this far behind the newest one are forgotten.
 const KEEP_S = 20;
@@ -113,9 +107,19 @@ class LegacyAudioData {
 export function legacyAudioCodecs(win) {
   const OAC = win.OfflineAudioContext || win.webkitOfflineAudioContext;
   const F32 = win.Float32Array || Float32Array;
-  // Chromium 45 and newer: the stretcher copies and clears with these. Below
-  // that (webOS 3, Chromium 38) the speed stays off.
+  // The engine needs these two (Chromium 45 and newer): on webOS 3 the speed
+  // stays off.
   if (!OAC || typeof F32.prototype.slice !== 'function' || typeof F32.prototype.fill !== 'function') return null;
+
+  // The contexts that decode, one for each rate and channel count, shared by all decoders:
+  // Chromium 53 (webOS 4) never lets a context go, nor its two threads. At the stream's own
+  // rate, so nothing is resampled, and one sample long, as nothing is rendered.
+  const contexts = {};
+  const contextFor = ({ channels, sampleRate }) => {
+    const key = `${channels}/${sampleRate}`;
+    if (!contexts[key]) contexts[key] = new OAC(channels, 1, sampleRate);
+    return contexts[key];
+  };
 
   class LegacyAudioDecoder {
     static isConfigSupported(cfg) {
@@ -127,7 +131,6 @@ export function legacyAudioCodecs(win) {
       this.error = error;
       this.state = 'unconfigured';
       this.gen = 0;
-      this.ctx = null;
     }
 
     configure(cfg) {
@@ -136,10 +139,7 @@ export function legacyAudioCodecs(win) {
         this.fail(Object.assign(new Error('Not supported'), { name: 'NotSupportedError' }));
         return;
       }
-      if (!this.ctx || !this.aac || this.aac.sampleRate !== aac.sampleRate || this.aac.channels !== aac.channels) {
-        // At the stream's own rate, so the samples are not resampled.
-        this.ctx = new OAC(aac.channels, aac.sampleRate, aac.sampleRate);
-      }
+      this.ctx = contextFor(aac);
       this.aac = aac;
       this.clear();
       this.state = 'configured';
@@ -220,11 +220,11 @@ export function legacyAudioCodecs(win) {
     }
 
     /**
-     * The next piece to decode, [a, b), with the frames before and after it
-     * it is decoded with, [from, to); or null to wait for more frames.
-     * `level` 0: only a piece whose frames after it are all there (or end at
-     * a gap); 1, on a pause: also a shorter one, ending its frames-after short
-     * of the last frame; 2: all, the end is as a gap.
+     * The next piece to decode, [a, b), with the frames around it that are
+     * decoded along, [from, to); null to wait for more.
+     * `level` 0: only a piece whose frames after it are all there, or end at a
+     * gap; 1, on a pause: also a shorter one, without the last 4 frames; 2: all
+     * there is.
      */
     nextPiece(level) {
       const list = this.frames;
@@ -284,7 +284,8 @@ export function legacyAudioCodecs(win) {
           if (s1 > s0) {
             const channels = [];
             for (let c = 0; c < audio.numberOfChannels; c++) {
-              channels.push(audio.getChannelData(c).slice(s0, s1));
+              // Not a copy: the engine makes its own of a second of sound at once (onAudioData()).
+              channels.push(audio.getChannelData(c).subarray(s0, s1));
             }
             this.output(new LegacyAudioData(own[i].ts, audio.sampleRate, channels));
           }
@@ -307,9 +308,9 @@ export function legacyAudioCodecs(win) {
     }
 
     /**
-     * The engine dropped [aUs, bUs) (the player removed it from its buffer):
-     * those frames are forgotten, and a piece being decoded leaves them out.
-     * Not part of WebCodecs; the engine calls it when the decoder has it.
+     * Forgets the frames in [aUs, bUs), which the player took out of its
+     * buffer; a piece being decoded leaves them out. Not part of WebCodecs: the
+     * engine calls it where the decoder has it.
      */
     discard(aUs, bUs) {
       this.frames = this.frames.filter((f) => {

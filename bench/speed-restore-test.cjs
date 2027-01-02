@@ -1,8 +1,7 @@
 /**
- * Behaviour test for the position check after a speed change
- * (src/speed/position-watch.js), with a fake player, video element and timers.
- * The stuck case is what a webOS 25 TV showed: the player buffering at its
- * position while the reloaded <video> waits at 0.
+ * The position check after a speed change (src/speed/position-watch.js), with a
+ * fake player, video element and timers. The stuck case: the player buffers at
+ * its position while the reloaded <video> waits at 0.
  *
  * Usage: node bench/speed-restore-test.cjs
  */
@@ -69,7 +68,7 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     s.run(2000);
     t('not at once: the player may still seek by itself', s.player.seeks.length === 0, s.player.seeks.join());
     s.run(2000);
-    // Just before: a seek to the position itself left it waiting on a TV.
+    // Just before: a seek to the position itself can leave it waiting.
     t('stuck at 0: seeks to just before the player\'s position', s.player.seeks.join() === '10.7', s.player.seeks.join());
     s.video.currentTime = AT;
     s.player.state = 1;
@@ -178,6 +177,23 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     s.video.readyState = 4;
     s.run(500);
     t('...once: it plays from there', s.player.seeks.length === 1, s.player.seeks.join());
+  }
+  for (const [name, now, answer] of [['the answer', 0, true], ['it plays', 0, false], ['nothing: the answer is there', AT, true]]) {
+    // The last place a jump forward goes to is known once the player has the answer.
+    const s = setup({ state: 3, t: now, vt: 0 });
+    const watch = watchPosition(s.win, s.player, AT, () => { });
+    let end = now ? 20 : Infinity;
+    const from = [];
+    const lastPlace = (place) => { from.push(place); return end; };
+    s.run(500);
+    const places = [5, 5, 5].map((by) => watch.moveBy(by, lastPlace)).map((x) => +x.toFixed(3)).join();
+    end = 20;
+    Object.assign(s.player, answer ? { state: -1, time: AT } : { state: 1, time: AT });
+    if (!now) s.run(250);
+    const told = s.player.seeks.join();
+    const back = answer ? +watch.moveBy(-5, lastPlace).toFixed(3) : 15;
+    t(`moved past the last place, waiting for ${name}: it goes on from the last place`, places === (now ? '16.2,20,20' : '16.2,21.2,26.2') &&
+      told === (now ? '16.2,20,20' : '20') && back === 15 && from.every((place) => place === AT), `${places} | ${told} | ${back} | ${from.join()}`);
   }
   {
     // Left for Home before the answer: the player has the video cued, and a seek would play it there.
@@ -295,8 +311,8 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     t('a few times at most', caps === 3, caps);
   }
   {
-    // A next video raised a few seconds in (null: it plays already): the
-    // cap's reload starts it again from 0 (webOS 25), so it is put back.
+    // A next video raised a few seconds in (null: it plays already): the cap's
+    // reload starts it again from 0, so it is put back.
     const s = setup({ state: 1, t: 0.5, vt: 0.5 });
     let caps = 0;
     watchPosition(s.win, s.player, null, () => { }, { isLow: () => caps === 0, setCap: () => { caps++; return true; } });

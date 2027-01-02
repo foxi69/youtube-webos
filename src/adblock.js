@@ -1,4 +1,4 @@
-import { configGetAll, configAddChangeListener, forceQualityLines, forceQualityOn } from './config';
+import { configGetAll, configAddChangeListener, forceQualityLines, forceQualityOn, hiddenOnSubscriptions, subscriptionsKinds } from './config';
 import { streamsAudioOnly, makeAudioOnly } from './audio-only.js';
 import { isShortsPage, isSearchPage } from './utils';
 import { getWebOSVersion } from './webos-utils';
@@ -15,7 +15,8 @@ import { noteLiveStart } from './live-start.js';
 import { applyDeArrow } from './dearrow/index.js';
 import { extractAiVideoId } from './ai-video-id.js';
 import { isAiVideoStored } from './ai-video-store.js';
-import { applySidebar, sidebarHookRequired } from './sidebar.js';
+import { applySidebar } from './sidebar.js';
+import { applyNextShort } from './next-short.js';
 
 const DEBUG = false;
 const EMOJI_DEBUG = false;
@@ -97,6 +98,7 @@ const CONFIG_KEYS = {
   MAX_AGE: 'maxVideoAge',
   SEARCH_DATE: 'searchUploadDate',
   DUPLICATES: 'hideDuplicateVideos',
+  SUBSCRIPTIONS: 'subscriptionsFilters',
   BLOCKED_CHANNELS: 'blockedChannels',
   BLOCKED_KEYWORDS: 'blockedKeywords',
   ORIGINAL_AUDIO: 'forceOriginalAudio',
@@ -306,8 +308,6 @@ const cfgFlags = {
   extendLongPress: false,
   // DeArrow's titles and thumbnails (dearrow/), after the filters.
   deArrow: false,
-  // Hide Left Menu Entries (sidebar.js): an entry hidden, or none learnt yet.
-  sidebar: false,
   // Open Playing Previews Without Reloading (fixPreviewCommands).
   continuePreviews: false,
   // Previews on Playlist Rows off: the rows' preview commands go.
@@ -316,6 +316,8 @@ const cfgFlags = {
   // and with Force Max Quality on too (fixPreviewCommands).
   stopAutoOpen: true,
   stopSeamless: true,
+  // On: the time chosen, in ms. 0: YouTube's own.
+  previewOpenMs: 0,
   // Keep the Focused Row's Size: the rows' enlarge effect goes (fixPreviewCommands).
   keepRowSize: false
 };
@@ -367,9 +369,23 @@ function lowerCasedList(value) {
 // cfgFlags with the legacy emoji fix off: for a response whose text holds
 // nothing the fix would change.
 const cfgFlagsNoEmoji = Object.assign({}, cfgFlags);
+// Both once more for the answers of Subscriptions, which can hide other kinds (hiddenOnSubscriptions).
+const subscriptionsFlags = Object.assign({}, cfgFlags);
+const subscriptionsFlagsNoEmoji = Object.assign({}, cfgFlags);
+// The kinds whose flag has another name than their setting.
+const FLAG_OF = { [CONFIG_KEYS.HIDE_WATCHED]: 'hideWatched', [CONFIG_KEYS.DUPLICATES]: 'hideDuplicates' };
 // Only the legacy emoji fix on: for the responses the Shorts player must get
 // unfiltered.
 const cfgFlagsEmojiOnly = Object.assign({}, cfgFlags);
+
+/** The flags that sum up several others. */
+function combineFlags(flags) {
+  flags.badgeMask = (flags.removeLiveVideos ? BADGE_LIVE : 0) |
+    (flags.removeUpcomingVideos ? BADGE_UPCOMING : 0) |
+    (flags.removeMembersOnly ? BADGE_MEMBERS : 0);
+  flags.feedFilters = !!(flags.hideWatched || flags.minLengthSeconds ||
+    flags.blockedChannels || flags.blockedKeywords || flags.maxAgeDays || flags.hideDuplicates);
+}
 
 function recomputeFilterFlags() {
   cfgEmojiFixEffective = !!cfgSnapshot[CONFIG_KEYS.EMOJI_FIX] && cachedWebOSVersion <= 4;
@@ -384,9 +400,6 @@ function recomputeFilterFlags() {
   cfgFlags.removeUpcomingVideos = adBlock && !!cfgSnapshot[CONFIG_KEYS.UPCOMING];
   cfgFlags.removeMembersOnly = adBlock && !!cfgSnapshot[CONFIG_KEYS.MEMBERS];
   cfgFlags.removeAiVideos = adBlock && cfgSnapshot[CONFIG_KEYS.AI] === 'remove';
-  cfgFlags.badgeMask = (cfgFlags.removeLiveVideos ? BADGE_LIVE : 0) |
-    (cfgFlags.removeUpcomingVideos ? BADGE_UPCOMING : 0) |
-    (cfgFlags.removeMembersOnly ? BADGE_MEMBERS : 0);
   cfgFlags.removeTopLiveGames = adBlock && !!cfgSnapshot[CONFIG_KEYS.LIVE_GAMES];
   cfgFlags.removeMixes = adBlock && !!cfgSnapshot[CONFIG_KEYS.MIXES];
   cfgFlags.removeMostRelevant = adBlock && !!cfgSnapshot[CONFIG_KEYS.MOST_RELEVANT];
@@ -416,17 +429,16 @@ function recomputeFilterFlags() {
   const keywords = adBlock ? lowerCasedList(cfgSnapshot[CONFIG_KEYS.BLOCKED_KEYWORDS]) : [];
   cfgFlags.blockedChannels = channels.length ? channels : null;
   cfgFlags.blockedKeywords = keywords.length ? keywords : null;
-  cfgFlags.feedFilters = !!(cfgFlags.hideWatched || cfgFlags.minLengthSeconds ||
-    cfgFlags.blockedChannels || cfgFlags.blockedKeywords || cfgFlags.maxAgeDays || cfgFlags.hideDuplicates);
+  combineFlags(cfgFlags);
   cfgFlags.extendLongPress = !!cfgSnapshot[CONFIG_KEYS.LONG_PRESS];
   // Show Original Titles works through DeArrow's tile code, with DeArrow off too.
   cfgFlags.deArrow = !!cfgSnapshot[CONFIG_KEYS.DEARROW] || !!cfgSnapshot[CONFIG_KEYS.ORIGINAL_TITLES];
   cfgFlags.decorateItems = cfgFlags.extendLongPress;
-  // A UI setting, not a filter: on with Ad Blocking off too.
-  cfgFlags.sidebar = sidebarHookRequired();
   cfgFlags.continuePreviews = !!cfgSnapshot[CONFIG_KEYS.PREVIEW_HANDOVER];
   cfgFlags.dropPlaylistPreviews = !cfgSnapshot[CONFIG_KEYS.PLAYLIST_PREVIEWS];
-  cfgFlags.stopAutoOpen = !cfgSnapshot[CONFIG_KEYS.PREVIEW_AUTO_OPEN];
+  const open = cfgSnapshot[CONFIG_KEYS.PREVIEW_AUTO_OPEN];
+  cfgFlags.stopAutoOpen = !open;
+  cfgFlags.previewOpenMs = open === true ? 0 : Number(open) * 1000 || 0;
   cfgFlags.keepRowSize = !!cfgSnapshot[CONFIG_KEYS.KEEP_ROW_SIZE];
   cfgFlags.stopSeamless = cfgFlags.stopAutoOpen || forceQualityOn(cfgSnapshot[CONFIG_KEYS.FORCE_QUALITY]);
 
@@ -455,8 +467,12 @@ function recomputeFilterFlags() {
   );
   anyResponseFilterEnabled = fallbackFiltersEnabled || cfgFlags.hideLiveChat || cfgFlags.dropUpscaled || cfgFlags.maxVideoLines > 0;
 
-  Object.assign(cfgFlagsNoEmoji, cfgFlags);
-  cfgFlagsNoEmoji.enableLegacyEmojiFix = false;
+  Object.assign(subscriptionsFlags, cfgFlags);
+  for (const key of subscriptionsKinds) subscriptionsFlags[FLAG_OF[key] || key] = adBlock && hiddenOnSubscriptions(key);
+  combineFlags(subscriptionsFlags);
+
+  Object.assign(cfgFlagsNoEmoji, cfgFlags, { enableLegacyEmojiFix: false });
+  Object.assign(subscriptionsFlagsNoEmoji, subscriptionsFlags, { enableLegacyEmojiFix: false });
   for (const k in cfgFlagsEmojiOnly) cfgFlagsEmojiOnly[k] = false;
   cfgFlagsEmojiOnly.badgeMask = 0;
   cfgFlagsEmojiOnly.minLengthSeconds = 0;
@@ -473,13 +489,13 @@ for (const k of Object.values(CONFIG_KEYS)) {
   configAddChangeListener(k, recomputeFilterFlags);
 }
 
-// The flags that change only a video, the player or the left menu.
+// The flags that change only a video or the player.
 const NOT_FOR_LISTS = ['enableTrackingBlock', 'hideEndcards', 'hidePromoButtons', 'hideLiveChat', 'removeYouThere', 'disableAutoCaptions',
-  'forceOriginalAudio', 'dropUpscaled', 'maxVideoLines', 'sidebar'];
+  'forceOriginalAudio', 'dropUpscaled', 'maxVideoLines'];
 
 /** What the settings make of a page that lists videos, as text: another one, and the pages YouTube keeps are out of date. */
 export function listSettings() {
-  return JSON.stringify(cfgFlags, (key, value) => (NOT_FOR_LISTS.indexOf(key) === -1 ? value : undefined)) +
+  return JSON.stringify([cfgFlags, subscriptionsFlags], (key, value) => (NOT_FOR_LISTS.indexOf(key) === -1 ? value : undefined)) +
     [CONFIG_KEYS.THUMBNAILS, CONFIG_KEYS.SEARCH_DATE, 'searchDuration', 'searchType', 'searchFeature'].map((key) => cfgSnapshot[key]);
 }
 
@@ -925,11 +941,13 @@ function filterResponse(data, text) {
   // Before the Shorts guard below: a browse response parsed while a Short plays
   // still wants its rows ahead.
   raiseRowsAhead(data, responseType);
-  // The left menu, whatever else is on.
-  if (cfgFlags.sidebar) applySidebar(data);
+  // The left menu, whatever else is on: also with nothing hidden, as the settings list what it has now.
+  applySidebar(data);
+  // Before the Shorts guard below, too.
+  applyNextShort(data);
   // The walk is only for a text that holds what a switch in use looks for: previews, a playlist's
   // page, or rows that grow.
-  if ((cfgFlags.stopSeamless && canHold(text, AUTOTRANSITION_KEY)) ||
+  if (((cfgFlags.stopSeamless || cfgFlags.previewOpenMs) && canHold(text, AUTOTRANSITION_KEY)) ||
     (cfgFlags.stopAutoOpen && canHold(text, INLINE_PLAYBACK_KEY)) ||
     (cfgFlags.dropPlaylistPreviews && canHold(text, PLAYLIST_LIST_KEY)) ||
     (cfgFlags.keepRowSize && canHold(text, ENLARGE_KEY)) ||
@@ -941,22 +959,26 @@ function filterResponse(data, text) {
 
   // A text without an emoji is filtered with the legacy emoji fix left out,
   // which would walk every item. From mirijanristic's fork.
-  const flags = cfgFlags.enableLegacyEmojiFix && text !== null && !mayNeedEmojiWork(text) ? cfgFlagsNoEmoji : cfgFlags;
+  const noEmoji = cfgFlags.enableLegacyEmojiFix && text !== null && !mayNeedEmojiWork(text);
+  // The page by its name in the answer, not by the address: a late part comes when another page is open.
+  const named = namedPage(data);
+  const onSubscriptions = named === 'FEsubscriptions';
+  const flags = onSubscriptions ? (noEmoji ? subscriptionsFlagsNoEmoji : subscriptionsFlags) : noEmoji ? cfgFlagsNoEmoji : cfgFlags;
   hideWatchedHere = flags.hideWatched && !keepsWatchedVideos(data);
   listsFilterHere = (flags.maxAgeDays || flags.hideDuplicates) && responseType !== 'SEARCH' &&
     !isSearchPage() && !keepsWatchedVideos(data);
   playlistHere = playingPlaylistId(data);
-  leadShelfHere = flags.removeMostRelevant && !!data.contents && namedPage(data) === 'FEsubscriptions';
+  leadShelfHere = flags.removeMostRelevant && !!data.contents && onSubscriptions;
   // Whatever is blocked: a channel can be blocked later, on its page.
   ownChannelHere = pageChannel(data);
-  inPlaylistHere = namedPage(data).indexOf('VL') === 0;
+  inPlaylistHere = named.indexOf('VL') === 0;
   // A long playlist's row comes in parts: 20 videos around the one playing, the
   // others as the viewer goes along it.
   if (playlistHere !== null && playsFrom(data.continuationContents?.horizontalListContinuation?.items, playlistHere)) leavePlaylistWhole();
-  liveGamesHere = flags.removeTopLiveGames && LIVE_GAMES_PAGES.test(namedPage(data));
+  liveGamesHere = flags.removeTopLiveGames && LIVE_GAMES_PAGES.test(named);
   // A part that names a page is a late one of the page before the search.
   searchDateHere = flags.searchTooOldDays && isSearchFiltered() &&
-    (responseType === 'SEARCH' || (responseType === 'CONTINUATION' && isSearchPage() && !namedPage(data)));
+    (responseType === 'SEARCH' || (responseType === 'CONTINUATION' && isSearchPage() && !named));
   if (flags.hideDuplicates && listsFilterHere) countRepeatsIn(data, text);
 
   if (isShortsPage() && responseType && IGNORE_ON_SHORTS.has(responseType)) {
@@ -2153,6 +2175,8 @@ function dropFormats(formats, shouldDrop, fits) {
 // all of it, as where they sit is in no schema here.
 // - Previews Open the Video, off: autotransitionDelayMs, after which YouTube
 //   opens the video, becomes -1, its own "no timer".
+// - The same with a time chosen: autotransitionDelayMs becomes that. YouTube
+//   counts it from when the preview plays, not from the focus.
 // - The same on, with Force Max Quality: forceSeamlessAutotransition goes, so
 //   YouTube loads the video again (unless the next setting is on) and does not
 //   carry on at the preview's quality. fadeoutDurationMs: 1 keeps the sound
@@ -2198,6 +2222,7 @@ function fixPreview(obj, flags) {
   if (flags.keepRowSize && obj.tvhtml5Style?.effects?.enlarge) obj.tvhtml5Style.effects.enlarge = false;
   if (obj.autotransitionDelayMs !== undefined) {
     if (flags.stopAutoOpen) obj.autotransitionDelayMs = -1;
+    else if (flags.previewOpenMs && obj.autotransitionDelayMs > 0) obj.autotransitionDelayMs = flags.previewOpenMs;
     if (flags.stopSeamless && obj.forceSeamlessAutotransition) {
       obj.forceSeamlessAutotransition = false;
       if (!flags.stopAutoOpen && obj.autotransitionDelayMs > 0) obj.fadeoutDurationMs = 1;

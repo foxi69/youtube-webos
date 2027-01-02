@@ -1,16 +1,14 @@
 /**
- * The playback speed's core, without a TV: the WSOLA time stretch
- * (src/speed/wsola.js), the resampler to the AudioContext's rate
- * (src/speed/resampler.js) and the MP4 / WebM parsing and rewriting
- * (src/speed/containers.js).
+ * The playback speed's core: the WSOLA time stretch (src/speed/wsola.js), the
+ * resampler to the AudioContext's rate (src/speed/resampler.js) and the MP4 /
+ * WebM parsing and rewriting (src/speed/containers.js).
  *
  * WSOLA gets sine waves: the output must last 1/speed of the input, keep the
- * pitch (the same frequency, counted by zero crossings) and the loudness, and
- * not depend on how the input is cut into pushes or the output into pulls.
- * The containers get small MP4 and WebM files built here byte by byte: what
- * is read from them must be what was put in, also when the media arrives one
- * byte at a time (as YouTube may append it), and a rewritten init must still
- * parse, with only its time scale changed.
+ * pitch and the loudness, and not depend on how the input is cut into pushes or
+ * the output into pulls. The containers get small MP4 and WebM files built byte
+ * by byte: what is read from them must be what was put in, also when the media
+ * arrives one byte at a time, and a rewritten init must still parse, with only
+ * its times changed.
  *
  * Usage: node bench/speed-core-test.cjs
  */
@@ -128,8 +126,9 @@ function stretch(Wsola, input, speed, { pushN = 4800, pullN = 0 } = {}) {
       const n = pullN ? Math.min(pullN, avail) : avail;
       if (n <= 0) return;
       const got = w.pull(n);
+      // Views, good until the next push.
       got.forEach((c, i) => {
-        out[i].push(c);
+        out[i].push(c.slice());
       });
     }
   };
@@ -151,8 +150,7 @@ async function wsolaTests() {
     const { out } = stretch(WsolaStretcher, [tone], speed);
     const got = out[0];
     // The stretcher holds back no more than a frame of input (46 ms) and half
-    // its search range (6 ms), which come out 1/speed as long: every final
-    // sample is handed out.
+    // its search range (6 ms), 1/speed as long in the output.
     const expected = N / speed;
     const held = ((0.046 + 0.006) * RATE) / speed + 64;
     const lag = expected - got.length;
@@ -196,14 +194,31 @@ async function wsolaTests() {
       `compared ${n}`);
   }
 
-  // Stereo: both channels take the same segments, so a channel that is the
-  // other upside down stays that.
+  // Stereo: both channels take the same segments, so a negated copy stays one.
   {
     const left = sine(440, RATE * 2);
     const right = left.map((v) => -v);
     const { out } = stretch(WsolaStretcher, [left, right], 1.5);
     t('WSOLA stereo: the channels stay in step', out[0].length === out[1].length &&
       out[0].every((v, i) => v === -out[1][i]));
+  }
+
+  // Only the first frame is cleared: Chromium 53 (webOS 4) does it by a loop in script.
+  {
+    const { fill } = Float32Array.prototype;
+    let cleared = 0;
+    Float32Array.prototype.fill = function (v, from = 0, to = this.length) {
+      cleared += to - from;
+      return fill.call(this, v, from, to);
+    };
+    let got;
+    try {
+      got = stretch(WsolaStretcher, [tone], 1.5, { pushN: 7200, pullN: 4800 });
+    } finally {
+      Float32Array.prototype.fill = fill;
+    }
+    t('WSOLA: only the place of the first frame is cleared', got.out[0].length > RATE * 2 && cleared === got.w.W,
+      `${cleared} samples cleared for ${got.out[0].length}, a frame is ${got.w.W}`);
   }
 
   // reset() leaves nothing of the earlier input behind.
@@ -241,8 +256,8 @@ async function wsolaTests() {
     t('WSOLA 1x: the input unchanged', sameSamples(w.pull(5000)[0], tone.subarray(0, 1000)));
   }
 
-  // The search for the place where the next frame joins best: to the sample,
-  // wherever in the range it lies, at both rates YouTube's sound comes in.
+  // The search finds the place where the next frame joins best, to the sample,
+  // at both rates YouTube's sound comes in.
   for (const rate of [48000, 44100]) {
     const w = new WsolaStretcher({ sampleRate: rate, channels: 1 });
     const target = 5000;
@@ -290,8 +305,8 @@ async function wsolaTests() {
     t('WSOLA search from noise into silence: a place in the range', got >= 9000 && got <= 9000 + w.S, String(got));
   }
 
-  // Only within the range, though the sound goes on better just outside it: past
-  // its end the frame would need samples that are not there yet.
+  // Only within the range, though it joins better just outside: past its end the
+  // samples are not there yet.
   {
     const w = new WsolaStretcher({ sampleRate: RATE, channels: 1 });
     const from = 9000;
@@ -306,9 +321,8 @@ async function wsolaTests() {
     t('WSOLA search: no place outside the range', got.every((at) => at >= from && at <= to), got.map((at) => at - from).join(', '));
   }
 
-  // What it costs: the search is most of the engine's work, on the page's one
-  // thread. The samples read for one frame, from every array the stretcher
-  // holds; every second one at every second place was 319 000 of them.
+  // The samples the search reads for one frame, from every array the stretcher
+  // holds: it is most of the engine's work.
   {
     const w = new WsolaStretcher({ sampleRate: RATE, channels: 1 });
     let reads = 0;
@@ -324,8 +338,7 @@ async function wsolaTests() {
     t('WSOLA search: no more than 32000 samples read for a frame', reads > 0 && reads <= 32000, String(reads));
   }
 
-  // How well the frames join, over a voice: as well as with every sample at
-  // every place compared.
+  // The frames of a voice join as well as by comparing every sample.
   {
     const x = voice(RATE * 5);
     const joins = (search) => {
@@ -409,8 +422,8 @@ async function mp4Tests() {
     t('MP4 boxes: a cut header is marked', bh.length === 1 && bh[0].truncated && bh[0].start === 0);
     const tiny = Uint8Array.from(bytes(u32(4), ascii('free')));
     t('MP4 boxes: a size below its header is cut, not looped on', c.parseBoxes(tiny, 0, tiny.length)[0].truncated);
-    // A piece from the middle of a fragment (webOS 5 appends them, #97): bytes
-    // that read as a 64-bit size too big for a number are a cut box, not an error.
+    // A piece from the middle of a fragment (webOS 5 appends them): a 64-bit size
+    // too big for a number is a cut box, not an error.
     const huge = Uint8Array.from([0, 0, 0, 1, 0x6d, 0x64, 0x61, 0x74, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0, 9, 9]);
     let hb = null, threw = null;
     try { hb = c.parseBoxes(huge, 0, huge.length); } catch (e) { threw = e.message; }
@@ -488,8 +501,8 @@ async function mp4Tests() {
       whole.rest.length === 0, `${whole.samples.length} frames, rest ${whole.rest.length}`);
     t('MP4 fragments: durations from the trun', whole.samples.every((s) => Math.abs(s.duration - 1024 / MP4_TIMESCALE) < 1e-12));
     const demux = (u8) => c.demuxFragments(u8, info);
-    // A fragment here is 189 bytes: these steps also cut inside the next
-    // fragment's first header, which must be kept for the next piece.
+    // A fragment is 189 bytes here, so these steps also cut inside the next
+    // one's first header: it is kept for the next piece.
     for (const step of [1, 2, 4, 5, 11, 50]) {
       const { got, rest } = feed(media, step, c.classifyMp4, demux, 'samples');
       t(`MP4 fragments fed ${step} byte(s) at a time: the same frames, none twice`,
@@ -540,14 +553,13 @@ async function webmTests() {
     t('WebM vints: a cut one is null', c.readVint(Uint8Array.from([0x20, 0x01]), 0) === null);
     t('WebM vints: a zero first byte is null', c.readVint(Uint8Array.from([0x00, 1, 2, 3, 4, 5, 6, 7, 8]), 0) === null);
     // Bytes from inside a SimpleBlock can read as an 8-byte vint above
-    // MAX_SAFE_INTEGER; real WebM never has one. Null, like any unreadable one.
+    // MAX_SAFE_INTEGER: null, like any unreadable one.
     let big = 'none', threw = null;
     try { big = c.readVint(Uint8Array.from([0x01, 0x40, 0, 0, 0, 0, 0, 0]), 0); } catch (e) { threw = e.message; }
     t('WebM vints: one too big for a number is null, not a throw', !threw && big === null, threw || JSON.stringify(big));
     t('WebM vints: the largest that fits is still read',
       (c.readVint(Uint8Array.from([0x01, 0x1f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe]), 0) || {}).value === Number.MAX_SAFE_INTEGER - 1);
-    // A piece from the middle of a cluster (webOS 5 appends them, #97), as an
-    // ID and as a size.
+    // A piece from the middle of a cluster, read as an ID and as a size.
     for (const [name, piece] of [['an ID', [0x01, 0x40, 0, 0, 0, 0, 0, 0, 0x81, 1]], ['a size', [0x81, 0x01, 0x40, 0, 0, 0, 0, 0, 0, 1]]]) {
       let kind;
       try { kind = c.classifyWebm(Uint8Array.from(piece)); } catch (e) { kind = 'threw: ' + e.message; }
@@ -676,11 +688,9 @@ async function webmTests() {
 }
 
 /**
- * The resampler (src/speed/resampler.js), from the decoded audio's rate to
- * the AudioContext's (#97). Above all its output must not depend on how the
- * input is cut into pushes: the engine pushes it ~100 ms at a time, and a
- * resampler that starts over at each push puts back the hiss at every
- * buffer boundary that it is there to remove.
+ * The resampler (src/speed/resampler.js), from the decoded audio's rate to the
+ * AudioContext's. Its output must not depend on how the input is cut into
+ * pushes: one that starts over at each push hisses at every buffer boundary.
  */
 async function resamplerTests() {
   const { StreamResampler } = await import(RESAMPLER);
@@ -690,8 +700,9 @@ async function resamplerTests() {
     let k = 0;
     for (let i = 0; i < input[0].length;) {
       const n = sizes ? sizes[k++ % sizes.length] : input[0].length;
+      // Views, good until the next push.
       r.push(input.map((c) => c.subarray(i, Math.min(i + n, c.length)))).forEach((c, ch) => {
-        out[ch].push(c);
+        out[ch].push(c.slice());
       });
       i += n;
     }
@@ -708,16 +719,14 @@ async function resamplerTests() {
       expected - got.length >= 0 && expected - got.length <= 3, `${got.length} for ${expected}`);
     const f = frequency(got, outRate);
     t(`resampler ${inRate} -> ${outRate}: 440 Hz stays 440 Hz`, Math.abs(f - 440) < 4.4, f.toFixed(2));
-    // Against the same tone made at the output rate: the cubic is near exact
-    // on a 440 Hz sine (linear interpolation is off by ~1e-3 here).
+    // Against the same tone made at the output rate: near exact on 440 Hz.
     const ideal = sine(440, got.length, { rate: outRate });
     let err = 0;
     for (let i = 0; i < got.length; i++) err = Math.max(err, Math.abs(got[i] - ideal[i]));
     t(`resampler ${inRate} -> ${outRate}: the samples are the tone at the new rate`, err < 2e-4, err.toExponential(2));
   }
 
-  // The same output, sample for sample, however the input is cut: one push,
-  // the engine's ~100 ms pushes, single samples, and odd mixed sizes, on two
+  // The same output, sample for sample, however the input is cut, on two
   // channels with different content.
   {
     const inRate = 44100;
@@ -743,6 +752,30 @@ async function resamplerTests() {
     const input = [sine(440, 1000), sine(880, 1000)];
     const got = r.push(input);
     t('resampler: the same rate passes through untouched', got === input && got[0] === input[0]);
+  }
+
+  // Each sample of the input is read once.
+  {
+    const tone = sine(440, 4410, { rate: 44100 });
+    const make = () => new StreamResampler({ inRate: 44100, outRate: 48000, channels: 1 });
+    const r = make();
+    const plain = make();
+    r.push([tone]);
+    plain.push([tone]);
+    let reads = 0;
+    // Where the input goes, behind the samples kept of the last push.
+    r.joined[0] = new Proxy(r.joined[0].slice(), {
+      get(samples, key) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+        const v = samples[key];
+        return typeof v === 'function' ? v.bind(samples) : v;
+      }
+    });
+    const got = r.push([tone.subarray(0, 4000)])[0];
+    const expected = plain.push([tone.subarray(0, 4000)])[0];
+    // The three kept of the last push, the 4000, and the three kept for the next one again.
+    t('resampler: a push reads each sample of its input once', reads === 4006, `${reads} reads for ${got.length} samples`);
+    t('...and gives the same samples as ever', got.length === 4354 && sameSamples(Array.from(got), Array.from(expected)), got.length);
   }
 
   // reset(): starts over as a new stream.

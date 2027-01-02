@@ -56,7 +56,8 @@ const isPreviewPage = () => !isWatchPage() && !isShortsPage() && !isSearchOverVi
 // with it the fix is always on.
 const enabled = () => !!configRead('fixBlackPreviews') || !!configRead('enableOledCareMode');
 
-function playingVideo() {
+/** The first video on the page that plays, a preview too, or null. */
+export function playingVideo() {
   const videos = document.querySelectorAll('video');
   for (let i = 0; i < videos.length; i++) {
     // A media error leaves paused and ended false: a failed video is not playing.

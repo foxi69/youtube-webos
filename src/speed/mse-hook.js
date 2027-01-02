@@ -1,20 +1,16 @@
 /**
- * Playback speed on webOS, and why it takes a folder of its own.
+ * Playback speed on webOS. There video.playbackRate does nothing for a video
+ * fed through MediaSource, as YouTube's are: the hardware player always runs at
+ * 1x. So the speed is put into the media itself, before the TV gets it:
  *
- * On a webOS TV, video.playbackRate does nothing for a video fed through
- * MediaSource, as YouTube's are: the hardware player always runs at 1x. So
- * the speed is put into the media itself, before the TV gets it:
- *
- * - Video: the clock in the file's header is rewritten (the MP4 timescale,
- *   the WebM TimecodeScale), so the same pictures last a shorter or longer
- *   time. Nothing is encoded again (containers.js).
- * - Time: currentTime, duration, buffered and seeking are converted back to
+ * - Video: the clock in the file's header is rewritten, so the same pictures
+ *   last a shorter or longer time (containers.js).
+ * - Time: currentTime, duration, buffered and seekable are converted back to
  *   the video's own time, so YouTube's player, the seek bar and SponsorBlock
  *   notice nothing (attachElementShim below).
  * - Audio: it is taken out of the stream, decoded, stretched with its pitch
  *   kept, and played through Web Audio in step with the picture
- *   (audio-engine.js, wsola.js). legacy-decoder.js decodes it on TVs without
- *   WebCodecs.
+ *   (audio-engine.js, wsola.js; legacy-decoder.js on TVs without WebCodecs).
  *
  * At 1x the stream passes through untouched. src/playback-speed.js sets the
  * speed.
@@ -173,7 +169,7 @@ function attachElementShim(el, timeMap, { onRateRequest }) {
     if (detached) return;
     detached = true;
     for (const prop of Object.keys(originals)) {
-      // Actually we just delete the own properties to fallback to prototype chain
+      // Without the own property the prototype's is back.
       delete el[prop];
     }
   }
@@ -197,13 +193,13 @@ export function installMseHook(
   const urlToMs = new Map();
   const msToEl = new WeakMap();
   const elToShim = new WeakMap();
-  // The speed is decided once, at the first addSourceBuffer of a MediaSource,
-  // and remembered even when it is 1: a later change of getSpeed() must not
-  // turn half of the SourceBuffers of the same MediaSource into fakes.
+  // The speed of each MediaSource, decided at its first addSourceBuffer and
+  // kept even when it is 1: a later change must not turn half of its
+  // SourceBuffers into fakes.
   const decided = new WeakMap();
 
-  // Attaching twice would stack two shims (x S^2): reuse a live one for the
-  // same session, replace one that belongs to another session.
+  // Two shims on one element would apply the speed twice: a live one of the
+  // same session stays, one of another session is replaced.
   function attach(el, session) {
     const cur = elToShim.get(el);
     if (cur && cur.session === session && cur.shim.isAttached()) return;
@@ -246,8 +242,8 @@ export function installMseHook(
   win.MediaSource.prototype.addSourceBuffer = function (mime) {
     if (!decided.has(this)) {
       decided.set(this, getSpeed());
-      // A MediaSource at 1x plays the native audio: whatever engine the previous
-      // one had must stop now, or both are heard.
+      // At 1x the native audio plays: the engine of the MediaSource before must
+      // stop now, or both are heard.
       if (decided.get(this) === 1.0 && onNativeAudio) onNativeAudio();
     }
     const speed = decided.get(this);
@@ -285,8 +281,8 @@ export function installMseHook(
       });
       const fakeSb = new FakeAudioSourceBuffer(win, mime, speed, sink, onError);
       session.audio = fakeSb;
-      // The player let the video go: its engine's timer and AudioContext end too.
-      // Not at a page change, the video can play on behind another page.
+      // The player let the video go: its engine ends too. Not at a page change,
+      // as the video can play on behind another page.
       if (onSinkClosed) this.addEventListener('sourceclose', () => onSinkClosed(sink));
       return fakeSb;
     } else {
@@ -366,10 +362,9 @@ export function installMseHook(
   }
 
   /**
-   * The bytes of what appendBuffer was given, to read and not to write: a view
-   * on the caller's own memory. new Uint8Array(view) would copy every piece of
-   * video, and reads a DataView as empty and a Uint16Array as one byte per
-   * element, so that their init went through unseen.
+   * The bytes appendBuffer was given, to read and not to write: a view on the
+   * caller's own memory. new Uint8Array(view) would copy every piece of video,
+   * and misreads a DataView or a Uint16Array.
    */
   function bytesOf(data) {
     return ArrayBuffer.isView(data)
@@ -378,11 +373,9 @@ export function installMseHook(
   }
 
   function patchVideoSourceBuffer(sb, mime, speed, onError) {
-    // The prototype's appendBuffer, looked up at each call rather than kept:
-    // the buffer limit (hooks/buffer-limit.js) patches it only once it is
-    // handed this SourceBuffer, and its wait during a trim must apply here too
-    // (with the method kept, the first video after the app starts went
-    // without it).
+    // The prototype's appendBuffer, looked up at each call: the buffer limit
+    // (hooks/buffer-limit.js) patches it only once it is handed this
+    // SourceBuffer, and its wait during a trim must apply here too.
     const proto = Object.getPrototypeOf(sb);
     const kept = sb.appendBuffer;
     const origAppendBuffer = function (data) {
@@ -399,9 +392,9 @@ export function installMseHook(
     let isMp4 = mime.includes('mp4');
     let isWebm = mime.includes('webm');
 
-    // The player goes from WebM to MP4 and back in one SourceBuffer, where the
-    // TV can (webOS 6 and newer; it looks whether the method is there). The next
-    // init is then the other container's. A type refused changes nothing.
+    // The player goes from WebM to MP4 and back in one SourceBuffer where the TV
+    // has this method (webOS 6 and newer). The next init is then the other
+    // container's. A type that is refused changes nothing.
     if (typeof sb.changeType === 'function') {
       const origChangeType = sb.changeType;
       sb.changeType = function (type) {
@@ -433,17 +426,18 @@ export function installMseHook(
           origAppendBuffer.call(this, modified.buffer);
         } else {
           if (looksLikeInitStart(u8)) {
-            // An init we cannot see whole cannot be rewritten: the video would
-            // play at 1x while the audio is stretched. Say so; B2 falls back to 1x.
+            // An init that is not whole cannot be rewritten: the video would play
+            // at 1x while the audio is stretched. This error brings the speed back
+            // to 1x.
             throw new Error('init segment split across appends');
           }
           appended = true;
           origAppendBuffer.call(this, data);
         }
       } catch (e) {
-        // Errors of the native append itself (e.g. QuotaExceededError, which
-        // YouTube handles by evicting) are YouTube's to handle, not a reason
-        // to drop the speed or to append a second time.
+        // Errors of the native append itself are YouTube's to handle (a
+        // QuotaExceededError by evicting): no reason to drop the speed or to
+        // append a second time.
         if (appended) throw e;
         if (onError) onError(e);
         origAppendBuffer.call(this, data);
@@ -463,8 +457,8 @@ export function installMseHook(
       return null;
     };
 
-    // A property this SourceBuffer lacks is left alone: walking past the end of
-    // the chain threw out of addSourceBuffer, and no video played at all.
+    // A property this SourceBuffer lacks is left alone: an error here would
+    // come out of addSourceBuffer, and no video would play.
     const defineAccessor = (prop, scale) => {
       const first = findAccessor(prop);
       if (!first || !first.set) return;
@@ -486,8 +480,8 @@ export function installMseHook(
 
     defineAccessor('timestampOffset', speed);
 
-    // An appendWindowEnd of Infinity stays Infinity either way (Infinity / 1.5
-    // is Infinity), so the same accessor does for both ends.
+    // An appendWindowEnd of Infinity stays Infinity both ways, so the same
+    // accessor does for both ends.
     defineAccessor('appendWindowStart', speed);
     defineAccessor('appendWindowEnd', speed);
 
@@ -516,15 +510,14 @@ export function installMseHook(
   }
 
   const MAX_REST = 4 * 1024 * 1024;
-  // Audio kept behind the playhead. A real SourceBuffer evicts by itself on
-  // append; this one kept every chunk of the video (YouTube never calls
-  // remove() here), ~75 chunks a second at 1.5x.
+  // Audio kept behind the playhead: a real SourceBuffer evicts by itself on
+  // append, and YouTube never calls remove() here.
   const BACK_BUFFER_S = 60;
   // A browser counts media times in microseconds: less than one over an edge is rounding.
   const MICROSECOND = 1e-6;
 
-  // new EventTarget() throws before Chromium 64 (webOS 4 and 5): the
-  // stand-in from custom-event-target.ts then, which has what this needs.
+  // new EventTarget() throws before Chromium 64 (webOS 4 and 5): then the
+  // stand-in from custom-event-target.ts is used.
   let EventTargetBase = win.EventTarget;
   try {
     new EventTargetBase();
@@ -631,10 +624,10 @@ export function installMseHook(
     }
 
     /**
-     * Hands the frames to the engine at their times on the player's timeline, those that reach
-     * into the append window. What of them lies in it is told as buffered, as Chromium 79 and
-     * newer do, which cut a frame at the edge: with that frame left out, the audio would end up to
-     * 23 ms before the video, and the player takes more than 10 ms for not all there.
+     * Hands the engine the frames that reach into the append window, at their times on the
+     * player's timeline. Only their part inside the window counts as buffered, as in Chromium 79
+     * and newer, which cut a frame at the edge: with that frame left out, the player would take
+     * the end of the audio for missing.
      */
     _take(frames) {
       const kept = [];

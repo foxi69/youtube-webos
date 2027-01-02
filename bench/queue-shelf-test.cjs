@@ -11,7 +11,7 @@ const { createReporter, bootPage, wait, UA } = require('./harness.cjs');
 const { t, run } = createReporter();
 const pad = 'z'.repeat(600);
 
-function boot(cfg) {
+function boot(cfg, storage) {
   let NS;
   const resolved = [];
   const page = bootPage({
@@ -24,6 +24,7 @@ function boot(cfg) {
       enableAdBlock: true, enableLegacyEmojiFix: false, enableSponsorBlock: false,
       enableReturnYouTubeDislike: false, thumbnailQuality: 'off', enableAutoLogin: false
     }, cfg),
+    storage,
     fetch: () => Promise.reject(new Error('offline')),
     setup: (w) => {
       NS = w.JSON.stringify;
@@ -109,6 +110,16 @@ run(async () => {
     t('Clear queue empties it, and the row goes', rows(env.parse(watchNext())).map(title).join() === 'Up next');
     t('...the command went no further than the app', env.resolved.length === 0, JSON.stringify(env.resolved));
     t('no page error', env.errors.length === 0, env.errors[0]);
+  }
+  {
+    // Kept from the last time the app ran: on the first watch page already, as the bundle has just started.
+    const env = boot({}, { 'foxtended-queue': JSON.stringify({ shared: [{ videoId: 'aaaaaaaaaaa', title: 'First' }, { videoId: 'bbbbbbbbbbb', title: 'Second' }] }) });
+    await wait(100);
+    const row = rows(env.parse(watchNext()))[0];
+    t('after a restart the Queue row shows the kept videos', title(row) === 'Queue (2)' &&
+      tiles(row).map((x) => x.metadata.tileMetadataRenderer.title.simpleText).join() === 'Clear queue,First,Second', title(row));
+    env.command(tiles(row)[0].onSelectCommand);
+    t('...and its Clear queue tile empties what is kept', env.win.localStorage.getItem('foxtended-queue') === '{}', env.win.localStorage.getItem('foxtended-queue'));
   }
   {
     // Hide Recommended Videos Under the Player and Ad Blocking off: the row still comes.

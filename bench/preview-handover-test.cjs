@@ -10,7 +10,7 @@
 const { createReporter, bootPage, wait, UA, setting } = require('./harness.cjs');
 
 // Everything else that needs the JSON.parse hook, off. LEARNT: the left menu's
-// entries, as Hide Left Menu Entries keeps the hook until it knows them.
+// entries as the app keeps them.
 const ALL_OFF = {
   enableAdBlock: false, enableTrackingBlock: false, removeGlobalShorts: false,
   removeLiveVideos: false, aiVideos: 'show', removeTopLiveGames: false,

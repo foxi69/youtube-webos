@@ -448,6 +448,7 @@ run(async () => {
     win.location = { hash: '#/watch?v=current0001' };
     const ctx = {
       window: win, console, setTimeout, clearTimeout, showNotification() { }, stopsAtEnd: () => false,
+      configActiveProfile: () => null, configAddChangeListener() { },
       ResolveCommandRegistry: { setHooks: async () => { }, getInstance: () => new Promise((resolve) => { release = resolve; }) }
     };
     vm.runInNewContext(source('video-queue.js') + '\nthis.addToQueue = addToQueue;', ctx);
@@ -476,17 +477,21 @@ run(async () => {
   {
     // The queue with every resolver lookup settled by the test, one by one.
     const queueEnv = () => {
-      const env = { lookups: [], dispatched: [], notes: [] };
+      const env = { lookups: [], dispatched: [], notes: [], profile: null };
       const win = new EventTarget();
       win.location = { hash: '#/watch?v=current0001' };
+      win.localStorage = { getItem: () => null, setItem: (key, text) => { env.stored = JSON.parse(text); } };
       env.ctx = {
         window: win, console: { warn() { } }, setTimeout, clearTimeout, stopsAtEnd: () => false,
+        configActiveProfile: () => env.profile, configAddChangeListener() { },
         showNotification: (note) => { env.notes.push(note); },
         ResolveCommandRegistry: { setHooks: async () => { }, getInstance: () => new Promise((resolve, reject) => { env.lookups.push({ resolve, reject }); }) }
       };
       vm.runInNewContext(source('video-queue.js') +
         '\nthis.addToQueue = addToQueue; this.clearQueue = clearQueue; this.playNextInQueue = playNextInQueue;' +
-        ' this.noteQueuePlayability = noteQueuePlayability; this.playQueued = playQueued;', env.ctx);
+        ' this.noteQueuePlayability = noteQueuePlayability; this.playQueued = playQueued; this.queuedVideos = queuedVideos; this.orderQueue = orderQueue;', env.ctx);
+      env.queued = () => env.ctx.queuedVideos().map((video) => video.videoId).join();
+      env.choose = (profile) => { env.profile = profile; win.dispatchEvent(new Event('foxtended-profile-change')); };
       env.registry = { dispatchCommand: (command) => { env.dispatched.push(command.watchEndpoint.videoId); } };
       env.state = (s, videoId) => win.dispatchEvent(Object.assign(new Event('yt-player-state-change'), { detail: { state: s, videoId } }));
       return env;
@@ -545,6 +550,23 @@ run(async () => {
         `${env.dispatched.join()} | ${env.notes.join(' / ')}`);
     }
     {
+      // YouTube's resolver is not found at one end, and is at the next.
+      const env = queueEnv();
+      for (const id of ['aaaaaaaaaaa', 'bbbbbbbbbbb']) env.ctx.addToQueue(id, id);
+      env.state(1, 'current0001');
+      env.state(0, 'current0001');
+      env.lookups[0].reject(new Error('timed out'));
+      await flush();
+      const kept = env.stored.shared.map((video) => video.videoId).join();
+      t('queue: a lookup that fails is told, and the video stays first, also in the queue stored', env.notes.pop() === 'Could not play: aaaaaaaaaaa' &&
+        env.queued() === 'aaaaaaaaaaa,bbbbbbbbbbb' && kept === env.queued(), `${env.queued()} | ${kept}`);
+      env.state(1, 'current0002');
+      env.state(0, 'current0002');
+      env.lookups[1].resolve(env.registry);
+      await flush();
+      t('...it plays at the next end', env.dispatched.join() === 'aaaaaaaaaaa' && env.queued() === 'bbbbbbbbbbb', `${env.dispatched.join()} | ${env.queued()}`);
+    }
+    {
       // Another video starts during the lookup, and the player names no id.
       const env = queueEnv();
       env.ctx.addToQueue('aaaaaaaaaaa', 'A');
@@ -579,6 +601,45 @@ run(async () => {
       env.lookups[1].resolve(env.registry);
       await flush();
       t('...and plays then', env.dispatched.join() === 'aaaaaaaaaaa', env.dispatched.join());
+    }
+    {
+      // Another account is chosen while the command waits: the video stays in the queue it came from.
+      const env = queueEnv();
+      env.choose('one');
+      env.ctx.addToQueue('aaaaaaaaaaa', 'A');
+      env.ctx.addToQueue('bbbbbbbbbbb', 'B');
+      env.ctx.playNextInQueue();
+      t('queue: the command of the first waits (precondition)', env.lookups.length === 1 && env.queued() === 'bbbbbbbbbbb', `${env.lookups.length} ${env.queued()}`);
+      env.choose('two');
+      env.lookups[0].resolve(env.registry);
+      await flush();
+      t('queue: another account chosen during the lookup: nothing plays, and its own queue is empty', env.dispatched.length === 0 && env.queued() === '', `${env.dispatched.join()} | ${env.queued()}`);
+      env.ctx.playNextInQueue();
+      t('...both are stored for the first one', JSON.stringify(env.stored) === JSON.stringify({ one: [{ videoId: 'aaaaaaaaaaa', title: 'A' }, { videoId: 'bbbbbbbbbbb', title: 'B' }] }), JSON.stringify(env.stored));
+      t('...nor is anything on its way there', env.notes[env.notes.length - 1] === 'The queue is empty', env.notes.join(' / '));
+      env.choose('one');
+      t('...back in the first one both are queued, in their order', env.queued() === 'aaaaaaaaaaa,bbbbbbbbbbb', env.queued());
+      // The settings of the account in use come back from their copy: no other account.
+      env.ctx.playNextInQueue();
+      env.choose('one');
+      env.lookups[1].resolve(env.registry);
+      await flush();
+      t('...and the same account told again during a lookup: the video plays', env.dispatched.join() === 'aaaaaaaaaaa' && env.queued() === 'bbbbbbbbbbb', `${env.dispatched.join()} | ${env.queued()}`);
+    }
+    for (const early of [false, true]) {
+      // The list shows two videos and is put in another order; one that waited comes back in front, after that or before.
+      const env = queueEnv();
+      for (const c of 'abc') env.ctx.addToQueue(c.repeat(11), c);
+      env.state(1, 'current0001');
+      env.state(0, 'current0001');
+      env.ctx.window.location.hash = '#/watch?v=chosen00001';
+      const shown = ['ccccccccccc', 'bbbbbbbbbbb'];
+      if (!early) env.ctx.orderQueue(shown);
+      env.lookups[0].resolve(env.registry);
+      await flush();
+      if (early) env.ctx.orderQueue(shown);
+      t(`queue: a video put back ${early ? 'before' : 'after'} the list is put in another order comes first, the others as in the list`,
+        env.queued() === 'aaaaaaaaaaa,ccccccccccc,bbbbbbbbbbb' && env.dispatched.length === 0, env.queued());
     }
     {
       // The same, and the chosen video plays to its end: the queued one follows.

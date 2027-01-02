@@ -1,20 +1,15 @@
 /**
- * Audio-Only Mode (the Toggle Audio-Only Mode action).
+ * Audio-Only Mode (the Toggle Audio-Only Mode action): hides the picture and
+ * lets the sound play on. A class on <html>, so it survives YouTube replacing
+ * the <video>. It ends as the video is left, and waits while a page lies over
+ * it.
  *
- * The picture is hidden and the sound plays on, for music and podcasts on an
- * OLED panel: a class on <html> rather than a style on the element, so it
- * survives YouTube replacing the <video> (from jesvijonathan's fork via
- * anikettuli's NicholasBly PR #146). It ends as the video is left, so
- * home-screen previews are not left invisible, and waits while a page lies
- * over the video: Back goes on with the sound alone.
+ * With Audio-Only Mode Streams Audio Only on, the video is loaded again as
+ * sound alone, so no picture is downloaded or decoded; at speeds other than 1x
+ * the picture is only hidden (atNormalSpeed).
  *
- * With Audio-Only Mode Streams Audio Only (Player) on, the player is also
- * told to play the audio alone: each player response while the mode lasts
- * says playAudioOnly, with the music video type YouTube's TV app gives its
- * audio-only player, and the video playing is loaded again at the same point,
- * so no video stream is downloaded or decoded. Turned off, the video is loaded
- * again with its picture. At a speed other than 1x the picture is only hidden
- * (see atNormalSpeed). From VacuumTube's Music Mode (music-mode/).
+ * From jesvijonathan's fork via anikettuli's PR (NicholasBly/youtube-webos
+ * #146) and VacuumTube's Music Mode.
  */
 import { configRead } from './config.js';
 import { showNotification } from './notifications.js';
@@ -30,16 +25,14 @@ const AUDIO_ONLY_TYPE = 'MUSIC_VIDEO_TYPE_ATV';
 // Asked for: the mode is on with Audio-Only Mode Streams Audio Only.
 let streaming = false;
 
-// The video left playing for the search (search-over-video.js): another one
-// opened from there ends the mode, back on this one it goes on.
+// The video left playing behind the search (search-over-video.js): opening
+// another one from there ends the mode.
 let searchedFrom = null;
 
 let stopKeepingCaptions = null;
 
-// The TV player plays the sound alone at 1x only: at any other speed it stalls
-// silently (measured on webOS 25). A speed change loads the video again, so
-// the response of that load decides: above or below 1x the whole video with
-// its picture hidden, the sound alone again back at 1x.
+// The TV player plays the sound alone at 1x only: at any other speed it stalls.
+// A speed change loads the video again, so that load decides.
 function atNormalSpeed() {
   try {
     const speed = typeof window !== 'undefined' && window.foxtendedSpeed;
@@ -57,9 +50,8 @@ export function streamsAudioOnly() {
 const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 
 /**
- * A player response (or a watch response with one in it) made audio-only:
- * playerConfig.audioConfig.playAudioOnly, and the music video type. Returns
- * how many responses it changed.
+ * Makes a player response (or the one inside a watch response) audio-only:
+ * playAudioOnly, and the music video type. Returns how many it changed.
  */
 export function makeAudioOnly(data) {
   let changed = 0;
@@ -97,11 +89,8 @@ function reloadCurrentVideo() {
     // The TV player's reload drops the subtitles: put back as the speed reload does.
     const captions = captionsToKeep(player, videoId);
     if (stopKeepingCaptions) stopKeepingCaptions();
-    // A paused video is cued, not loaded: it waits at its time with nothing
-    // to pause again, and the viewer's Play (YouTube's own control too) just
-    // plays it. Measured on a webOS 25 TV: the cued video keeps its time and
-    // streams as its new response says. A pause put back after a load lost
-    // to that Play, which never reaches the player's playVideo.
+    // A paused video is cued, not loaded: it keeps its time and waits for the
+    // viewer's Play.
     if (paused && typeof player.cueVideoById === 'function') player.cueVideoById({ videoId, startSeconds: at });
     else player.loadVideoById(videoId, at);
     noteReload(videoId, at, captions);
@@ -118,9 +107,9 @@ export function toggleAudioOnly() {
   const on = document.documentElement.classList.toggle(CLASS);
   const before = streamsAudioOnly();
   streaming = on && !!configRead('audioOnlyStream');
-  // Above 1x the picture is only hidden: no reload, the stream stays as it is.
-  // No video to load again now (none playing, or the player names none for a
-  // moment): the stream changes with the next video, and the notice says so.
+  // No reload where the stream stays as it is (at speeds other than 1x the
+  // picture is only hidden). With no video to load again, the stream changes
+  // with the next one, and the notice says so.
   const reloaded = streamsAudioOnly() === before || reloadCurrentVideo();
   showNotification(`Sound only ${on ? 'on' : 'off'}${reloaded ? '' : ' from the next video'}`);
   return on;

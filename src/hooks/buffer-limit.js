@@ -1,16 +1,10 @@
 /**
- * Caps MSE SourceBuffer memory by evicting already-played data.
+ * Caps the memory of the player's SourceBuffers by removing what has already
+ * been played. YouTube leaves a long stretch of it there, and Chromium itself
+ * clears it only at a far higher limit: on webOS 3 and 4 TVs with 1 GB of
+ * memory, webOS closes the app before that.
  *
- * The YouTube TV player leaves a large read-behind window in the SourceBuffer.
- * On webOS 3/4 hardware (Chromium 38/53, ~1GB total RAM) that window plus the
- * read-ahead can push the web process past what LG's memory manager tolerates,
- * which kills the app with the "restarting to free memory" toast.
- *
- * Chromium only garbage-collects a SourceBuffer once it hits its own internal
- * ceiling (150MB video / 12MB audio on these builds). We trim well below that.
- *
- * Written ES5-style on purpose: no addEventListener option bags, no arrow
- * functions in hot paths -- webOS 3 is Chromium 38.
+ * Written in ES5 style, as webOS 3 is Chromium 38.
  */
 
 var DEBUG = false;
@@ -23,9 +17,9 @@ var MIN_TRIM_SECS = 10;
 
 var TRIM_INTERVAL_MS = 5000;
 
-// While its video seeks, a MediaSource is not trimmed, but for no longer than
-// this: a seek that never ends must not let the buffer grow without a limit. The
-// same for a SourceBuffer with only a part of a segment in it.
+// How long a trim waits at most for the end of a seek, or of a segment that is
+// only partly in: a seek that never ends must not let the buffer grow without a
+// limit.
 var MAX_SEEK_WAIT_MS = 30000;
 
 var mediaSources = [];
@@ -73,11 +67,10 @@ function isSeeking(ms) {
 }
 
 /**
- * Whether the trims of `ms` are left out now, for a seek of its video. Asked in
- * each round, and where a segment ends that a trim waited for. The wait counts
- * from the first time that saw the seek, and seeks that follow each other with
- * no look in between count as one, so it always ends.
- * performance.now(), as the TV's date can be set back meanwhile.
+ * Whether the trims of `ms` are left out now, for a seek of its video. The wait
+ * counts from when the seek was first seen, and seeks that follow each other
+ * count as one, so it always ends. performance.now(), as the TV's date can be
+ * set back meanwhile.
  */
 function waitsForSeek(ms) {
   if (!isSeeking(ms)) {
@@ -89,19 +82,17 @@ function waitsForSeek(ms) {
     ms[seekSince] = t;
     return true;
   }
-  // Up to the round nearest to the limit: the rounds are a few ms early or
-  // late, and one at 29.99 s would otherwise wait for the next, at 35 s.
+  // Up to the round nearest to the limit, as the rounds come a little early or
+  // late.
   return t - ms[seekSince] < MAX_SEEK_WAIT_MS - TRIM_INTERVAL_MS / 2;
 }
 
 /**
- * Whether only a part of a segment is in: the player sends some in pieces.
- * Chromium 38 (webOS 3) loses the rest of it when a remove() comes in between, up
- * to the next keyframe, and the picture stands at that hole. A browser has no
- * property for it, but refuses a new timestampOffset just then: the same value is
- * written back, which changes nothing when it is taken. Not so in 'sequence' mode,
- * where it says at what time the next segment goes in: it is not asked there
- * (YouTube's player leaves the mode at 'segments').
+ * Whether only a part of a segment is in: the player sends some in pieces, and
+ * Chromium 38 (webOS 3) loses the rest of one when a remove() comes in between.
+ * The browser refuses a new timestampOffset just then, so the same value is
+ * written back to find out. Not in 'sequence' mode, where that value says when the
+ * next segment goes in.
  */
 function isMidSegment(sb) {
   if (sb.mode === 'sequence') return false;
@@ -115,12 +106,8 @@ function isMidSegment(sb) {
 }
 
 function trimSourceBuffer(sb, now, seekWait) {
-  // JS is single-threaded, so checking `updating` and calling `remove()` in the
-  // same synchronous block means the player cannot slip an append in between.
-  // `updating` is false a moment before updateend: calls of the player's can
-  // still be held back then, and our remove() would queue up behind them and run
-  // later as if it were the player's. A player that keeps the queue filled
-  // without a pause puts the trim off for that long; the first round after it trims.
+  // Not while the buffer is busy, nor while calls of the player's are held back: our
+  // remove() would queue up behind them and run later as if it were the player's.
   if (sb.updating || sb[queued]) return;
 
   // Set again below while the wait goes on.
@@ -185,14 +172,11 @@ function copyOf(data) {
 }
 
 /**
- * A held-back append that the browser refused as its buffer is full. The player
- * took it for done when it asked, and only an error thrown at appendBuffer()
- * tells it otherwise (then it asks again later, and loads less ahead). Dropped,
- * the piece was missing for good and the picture stood at the hole. So it stays
- * first in the queue, and goes in once there is room: the browser makes some
- * itself, from what has been played. Tried again at the player's next append,
- * which is refused with the same error while this one waits, after its remove(),
- * and in each round.
+ * Keeps a held-back append that the browser refused because its buffer is full.
+ * The player took it for done, so a dropped one would leave a hole in the video:
+ * it stays first in the queue and is tried again at the player's next append
+ * (refused with the same error while this one waits), after its remove(), and in
+ * each round.
  */
 function waitForRoom(sb, queue, append, error, retry) {
   if (!append.refused) {
@@ -200,12 +184,12 @@ function waitForRoom(sb, queue, append, error, retry) {
     sb[refusals] = (sb[refusals] || 0) + 1;
   }
   queue.unshift(append);
-  // With bytes of their own, it and those behind it, which wait as long: the player
-  // may use its memory again by then.
+  // It and those behind it get bytes of their own: the player may use its memory
+  // again by then.
   queue.forEach(function (call) { if (call.keep) call.keep(); });
   sb[refused] = { error: error, retry: retry };
-  // A remove() asked behind it goes now, as one asked from here on does: it may be
-  // what makes the room. At its end the piece is tried again, then the next one goes.
+  // A remove() asked behind it goes now: it may make the room. At its end the append
+  // is tried again.
   var i = 1;
   while (i < queue.length && !sb.updating) {
     if (!queue[i].frees) {
@@ -236,13 +220,11 @@ function dropHeldAppends(sb, queue, drain) {
 }
 
 /**
- * What the player asks of a SourceBuffer while a trim of ours runs (an append,
- * a remove, a timestampOffset...) throws InvalidStateError there. It is kept
- * instead, and done in the order it was asked once the buffer is idle: an
- * append makes the buffer busy again, and the rest waits for its end.
- * While anything is kept, what the player asks in its own updateend listener
- * (which runs before ours) goes behind it, so nothing overtakes.
- * True when `op` was kept; false when the caller is to do it now.
+ * Keeps what the player asks of a SourceBuffer while a trim of ours runs (an
+ * append, a remove, a timestampOffset...), as it would throw InvalidStateError
+ * there, and does it in order once the buffer is idle. While anything is kept,
+ * what the player asks next goes behind it, so nothing overtakes. True when
+ * `op` was kept, false when the caller is to do it now.
  */
 function holdOnBuffer(sb, op) {
   var queue = sb[queued];
@@ -274,8 +256,8 @@ function holdOnBuffer(sb, op) {
         sb[queued] = null;
         delete sb.abort;
       }
-      // The source's calls held behind these go on: to the update one of them
-      // started, or in now (a write starts none, so no updateend would say so).
+      // Then the source's calls held behind these: a write starts no update, so
+      // no updateend would run them.
       var after = sb[afterDrain];
       sb[afterDrain] = null;
       if (after) for (var i = 0; i < after.length; i++) after[i]();
@@ -288,9 +270,8 @@ function holdOnBuffer(sb, op) {
 }
 
 /**
- * The first SourceBuffer of `ms` that is updating (ours only, a trim, or any),
- * or that still holds back calls of the player's: those go in when its drain
- * runs, and the source's calls were asked after them.
+ * The first SourceBuffer of `ms` that is updating (for a trim of ours, or with
+ * `any` for whatever reason), or that still holds back calls of the player's.
  */
 function busyBuffer(ms, any) {
   var buffers = ms.sourceBuffers || [];
@@ -302,11 +283,9 @@ function busyBuffer(ms, any) {
 }
 
 /**
- * The same for a MediaSource, whose endOfStream() and duration throw while
- * any of its buffers is updating: kept only for a trim of ours (without one
- * the call is the player's own business, an InvalidStateError included), and
- * then until every buffer is idle, the one the player appends to meanwhile
- * too, or the call would throw with nobody to hear it.
+ * The same for a MediaSource, whose endOfStream() and duration throw while any
+ * of its buffers is updating: kept when a trim of ours is the reason, and then
+ * until every buffer is idle.
  */
 function holdOnSource(ms, op) {
   var queue = ms['__foxtendedQueued'];
@@ -355,11 +334,11 @@ function holdOnSource(ms, op) {
 }
 
 /**
- * A property whose write throws InvalidStateError while a buffer is updating
- * (a SourceBuffer's timestampOffset and append window, a MediaSource's
- * duration): kept by `hold` like a call, and read back as written meanwhile.
- * Chromium 38 (webOS 3) has these on the instances, where they cannot be
- * replaced: there such a write still throws.
+ * Lets a write that throws InvalidStateError while a buffer is updating (a
+ * SourceBuffer's timestampOffset and append window, a MediaSource's duration)
+ * wait like a call, by `hold`; it reads back as written meanwhile. Not on
+ * Chromium 38 (webOS 3), which has these on the instances, where they cannot be
+ * replaced.
  */
 function patchSetter(proto, prop, hold) {
   var desc = Object.getOwnPropertyDescriptor(proto, prop);
@@ -384,17 +363,11 @@ function patchSetter(proto, prop, hold) {
 }
 
 /**
- * webOS 3 (Chromium 38) does not expose the `SourceBuffer` interface object as
- * a global, so we cannot touch `SourceBuffer.prototype` directly. Instances
- * exist regardless, so we lift the prototype off the first one we're handed.
- *
- * Without this, an append landing while our remove() is in flight throws
- * InvalidStateError and playback stalls.
- *
- * Every prototype is patched once, not only the first one seen: off 1x the
- * playback speed hands out a stand-in for the audio SourceBuffer
- * (speed/mse-hook.js), and when that came first the real ones stayed
- * unguarded.
+ * Patches the calls and writes of a SourceBuffer, so that one landing while our
+ * remove() runs waits instead of throwing. The prototype is taken from the
+ * instance, as Chromium 38 (webOS 3) has no global `SourceBuffer`. Every
+ * prototype once, not only the first: off 1x the audio buffer is a stand-in of
+ * the playback speed's (speed/mse-hook.js).
  */
 function patchAppend(sb) {
   var proto = Object.getPrototypeOf ? Object.getPrototypeOf(sb) : sb.__proto__;
@@ -442,8 +415,8 @@ function patchAppend(sb) {
 }
 
 /**
- * endOfStream() called while our remove() runs (the last piece is in, the
- * trim is under way) waits for it; so does a duration written then.
+ * endOfStream(), or a duration written, waits for the end of our remove() when
+ * it comes while that runs.
  */
 function patchEndOfStream() {
   patchSetter(MediaSource.prototype, 'duration', holdOnSource);
@@ -465,8 +438,8 @@ function tick() {
       mediaSources.splice(i, 1); // player tore this one down
       continue;
     }
-    // In every round, also one with nothing to trim: the end of a seek seen
-    // only there must not leave its start behind for the next one.
+    // In every round, also one with nothing to trim, so that the end of a seek
+    // is not missed.
     var seekWait = waitsForSeek(ms);
     if (ms.readyState !== 'open') continue;
 
@@ -499,11 +472,10 @@ export function initBufferLimit(options) {
     var ms = this;
     if (mediaSources.indexOf(ms) === -1) mediaSources.push(ms);
     patchAppend(sb);
-    // A trim that waits for the end of a segment. Added before the player has the
-    // buffer, so that it runs before the player sends the next segment from its own
-    // updateend listener; that one is held back then, as during any trim. Not on a
-    // source that has ended meanwhile: a trim would open it again. Without a listener
-    // it is left to the next round: an error here would leave the player no buffer.
+    // Runs a trim that waits for the end of a segment. Added before the player has
+    // the buffer, so that it comes before the player's own updateend listener, which
+    // sends the next segment. Not on a source that has ended meanwhile: a trim would
+    // open it again. Guarded, as an error here would leave the player no buffer.
     if (typeof sb.addEventListener === 'function') {
       sb.addEventListener('updateend', function () {
         if (typeof sb[segmentSince] !== 'number' || ms.readyState !== 'open') return;
@@ -513,11 +485,10 @@ export function initBufferLimit(options) {
     return sb;
   };
 
-  // On-device verification: run __foxtendedBufferStats() in the console while a
-  // video plays. `behind` should hold near RETAIN_BEHIND_SECS instead of
-  // climbing with playback position. `skippedTrims` counts the trims left out
-  // because the video was seeking, `segmentWaits` those that waited for the end of
-  // a segment, `refusals` the held-back appends the TV had no room for at first.
+  // For the console: __foxtendedBufferStats() shows the buffers while a video
+  // plays. `behind` stays near RETAIN_BEHIND_SECS; `skippedTrims` counts the trims
+  // left out for a seek, `segmentWaits` those that waited for the end of a
+  // segment, `refusals` the held-back appends there was no room for at first.
   window.__foxtendedBufferStats = function () {
     var out = [];
     for (var i = 0; i < mediaSources.length; i++) {

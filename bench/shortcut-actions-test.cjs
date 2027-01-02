@@ -905,6 +905,35 @@ run(async () => {
     t(n(`sleep timer, video ${label}: ...after a key it plays`), env.vs.pauses === pauses * 2, String(env.vs.pauses));
   }
 
+  // Between two Shorts the <video> is paused and has played nothing yet, and it did not end. One that has only
+  // begun is paused 2 s later, as YouTube takes no key for it before. A Short the timer paused in its middle can
+  // be played again from a phone.
+  for (const [label, paused, at, key, pauses] of [['between two Shorts', true, 0, false, '0,1'], ['between two Shorts, then a key', true, 0, true, '0,0'],
+    ['as a Short begins', false, 0, false, '0,1'], ['in a Short', false, 9, false, '1,1']]) {
+    const env = await boot({}, { page: 'WEB_PAGE_TYPE_SHORTS' });
+    let time = at;
+    Object.defineProperties(env.video, { ended: { get: () => false }, played: { get: () => ({ length: time ? 1 : 0 }) }, currentTime: { get: () => time, set: () => { } } });
+    env.vs.paused = paused;
+    await env.press(D(K.sleep));
+    env.long.find((h) => h.ms === 15 * 60000).fn();
+    if (!at) {
+      env.vs.paused = false;
+      env.video.dispatchEvent(new env.win.Event('playing'));
+    }
+    await wait(1990);
+    const before = Number(env.vs.paused);
+    time = at + 2;
+    if (key) await env.press(KEY.UP);
+    await wait(20);
+    t(n(`sleep timer ${label}: paused in its first 2 s, and after them`), `${before},${Number(env.vs.paused)}` === pauses, `${before},${Number(env.vs.paused)}`);
+    env.vs.pauses = 0;
+    env.vs.paused = false;
+    await wait(5000);
+    env.video.dispatchEvent(new env.win.Event('playing'));
+    await wait(2010);
+    t(n(`sleep timer ${label}: ...played again later without a key, it plays`), env.vs.pauses === 0, String(env.vs.pauses));
+  }
+
   // The TV slept meanwhile (Quick Start+), and the timer with it: the rest runs
   // on the next day, and leaves that day's video alone.
   for (const [label, late, over] of [['a minute late', 60000, false], ['more than a minute late', 60001, false],
@@ -2024,7 +2053,7 @@ run(async () => {
     for (let i = 0; i < 5; i++) { trustedKey(env.win, RIGHT, env.doc.body, 'keydown', { repeat: true }); await wait(120); }
     t(n('...held: its repeats wait for the last one'), env.vs.jumps.join() === '110', env.vs.jumps.join());
     trustedKey(env.win, RIGHT, env.doc.body, 'keyup');
-    await wait(100);
+    await wait(200);
     t(n('...then make one jump'), env.vs.jumps.join() === '110,160', env.vs.jumps.join());
     await wait(1300);
     trustedKey(env.win, LEFT, env.doc.body);
@@ -2153,6 +2182,18 @@ run(async () => {
     t(n('a jump on a playing video: precondition: made on the video'), did() === 'asked  | video 105', did());
     await wait(1300);
 
+    // It loads again before the presses gathered are made: its empty <video> says 0, not its place.
+    env.vs.time = 100;
+    await env.press(D(2));
+    await env.press(D(2));
+    opens();
+    answered(95);
+    await env.press(D(2));
+    const said = messages();
+    await wait(200);
+    t(n('Rewind three times, the video loading again by the third: all three count'), said === 'Skipped -15s · 1:25' && did() === 'asked 85 | video ', `${said} ${did()}`);
+    await wait(1300);
+
     opens();
     await env.press(D(1));
     await wait(100);
@@ -2179,6 +2220,31 @@ run(async () => {
     await wait(210);
     t(n('...a second press goes on from there'), did() === 'asked 55,50 | video ' && messages() === 'Skipped -10s · 0:50', `${did()} ${messages()}`);
     await wait(1300);
+
+    // Its length is known to YouTube's player alone.
+    player.getDuration = () => 600;
+    for (const [name, place, stream, asks, says] of [
+      ['12 s before the end: to 5 s before it', 588, false, '593,595', 'Skipped +7s · 9:55'],
+      ['from the last seconds: past the end', 596, false, '601,611', 'Skipped +15s · 10:11'],
+      ['a live stream: no limit', 588, true, '593,603', 'Skipped +15s']
+    ]) {
+      opens();
+      live = stream;
+      answered(place);
+      for (let i = 0; i < 3; i++) await env.press(D(1));
+      const told = messages();
+      await wait(210);
+      t(n(`Fast forward three times while a video opens ${name}`), did() === `asked ${asks} | video ` && told === says, `${did()} ${told}`);
+      await wait(1300);
+    }
+    live = false;
+    opens();
+    answered(588);
+    for (const key of [1, 1, 1, 2]) await env.press(D(key));
+    await wait(210);
+    t(n('...and one press back goes on from the last place'), did() === 'asked 593,590 | video ', did());
+    await wait(1300);
+    delete player.getDuration;
 
     opens();
     await env.press(D(1));
@@ -2264,7 +2330,7 @@ run(async () => {
     t(n('...a second press: the sum, and the place both lead to'), messages() === 'Skipped +10s · 1:51', messages());
     trustedKey(env.win, D(1), env.doc.body, 'keyup');
     said = await jump(39, 550);
-    t(n('...kept to the end of the video'), said === 'Skipped +60s · 10:00' && env.vs.jumps.slice(-1)[0] === 610, `${said} ${env.vs.jumps.join()}`);
+    t(n('...kept to 5 s before the end of the video'), said === 'Skipped +45s · 9:55' && env.vs.jumps.slice(-1)[0] === 595, `${said} ${env.vs.jumps.join()}`);
     said = await jump(D(2), 3);
     t(n('...and to its start'), said === 'Skipped -5s · 0:00', said);
     env.vs.duration = 7200.4;
@@ -2326,6 +2392,421 @@ run(async () => {
     said = await jump(D(1), 100);
     t(n('...on again: the next jump has one'), said === 'Skipped +5s · 1:45', said);
     t(n('no page errors'), env.errors.length === 0, env.errors.join(' | '));
+    env.win.close();
+  }
+
+  // ---- A key held down goes faster and faster; a jump forward stops before the end ----
+  const [HELD_LEFT, HELD_RIGHT] = [37, 39];
+  /**
+   * A video of `length` seconds on the watch page, its controls hidden, its place kept within it as a browser does.
+   * `env.data` is what the player says of it; it stands still but in play().
+   */
+  async function bootJumps(cfg = {}, length = 3600) {
+    const env = await boot(Object.assign({ seekStep: '10', shortcut_key_1: 'seek_15_fwd', shortcut_key_2: 'seek_15_back', shortcut_key_3: 'none' }, cfg),
+      { html: '<yt-focus-container idomkey="controls"></yt-focus-container>' });
+    const { vs } = env;
+    Object.assign(vs, { duration: length, rate: 1 });
+    env.data = { video_id: VIDEO_ID, isLive: false };
+    env.doc.getElementById('ytlr-player__player-container-player').getVideoData = () => env.data;
+    Object.defineProperties(env.video, {
+      currentTime: {
+        configurable: true, get: () => vs.time,
+        set: (v) => { vs.time = Math.max(0, Math.min(vs.duration || Infinity, v)); vs.jumps.push(Number(vs.time.toFixed(2))); }
+      },
+      playbackRate: { configurable: true, get: () => vs.rate, set: () => { } },
+      readyState: { configurable: true, get: () => 4 }
+    });
+    const down = (key, repeat) => trustedKey(env.win, key, env.doc.body, 'keydown', repeat ? { repeat: true } : {});
+    const up = (key) => trustedKey(env.win, key, env.doc.body, 'keyup');
+    // The newest message of a jump, without its first word.
+    const said = () => [...env.doc.querySelectorAll('.foxtended-notification-container .message')].map((m) => m.textContent)
+      .filter((text) => text.indexOf('Skipped ') === 0).map((text) => text.slice(8)).pop() || '';
+    const play = async (ms) => {
+      for (let i = 0; i < ms; i += 10) {
+        await wait(10);
+        vs.time = Math.min(vs.duration, vs.time + 0.01 * vs.rate);
+      }
+    };
+    return Object.assign(env, {
+      down, up, said, play,
+      tap: (key) => { down(key); up(key); },
+      // At `time`, the last run of presses over and its message gone.
+      from: async (time) => { await wait(1300); env.clearToasts(); vs.time = time; vs.jumps.length = 0; },
+      // Down for `s` seconds: the first repeat after 0.45 s, then one every `gap` ms. What was said at each of the times `at`.
+      hold: async (key, s, { gap = 120, at = [], playing = false, quiet = () => false } = {}) => {
+        const pass = playing ? play : wait;
+        const heard = [];
+        down(key);
+        await pass(450);
+        for (let ms = 450; ms < s * 1000; ms += gap) {
+          down(key, !quiet(ms));
+          if (at.indexOf(ms) !== -1) heard.push(said());
+          await pass(gap);
+        }
+        return heard.join(' | ');
+      }
+    });
+  }
+  const controlsShown = (env, on) => env.doc.querySelector('yt-focus-container').classList.toggle('zylon-focus', on);
+
+  {
+    const env = await bootJumps();
+    const { vs, said } = env;
+    await env.from(100);
+    let heard = await env.hold(HELD_RIGHT, 4, { at: [930, 1290, 1410, 2010, 2970, 3930] });
+    t(n('Right held, a repeat every 0.12 s: a step each for a second, then twice as fast each second'), heard ===
+      '+60s · 2:40 | +90s · 3:10 | +105s · 3:25 | +190s · 4:50 | +420s · 8:40 | +825s · 15:25', heard);
+    env.up(HELD_RIGHT);
+    await wait(170);
+    t(n('...no jump while another repeat can come'), vs.jumps.join() === '110', vs.jumps.join());
+    await wait(20);
+    t(n('...then one jump, to where the message said'), vs.jumps.join() === '110,925', vs.jumps.join());
+    env.tap(HELD_LEFT);
+    t(n('...Left right after it: one step back'), said() === '-10s · 15:15', said());
+    await wait(210);
+    t(n('...200 ms later, as every press'), vs.jumps.join() === '110,925,915', vs.jumps.join());
+
+    await env.from(100);
+    heard = await env.hold(HELD_RIGHT, 4, { gap: 200, at: [850, 1050, 2050, 2850] });
+    t(n('Right held, a repeat every 0.2 s: as fast'), heard === '+40s · 2:20 | +55s · 2:35 | +185s · 4:45 | +380s · 8:00', heard);
+    await wait(110);
+    t(n('...and one jump at the end'), vs.jumps.join() === '110,885', vs.jumps.join());
+
+    await env.from(3500);
+    heard = await env.hold(HELD_LEFT, 3, { at: [2970] });
+    t(n('Left held: as fast back'), heard === '-420s · 51:20', heard);
+    env.up(HELD_LEFT);
+
+    await env.from(100);
+    for (let i = 0; i < 15; i++) {
+      env.tap(HELD_RIGHT);
+      await wait(120);
+    }
+    t(n('control: fifteen quick presses, none held: fifteen steps'), said() === '+150s · 4:10', said());
+    await wait(100);
+    t(n('...as one jump'), vs.jumps.join() === '110,250', vs.jumps.join());
+
+    await env.from(100);
+    await env.hold(HELD_RIGHT, 1.6);
+    const before = said();
+    await wait(780);
+    env.down(HELD_RIGHT, true);
+    t(n('a repeat 0.9 s after the last one (a busy TV): no leap'), before === '+120s · 3:40' && said() === '+185s · 4:45', `${before} ${said()}`);
+    env.up(HELD_RIGHT);
+
+    // YouTube's controls have the key first, and go while it is down.
+    await env.from(100);
+    controlsShown(env, true);
+    await env.hold(HELD_RIGHT, 2);
+    const theirs = vs.jumps.join();
+    controlsShown(env, false);
+    for (let i = 0; i < 9; i++) {
+      env.down(HELD_RIGHT, true);
+      await wait(120);
+    }
+    t(n('held for YouTube\'s controls, which then go: a step each, for a second again'), theirs === '' && said() === '+90s · 3:10', `${theirs} ${said()}`);
+    env.up(HELD_RIGHT);
+
+    await env.from(100);
+    env.data = { video_id: VIDEO_ID, isLive: true };
+    heard = await env.hold(HELD_RIGHT, 3, { at: [2970] });
+    t(n('a live stream: a step for each repeat'), heard === '+230s', heard);
+    env.up(HELD_RIGHT);
+    await env.from(100);
+    env.data = { video_id: VIDEO_ID, isLive: false };
+    vs.duration = NaN;
+    env.down(49);
+    await wait(450);
+    for (let i = 0; i < 20; i++) {
+      env.down(49, true);
+      await wait(120);
+    }
+    t(n('a length not known yet: a step for each repeat'), said() === '+105s', said());
+    env.up(49);
+    vs.duration = 3600;
+
+    // The next video starts while the key is down.
+    await env.from(100);
+    await env.hold(HELD_RIGHT, 3);
+    env.data = { video_id: 'zyxwvutsrqp', isLive: false };
+    vs.time = 0;
+    vs.jumps.length = 0;
+    for (let i = 0; i < 5; i++) {
+      env.down(HELD_RIGHT, true);
+      await wait(120);
+    }
+    t(n('held into the next video: a step each there, for a second'), said() === '+50s · 0:50' && vs.jumps.join() === '10', `${said()} ${vs.jumps.join()}`);
+    env.up(HELD_RIGHT);
+    t(n('held keys: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+    env.win.close();
+  }
+  {
+    const env = await bootJumps({ seekStep: '60' });
+    await env.from(100);
+    const heard = await env.hold(HELD_RIGHT, 3, { at: [2970] });
+    t(n('Right held with steps of 60 s: never less than a step'), heard === '+1380s · 24:40', heard);
+    env.win.close();
+  }
+  for (const [length, at, said, jumps] of [[1200, [2970], '+350s · 7:30', ''], [300, [2490, 2610, 2970], '+190s · 4:50 | +195s · 4:55 | +195s · 4:55', '110,295']]) {
+    const env = await bootJumps({}, length);
+    await env.from(100);
+    const heard = await env.hold(HELD_RIGHT, 3, { at });
+    t(n(`Right held in a video of ${length} s: up to an eighth of it a second`), heard === said, heard);
+    await wait(190);
+    if (jumps) t(n('...and one jump, to 5 s before its end'), env.vs.jumps.join() === jumps, env.vs.jumps.join());
+    env.win.close();
+  }
+  {
+    // Fast forward on a number and on a colour, which sends two codes for each press and each repeat.
+    const env = await bootJumps({ shortcut_key_red: 'seek_15_fwd' });
+    const { said } = env;
+    await env.from(100);
+    const heard = await env.hold(49, 3, { at: [930, 2970] });
+    t(n('Fast forward held on a number: faster and faster'), heard === '+30s · 2:10 | +205s · 5:05', heard);
+    env.up(49);
+    await env.from(3500);
+    const back = await env.hold(50, 3, { at: [2970] });
+    t(n('...Rewind too'), back === '-205s · 54:55', back);
+    env.up(50);
+    await env.from(100);
+    const both = (repeat) => [403, 166].forEach((code) => { env.down(code, repeat); });
+    both(false);
+    await wait(450);
+    for (let ms = 450; ms < 3000; ms += 120) {
+      both(true);
+      await wait(120);
+    }
+    t(n('...and on Red, each repeat once'), said() === '+205s · 5:05', said());
+    [403, 166].forEach(env.up);
+    env.win.close();
+  }
+  {
+    // With an action of its own for held, one press is known at the release only.
+    const env = await bootJumps({ shortcut_key_red: 'seek_15_fwd', shortcut_hold_red: 'sleep_timer' });
+    await env.from(100);
+    await env.hold(403, 1.6);
+    const during = env.said() + env.vs.jumps.join();
+    env.up(403);
+    t(n('Fast forward on Red with an action for held, let go after 1.6 s: one step'), during === '' && env.said() === '+5s · 1:45' && env.vs.jumps.join() === '105',
+      `${during} ${env.said()} ${env.vs.jumps.join()}`);
+    await env.from(100);
+    env.tap(403);
+    await wait(150);
+    await env.hold(403, 0.9);
+    env.up(403);
+    t(n('...a tap, then one of 0.9 s: two steps'), env.said() === '+10s · 1:50', env.said());
+    env.win.close();
+  }
+  for (const [key, cfg, on] of [[HELD_RIGHT, {}, '+420s · 8:40'], [49, {}, '+205s · 5:05']]) {
+    // Chromium 38 leaves evt.repeat off a repeat now and then.
+    const env = await bootJumps(cfg);
+    await env.from(100);
+    const heard = await env.hold(key, 3, { at: [2970], quiet: (ms) => ms === 2010 || ms === 2850 });
+    t(n(`${key === HELD_RIGHT ? 'Right' : 'Fast forward'} held, two of its repeats not marked as such: as fast`), heard === on, heard);
+    // Let go and pressed again within a second: a new press.
+    env.up(key);
+    await wait(150);
+    env.down(key);
+    const step = key === HELD_RIGHT ? 430 : 210;
+    t(n('...let go, and down again: one step'), env.said().indexOf(`+${step}s`) === 0, env.said());
+    env.win.close();
+  }
+  {
+    // With no message to steer by, a held key goes as evenly as its repeats come.
+    const env = await bootJumps({ disableNotifications: true });
+    await env.from(100);
+    await env.hold(HELD_RIGHT, 3);
+    env.up(HELD_RIGHT);
+    await wait(200);
+    t(n('Right held with the notifications off: a step for each repeat'), env.said() === '' && env.vs.jumps.join() === '110,330', `${env.said()} ${env.vs.jumps.join()}`);
+    await env.from(550);
+    env.vs.duration = 600;
+    await env.hold(HELD_RIGHT, 1.5);
+    env.up(HELD_RIGHT);
+    await wait(200);
+    t(n('...and no further than 5 s before the end'), env.vs.jumps.join() === '560,595', env.vs.jumps.join());
+    env.win.close();
+  }
+
+  // A jump forward stops 5 s before the end: from there the next press goes past it.
+  {
+    const env = await bootJumps({ seekStep: '60', enableScrollSeek: true }, 600);
+    const { vs, said } = env;
+    const jumps = () => vs.jumps.join();
+    await env.from(500);
+    env.tap(HELD_RIGHT);
+    t(n('control: a jump that ends before the last 5 s is a whole one'), said() === '+60s · 9:20' && jumps() === '560', `${said()} ${jumps()}`);
+    await env.from(550);
+    env.tap(HELD_RIGHT);
+    t(n('a jump past the end stops 5 s before it'), said() === '+45s · 9:55' && jumps() === '595', `${said()} ${jumps()}`);
+    await wait(300);
+    env.tap(HELD_RIGHT);
+    await wait(300);
+    env.tap(HELD_RIGHT);
+    await wait(300);
+    t(n('...more quick presses add nothing'), said() === '+45s · 9:55' && jumps() === '595', `${said()} ${jumps()}`);
+    await env.from(596.3);
+    env.tap(HELD_RIGHT);
+    t(n('...the next one after a while goes past the end'), said() === '+60s · 10:00' && jumps() === '600', `${said()} ${jumps()}`);
+    for (const [at, to, text] of [[594.5, '600', '+60s · 10:00'], [593, '595', '+2s · 9:55']]) {
+      await env.from(at);
+      env.tap(HELD_RIGHT);
+      t(n(`a jump at ${at} of 600`), said() === text && jumps() === to, `${said()} ${jumps()}`);
+    }
+    await env.from(550);
+    env.tap(HELD_RIGHT);
+    await wait(800);
+    vs.time = 595.8;
+    env.tap(HELD_LEFT);
+    await wait(210);
+    t(n('Right to the last place, then Left: a whole step back'), said() === '-60s · 8:55' && jumps() === '595,535.8', `${said()} ${jumps()}`);
+    // The video plays on while the presses are gathered.
+    await env.from(480);
+    env.tap(HELD_RIGHT);
+    await wait(900);
+    vs.time = 540.9;
+    env.tap(HELD_RIGHT);
+    vs.time = 541.1;
+    await wait(210);
+    t(n('...no further by what plays meanwhile'), said() === '+114s · 9:55' && jumps() === '540,595', `${said()} ${jumps()}`);
+    // A run that starts in the last bit and turns back into the video has an end again.
+    await env.from(597);
+    env.tap(HELD_LEFT);
+    await wait(120);
+    env.tap(HELD_RIGHT);
+    await wait(120);
+    env.tap(HELD_RIGHT);
+    await wait(210);
+    t(n('Left from the last seconds, then Right twice: back to 5 s before the end, not past it'), said() === '+58s · 9:55' && jumps() === '537,595', `${said()} ${jumps()}`);
+    await env.from(599.5);
+    env.tap(50);
+    await wait(120);
+    env.tap(50);
+    await wait(120);
+    env.tap(HELD_RIGHT);
+    await wait(210);
+    t(n('...Rewind twice to before it, then Right: to it'), said() === '+6s · 9:55' && jumps() === '594.5,595', `${said()} ${jumps()}`);
+    await env.from(598);
+    env.tap(50);
+    t(n('Rewind in the last seconds: a whole step'), said() === '-5s · 9:53' && jumps() === '593', `${said()} ${jumps()}`);
+    for (const [rate, to] of [[2, '590'], [0.5, '595']]) {
+      vs.rate = rate;
+      await env.from(550);
+      env.tap(HELD_RIGHT);
+      t(n(`at ${rate}x: 5 s on the clock, and never less of the video`), jumps() === to, jumps());
+    }
+    // The last place at 2x is 10 s before the end: a step back from behind it and one forward again.
+    vs.rate = 2;
+    await env.from(599);
+    env.tap(50);
+    await wait(120);
+    env.tap(49);
+    await wait(210);
+    t(n('...Rewind and Fast forward behind the last place: neither is lost'), said() === '+5s · 9:59' && jumps() === '594,599', `${said()} ${jumps()}`);
+    vs.rate = 1;
+    const bar = env.doc.createElement('ytlr-progress-bar');
+    bar.className = 'zylon-focus';
+    env.doc.querySelector('ytlr-app').appendChild(bar);
+    await env.from(550);
+    for (let i = 0; i < 7; i++) {
+      const evt = new env.win.Event('wheel', { bubbles: true, cancelable: true });
+      evt.deltaY = -100;
+      bar.dispatchEvent(evt);
+    }
+    await wait(210);
+    t(n('the wheel, seven notches: to the last place'), said() === '+45s · 9:55' && jumps() === '560,595', `${said()} ${jumps()}`);
+    bar.remove();
+    vs.duration = 20;
+    await env.from(3);
+    env.tap(HELD_RIGHT);
+    t(n('a video of 20 s'), jumps() === '15', jumps());
+    vs.duration = 5.5;
+    await env.from(1);
+    env.tap(HELD_RIGHT);
+    t(n('...one of 5.5 s has no last place'), jumps() === '5.5', jumps());
+    vs.duration = 600;
+    for (const [label, data] of [['a live stream', { video_id: VIDEO_ID, isLive: true }], ['a player that does not say whether it is live', { video_id: VIDEO_ID }]]) {
+      env.data = data;
+      await env.from(550);
+      env.tap(HELD_RIGHT);
+      t(n(`${label}: no last place`), jumps() === '600', jumps());
+    }
+    // After a jump in a video that has a last place: one without starts with none.
+    const nextIs = async (data, length, at) => {
+      env.data = { video_id: VIDEO_ID, isLive: false };
+      vs.duration = 600;
+      await env.from(300);
+      env.tap(HELD_RIGHT);
+      const first = jumps();
+      env.data = data;
+      vs.duration = length;
+      await env.from(at);
+      return first;
+    };
+    for (const [label, data] of [['a live stream', { video_id: 'zyxwvutsrqp', isLive: true }], ['a player that does not say whether it is live', { video_id: 'zyxwvutsrqp' }]]) {
+      const first = await nextIs(data, 4000, 3000);
+      env.tap(HELD_RIGHT);
+      t(n(`a video, then ${label}: a jump forward goes forward`), first === '360' && jumps() === '3060', `${first} ${jumps()}`);
+    }
+    const first = await nextIs({ video_id: 'zyxwvutsrqp', isLive: false }, NaN, 3000);
+    env.tap(49);
+    vs.duration = 4000;
+    await wait(120);
+    env.tap(49);
+    await wait(210);
+    t(n('...then one whose length comes after the first press: forward too'), first === '360' && said() === '+10s · 50:10' && jumps() === '3005,3010', `${first} ${said()} ${jumps()}`);
+    vs.duration = 600;
+    // Another video within the 1.2 s: its own end.
+    env.data = { video_id: VIDEO_ID, isLive: false };
+    await env.from(550);
+    env.tap(HELD_RIGHT);
+    await wait(300);
+    env.data = { video_id: 'zyxwvutsrqp', isLive: false };
+    Object.assign(vs, { time: 0, duration: 50 });
+    env.tap(HELD_RIGHT);
+    t(n('the next video, right after such a jump: its own last place'), said() === '+45s · 0:45' && jumps() === '595,45', `${said()} ${jumps()}`);
+    t(n('jumps at the end: no page errors'), env.errors.length === 0, env.errors.join(' | '));
+    env.win.close();
+  }
+
+  // Held into either end, then a press the other way at once: it counts from where the video can go. The video plays.
+  for (const [label, key, back, from, length, s, to] of [
+    ['Right held 6 s to the last place, then Left', HELD_RIGHT, HELD_LEFT, 480, 600, 6, 585],
+    ['Right held 14 s, then Left', HELD_RIGHT, HELD_LEFT, 480, 600, 14, 585],
+    ['Fast forward held 9 s, then Rewind', 49, 50, 480, 600, 9, 590],
+    // It plays on for 0.14 s between the last repeat and that press.
+    ['Left held 6 s to 0:00, then Right', HELD_LEFT, HELD_RIGHT, 100, 3600, 6, 10.14]
+  ]) {
+    const env = await bootJumps({}, length);
+    await env.from(from);
+    await env.hold(key, s, { playing: true });
+    const there = env.said();
+    env.up(key);
+    await env.play(20);
+    env.tap(back);
+    const turned = env.said();
+    await wait(210);
+    const place = `${Math.floor(to / 60)}:${String(Math.floor(to % 60)).padStart(2, '0')}`;
+    t(n(`${label}: a whole step from there`), there.split(' · ')[1] === (from === 100 ? '0:00' : '9:55') &&
+      turned.split(' · ')[1] === place && env.vs.jumps.slice(-1)[0] === to, `${there} ${turned} ${env.vs.jumps.join()}`);
+    env.win.close();
+  }
+  {
+    // The sum says how far the video went, not for how long the key was held at the start.
+    const env = await bootJumps();
+    await env.from(100);
+    const heard = await env.hold(HELD_LEFT, 6, { at: [5850] });
+    t(n('Left held at the start: the sum stops there too'), heard === '-100s · 0:00', heard);
+    env.up(HELD_LEFT);
+    await env.from(3);
+    env.tap(HELD_LEFT);
+    t(n('...one press there says its step'), env.said() === '-10s · 0:00' && env.vs.jumps.join() === '0', `${env.said()} ${env.vs.jumps.join()}`);
+    await wait(120);
+    env.tap(HELD_LEFT);
+    await wait(120);
+    env.tap(HELD_RIGHT);
+    await wait(210);
+    t(n('...and Right after a second one: a whole step from 0:00'), env.said() === '+10s · 0:10' && env.vs.jumps.join() === '0,10', `${env.said()} ${env.vs.jumps.join()}`);
     env.win.close();
   }
 
@@ -2466,7 +2947,7 @@ run(async () => {
         if (typeof part === 'number') await wait(part);
         else for (const send of part) send();
       }
-      await wait(250);
+      await wait(350);
       let times = (env.vs.time - 100) / 5;
       if (action === 'sleep_timer') {
         const now = steps.indexOf(env.toasts().split('Sleep timer').pop().replace(/^: | /, ''));
@@ -2597,6 +3078,68 @@ run(async () => {
     const taken = await env.press(D(K.sleep));
     t(n('...the same key on the home screen sets the sleep timer'),
       taken === true && sleeping() === 1 && /Sleep timer: 15 min/.test(env.toasts()), `taken=${taken} timers=${sleeping()} ${env.toasts()}`);
+  }
+  {
+    // ...but with the focus on the search results a number with an action does it. Beside them it types.
+    const html = '<ytlr-search-text-box tabindex="-1"></ytlr-search-text-box><ytlr-search-keyboard><yt-keyboard-key tabindex="-1"></yt-keyboard-key></ytlr-search-keyboard>' +
+      '<ytlr-search-suggestions-chip tabindex="-1"></ytlr-search-suggestions-chip>' +
+      '<ytlr-search-results><yt-lockup-view-model tabindex="-1"></yt-lockup-view-model></ytlr-search-results>';
+    const env = await boot({ shortcut_key_3: 'none', shortcut_key_5: 'chapter_skip', shortcut_key_1: 'config_menu' }, { page: 'WEB_PAGE_TYPE_SEARCH', html });
+    const sleeping = () => env.long.filter((h) => h.kind === 'timeout').map((h) => h.ms / 60000).join();
+    const reached = [];
+    env.win.addEventListener('keydown', (e) => { reached.push(e.keyCode); }, true);
+    const went = async (number, name) => {
+      reached.length = 0;
+      env.doc.querySelector(name).focus();
+      const taken = await env.press(D(number));
+      return `${taken ? 'taken' : 'typed'} ${reached.join()}|${env.toasts()}`;
+    };
+    const RESULT = 'yt-lockup-view-model';
+    const beside = [];
+    for (const name of ['ytlr-search-text-box', 'yt-keyboard-key', 'ytlr-search-suggestions-chip']) beside.push(await went(K.sleep, name));
+    t(n('search page: on the bar, its keyboard and the suggestions a number with an action types'),
+      beside.join() === [1, 2, 3].map(() => `typed ${D(K.sleep)}|`).join() && sleeping() === '', `${beside.join()} timers ${sleeping()}`);
+    const none = await went(3, RESULT);
+    t(n('...on the results one without an action types too'), none === `typed ${D(3)}|`, none);
+    const video = await went(5, RESULT);
+    t(n('...and one whose action needs a video'), video === `typed ${D(5)}|`, video);
+    const done = await went(K.sleep, RESULT);
+    t(n('...one with an action does it, and YouTube does not see it'), /^taken \|.*Sleep timer: 15 min/.test(done) && sleeping() === '15', `${done} timers ${sleeping()}`);
+    await wait(500);
+    env.clearToasts();
+    trustedKey(env.win, D(K.sleep), env.doc.activeElement, 'keydown');
+    for (let i = 0; i < 4; i++) { await wait(130); trustedKey(env.win, D(K.sleep), env.doc.activeElement, 'keydown', { repeat: true }); }
+    trustedKey(env.win, D(K.sleep), env.doc.activeElement, 'keyup');
+    t(n('...held, once'), /Sleep timer: 30 min/.test(env.toasts()) && sleeping() === '30' && reached.length === 0, `${env.toasts()} timers ${sleeping()} reached ${reached.join()}`);
+    // A keyboard's text, typed with the focus still there: its digits belong to it, up to an arrow or a pause.
+    const typed = [];
+    for (const [key, digits, gap] of [[77, 2, 2000], [38, 1, 0], [32, 1, 3000]]) {
+      reached.length = 0;
+      await env.press(key);
+      for (let i = 0; i < digits; i++) { await wait(gap); await env.press(D(K.sleep)); typed.push(reached.join() + (/Sleep timer/.test(env.toasts()) ? ' timer' : '')); }
+    }
+    t(n('...but in text typed there on a keyboard it is a digit, until an arrow or 3 s'),
+      typed.join('|') === `77,${D(K.sleep)}|77,${D(K.sleep)},${D(K.sleep)}|38 timer|32 timer`, typed.join('|'));
+    // "m-", "mé", a letter taken back, one in capitals: the text goes on.
+    const inText = [];
+    for (const key of [189, 222, 8, 16]) {
+      env.doc.querySelector(RESULT).focus();
+      await env.press(38);
+      await env.press(77);
+      await env.press(key);
+      reached.length = 0;
+      await env.press(D(K.sleep));
+      inText.push(`${key}: ${reached.join()}${/Sleep timer/.test(env.toasts()) ? ' timer' : ''}`);
+    }
+    t(n('...also after a sign, an accented letter, Backspace or Shift in it'), inText.join('|') === [189, 222, 8, 16].map((key) => `${key}: ${D(K.sleep)}`).join('|'), inText.join('|'));
+    await env.press(38);
+    await went(1, RESULT);
+    const open = env.doc.querySelector('.foxtended-ui-container');
+    t(n('...one set to open the settings opens them'), !!open && open.style.display !== 'none');
+    await wait(600);
+    const closed = await env.press(D(1));
+    t(n('...and closes them again'), closed && !!open && open.style.display === 'none', open && open.style.display);
+    t(n('numbers on the search page: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
   {
     // Yellow bound to nothing goes from the search results back to the search

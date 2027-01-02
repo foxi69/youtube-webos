@@ -1,8 +1,8 @@
 /**
- * Behaviour test for what a speed change keeps across its reload
- * (src/speed/player-state.js), with a fake player and timers: the subtitles
- * in use before it (off stays off, a track stays on), until the viewer
- * picks others; and the quality the viewer picked in YouTube's menu.
+ * What a speed change keeps across its reload (src/speed/player-state.js), with
+ * a fake player and timers: the subtitles in use before it (off stays off, a
+ * track stays on), until the viewer picks others, and the quality picked in
+ * YouTube's menu.
  *
  * Usage: node bench/speed-keep-state-test.cjs
  */

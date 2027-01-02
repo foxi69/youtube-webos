@@ -63,9 +63,11 @@
 }
 
 /* ---------------------------------------------------------------------------
-   UI Brightness: a dark layer over YouTube's browse UI (ui.js
-   syncUiBrightness). Under the panel (1000), the clock (1199) and the
-   notifications (10001); every pointer event goes through it. */
+   Menu brightness and Menus go darker: a dark layer over YouTube's browse UI
+   (ui.js drawDim). Here for Menu brightness, under the clock (1199) and the
+   settings (9000). With the remote left alone it goes over both (9998), under
+   the Black screen (10000) and the messages (10001). Every pointer event goes
+   through it. */
 #foxtended-dim-overlay {
   position: fixed;
   top: 0;
@@ -357,7 +359,8 @@
   border-bottom-color: rgba(255, 78, 69, 0.3);
 }
 
-/* Show chapters and Show the queue: the list over the page (ui.js showList). */
+/* Show chapters and Show the queue: the list over the page (ui.js showList). A
+   row of the queue being moved is filled with the theme's colour. */
 .foxtended-chapter-list {
   position: fixed;
   top: 12vh;
@@ -371,13 +374,21 @@
   border-radius: 1.1vh;
   box-shadow: 0 0.5vh 1.4vh rgba(0, 0, 0, 0.5);
   color: white;
+  direction: ltr;
   font-size: 1.85vh;
   padding: 1.1vh 0;
 }
 
 .foxtended-chapter-title {
+  display: flex;
+  justify-content: space-between;
   font-weight: 600;
   padding: 0.6vh 1.85vh 1.1vh;
+}
+
+.foxtended-chapter-hint {
+  font-weight: 400;
+  opacity: 0.75;
 }
 
 .foxtended-chapter-rows {
@@ -418,6 +429,11 @@
   background: rgba(0, 212, 255, 0.25);
 }
 
+.foxtended-chapter-row.moving {
+  background: #00d4ff;
+  color: #00202e;
+}
+
 .foxtended-chapter-list.theme-classic-red {
   background: #1a1a1a;
   border-color: #3f3f3f;
@@ -432,6 +448,11 @@
   background: rgba(255, 0, 0, 0.25);
 }
 
+.foxtended-chapter-list.theme-classic-red .foxtended-chapter-row.moving {
+  background: #d60000;
+  color: #ffffff;
+}
+
 .foxtended-chapter-list.theme-fox {
   background: #1f1610;
   border-color: rgba(255, 122, 26, 0.4);
@@ -444,6 +465,11 @@
 
 .foxtended-chapter-list.theme-fox .foxtended-chapter-row.selected {
   background: rgba(255, 122, 26, 0.25);
+}
+
+.foxtended-chapter-list.theme-fox .foxtended-chapter-row.moving {
+  background: #ff7a1a;
+  color: #1f1610;
 }
 
 .foxtended-chapter-list.oled-care {

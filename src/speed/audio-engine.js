@@ -13,15 +13,14 @@ const CLOCK_GAPS = 9;
 // (a short silence) instead of going back over what was heard (tick()).
 const MAX_WAIT_S = 0.6;
 // How much faster or slower than the speed the sound may play to come back to the
-// picture (nextTempo()), as a part of the speed, and below 1x as a part of 1x: a
-// sound that is off by some content is off for four times as long at 0.25x. Its pitch
-// stays, and so small a change of tempo is not noticed.
+// picture (nextTempo()): a part of the speed, below 1x a part of 1x. So small a
+// change of tempo is not noticed.
 const MAX_BEND = 0.04;
-// The audio clock (AudioContext.currentTime), in ticks on one value: longer than
-// its longest normal step (0.2 s, measured on webOS 24) it stands; after a second
-// of it, or at once in a context that says it does not run, it is set going
-// (holdForClock()). A try each second, and after CTX_TRIES of them the speed is
-// given up: 1x with its sound beats a faster picture without any.
+// The audio clock (AudioContext.currentTime), in ticks on one value: from
+// CTX_STEP_TICKS on it stands. It is set going (holdForClock()) after
+// CTX_STALL_TICKS, or at once in a context that says it does not run. A try each
+// second, and after CTX_TRIES of them the speed is given up: 1x with its sound
+// beats a faster picture without any.
 const CTX_STEP_TICKS = 5;
 const CTX_STALL_TICKS = 20;
 const CTX_TRIES = 10;
@@ -32,18 +31,15 @@ const COUNT_EARLY_US = 45000;
 // Sound stopped in the middle goes down to nothing over this (s): a wave cut off is a click.
 const FADE_S = 0.005;
 // A context stays open this long (s) after such a stop: closed, it drops what its output
-// has not played yet, and that is where the fade is (up to 0.4 s of it on a slow output).
+// has not played yet, and the fade with it.
 const CLOSE_AFTER_S = 0.5;
 
-// The longest hole in the sound (s) that is waited through: the sound goes on behind it by
-// itself. Behind a longer one it starts anew, once the picture is there.
+// The longest hole in the sound (s) that is waited through. Behind a longer one the sound
+// starts anew, once the picture is there.
 const MAX_HOLE_S = 0.1;
 
-// Sound queued ahead (s). The page's thread can stay busy past 0.4 s (about every
-// 5 s on a webOS 5 TV, #97), and the queue then ran out: each time a hole of 0.13 s
-// in Chromium 94 to 132, held up for 0.5 s. A/V sync reads the scheduled times, not
-// the queue's length; a pause or a seek stops the queued sound at once. Small drift
-// corrections are heard later.
+// Sound queued ahead (s), so that it lasts while the page's thread is busy. A/V
+// sync goes by the scheduled times, and a pause or a seek stops the queue at once.
 const LEAD_S = 1;
 
 export class AudioEngine {
@@ -76,13 +72,15 @@ export class AudioEngine {
     this.ctx = new win.AudioContext();
     this.gain = this.ctx.createGain();
     this.gain.connect(this.ctx.destination);
-    // All that is queued plays into this one, which fades it out when it is stopped
-    // (stopFuture()): the next sound then has a new one, made with its first piece.
+    // The queued sound plays into this node, which fades it out when it is stopped
+    // (stopFuture()). The next sound then gets a new one.
     this.bus = null;
     this.fadedAt = -Infinity;
 
     this.chunks = [];
     this.pcm = [];
+    // cutPcm() has cut since the last sort: what it left of two blocks may be out of order.
+    this.pcmCut = false;
 
     this.video = null;
     // The configuration of what is sent now, all there were, and those of them the TV has
@@ -90,13 +88,15 @@ export class AudioEngine {
     this.cfg = null;
     this.cfgs = [];
     this.playable = new Set();
-    // The decoder, and the configuration it is for; and those that only end what they were
-    // given (changeDecoder()).
+    // The decoder with the configuration it is for, and the ones before it that only
+    // finish what they were given (changeDecoder()).
     this.decoder = null;
     this.decoderCfg = null;
     this.leaving = [];
+    // A frame given to the decoder bears this number (`sent`). A seek adds one to it, so no
+    // frame counts as given any more. There is none before `sentFrom` (us).
     this.decodeGen = 0;
-    this.sentToDecoder = new Set();
+    this.sentFrom = Infinity;
     // Where the last frame the decoder was given ends (null: none yet), and how early its
     // count of time is (checkCount()), both in us.
     this.sentEnd = null;
@@ -108,6 +108,10 @@ export class AudioEngine {
     this.stretcherChannels = null;
     // Made with each stretcher (tick()).
     this.resampler = null;
+    // Arrays used again each time: for a piece of sound (extractPcm()), and for
+    // taking mixed channels apart (onAudioData()).
+    this.piece = [];
+    this.mixed = new Float32Array(0);
 
     this.nextWhen = 0;
     this.inPos = 0;
@@ -125,8 +129,8 @@ export class AudioEngine {
     this.lastVideoTime = -1;
     this.anchorPending = false;
     // The video's clock as last seen to change: its time, the audio clock then,
-    // and the ticks since (see tick()). The ticks between its changes are kept
-    // to tell its normal steps from a stall.
+    // and the ticks since (tick()). The ticks between its changes tell its
+    // normal steps from a stall.
     this.clockT = 0;
     this.clockAt = 0;
     this.clockTicks = 0;
@@ -135,7 +139,7 @@ export class AudioEngine {
     // The audio clock as last seen: its time, the ticks it has stood there, and
     // whether the sound waits for it. Of its wakes (holdForClock()): the tick of
     // the next try, the tries so far, the clock's time at the last, the silence
-    // playing for it, and how many there were (for a look from DevTools).
+    // playing for it, and how many there were.
     this.ctxSeen = -1;
     this.ctxFrozenTicks = 0;
     this.ctxHeld = false;
@@ -147,8 +151,8 @@ export class AudioEngine {
     this.clockResumes = 0;
 
     this.tickInterval = this.win.setInterval(() => {
-      // An error here would otherwise repeat every 50 ms with silent audio;
-      // reporting it falls back to 1x.
+      // An error here would repeat every 50 ms with no sound: passed on, it
+      // brings the speed back to 1x.
       try {
         this.tick();
       } catch (e) {
@@ -157,8 +161,8 @@ export class AudioEngine {
     }, 50);
 
     this.onPause = () => {
-      // Pause must be silent at once: stop everything, including the buffer
-      // that is playing right now, and re-anchor on the next real movement.
+      // Silent at once, the buffer that is playing included. The sound starts
+      // anew with the picture's next movement.
       this.stopFuture();
       this.stretcher = null;
       this.anchorPending = true;
@@ -178,15 +182,14 @@ export class AudioEngine {
       // The browser sends `waiting` only for the first of two quick jumps.
       this.anchorPending = true;
       this.decodeGen++;
-      this.sentToDecoder.clear();
-      // Decoded again around the new position anyway: kept, the blocks ahead
-      // of the playhead pile up with every seek back.
+      // Decoded again around the new position anyway: kept, the blocks would
+      // pile up with every seek back.
       this.pcm = [];
       this.restartDecoder();
     };
     this.onPlaying = () => {
-      // Told late, on a busy page: the picture moved after a seek, and a tick has
-      // started the sound with it. Anchored anew, it would be heard twice.
+      // Told late, on a busy page: a tick has started the sound already, and
+      // anchored anew it would be heard twice.
       if (this.sources.size) return;
       this.lastVideoTime = this.video.currentTime;
       this.anchorPending = true;
@@ -213,7 +216,7 @@ export class AudioEngine {
 
   /**
    * The configuration of what push() brings from now on. What came before keeps its own:
-   * the player may change the container with a minute of the old sound still to be heard.
+   * much of the old sound may still be to come.
    */
   configure(cfg) {
     const known = this.cfgs.find((c) => this.isSameCfg(c, cfg));
@@ -251,8 +254,8 @@ export class AudioEngine {
   }
 
   /**
-   * A decoder for frames of another configuration. The one before first gives what it was
-   * sent, the sound up to the change, and is closed then.
+   * A decoder for frames of another configuration. The one before still gives what it was
+   * sent, up to the change, and is closed then.
    */
   changeDecoder(cfg) {
     const old = this.decoder;
@@ -277,9 +280,10 @@ export class AudioEngine {
   }
 
   /**
-   * Drops all the decoders were given (a seek). The stand-in tells its own old
-   * output apart (legacy-decoder.js); WebCodecs' cannot be told from the new by
-   * its decoder, so a new decoder takes over (startDecoder()).
+   * Drops all the decoders were given (a seek). The stand-in
+   * (legacy-decoder.js) leaves out its old output itself; with WebCodecs the
+   * old cannot be told from the new, so a new decoder takes over
+   * (startDecoder()).
    */
   restartDecoder() {
     this.closeLeaving();
@@ -329,20 +333,21 @@ export class AudioEngine {
         duration: durUs,
         data: c.data
       });
-      // Sorted insert with binary search: YouTube keeps minutes of audio in the
-      // archive, and a linear search + full sort per append grows quadratically.
-      const entry = { pts: ptsUs, chunk: eac, dur: durUs, cfg: this.cfg };
+      // Put in its place by a binary search: there can be minutes of audio, and
+      // this runs at every append.
+      const entry = { pts: ptsUs, chunk: eac, dur: durUs, cfg: this.cfg, sent: -1 };
       const i = this.lowerBound(ptsUs);
       const old = this.chunks[i];
       if (old && old.pts === ptsUs) {
-        // Other audio for a time already sent: decoded again, in its place.
-        // The same audio again is not: a frame decoded out of turn can click.
-        if (this.sentToDecoder.has(this.keyOf(old)) && !this.sameAudio(old.chunk, eac)) {
+        // Other audio for a time already sent is decoded again, in its place.
+        // The same audio is not: a frame decoded out of turn can click.
+        if (old.sent === this.decodeGen && !this.sameAudio(old.chunk, eac)) {
           if (this.forgetSent(old)) late = true;
           // Its middle only: rounded, its ends can touch the frames beside it.
           const mid = ptsUs + old.dur / 2;
           this.leaveOut(mid, mid + 1);
         }
+        entry.sent = old.sent;
         this.chunks[i] = entry;
       } else this.chunks.splice(i, 0, entry);
     }
@@ -352,7 +357,7 @@ export class AudioEngine {
 
   /**
    * The player may send a part again in another configuration. Its frames have other times
-   * then, so they take no old one's place: those that start among them go, as they do in a
+   * then and take no old one's place, so the old ones that start among them go, as in a
    * real buffer.
    */
   makeRoom(chunks) {
@@ -382,16 +387,12 @@ export class AudioEngine {
     return true;
   }
 
-  keyOf(c) {
-    return `${this.decodeGen}:${c.pts}`;
-  }
-
   /**
    * Whether the chunk was sent and its audio has not come out yet. Sending it
    * clears its time in the PCM (pumpDecoder()), so audio there is its own.
    */
   isDecoding(c) {
-    if (!this.sentToDecoder.has(this.keyOf(c))) return false;
+    if (c.sent !== this.decodeGen) return false;
     const mid = (c.pts + c.dur / 2) / 1e6;
     return !this.pcm.some((p) => p.t <= mid && p.t + p.n / p.rate > mid);
   }
@@ -399,7 +400,7 @@ export class AudioEngine {
   /** Lets the chunk's time be decoded again; true when its old audio is still to come out. */
   forgetSent(c) {
     const decoding = this.isDecoding(c);
-    this.sentToDecoder.delete(this.keyOf(c));
+    c.sent = -1;
     return decoding;
   }
 
@@ -411,17 +412,17 @@ export class AudioEngine {
   }
 
   /**
-   * The decoder still has audio that must not be heard any more. The stand-in
-   * leaves it out itself (leaveOut()); WebCodecs cannot take one frame back,
-   * so a new decoder takes over. The other frames the old one had not given yet
-   * go to the new one, in order, at the next pumpDecoder().
+   * Drops audio the decoder still has that must not be heard any more. The
+   * stand-in leaves it out itself (leaveOut()); WebCodecs cannot take one frame
+   * back, so a new decoder takes over and is given the other frames again
+   * (pumpDecoder()).
    */
   dropLateOutput() {
     const old = this.decoder;
     if (!old || old.state !== 'configured' || typeof old.discard === 'function') return;
     this.closeLeaving();
     this.chunks.forEach((c) => {
-      if (this.isDecoding(c)) this.sentToDecoder.delete(this.keyOf(c));
+      if (this.isDecoding(c)) c.sent = -1;
     });
     this.startDecoder();
     old.close();
@@ -439,8 +440,8 @@ export class AudioEngine {
   }
 
   discard(a, b) {
-    // Audio already queued for WebAudio may carry the discarded content: stop it
-    // and re-anchor, the anchor then skips the hole.
+    // The queued sound may hold the discarded part: it is stopped and starts
+    // anew, past the hole.
     if (this.stretcher && !this.anchorPending) {
       const queuedFrom =
         this.outContent -
@@ -502,6 +503,7 @@ export class AudioEngine {
       }
     });
     this.pcm = kept;
+    this.pcmCut = true;
   }
 
   destroy() {
@@ -525,11 +527,9 @@ export class AudioEngine {
     };
     if (ctx.currentTime - this.fadedAt < CLOSE_AFTER_S) this.win.setTimeout(close, CLOSE_AFTER_S * 1000);
     else close();
-    // Free the compressed and decoded audio even if something still
-    // references the engine.
+    // Frees the audio even when something still holds the engine.
     this.chunks = [];
     this.pcm = [];
-    this.sentToDecoder.clear();
   }
 
   reportError(e) {
@@ -552,7 +552,8 @@ export class AudioEngine {
     const chs = [];
     // Chromium 94 (webOS 23) cannot convert in copyTo(): it throws for Opus, which it
     // decodes with the channels interleaved. Those are taken apart here.
-    const mixed = data.format === 'f32' ? new Float32Array(n * count) : null;
+    if (data.format === 'f32' && this.mixed.length < n * count) this.mixed = new Float32Array(n * count);
+    const mixed = data.format === 'f32' ? this.mixed : null;
     if (mixed) data.copyTo(mixed, { planeIndex: 0 });
     for (let i = 0; i < count; i++) {
       const buf = new Float32Array(n);
@@ -562,8 +563,12 @@ export class AudioEngine {
     }
     data.close();
 
+    // In order of time. A block nearly always goes at the end, so they are sorted only when
+    // it does not.
+    const last = this.pcm[this.pcm.length - 1];
     this.pcm.push({ t, n, rate, ch: chs });
-    this.pcm.sort((a, b) => a.t - b.t);
+    if (this.pcmCut || (last && last.t > t)) this.pcm.sort((a, b) => a.t - b.t);
+    this.pcmCut = false;
   }
 
   pumpDecoder() {
@@ -582,13 +587,13 @@ export class AudioEngine {
     ) {
       const c = this.chunks[i];
       if (c.pts > endUs) break;
-      const key = this.keyOf(c);
-      if (this.sentToDecoder.has(key)) continue;
+      if (c.sent === this.decodeGen) continue;
       // Not answered for yet (configure()): it waits, and what follows it, to keep their order.
       if (!this.playable.has(c.cfg)) break;
       if (this.decoderCfg !== c.cfg) this.changeDecoder(c.cfg);
       if (this.decoder.state !== 'configured') break;
-      this.sentToDecoder.add(key);
+      c.sent = this.decodeGen;
+      if (c.pts < this.sentFrom) this.sentFrom = c.pts;
       // What is left there of the audio it replaces would be held twice.
       this.cutPcm(c.pts / 1e6, (c.pts + c.dur) / 1e6);
       this.checkCount(c);
@@ -597,12 +602,11 @@ export class AudioEngine {
   }
 
   /**
-   * WebCodecs does not keep the frames' times: its audio has the time of the first frame it
-   * got, counted on from there (Chromium 94 to 132). Where this frame does not follow the
-   * last one (another video joined on, a hole, a part sent again) that count goes wrong.
-   * Early, the sound leaves the picture; late, each frame cuts the end of the one before it
-   * (pumpDecoder()), and nothing is heard any more. Emptied, the decoder counts anew, from
-   * this frame's time. The stand-in keeps the frames' own times (legacy-decoder.js).
+   * WebCodecs does not keep the frames' times: it counts on from the first frame it got.
+   * Where a frame does not follow the last one (another video joined on, a hole, a part
+   * sent again) that count goes wrong, and the sound leaves the picture or is cut away. So
+   * the decoder is emptied there, and counts anew from this frame's time. The stand-in
+   * keeps the frames' own times (legacy-decoder.js).
    */
   checkCount(c) {
     if (typeof this.decoder.discard === 'function') return;
@@ -618,8 +622,8 @@ export class AudioEngine {
   }
 
   /**
-   * Stops all that is queued, what plays with a fade. Not while the audio clock stands:
-   * nothing plays then, and the fade would be a blip once it goes on.
+   * Stops all that is queued, what plays with a fade. No fade while the audio clock
+   * stands: it would be a blip once the clock goes on.
    */
   stopFuture() {
     if (!this.sources.size) return;
@@ -663,14 +667,12 @@ export class AudioEngine {
   }
 
   /**
-   * Whether the sound waits for the audio clock this tick. A TV may stop that
-   * clock once nothing has played for a while (1 to 3 s on a 2017 one), and it
-   * then goes on only when a source starts at or before the time it stands at:
-   * those of this engine start 30 ms ahead at the soonest, and never would. So
-   * what is queued is stopped (none of it is heard while the clock stands), the
-   * decoded audio stays, and the clock is set going: by a silence started at
-   * once, or by resume() where the context itself says that it does not run.
-   * Once it goes, the sound starts at the picture's next movement, as after a seek.
+   * Whether the sound waits for the audio clock this tick. A TV may stop that clock
+   * once nothing has played for a while, and it goes on only when a source starts
+   * at or before the time it stands at, which this engine's own never do. So the
+   * queue is stopped, and the clock is set going by a silence started at once, or
+   * by resume() where the context says that it does not run. The sound then starts
+   * at the picture's next movement, as after a seek.
    */
   holdForClock(delta) {
     // Nothing to wait for without a picture that moves.
@@ -712,9 +714,9 @@ export class AudioEngine {
   }
 
   /**
-   * A silence started at once, as long as the queue the engine keeps: it plays
-   * until the sound's own sources follow. Not one of `sources`: nothing was
-   * heard of it, and it goes past the volume.
+   * Starts a silence at once, as long as the engine's queue, so that it plays
+   * until the sound's own sources follow. It is not one of `sources`, as
+   * nothing is heard of it.
    */
   startWake() {
     this.stopWake();
@@ -766,20 +768,16 @@ export class AudioEngine {
     }
 
     const delta = currT - this.lastVideoTime;
-    // Only treat small forward advances as real frame movement; a large jump
-    // (0 -> 120s during loadVideoById seek) is a seek, not frames moving yet.
+    // Only a small step forward is the picture moving: a large jump is a seek.
     // A clock that moves in steps (below) moves as far as the time since its
     // last step, up to a second of it.
     const moving =
       delta > 0 &&
       delta < 0.5 * Math.max(1, this.speed) + Math.min(nowCtx - this.clockAt, 1) * this.speed;
 
-    // webOS 4-6 (#97) update currentTime in steps: it stays the same for
-    // 0.2-0.5 s while the picture plays on, then jumps ahead. Read as it is,
-    // that was a stall, then a jump, and the audio was cut every second or two.
-    // So the video's position is where currentTime last changed to, moved on
-    // by the audio clock since; on a TV whose currentTime moves every tick
-    // that is currentTime itself.
+    // webOS 4-6 update currentTime in steps: it stays the same while the
+    // picture plays on, then jumps ahead. So the video's position is where
+    // currentTime last changed to, moved on by the audio clock since.
     if (delta !== 0) {
       if (this.gapFromHere && delta > 0) {
         this.clockGaps.push(this.clockTicks + 1);
@@ -814,10 +812,9 @@ export class AudioEngine {
 
     if (this.anchorPending) return;
 
-    // If the video clock is frozen (buffering/stalled without firing 'pause'),
-    // stop queued audio and re-anchor once frames move again instead of letting
-    // drift exceed 0.5s and looping the same ~0.5s audio snippet over and over.
-    // Frozen means longer than this TV's clock normally stays on one value.
+    // The video's clock stands longer than it normally does (buffering, with no
+    // 'pause'): the queued sound is stopped, and starts anew once the picture
+    // moves.
     if (this.clockTicks >= this.stallTicks()) {
       this.stopFuture();
       this.stretcher = null;
@@ -830,20 +827,14 @@ export class AudioEngine {
     const drift = this.outContent - predictedT;
     const starving = this.nextWhen <= nowCtx;
 
-    // The TV's audio clock advances in steps (measured on an LG OLED C4, webOS 24): a single
-    // drift reading saw-tooths by ±60 ms (period ~200 ms, mean ~0) even when
-    // audio and video are aligned. Reacting to single readings stopped and
-    // restarted all queued audio about every 200 ms, and a short median still
-    // made soft corrections chase the noise (+34/-34 ms back and forth). So:
-    // - a real jump (seek without events, stall) is one reading beyond 500 ms, or
-    //   two in a row beyond 250 ms on the same side (the noise stays under ~90 ms):
-    //   hard resync;
-    // - otherwise only the MEAN of ~1.5 s of readings counts, at most one soft
-    //   correction every 1.5 s, and only 70% of it (damped, never oscillating).
-    // A reading is kept without what an earlier correction still has to make good:
-    // counted again, that would be corrected twice.
-    // A clock that stands tells no drift: read against it the picture runs away,
-    // and each resync would queue the sound anew for a time that does not come.
+    // The TV's audio clock moves in steps, so a single reading of the drift is noisy even
+    // when sound and picture are aligned:
+    // - a real jump (a seek without events, a stall) is one reading beyond 500 ms, or two in
+    //   a row beyond 250 ms on the same side: a hard resync;
+    // - otherwise only the mean of about 1.5 s of readings counts, with at most one soft
+    //   correction every 1.5 s, of 70% of it.
+    // A reading is kept without what an earlier correction still has to make good. A clock
+    // that stands tells no drift.
     const standing = this.ctxFrozenTicks >= CTX_STEP_TICKS;
     this.drifts = this.drifts || [];
     if (!standing) this.drifts.push(drift - this.owed);
@@ -857,11 +848,9 @@ export class AudioEngine {
           last2[0] * last2[1] > 0));
 
     if (jumped || starving) {
-      // Heard so far: where the sources that have started are, from the
-      // content each one starts at. Not from nextWhen or outContent: the queue
-      // may hold a silence (a wait, below) or a hole. None started (the ones
-      // played gone at their end, a silence playing): the next one's start, where the
-      // audio stands. Nothing queued: all that was queued was heard.
+      // Heard so far, from the sources that have started: the queue may hold a
+      // silence or a hole, so nextWhen and outContent do not tell. None started: the
+      // start of the next one. Nothing queued: all of it was heard.
       let heard = null;
       let next = null;
       for (const s of this.sources) {
@@ -873,17 +862,17 @@ export class AudioEngine {
         if (heard === null || at > heard) heard = at;
       }
       // Still waiting after the last resync, its sources not started: what was
-      // heard then (their start is that plus the 30 ms lead).
+      // heard then.
       if (heard === null && this.lastHeard && nowCtx < this.lastHeard.until) heard = this.lastHeard.content;
       if (heard === null) heard = next !== null ? next : this.outContent;
       const ahead = heard - seenT;
       this.stopFuture();
       this.sources.clear();
-      // Ahead of a picture that plays slower for a while (after a reload at
-      // 1.5x a webOS 25 TV plays it at about 1.2x for 2 s): going back to it
-      // played the last words twice. Up to MAX_WAIT_S ahead it goes on from
-      // what was heard, once the picture is there: a short silence instead.
-      // Further ahead the video went back (a jump without an event): there.
+      // Up to MAX_WAIT_S ahead of a picture that plays slower for a while
+      // (after a reload), the sound goes on from what was heard once the
+      // picture is there: a short silence, not the last words twice. Further
+      // ahead, the video went back (a jump without an event), and the sound
+      // goes there.
       const wait = !starving && ahead > 0 && ahead <= MAX_WAIT_S ? ahead / this.speed : 0;
       this.nextWhen = nowCtx + 0.03 + wait;
       this.lastHeard = { content: heard, until: this.nextWhen };
@@ -913,8 +902,8 @@ export class AudioEngine {
         if (!b) {
           b = this.pcm.find((p) => p.t > this.inPos);
           if (!b) break;
-          // After a hole the sound waits as long as the picture still has to go there: at once,
-          // it would stay that much early, and no drift shows it.
+          // After a hole the sound waits until the picture is there: at once, it would stay
+          // that much early, and no drift shows it.
           const hole = b.t - this.inPos;
           if (hole > MAX_HOLE_S) break;
           this.nextWhen += hole / this.speed;
@@ -929,11 +918,8 @@ export class AudioEngine {
           speed: this.speed
         });
         this.stretcher.setSpeed(this.speed);
-        // The stretcher's output goes to the context's rate here, in one
-        // stream, not buffer by buffer in the browser (resampler.js, #97). It
-        // starts and ends with the stretcher: every re-anchor, stall and
-        // resync drops the stretcher, and so a new one starts here, at a new
-        // place in the content.
+        // Brings the stretcher's output to the context's rate, in one stream
+        // that starts and ends with the stretcher.
         this.resampler = new StreamResampler({
           inRate: b.rate,
           outRate: this.ctx.sampleRate,
@@ -963,8 +949,8 @@ export class AudioEngine {
       const toPull = Math.min(this.stretcher.available(), most);
       if (toPull > 0) {
         const pulled = this.stretcher.pull(toPull);
-        // At the context's rate: a buffer at any other rate is resampled by
-        // the browser on its own, and each boundary then hisses (#97).
+        // At the context's rate: the browser would resample each buffer on its
+        // own, and every boundary would hiss.
         const out =
           pulled && pulled[0] && pulled[0].length > 0
             ? this.resampler.push(pulled)
@@ -1001,10 +987,9 @@ export class AudioEngine {
           node.onended = () => this.sources.delete(srcInfo);
 
           this.nextWhen += len / outRate;
-          // Each part of it at the tempo it was made at. The whole of it at this one's
-          // is a little wrong at every change of tempo, and that adds up (12 ms in ten
-          // minutes, two clocks 0.1% apart): the sound slips off the picture, and no
-          // drift shows it.
+          // Each part of it at the tempo it was made at: the whole at this one's would
+          // be a little wrong at every change of tempo, which adds up, and no drift
+          // shows it.
           const old = left / toPull;
           this.outContent += (len / outRate) * (old * this.tempo + (1 - old) * tempo);
           this.owed -= (len / outRate) * (this.speed - tempo);
@@ -1024,9 +1009,9 @@ export class AudioEngine {
   }
 
   /**
-   * Nothing for this stretcher at inPos: whether it has had all of its sound. So it is where
-   * other audio follows (extractPcm() gives it that of one rate and number of channels), and
-   * at a short hole that no frame fills any more.
+   * With nothing for this stretcher at inPos: whether it has had all of its sound. So it has
+   * where audio of another rate or number of channels follows, and at a short hole that no
+   * frame fills any more.
    */
   endsHere() {
     if (this.blockAt(this.inPos)) return true;
@@ -1044,9 +1029,9 @@ export class AudioEngine {
   }
 
   /**
-   * Ticks the video's clock may stay on one value before that counts as a
-   * stall: 4 (0.2 s) where it moves every tick, 3 times its usual step where
-   * it moves in steps, never more than 2 s. A second until a few steps are seen.
+   * How many ticks the video's clock may stay on one value before that counts as
+   * a stall: 3 times its usual step, from 0.2 to 2 s; a second until a few steps
+   * are seen.
    */
   stallTicks() {
     const g = this.clockGaps;
@@ -1064,29 +1049,28 @@ export class AudioEngine {
     this.pcm = this.pcm.filter((p) => p.t + p.n / p.rate >= beforeT);
     // Chunks whose audio was dropped must be decodable again if we come back.
     const cut = Math.round(beforeT * 1e6);
-    for (const key of this.sentToDecoder) {
-      const pts = Number(key.slice(key.indexOf(':') + 1));
-      if (pts < cut) this.sentToDecoder.delete(key);
-    }
+    for (let i = this.lowerBound(this.sentFrom); i < this.chunks.length && this.chunks[i].pts < cut; i++) this.chunks[i].sent = -1;
+    this.sentFrom = Math.max(this.sentFrom, cut);
   }
 
   /**
    * The tempo of the next piece: the speed, or a little off it while the sound has
-   * to come back to the picture. A silence (ahead) or a piece left out (behind)
-   * would be there at once, but each is a click, and on a TV whose audio and video
-   * clocks differ one comes every few seconds.
+   * to come back to the picture. A silence or a piece left out would do that at
+   * once, but each is a click.
    */
   nextTempo() {
     const most = MAX_BEND * Math.max(1, this.speed);
     return this.speed - Math.max(-most, Math.min(most, this.owed / this.chunkS));
   }
 
+  /** The decoded audio from startT on, `duration` or as much as there is, or null: views, good until the next call. */
   extractPcm(startT, duration) {
-    let requiredLen = Math.floor(duration * this.stretcherRate);
-    let extracted = Array.from(
-      { length: this.stretcherChannels },
-      () => new Float32Array(requiredLen)
-    );
+    const { piece } = this;
+    const requiredLen = Math.floor(duration * this.stretcherRate);
+    for (let c = 0; c < this.stretcherChannels; c++) {
+      // A little more than asked for: the tempo bends (nextTempo()).
+      if (!piece[c] || piece[c].length < requiredLen) piece[c] = new Float32Array(Math.ceil(requiredLen * 1.1));
+    }
     let written = 0;
 
     let currT = startT;
@@ -1100,7 +1084,7 @@ export class AudioEngine {
       const toWrite = Math.min(requiredLen - written, p.n - startIdx);
 
       for (let c = 0; c < this.stretcherChannels; c++) {
-        extracted[c].set(
+        piece[c].set(
           p.ch[c].subarray(startIdx, startIdx + toWrite),
           written
         );
@@ -1110,11 +1094,6 @@ export class AudioEngine {
     }
 
     if (written === 0) return null;
-    if (written < requiredLen) {
-      for (let c = 0; c < this.stretcherChannels; c++) {
-        extracted[c] = extracted[c].subarray(0, written);
-      }
-    }
-    return { ch: extracted };
+    return { ch: piece.slice(0, this.stretcherChannels).map((samples) => samples.subarray(0, written)) };
   }
 }

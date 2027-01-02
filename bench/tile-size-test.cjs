@@ -389,6 +389,43 @@ run(async () => {
     t(n('...no page errors'), errors.length === 0, errors.join(' | '));
   }
 
+  for (const times of [0, 1, 2]) {
+    // A new row's first redraw is refused, and a key press gives the row new
+    // props before the next frame: it is still scaled without its padding.
+    const { win, doc, errors } = boot({ thumbnailSize: '60' }, true);
+    win.requestAnimationFrame = (cb) => win.setTimeout(() => cb(Date.now()), 16);
+    const { row } = page(win, doc, { throwOnRedraw: 1 });
+    const list = doc.querySelector('ytlr-horizontal-list-renderer > yt-virtual-list');
+    const real = win.getComputedStyle;
+    let reads = 0;
+    win.getComputedStyle = (el, ...rest) => (el === list ? { get paddingLeft() { reads++; return '32px'; } } : real.call(win, el, ...rest));
+    const given = { size: 80, layout: 'horizontal', items: ['new'], selectedIndex: 1 };
+    let refused = false;
+    for (let i = 0; i < 60 && !refused; i++) {
+      await sleep(1);
+      refused = row.redraws === 1;
+    }
+    for (let i = 0; i < times; i++) row.props = { ...given };
+    await sleep(120);
+    const fits = () => Math.abs(row.props.size - (80 / 0.6 - 2)) < 1e-9;
+    t(n(times ? `...and one given new props before that as well, ${times === 1 ? 'once' : 'twice'}` : 'a new row whose redraw was refused once is as wide as fits, without its padding, on the next frame'),
+      refused && row.redraws === 2 && fits() && (row.props.items === given.items) === times > 0,
+      `refused ${refused}, ${row.redraws} redraws, size ${row.props.size}`);
+    const before = reads;
+    for (let i = 0; i < 3; i++) {
+      doc.body.appendChild(doc.createElement('div'));
+      await sleep(40);
+    }
+    t(n('...and is left alone from then on: no style read, no redraw'), reads === before && row.redraws === 2, `${reads - before} reads, ${row.redraws} redraws`);
+    row.props = { ...given, selectedIndex: 2 };
+    const atOnce = fits();
+    doc.body.appendChild(doc.createElement('div'));
+    await sleep(40);
+    t(n('...its next props are scaled as they come, for neither of the two'), atOnce && fits() && row.props.selectedIndex === 2 && reads === before && row.redraws === 2,
+      `at once ${atOnce}, size ${row.props.size}, ${reads - before} reads, ${row.redraws} redraws`);
+    t(n('...no page errors'), errors.length === 0, errors.join(' | '));
+  }
+
   {
     // The frame that turns the setting off (a row refused ten times running)
     // has a new row in it, its padding read already: it is as YouTube drew it.

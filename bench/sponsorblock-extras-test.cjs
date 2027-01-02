@@ -1366,6 +1366,18 @@ run(async () => {
     passed.length = 0;
     await press(env.win, DOWN);
     t(n('show chapters: closed, the keys reach the page again'), passed.join(' ') === 'keydown:40 keyup:40', passed.join(' '));
+    // OK held: a chapter is not moved, it is taken at the press.
+    await press(env.win, KEY_4);
+    passed.length = 0;
+    const words = Array.prototype.map.call(env.win.document.querySelector('.foxtended-chapter-title').children, (el) => el.textContent).join('|');
+    await press(env.win, DOWN);
+    trustedKey(env.win, ENTER, env.win.document.body, 'keydown');
+    const taken = !list() && env.state.time === 60;
+    await wait(600);
+    trustedKey(env.win, ENTER, env.win.document.body, 'keydown', { repeat: true });
+    trustedKey(env.win, ENTER, env.win.document.body, 'keyup');
+    t(n('show chapters: OK acts at the press, held it moves nothing, and the list does not speak of it'),
+      words === 'Chapters|' && taken && passed.length === 0, `${words} ${taken} ${env.state.time} ${passed.join(' ')}`);
     // Open while playing: the mark follows a chapter change, the selection stays where it was.
     await env.playTo(30);
     await press(env.win, KEY_4);

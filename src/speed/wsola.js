@@ -1,16 +1,14 @@
-// The search for the place where the next frame joins best (_bestStart()) goes over
-// the first channel thinned to about COARSE_HZ, then over the samples themselves
-// around the best place found, FINE_HZ of them a second. It was a comparison of every
-// second sample at every second place, ten times the work for frames that joined no
-// better: such a search takes about a fifth of the page's one thread on a TV of 2017
-// (measured by the author of Bolli YouTube, whose player searches in two steps too).
+// The search for the place where the next frame joins best (_bestStart()) takes two
+// steps, as in Bolli YouTube's player: over the first channel thinned to about
+// COARSE_HZ, then over the samples themselves around the best place found, FINE_HZ of
+// them a second. One step over all of them takes too much of an old TV's time.
 const COARSE_HZ = 6000;
 const FINE_HZ = 12000;
 
 /**
  * Moves the samples from `from` to `to` to the start of the array. Not by
- * copyWithin(): Chromium 53 (webOS 4) copies there one by one in script, which
- * took longer than all the rest of the stretching.
+ * copyWithin(): Chromium 53 (webOS 4) copies one by one in script there, which
+ * is slow.
  */
 function moveToStart(samples, from, to) {
   samples.set(samples.subarray(from, to));
@@ -40,8 +38,8 @@ export class WsolaStretcher {
     this.Hs = this.W / 2;
     this.S = Math.round((searchMs * sampleRate) / 1000);
 
-    // The samples in one of the thinned sound, and how far apart the ones compared
-    // in the second step are. The thinned sounds are kept: a frame comes 43 times a second.
+    // How many samples make one of the thinned sound, and how far apart the ones compared
+    // in the second step are. The arrays are kept, as a frame comes 43 times a second.
     this.thin = Math.max(1, Math.round(sampleRate / COARSE_HZ));
     this.fineStep = Math.max(1, Math.round(sampleRate / FINE_HZ));
     this.thinTarget = new Float32Array(Math.floor(this.Hs / this.thin));
@@ -62,10 +60,9 @@ export class WsolaStretcher {
       { length: channels },
       () => new Float32Array(this.W * 4)
     );
-    // Where the next frame is written. A frame covers W samples from here and
-    // moves it on by Hs: the samples before outLen have had both overlapping
-    // halves added and are final; the Hs after it hold the newest frame's
-    // second half, waiting for the next frame's first.
+    // Where the next frame is written: it covers W samples from here and moves
+    // this on by Hs. The samples before outLen are final; the Hs after it hold
+    // the newest frame's second half, which waits for the next frame's first.
     this.outLen = 0;
 
     // How many of the final samples have been pulled.
@@ -104,6 +101,7 @@ export class WsolaStretcher {
   }
 
   push(channelArrays) {
+    this._dropPulled();
     const len = channelArrays[0].length;
     this._ensureInCapacity(this.inLen + len);
     for (let c = 0; c < this.channels; c++) {
@@ -185,20 +183,28 @@ export class WsolaStretcher {
     }
   }
 
-  /** Adds the frame that starts at `start` in the input to the output, faded in and out. */
+  /**
+   * Adds the frame that starts at `start` in the input to the output, faded in and out: its
+   * first half onto the second half of the one before, its own second half after that. That
+   * one overwrites what is there, so nothing has to be cleared for it: clearing is slow on
+   * Chromium 53 (webOS 4).
+   */
   _addFrame(start) {
-    const { W, outLen, window } = this;
+    const { Hs, outLen, window } = this;
     for (let c = 0; c < this.channels; c++) {
       const x = this.inBuffer[c];
       const out = this.outBuffer[c];
-      for (let i = 0; i < W; i++) out[outLen + i] += x[start + i] * window[i];
+      for (let i = 0; i < Hs; i++) {
+        out[outLen + i] += x[start + i] * window[i];
+        out[outLen + Hs + i] = x[start + Hs + i] * window[Hs + i];
+      }
     }
   }
 
   /**
    * The place in the input, from `from` to `to`, whose sound is most like the one at
-   * `target` (what followed the last frame), over half a frame. By its shape, whatever
-   * its loudness. By the first channel: the others are cut at the same places.
+   * `target` (what followed the last frame) over half a frame: by its shape, not its
+   * loudness, and by the first channel, as the others are cut at the same places.
    */
   _bestStart(target, from, to) {
     const x = this.inBuffer[0];
@@ -260,44 +266,35 @@ export class WsolaStretcher {
   }
 
   available() {
-    // Every sample before outLen is final (at 1x outLen is simply the end of
-    // the copied input). The Hs after it still wait for the next frame.
+    // Every sample before outLen is final; the Hs after it still wait for the
+    // next frame.
     return Math.max(0, this.outLen - this.outReadPos);
   }
 
+  /**
+   * The next `n` samples, or as many as there are: a view for each channel, good until the
+   * next push() or flush().
+   */
   pull(n) {
-    if (n <= 0) {
-      return Array.from({ length: this.channels }, () => new Float32Array(0));
-    }
-    const avail = this.available();
-    const toPull = Math.min(n, avail);
-    const out = [];
+    const from = this.outReadPos;
+    this.outReadPos += Math.max(0, Math.min(n, this.available()));
+    return this.outBuffer.map((out) => out.subarray(from, this.outReadPos));
+  }
+
+  /**
+   * Moves the output to the start of its array once much of it has been pulled. The Hs
+   * samples after outLen, the last frame's half that still waits for the next one, move
+   * too.
+   */
+  _dropPulled() {
+    const shift = this.outReadPos;
+    if (shift <= this.W * 4) return;
+    const validEnd = Math.min(this.outLen + this.Hs, this.outBuffer[0].length);
     for (let c = 0; c < this.channels; c++) {
-      out.push(
-        this.outBuffer[c].slice(this.outReadPos, this.outReadPos + toPull)
-      );
+      moveToStart(this.outBuffer[c], shift, validEnd);
     }
-    this.outReadPos += toPull;
-
-    // Shift outBuffer if outReadPos is large. The Hs samples after outLen hold
-    // the pending half of the last frame (still waiting for its overlap-add), so
-    // they move too; everything after them must be zeroed, or the next frames
-    // would be overlap-added onto stale samples.
-    if (this.outReadPos > this.W * 4) {
-      const shift = this.outReadPos;
-      const validEnd = Math.min(
-        this.outLen + this.Hs,
-        this.outBuffer[0].length
-      );
-      for (let c = 0; c < this.channels; c++) {
-        moveToStart(this.outBuffer[c], shift, validEnd);
-        this.outBuffer[c].fill(0, validEnd - shift);
-      }
-      this.outLen -= shift;
-      this.outReadPos = 0;
-    }
-
-    return out;
+    this.outLen -= shift;
+    this.outReadPos = 0;
   }
 
   flush() {

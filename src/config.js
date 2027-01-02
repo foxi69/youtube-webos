@@ -370,6 +370,14 @@ export const seekStepModes = {
   60: '60 s'
 };
 
+/** Menus go darker: seconds without a key. All under a minute, when an LG OLED TV's own screensaver comes. */
+export const dimIdleModes = {
+  0: 'Off',
+  15: 'After 15 s',
+  30: 'After 30 s',
+  45: 'After 45 s'
+};
+
 /**
  * Force Video Codec: 'auto' leaves the choice to the player and the server, the
  * others narrow what the player accepts (force-codec.js). 'no_av1' is apart
@@ -438,6 +446,9 @@ const configOptions = new Map([
   ['minVideoLength', { default: '0', desc: 'Shorter than' }],
   ['maxVideoAge', { default: '0', desc: 'Older than' }],
   ['hideDuplicateVideos', { default: false, desc: 'Repeated videos' }],
+  // What was picked for Subscriptions alone, by kind (subscriptionsKinds): whether it is hidden there. Never
+  // written into, only replaced: after a reset it is this default itself.
+  ['subscriptionsFilters', { default: {}, desc: 'On Subscriptions' }],
   // Names as YouTube shows them; compared without case.
   ['blockedChannels', { default: [], desc: 'Blocked channels' }],
   ['blockedKeywords', { default: [], desc: 'Words in the title' }],
@@ -474,6 +485,8 @@ const configOptions = new Map([
   ['hideLiveChat', { default: false, desc: 'Live chat' }],
   // ui.js: the comments panel at the end of a watched video, autoplay off only.
   ['openCommentsAtEnd', { default: false, desc: 'Comments at the end' }],
+  // next-short.js
+  ['nextShortAtEnd', { default: false, desc: 'Next Short by itself' }],
   // Set in the player responses, which say whether subtitles start on.
   ['subtitlesAtStart', { default: 'youtube', desc: 'When a video starts' }],
   // subtitle-translate.js: with Translated, a video already in the target language starts without subtitles.
@@ -510,6 +523,7 @@ const configOptions = new Map([
   ['clockHours', { default: 'tv', desc: '12 or 24 hours' }],
   ['clockDuringPlayback', { default: false, desc: 'Also during a video' }],
   ['clockHiddenInMenus', { default: false, desc: 'Not in the menus' }],
+  ['clockOnlyAfterKey', { default: false, desc: 'Only after a key press' }],
   // How long videos have played since the app started, after the time (watch-time.js).
   ['showWatchTime', { default: false, desc: 'Time watched' }],
   ['clockBackground', { default: 'glass', desc: 'Clock background' }],
@@ -567,6 +581,7 @@ const configOptions = new Map([
   ['keepAppOpenWhenPaused', { default: false, desc: 'Stay open when paused' }],
   // Percent, 40-100 in steps of 10: dims the browse UI, never the video.
   ['uiBrightness', { default: 100, desc: 'Menu brightness' }],
+  ['dimIdleMenus', { default: '0', desc: 'Menus go darker' }],
   // Each YouTube account on the TV keeps its own settings (see below).
   ['perAccountSettings', { default: false, desc: 'Settings per account' }],
   ['startPage', { default: 'home', desc: 'Start page' }],
@@ -1105,6 +1120,16 @@ export function configGetDesc(key) {
 export function configRead(key) {
   if (!configExists(key)) throw new Error('tried to read unknown config key: ' + key);
   return localConfig[key];
+}
+
+/** The kinds of video that Subscriptions can hide, or show, by itself. */
+export const subscriptionsKinds = ['removeGlobalShorts', 'removeLiveVideos', 'removeUpcomingVideos', 'removeMembersOnly',
+  'removeMixes', 'hideWatchedVideos', 'hideDuplicateVideos'];
+
+/** Whether Subscriptions hides a kind: as picked for it alone, else as the other pages do. */
+export function hiddenOnSubscriptions(key) {
+  const own = Object(localConfig.subscriptionsFilters);
+  return !!(key in own ? own[key] : localConfig[key]);
 }
 
 // The log of each write, off: configWrite runs on every step of a colour or

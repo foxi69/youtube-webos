@@ -3,30 +3,19 @@ import { configRead, configAddChangeListener } from './config.js';
 /**
  * Remove Black Text Boxes (UI Tweaks, on by default).
  *
- * When YouTube's server sends the TV `force_memory_saving_mode` (it shows in
- * window.environment.flags), YouTube puts `app-quality-root` on <body>, and its
- * own stylesheet then draws solid black boxes behind the player's title, the
- * channel line and the timestamps instead of the soft text shadow. The flag is
- * the server's, so it can come months after install and stays after a
- * reinstall. Seen on an LG C2 (webOS 22); from NicholasBly/youtube-webos#215.
+ * When YouTube's server sends the TV `force_memory_saving_mode`
+ * (window.environment.flags), YouTube puts `app-quality-root` on <body>, and its
+ * stylesheet draws black boxes behind the player's title, channel line and
+ * timestamps. This takes the class off, and again each time YouTube rewrites
+ * body.className. Only the look changes; turned off, the class goes back if YouTube
+ * had put it there.
  *
- * Taking the class off <body> brings back the normal styling. Only the CSS
- * changes: the rest of YouTube's memory saving is decided in its own code and
- * stays as it is. YouTube rewrites body.className on navigation, so an observer
- * on <body>'s class attribute takes it off again each time. Turned off, the
- * class goes back if YouTube had put it there, and the multiline title rule (ui.js)
- * and New Liquid Glass UI style the boxes again as before.
+ * Without the class YouTube's near-black layer would lie over a playlist page's
+ * background: <html> gets STRIPPED_CLASS meanwhile, and yt-fixes.css takes that
+ * layer off.
  *
- * YouTube's memory saving also gives a playlist page its first video's
- * thumbnail as background, and under the class takes away the full-screen
- * near-black layer YouTube draws over a page's background: without the class
- * that layer came back and the playlist page was black (NicholasBly
- * discussion 220, seen on a webOS 26 TV). While the class is off, <html> gets
- * STRIPPED_CLASS and yt-fixes.css takes that layer off as the class did. The
- * class's other page rules (the gradients behind the text) stay off.
- *
- * webosbrew's ui.js did the same from 2024 (applyUIFixes, after TizenTube);
- * NicholasBly's 0.4.9 commented its call out and 0.6.1 removed it.
+ * From NicholasBly/youtube-webos#215; webosbrew's ui.js did the same before
+ * (applyUIFixes, after TizenTube).
  */
 
 const QUALITY_CLASS = 'app-quality-root';
@@ -38,8 +27,8 @@ const BODY_WAIT_TRIES = 300;
 
 let observer = null;
 let waitTimer = null;
-// Whether YouTube had the class when it was taken off, so that turning the
-// setting off can give it back.
+// Whether YouTube had put the class there, so that turning the setting off
+// gives it back.
 let stripped = false;
 
 /** Takes the class off <body> if YouTube has put it there. */

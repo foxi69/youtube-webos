@@ -1,18 +1,16 @@
 /**
- * A speed change against the built bundle: the controller reloads the video
- * (loadVideoById) on a fake player whose reload turns the video's default
- * subtitles back on, as YouTube does. The subtitles in use before stay
- * (off stays off, on stays on), and the quality the viewer picked in YouTube's
- * menu (the yt-player-quality record) is kept: a pick below 1080p above 1x,
- * and the pick again, not Auto, back at 1x.
+ * A speed change in the built bundle: the controller loads the video again
+ * (loadVideoById) on a fake player that turns the video's default subtitles
+ * back on, as YouTube does. The subtitles in use before stay (off stays off, on
+ * stays on), and so does the quality picked in YouTube's menu (the
+ * yt-player-quality record): a pick below 1080p above 1x, and the pick again,
+ * not Auto, back at 1x.
  *
  * Usage: node bench/speed-reload-state-test.cjs <bundle> [legacy|modern]
  */
 const { createReporter, readBundle, bootPage, failingXHR, dispatchTrusted, trustedKey, until, wait: sleep, stepTime, setting } = require('./harness.cjs');
 
-// With `modern`, bootPage runs the bundle in a
-// Chrome 87 environment with a webOS 23 user agent, instead of a Chrome 38
-// one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const bundle = readBundle();
 
 const { t, run } = createReporter();
@@ -20,7 +18,7 @@ stepTime();
 
 const EN = { languageCode: 'en', vss_id: '.en', kind: '' };
 
-// What YouTube writes to yt-player-quality on every quality range call (seen on a TV).
+// What YouTube writes to yt-player-quality on every quality range call.
 const HEIGHTS = { highres: 4320, hd2160: 2160, hd1440: 1440, hd1080: 1080, hd720: 720, large: 480 };
 const writeQuality = (win, height, previous) => win.localStorage.setItem('yt-player-quality', JSON.stringify({
   data: JSON.stringify({ quality: height, previousQuality: previous }),
@@ -33,10 +31,9 @@ const pressKey = (win) => trustedKey(win, 0);
 // force: Force Max Quality on (Max), or the mode itself ('up1080').
 // lateRecord: the record follows each range call by 50 ms (true) or that many ms.
 // reloadTrack: the subtitles YouTube's reload turns on (else it toggles them).
-// oldRecord: a height already recorded a minute (or recordAge ms) before the app started: the
-// viewer's pick of an earlier session, or with oldOwn the speed cap that
-// session asked for (stored by the controller) half a second, or that many ms,
-// before.
+// oldRecord: a height recorded a minute (or recordAge ms) before the app started: the
+// viewer's pick of an earlier session, or with oldOwn that session's speed cap, asked for
+// half a second (or that many ms) before the record.
 // search: Search over the video is on, and the video plays, 10 s in.
 function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = false, reloadTrack, oldRecord, recordAge = 60000, oldOwn = false, search = false } = {}) {
   const resolver = {
@@ -120,7 +117,7 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
       const write = () => {
         try { if (HEIGHTS[a]) writeQuality(win, HEIGHTS[a], 2160); } catch { /* storage denied */ }
       };
-      // On a TV the record follows the call a moment later.
+      // YouTube writes the record a moment after the call.
       if (lateRecord) win.setTimeout(write, lateRecord === true ? 50 : lateRecord); else write();
     },
     getPlaybackQuality: () => quality,
@@ -162,9 +159,8 @@ function boot(pickHeight, { force = false, manualPlayback = false, lateRecord = 
 run(async () => {
   for (const busy of [false, true]) {
     // A speed key waits 800 ms for more presses while the video plays on: the
-    // reload goes on from where it is then, not from the key press (on a
-    // webOS 25 TV the last 0.8 s, 1.2 s at 1.5x, was heard twice). A player
-    // that cannot say where it is then: the time at the key press.
+    // reload goes on from where it is then. A player that cannot say where it
+    // is: from the time at the key press.
     const name = 'reload after the key wait' + (busy ? ' (player busy)' : '');
     const { win, p, log, speed } = boot(720);
     t(name + ': precondition: the speed feature is installed', !!speed);
@@ -221,7 +217,7 @@ run(async () => {
     win.close();
   }
   {
-    // Force Max Quality on, 480p picked in the menu: the pick wins back at 1x (seen on a TV going to 2160p).
+    // Force Max Quality on, 480p picked in the menu: the pick wins back at 1x.
     const { win, log, speed } = boot(480, { force: true });
     t('precondition: the speed feature is installed', !!speed);
     if (speed) {
@@ -237,9 +233,8 @@ run(async () => {
     win.close();
   }
   {
-    // At 1.5x the cap's range call throws (a player between two videos); the
-    // viewer then picks 480p with a key: that record is theirs, not taken for
-    // the cap's, which never went through.
+    // At 1.5x the cap's range call throws (a player between two videos), then
+    // 480p is picked with a key: that record is the viewer's, not the cap's.
     const { win, p, log, speed } = boot(0, { force: 'up480' });
     t('precondition: the speed feature is installed', !!speed);
     if (speed) {
@@ -293,8 +288,7 @@ run(async () => {
     win.close();
   }
   {
-    // Force Max Quality Up to 1080p, no pick: back at 1x the reset asks for
-    // the best level up to 1080p (as video-quality.js does), not Max.
+    // Up to 1080p, no pick: back at 1x comes the best up to 1080p, not Max.
     const { win, log, speed } = boot(0, { force: 'up1080' });
     // The fixture gives the speed feature what it needs: none is a failure, not a skip.
     t('Up to 1080p reset: precondition: the speed feature is installed', !!speed);
@@ -324,10 +318,9 @@ run(async () => {
     win.close();
   }
   {
-    // Up to 720p puts the video at 720p at 1x, and YouTube records 720p for
-    // it: that record is Force Max Quality's, not a pick of the viewer's. So
-    // after 1.5x and back, Up to 1080p chosen at 1x still applies (on a TV the
-    // video stayed at 480p: the record read as a pick held Force back).
+    // Up to 720p puts the video at 720p at 1x, and YouTube records it: that
+    // record is Force Max Quality's, not a pick, so after 1.5x and back, Up to
+    // 1080p chosen at 1x still applies.
     const { win, p, log, speed, emit, setQuality, pump } = boot(0, { force: 'up720' });
     // The fixture gives the speed feature what it needs: none is a failure, not a skip.
     t('Force’s own record: precondition: the speed feature is installed', !!speed);
@@ -355,9 +348,8 @@ run(async () => {
   }
   for (const how of ['key', 'pointer']) {
     // Force Max Quality sets 720p, and the viewer picks 480p in YouTube's menu
-    // right after (a key, then the record, well within a second): that record
-    // is the viewer's pick, kept at 1.5x. A Magic Remote pointer press sends
-    // no key: it counts the same.
+    // right after: that record is the viewer's pick, kept at 1.5x. A pointer
+    // press of the Magic Remote sends no key and counts the same.
     const n = (name) => how === 'key' ? name : name.replace('pick right after Force', 'pointer pick right after Force');
     const press = how === 'key' ? pressKey : (w) => dispatchTrusted(w.document.body, new w.MouseEvent('mousedown', { bubbles: true }));
     const { win, p, log, speed, emit, setQuality, pump } = boot(0, { force: 'up720' });
@@ -369,8 +361,8 @@ run(async () => {
       setQuality('hd2160');
       emit(-1); emit(3); emit(1); pump(); pump();
       t(n('pick right after Force: precondition: Force set 720p'), await until(() => log.ranges.includes('hd720'), 3000), log.ranges.join());
-      // A few ms apart, so the key comes after Force's range and before the
-      // record (the times are whole ms): the order is what is tested.
+      // A few ms apart, as the times are whole ms: the key comes after Force's
+      // range and before the record.
       await sleep(20);
       press(win);
       await sleep(20);
@@ -392,7 +384,7 @@ run(async () => {
     if (speed) {
       win.dispatchEvent(new win.CustomEvent('yt-navigate-finish', { detail: { pageType: 'watch' } }));
       await sleep(300);
-      // A few ms apart: the times are whole ms, and the order is what is tested.
+      // A few ms apart, as the times are whole ms.
       const open = async (id, quality) => {
         await sleep(5);
         p.videoId = id;
@@ -422,9 +414,8 @@ run(async () => {
   // Best quality, moved one step at a time to `to` (back is towards a higher limit).
   const moveForce = (win, to, by) => setting(win, 'forceQuality').stepTo(to, by);
   {
-    // At 1.5x the row stepped from Max to Up to 720p, and a new video plays at
-    // 2160p before the row has settled (600 ms): that play caps at Max's 1080p,
-    // not the step on the way; once settled, 720p applies.
+    // Best quality stepped from Max to Up to 720p at 1.5x: a video that plays
+    // before it settles (600 ms) is capped at Max's 1080p, then at 720p.
     const { win, p, log, speed, emit, setQuality, pump } = boot(0, { force: 'max' });
     t('precondition: the speed feature is installed', !!speed);
     if (speed) {
@@ -480,15 +471,14 @@ run(async () => {
       emit(-1); emit(3); emit(1); pump(); pump();
       t('no pick, limit moved: precondition: Force set 720p', await until(() => log.ranges.includes('hd720'), 3000), log.ranges.join());
       // A key in the same millisecond as Force's record counts as a pick after it
-      // (keyAt === at, the failure seen on CI): no viewer presses that fast. As
-      // the pick test above, the keys come a moment after the range.
+      // (keyAt === at), so the keys come a moment after the range.
       await sleep(20);
       log.ranges.length = 0;
       t('no pick, limit moved: precondition: Up to 1080p chosen', moveForce(win, 'Up to 1080p', -1) === 'Up to 1080p');
       await sleep(900);
       emit(3); emit(1); pump(); pump();
-      // Polled: on a slow run (coverage) the change is applied later than 1 s.
-      // On a failure, what the pick test reads (the detail is the evidence).
+      // Polled: a slow run applies the change later than 1 s. The detail of a
+      // failure is what the app reads to tell a pick.
       const state = () => JSON.stringify({
         ranges: log.ranges, now: win.Date.now(),
         quality: win.localStorage.getItem('yt-player-quality'), forced: win.localStorage.getItem('foxtended-force-record'),
@@ -499,8 +489,7 @@ run(async () => {
     win.close();
   }
   {
-    // The speed reload's own record is no pick: with it the newest record, past
-    // Force's window, a new limit still applies.
+    // The speed reload's own record is no pick: a new limit still applies.
     const { win, p, log, speed, emit, setQuality, pump } = boot(0, { force: 'up1080' });
     t('speed’s record, limit moved: precondition: the speed feature is installed', !!speed);
     if (speed) {
@@ -528,8 +517,7 @@ run(async () => {
     win.close();
   }
   {
-    // A 480p pick on one video, then Force's record on the next: the pick is
-    // not the next video's, and its speed reload keeps Force's limit.
+    // A pick on one video: the next one's speed reload keeps Force's limit.
     const { win, p, log, speed, emit, setQuality, pump } = boot(0, { force: 'up720' });
     t('pick, then Force on the next video: precondition: the speed feature is installed', !!speed);
     if (speed) {
@@ -589,8 +577,8 @@ run(async () => {
     win.close();
   }
   {
-    // A replacement player with no setPlaybackQualityRange: Up to 480p chosen
-    // at 1.5x does nothing to it and throws nothing (a page error would show).
+    // A player with no setPlaybackQualityRange: Up to 480p chosen at 1.5x does
+    // nothing to it and throws nothing.
     const { win, p, log, errors, speed } = boot(0, { force: true });
     t('no range setter: precondition: the speed feature is installed', !!speed);
     if (speed) {
@@ -615,9 +603,8 @@ run(async () => {
     win.close();
   }
   {
-    // A video read under a lower limit (its bigger formats left out), then a
-    // higher one chosen in the panel: it is loaded again where it is, through
-    // the speed's reload (subtitles and position kept), at 1x and at 1.5x.
+    // The limit raised in the panel for a video read under a lower one (its
+    // bigger formats left out): it is loaded again where it is, subtitles kept.
     const formats = () => [
       { itag: 401, mimeType: 'video/webm; codecs="vp9"', width: 3840, height: 2160, qualityLabel: '2160p' },
       { itag: 399, mimeType: 'video/webm; codecs="vp9"', width: 1920, height: 1080, qualityLabel: '1080p' },
@@ -625,10 +612,9 @@ run(async () => {
       { itag: 397, mimeType: 'video/webm; codecs="vp9"', width: 854, height: 480, qualityLabel: '480p' },
       { itag: 251, mimeType: 'audio/webm; codecs="opus"' }
     ];
-    // key: a key pressed (the OK that opened the video, say) before the
-    // record YouTube writes for the limit's level: still the limit's, not a
-    // pick of the viewer's (seen on a webOS 25 TV at 1.5x). paused: chosen
-    // while paused, loaded again only once it plays on.
+    // key: a key pressed (the OK that opened the video, say) before the record
+    // YouTube writes for the limit's level: still the limit's, not a pick.
+    // paused: chosen while paused, loaded again only once it plays on.
     for (const [at, variant] of [[1, ''], [1.5, ''], [1.5, 'key'], [1, 'paused'], [1.5, 'paused'], [1.5, 'busy'], [1.5, 'nodata'], [1.5, 'paused, no video data']]) {
       const { win, p, log, speed, emit, pump, pickSubtitles } = boot(0, { force: at === 1 ? 'up720' : 'up480' });
       const name = 'raise at ' + at + 'x' + (variant ? ' (' + variant + ')' : '');
@@ -652,7 +638,7 @@ run(async () => {
         await sleep(300);
       }
       if (variant === 'key') {
-        // Written more than a second after the range, as YouTube did on the TV.
+        // Written more than a second after the range, as YouTube may do.
         await sleep(1200);
         pressKey(win);
         await sleep(20);
@@ -718,9 +704,8 @@ run(async () => {
     }
   }
   {
-    // Two raises before the first reload plays (the row moved on while it
-    // loaded): the second keeps the first one's subtitle snapshot, not the
-    // track the player shows meanwhile.
+    // Two raises before the first reload plays: the second keeps the first
+    // one's subtitle snapshot, not the track the player shows meanwhile.
     const { win, p, log, speed, emit } = boot(0, { manualPlayback: true });
     t('raise twice: precondition: the speed feature is installed', !!speed);
     if (speed) {
@@ -736,8 +721,7 @@ run(async () => {
     win.close();
   }
   {
-    // A player that throws on the quality range: above 1x the audio sink is
-    // gone already, so the reload still runs.
+    // The range call throws: the reload still runs, as the audio sink is gone.
     const { win, p, log, speed } = boot(0);
     t('raise, range throws: precondition: the speed feature is installed', !!speed);
     if (speed) {
@@ -759,9 +743,8 @@ run(async () => {
   const tAll = t;
   for (const nodata of [false, true]) {
     // Max at 1.5x (capped at 1080p), then Up to 480p chosen in the panel: the
-    // video playing goes down to 480p once the row stops. Also when the
-    // player cannot say which video it plays then (getVideoData throws): a
-    // lower limit needs no video, only the quality playing.
+    // video playing goes down to 480p once the row stops, also when the player
+    // cannot say which video it plays (getVideoData throws).
     const t = (name, ...rest) => tAll(nodata ? name + ' (no video data)' : name, ...rest);
     const { win, p, log, speed } = boot(0, { force: true });
     // The fixture gives the speed feature what it needs: none is a failure, not a skip.
@@ -774,8 +757,7 @@ run(async () => {
       log.ranges.length = 0;
       const force = setting(win, 'forceQuality');
       force.open();
-      // The page's 600 ms timers (the limit's settle timer) are held from here
-      // and run by hand: no timing decides what was applied when.
+      // The limit's 600 ms settle timers are held from here and run by hand.
       const held = [];
       const realSet = win.setTimeout;
       const realClear = win.clearTimeout;
@@ -806,10 +788,9 @@ run(async () => {
     }
     win.close();
   }
-  for (const how of ['throws', 'no range call', 'throws again']) {
-    // The same, with the player between two videos when the limit is applied
-    // (its range call throws, or it has none yet): the next play applies it,
-    // once. Thrown again at that play, the one after applies it.
+  for (const how of ['throws', 'no range call', 'no range call, no quality named', 'throws again']) {
+    // The same with the player between two videos (its range call throws, or it
+    // has none yet): the next play that takes the limit applies it, once.
     const n = (name) => how === 'throws' ? name : name.replace('missed limit at 1.5x', 'missed limit at 1.5x (' + how + ')');
     const { win, p, log, errors, speed, emit } = boot(0, { force: true });
     t('precondition: the speed feature is installed', !!speed);
@@ -834,11 +815,14 @@ run(async () => {
       };
       force.stepTo('Up to 480p');
       const setRange = p.setPlaybackQualityRange;
+      const getQuality = p.getPlaybackQuality;
       let threw = 0;
-      if (how === 'no range call') { delete p.setPlaybackQualityRange; threw++; }
+      if (how.startsWith('no range call')) { delete p.setPlaybackQualityRange; threw++; }
       else p.setPlaybackQualityRange = function () { threw++; throw new Error('between two videos'); };
+      if (how.endsWith('no quality named')) p.getPlaybackQuality = () => 'unknown';
       for (const h of held.filter((x) => !x.cleared)) h.fn();
       p.setPlaybackQualityRange = setRange;
+      p.getPlaybackQuality = getQuality;
       win.setTimeout = realSet;
       win.clearTimeout = realClear;
       t(n('missed limit at 1.5x: precondition: the limit’s range call threw'), threw > 0 && log.ranges.length === 0,
@@ -993,7 +977,7 @@ run(async () => {
   {
     const { win, p, speed, log, emit } = boot(720, { manualPlayback: true });
     speed.setSpeed(1.5, { immediate: true });
-    // YouTube writes the new manual choice within the old heuristic's 1s window.
+    // YouTube writes the new manual choice within a second of the speed change.
     p.setPlaybackQualityRange('large');
     log.ranges.length = 0;
     emit(1);
@@ -1007,9 +991,8 @@ run(async () => {
     win.close();
   }
   {
-    // A 2160p pick; YouTube writes each range call's record a moment after it.
-    // The cap set again when the reload plays is then still unrecorded: the
-    // first cap's record is the controller's too, not a 1080p pick.
+    // A 2160p pick, with the record of each range call a moment late: the
+    // record of the first cap is the controller's too, not a 1080p pick.
     const { win, speed, log } = boot(2160, { lateRecord: true });
     speed.setSpeed(1.5, { immediate: true });
     await sleep(900);
@@ -1043,17 +1026,15 @@ run(async () => {
     log.ranges.length = 0;
     flip(false); flip(true);
     emit(3); pump(); pump();
-    // A state event while the row's settle timer is pending forces nothing;
-    // the timer then applies Max to the video playing.
+    // While the row settles a state event forces nothing; then Max is applied.
     t('...precondition: nothing forced while the row may still move', !log.ranges.includes('hd2160'), log.ranges.join());
     t('explicitly enabling Force Max Quality releases the retained manual choice',
       await until(() => log.ranges.includes('hd2160'), 2000), log.ranges.join());
     win.close();
   }
   {
-    // Subtitles off; YouTube's reload turns its default ones on. A second
-    // speed key while the first reload still buffers: once the video plays,
-    // the subtitles from before the first reload are put back.
+    // A second speed key while the first reload still buffers: the subtitles
+    // from before the first one (off) are put back, not YouTube's default ones.
     const { win, p, speed, emit } = boot(0, { manualPlayback: true, reloadTrack: EN });
     pressKey(win);
     speed.setSpeed(1.5, { immediate: true });
@@ -1066,9 +1047,8 @@ run(async () => {
     win.close();
   }
   {
-    // A reload that never played: another video was opened while it buffered.
-    // Back on the first video the viewer turns subtitles on, and the next speed
-    // change keeps them on, not the off state from before that reload.
+    // A reload that never played (another video was opened): back on the first
+    // with subtitles turned on, the next speed change keeps them on.
     const { win, p, speed, emit } = boot(0, { manualPlayback: true, reloadTrack: EN });
     pressKey(win);
     speed.setSpeed(1.5, { immediate: true });
@@ -1097,9 +1077,8 @@ run(async () => {
     p.videoId = 'othervideo1';
     setQuality('large');
     emit(-1); emit(3); emit(1); pump(); pump();
-    // Called here too, not left to the play event alone: the reload's own
-    // watch notices the other video on its next tick (250 ms) and would drop
-    // the subtitles itself, so the replacement has to happen before that.
+    // Called here too, not left to the play event: the reload's own watch would
+    // notice the other video within 250 ms and drop the subtitles itself.
     speed.capNext(p);
     await sleep(400);
     p.videoId = 'abcdefghijk';
@@ -1116,8 +1095,7 @@ run(async () => {
     win.close();
   }
   {
-    // The last session ended at 1.5x: its 1080p cap is still recorded when the
-    // app starts. No pick of the viewer's: back at 1x is Auto.
+    // The last session's 1080p cap on record is no pick: back at 1x is Auto.
     const { win, log, speed } = boot(0, { oldRecord: 1080, oldOwn: true });
     speed.setSpeed(1.5, { immediate: true });
     await sleep(900);
@@ -1129,7 +1107,7 @@ run(async () => {
   }
   {
     // 720p picked in an earlier session: YouTube still plays it at 1x after a
-    // restart (webOS 25), so it is the viewer's pick.
+    // restart, so it is the viewer's pick.
     const { win, log, speed } = boot(0, { oldRecord: 720 });
     speed.setSpeed(1.5, { immediate: true });
     await sleep(900);
@@ -1189,8 +1167,7 @@ run(async () => {
     win.close();
   }
   {
-    // Force Max Quality on, the cap recorded late: Max back at 1x, and the
-    // next playing state is not held back for this video.
+    // Force Max Quality on, the cap recorded late: Max back at 1x.
     const { win, log, speed } = boot(0, { lateRecord: 1200, force: true });
     speed.setSpeed(1.5, { immediate: true });
     await sleep(2200);
@@ -1216,8 +1193,7 @@ run(async () => {
     win.close();
   }
   {
-    // The position check runs every 250 ms for 25 s after a reload: while the
-    // picture is at the cap, the stored record is not read on every tick.
+    // At the cap, the position check (every 250 ms) does not read the record.
     const { win, p, log, speed } = boot(0);
     let reads = 0;
     const getItem = win.Storage.prototype.getItem;
@@ -1238,9 +1214,8 @@ run(async () => {
     win.close();
   }
   {
-    // A 480p pick kept by a speed change holds Force Max Quality off for that
-    // video while it plays. Left for Home and opened again later, the video is
-    // forced as any other.
+    // A 480p pick kept by a speed change holds Force Max Quality off while the
+    // video plays: left for Home and opened again, it is forced as any other.
     const { win, log, speed, emit, pump } = boot(480, { force: true });
     speed.setSpeed(1.5, { immediate: true });
     speed.setSpeed(1, { immediate: true });
@@ -1256,7 +1231,7 @@ run(async () => {
     win.close();
   }
   {
-    // A 720p pick at 1.5x; on a TV the next video then started at 480p, though YouTube holds 720p at 1x.
+    // A 720p pick at 1.5x, and the next video starts at 480p: it gets the pick once it has played.
     const { win, p, speed, log, emit, pump, setQuality } = boot(720);
     speed.setSpeed(1.5, { immediate: true });
     await sleep(900);
@@ -1264,7 +1239,7 @@ run(async () => {
     setQuality('large');
     log.ranges.length = 0;
     emit(-1); emit(3); emit(1); pump(); pump();
-    // Raised as it started, the <video> stayed at 0 on a TV: only once it has played.
+    // Only once it has played: raised as it starts, the <video> can stay at 0.
     t('a next video below the pick is not raised as it starts', log.ranges.length === 0, log.ranges.join());
     // The watch raises it after 2 s of play (8 ticks of 250 ms), not sooner.
     await sleep(1500);
@@ -1283,9 +1258,8 @@ run(async () => {
     win.close();
   }
   {
-    // A next video raised once; when its watch is over (25 s) it falls again
-    // (a slow line) and a pause and play follow: left alone, not raised and
-    // so loaded again at every play.
+    // A next video raised once falls again when its watch is over (25 s): a
+    // pause and play leave it alone, or each play would load it again.
     const { p, speed, log, emit, pump, setQuality } = boot(0);
     speed.setSpeed(1.5, { immediate: true });
     await sleep(900);
@@ -1307,8 +1281,7 @@ run(async () => {
     emit(-1); emit(3); emit(1); pump(); pump();
     for (let i = 0; i < 80 && !log.ranges.length; i++) await sleep(50);
     t('the video after it is raised in its turn', log.ranges.join() === 'hd1080', log.ranges.join());
-    // Once a playback, not once an id: opened again after another video, the
-    // first one gets its turn again.
+    // Once a playback, not once an id: a video opened again gets its turn.
     p.videoId = 'nextvideo02';
     setQuality('large');
     log.ranges.length = 0;
@@ -1327,8 +1300,8 @@ run(async () => {
     for (let i = 0; i < 80 && !log.ranges.length; i++) await sleep(50);
     t('a video opened again after one above the cap is raised again', log.ranges.join() === 'hd1080', log.ranges.join());
   }
-  // The raise's reload starts the video over (webOS 25: raised at 3.0 s, on
-  // from 0.0). viewer(p, win) runs as the cap is set: the viewer's own doing.
+  // A raise `at` seconds in, whose reload starts the video over. viewer(win):
+  // what the viewer does as the cap is set; returns where the video is then.
   const raiseRun = async (at, viewer, { shorts = false } = {}) => {
     const { win, p, speed, log, emit, pump, setQuality } = boot(0);
     speed.setSpeed(1.5, { immediate: true });
@@ -1406,7 +1379,7 @@ run(async () => {
     b.win.close();
   }
   {
-    // No pick: a 60 fps video started at 1.5x came at 480p30 on a TV, where 1080p60 played 1.5x at 60 fps.
+    // No pick: a next video that starts at 480p above 1x gets the 1080p cap.
     const { win, p, speed, log, emit, pump, setQuality } = boot(0);
     speed.setSpeed(1.5, { immediate: true });
     await sleep(900);
@@ -1464,9 +1437,9 @@ run(async () => {
     t('a raise on the reloaded video keeps the reload restoring the subtitles', p.track === EN, JSON.stringify(p.track));
     win.close();
   }
-  // On a TV a load forgets the range asked before it: the player starts at a level of its own (1440p, with 1080p
-  // recorded), and the cap asked once it plays then loads the video a second time (webOS 26, a 4K video). Asked
-  // before the player has picked a format, the cap holds from the start: one load.
+  // A load forgets the range asked before it: the player starts at a level of its own, and a cap asked once
+  // it plays loads the video a second time. Asked before the player has picked a format, the cap holds from
+  // the start: one load.
   const countStreams = ({ win, p, setQuality }) => {
     const streams = [];
     let range = null;
@@ -1504,9 +1477,8 @@ run(async () => {
     b.win.close();
   }
   // The player reports a state while the range call still runs, its record
-  // written: that record is the app's own at once, or it reads as the viewer's
-  // pick, and a change of Best quality does nothing (seen on a TV, 2026-12-23).
-  // A pick of the viewer's before the call stays theirs.
+  // written: the record is the app's own at once, or a change of Best quality
+  // would take it for a pick. A pick made before the call stays the viewer's.
   for (const pick of [false, true]) {
     const n = (text) => `a state event during the range call, ${pick ? 'a 480p pick' : 'no pick'}: ${text}`;
     const { win, p, log, speed, emit, setQuality, pump } = boot(0, { force: 'up1080' });

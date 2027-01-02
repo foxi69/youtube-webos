@@ -2,10 +2,11 @@
  * The drawings beside the settings: a small TV picture of what the chosen row
  * does. `picture(key, scene, look)` returns markup (markup.js). `look` gives
  * the settings as the screen sees them, a choice only being looked at included:
- * get(key), text(key), colour(key), and the logo's address.
+ * get(key), text(key), colour(key), and the logo's address. `line` is the id of
+ * the chosen line of an open list.
  */
 import { escapeText } from './markup.js';
-import { configGetDesc, otherKeys } from './config.js';
+import { configGetDesc, hiddenOnSubscriptions, otherKeys, subscriptionsKinds } from './config.js';
 import { entryName, getSidebarEntries } from './sidebar.js';
 import { skipKeyName } from './sponsorblock-skip-button.js';
 import { localTimeFormat } from './utils.js';
@@ -55,7 +56,7 @@ const CLOCK = { time: '20:15', datetime: '18 Dec, 20:15', daydatetime: 'Fri, 18 
 // A quarter past eight and later, as the app writes it.
 const evening = (minute) => localTimeFormat({ hour: 'numeric', minute: 'numeric' }, look.get('clockHours'))(new Date(2026, 11, 18, 20, minute).getTime());
 
-const clockBox = (mode) => (CLOCK[mode] ? `<span style="font-size:18px;font-weight:600;padding:2px 8px;border-radius:5px;background:rgba(255,255,255,${look.get('clockBackground') === 'faint' ? 0.04 : 0.14})">` +
+const clockBox = (mode, goesOut) => (CLOCK[mode] ? `<span style="${goesOut ? 'opacity:.3;' : ''}font-size:18px;font-weight:600;padding:2px 8px;border-radius:5px;background:rgba(255,255,255,${look.get('clockBackground') === 'faint' ? 0.04 : 0.14})">` +
   `${CLOCK[mode].replace('20:15', evening(15))}${on('showWatchTime') ? ' (1 h 5 min)' : ''}</span>` : '');
 
 function home(key) {
@@ -68,11 +69,11 @@ function home(key) {
     keep = keep.filter((x) => x !== hit);
     keep.splice(1, 0, hit);
   }
-  const bright = key === 'uiBrightness' ? look.get('uiBrightness') / 100 : 1;
+  const bright = key === 'uiBrightness' ? look.get(key) / 100 : key === 'dimIdleMenus' && look.get(key) !== '0' ? 0.2 : 1;
   const logo = look.get('logoStyle');
   // A row greyed out until something else is on is drawn as with that on: here, and for DeArrow and SponsorBlock.
   const clock = key === 'clockHiddenInMenus' && on(key) ? 'off' :
-    !CLOCK[look.get('clockMode')] && /^(?:clockHours|clockHiddenInMenus|showWatchTime|clockBackground)$/.test(key) ? 'time' : look.get('clockMode');
+    !CLOCK[look.get('clockMode')] && /^(?:clockHours|clockHiddenInMenus|clockOnlyAfterKey|showWatchTime|clockBackground)$/.test(key) ? 'time' : look.get('clockMode');
   const tiles = keep.slice(0, 6).map((x) => {
     const [kind, title, badge] = x.tile;
     return `<div class="t${x === hit ? ' hit' : ''}"><div class="p">${art(x.i)}${kind === 'hideWatchedVideos' ? '<span class="wb"></span>' : ''}` +
@@ -81,7 +82,7 @@ function home(key) {
   }).join('');
   return `<div class="yt" style="opacity:${bright}${on('enableOledCareMode') ? ';background:#000' : ''}"><div class="top">` +
     `<span class="logo" style="visibility:${logo === 'hidden' ? 'hidden' : 'visible'}"><i></i>${logo === 'premium' ? 'Premium' : 'YouTube'}</span>` +
-    clockBox(clock) +
+    clockBox(clock, key === 'clockOnlyAfterKey' && on(key)) +
     `</div><div class="menu"><i></i><i></i><i></i><i></i><i></i></div><div class="grid">${tiles}</div></div>`;
 }
 
@@ -255,7 +256,7 @@ const CODES = { '@kofi': [qrKofiUrl, 'ko-fi.com/foxi69'], '@github': [qrGithubUr
 function app(key) {
   const code = CODES[key];
   return '<div class="rem" style="display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:25px;font-weight:600">' +
-    (code ? `<img alt="" style="width:238px;height:238px;border-radius:10px;background:#fff;margin-bottom:16px" src="${code[0]}"/><span>${code[1]}</span>` :
+    (code ? `<img alt="" class="foxtended-qr" style="width:238px;height:238px;border-radius:10px;background:#fff;margin-bottom:16px" src="${code[0]}"/><span>${code[1]}</span>` :
       `<img alt="" style="width:176px;height:176px" src="${look.logo}"/><span class="foxtended-about-version">YouTube Foxtended ${escapeText(VERSION_LABEL)}</span>`) + '</div>';
 }
 
@@ -329,12 +330,19 @@ const OWN = {
   hideRecommendedVideos: (is) => (is ? watch() : rowsUnder(0.6)),
   startPage: () => {
     const name = look.text('startPage');
-    return page(guide(['Home', 'Subscriptions', 'Library', 'History'], name) + besideGuide(164, `<div style="margin-bottom:10px;font-size:24px;font-weight:600">${escapeText(name)}</div>`));
+    const always = ['Home', 'Subscriptions', 'Library', 'History'];
+    return page(guide(always.indexOf(name) === -1 ? always.concat([name]) : always, name) + besideGuide(164, `<div style="margin-bottom:10px;font-size:24px;font-weight:600">${escapeText(name)}</div>`));
   },
   hiddenSidebarEntries: (is, hidden) => {
     const known = getSidebarEntries();
     const names = known.length ? known.filter((e) => hidden.indexOf(e.id) === -1).map(entryName) : ['Search', 'Subscriptions', 'Library'];
     return page(guide(['Home'].concat(names), 'Home') + besideGuide(164));
+  },
+  // The feed as Subscriptions has it, with the kind of the chosen line in it.
+  subscriptionsFilters: () => {
+    const { get } = look;
+    look = Object.assign({}, look, { get: (key) => (subscriptionsKinds.indexOf(key) === -1 ? get(key) : hiddenOnSubscriptions(key)) });
+    return home(look.line);
   },
   fitPageBesideGuide: (is) => page(guide(['Home', 'Subscriptions', 'Library', 'History'], 'Home') + besideGuide(is ? 116 : 164)),
   extendLongPressMenu: (is) => page(row(0, 3, { w: 164, hit: true }) + row(3, 3, { w: 164 }) + menuBox(['Play', 'Save to playlist'].concat(is ? ['Add to queue', 'Not interested', 'Don\'t recommend channel', 'Block channel'] : []), 2)),
@@ -351,7 +359,7 @@ const OWN = {
   videoPreviews: (is, mode) => stopped(mode === 'off' ? '' : film(1), { off: 'Stays a picture', muted: 'Plays without sound', sound: 'Plays with sound' }[mode] || 'Plays as set in YouTube', mode === 'off' ? '18:24' : ''),
   continuePreviews: (is) => (is ? `<div class="vid">${film(1)}<div class="shade"></div>${note('Goes on full screen')}${bar('<i class="pl" style="width:6%"></i>')}<div class="tm"><span>0:12</span><span>18:24</span></div></div>` :
     `<div class="vid">${note('Loads again')}${at('left:266px;top:136px;width:60px;height:60px;box-sizing:border-box;border-radius:30px;border:7px solid #444;border-top-color:#fff')}</div>`),
-  previewsOpenVideo: (is) => stopped(film(1), is ? 'Opens by itself after about 40 s' : 'Plays in its tile'),
+  previewsOpenVideo: (is) => stopped(film(1), is ? 'Opens by itself after ' + look.text('previewsOpenVideo') : 'Plays in its tile'),
   playlistPreviews: (is) => page([0, 1, 2].map((i) => `<div style="display:flex">${tile(i, '', { w: 158, hit: i === 1, body: is && i === 1 ? film(1) : '', badge: is && i === 1 ? 'Preview' : NAMES[i][2] })}<div style="padding:14px 8px;font-size:20px;font-weight:600">${NAMES[i][1]}</div></div>`).join('')),
   fixBlackPreviews: (is) => stopped(is ? film(1) : '<div style="height:100%;background:#000"></div>', is ? 'Picture and sound' : 'Sound, but a black tile'),
   searchUploadDate: (is, v) => found(pick(AGES, v).map((text) => ['', text])),
@@ -365,6 +373,11 @@ const OWN = {
   removeUpscaledFormats: (is) => watch(menuBox((is ? [] : ['2160p Super resolution', '1440p Super resolution']).concat(['1080p', '720p', '480p']))),
   forceVideoCodec: () => watch(note('Codec: ' + escapeText(look.text('forceVideoCodec')))),
   forceOriginalAudio: (is) => watch(note(is ? 'Sound: the original' : 'Sound: may be dubbed')),
+  // The Short at its end, and what comes from below.
+  nextShortAtEnd: (is) => {
+    const short = (top, i) => `<div class="vid" style="left:203px;right:auto;top:${top}px;bottom:auto;width:187px;height:333px;border-radius:12px">${art(i)}</div>`;
+    return `<div class="vid" style="background:#0f0f0f">${is ? short(-130, 1) + short(215, 4) : short(0, 1)}${note(is ? 'The next one starts' : 'Starts again')}</div>`;
+  },
   noSubtitlesSpokenLanguage: (is) => `<div class="vid">${film(1)}${note('Already in your language')}${is ? '' : '<div class="sub" style="bottom:22px"><span style="background:rgba(0,0,0,.6)">Every evening, time stops here.</span></div>'}</div>`,
 
   uiTheme: () => '<div class="rem" style="padding:26px 34px;font-size:22px;font-weight:600;color:var(--ink)">' + ['Ads', 'Shorts', 'SponsorBlock', 'Clock'].map((name, i) =>

@@ -659,6 +659,40 @@ run(async () => {
     const after = Date.now() - back;
     t(n('...and opens 2 s after the app is back'), env.dialogs().length === 1 && after >= 2000 && after <= 2010, after + ' ms');
   }
+  {
+    // The pointer in motion and the wheel are the remote in use. The app's own keys and the pointer going away by itself are not.
+    const env = boot({ scale: 1 });
+    const { win, doc } = env;
+    const move = () => doc.body.dispatchEvent(new win.MouseEvent('mousemove', { bubbles: true, clientX: 5, clientY: 7 }));
+    await sleep(14500);
+    move();
+    await sleep(1900);
+    t(n('the pointer moved: the window waits'), env.listings().length === 1 && env.dialogs().length === 0, env.dialogs().length + ' windows');
+    doc.body.dispatchEvent(new win.WheelEvent('wheel', { bubbles: true, deltaY: 1 }));
+    const last = Date.now();
+    await sleep(1900);
+    t(n('the wheel turned: it waits on'), env.dialogs().length === 0, env.dialogs().length + ' windows');
+    move();
+    env.press(38, 'keydown', { props: { __foxtendedSynthetic: true } });
+    env.press(1537);
+    await waitFor(() => env.dialogs().length === 1, 5000, 1);
+    const after = Date.now() - last;
+    t(n('...and opens 2 s after the wheel: a pointer at rest, one that goes away and the app\'s own key do not hold it up'), env.dialogs().length === 1 && after >= 2000 && after <= 2010, after + ' ms');
+    env.press(KEY.DOWN);
+    env.press(KEY.BACK);
+    t(n('...no page errors'), env.dialogs().length === 0 && env.errors.length === 0, env.errors.join(' | '));
+  }
+
+  {
+    // Menus go darker: a window over the dark page keeps its keys from the page, and they bring the light all the same.
+    const env = boot({ scale: 1, cfg: { dimIdleMenus: '15' } });
+    const layer = () => { const el = env.doc.getElementById('foxtended-dim-overlay'); return el ? el.style.display : 'none'; };
+    await sleep(17500);
+    const dark = layer();
+    env.press(KEY.DOWN);
+    t(n('a key that a window over the dark page keeps brings the light'), env.dialogs().length === 1 && dark === 'block' && layer() === 'none' && env.pageKeys.length === 0,
+      `${env.dialogs().length} windows, ${dark}, ${layer()}, ${env.pageKeys.join()}`);
+  }
 
   // ---- Without the Homebrew Channel ----
   {

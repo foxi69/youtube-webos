@@ -1,9 +1,6 @@
 /**
- * force-codec.js behaviour tests.
- *
- * Loads the real module source into a sandbox with stubbed config /
- * notifications / MSE, so the assertions run against the shipped code rather
- * than a reimplementation of it.
+ * force-codec.js, its own source loaded into a sandbox with stubbed config,
+ * notifications and MediaSource.
  *
  * Run: node bench/force-codec-test.cjs
  */
@@ -37,9 +34,8 @@ function eq(name, actual, expected) {
 function load(setting, platform) {
   const source = fs
     .readFileSync(SRC, 'utf8')
-    // Strip ESM syntax; the deps are injected as sandbox globals instead.
-    // Blanked rather than removed, so every line and column stays where it
-    // is in the file and coverage maps onto src/force-codec.js.
+    // ESM syntax out: the imports are sandbox globals instead. Blanked, not
+    // removed, so every line and column stays where it is for the coverage.
     .replace(/^import[^;]+;$/gm, (m) => m.replace(/[^\n]/g, ' '))
     .replace(/^export function/gm, '       function');
 
@@ -56,8 +52,8 @@ function load(setting, platform) {
 
   const sandbox = {
     console: { info: () => { }, warn: (m) => warnings.push(m), log: () => { } },
-    // Its own JSON, not the host's: the module hooks JSON.parse in place, so a
-    // shared object would leave every earlier test's hook in the chain.
+    // Its own JSON: the module hooks JSON.parse in place, and a shared one
+    // would keep every earlier case's hook.
     JSON: { parse: JSON.parse.bind(JSON), stringify: JSON.stringify.bind(JSON) },
     MediaSource,
     HTMLMediaElement,
@@ -87,10 +83,7 @@ function load(setting, platform) {
   };
 }
 
-/**
- * The parse hook ignores anything under 1000 chars as a cheap fast path, so
- * fixtures are padded past that threshold the way a real response would be.
- */
+/** Pads a response past 1000 characters: the parse hook skips shorter ones. */
 function pad(json) {
   const filler = 'x'.repeat(1200);
   const obj = JSON.parse(json);
@@ -161,8 +154,7 @@ console.log('\nforcing av1 filters the offer');
   const m = load('av1', supportsEverything);
   const out = m.parse(response());
   eq('only av1 video plus both audio survive', itags(out.streamingData.adaptiveFormats), '1,4,5');
-  // formats is progressive AVC with no av1 equivalent, so it must survive whole
-  // rather than being emptied.
+  // formats is progressive AVC with no AV1 version, so it must stay whole.
   eq('progressive fallback kept', itags(out.streamingData.formats), '18');
 }
 
@@ -194,8 +186,7 @@ console.log('\navoid-av1 keeps every other codec');
 
 console.log('\nnarrowing never widens');
 {
-  // Device cannot do av1; user forces vp9. The av1 answer must stay false
-  // because the platform said so, not become true because we allow vp9.
+  // The device has no AV1 and VP9 is forced: the answer for AV1 stays false.
   const m = load('vp9', noAv1);
   eq('vp9 allowed', m.isTypeSupported('video/webm; codecs="vp9"'), true);
   eq('unsupported av1 still false', m.isTypeSupported('video/mp4; codecs="av01.0.08M.08"'), false);

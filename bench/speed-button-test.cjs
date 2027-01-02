@@ -1,14 +1,13 @@
 /**
- * The speed button YouTube is made to show (src/playback-speed.js,
- * enableSpeedButton): a disabled Speed button in the player's controls is
- * switched on, and pressing it opens the speed menu, also when YouTube sent
- * the button with a command of its own (one that only says the speed is not
- * available). A button already switched on, or already opening the speed
- * menu, is left as it is; the return value counts the buttons switched on.
+ * The speed button YouTube is made to show (enableSpeedButton in
+ * src/playback-speed.js): a disabled Speed button in the player's controls is
+ * switched on, and pressing it opens the speed menu, also when YouTube sent it
+ * with a command of its own. A button already switched on, or already opening
+ * the speed menu, is left as it is; the return value counts the buttons
+ * switched on.
  *
- * The bundle's side (JSON.parse patched, Playback Speed Control on and off)
- * is speed-cases-test's; the return value is not seen from the bundle, so the
- * module is imported here. Without a window it installs nothing when loaded.
+ * The return value is not seen from the bundle, so the module is imported here;
+ * without a window it installs nothing.
  *
  * Usage: node bench/speed-button-test.cjs
  */

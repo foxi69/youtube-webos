@@ -9,11 +9,12 @@
  */
 import {
   configAddListenerForEvery, configGetDefault, configGetDesc, configGetProfileStatus, configRead, configResetAll,
-  configResetCounters, configWrite
+  configResetCounters, configWrite, hiddenOnSubscriptions, subscriptionsKinds
 } from './config.js';
 import { COLOURS, choicesOf, colourKeyOf, kindOf, makeTopics, needOf, refusalOf } from './settings-data.js';
 import { escapeText as esc, fillWith } from './markup.js';
 import { picture } from './settings-pictures.js';
+import { afterKey, keyboardMarkup } from './settings-keyboard.js';
 import { aboutRows } from './about.js';
 import { clearPlayerData } from './clear-player-data.js';
 import { forgetVideos } from './continue-video.js';
@@ -21,7 +22,7 @@ import { blockChannel } from './long-press-menu.js';
 import { showNotification } from './notifications.js';
 import { formatTimeSaved } from './sponsorblock-extras.js';
 import { markedParts, onMarkedParts } from './sponsorblock-parts.js';
-import { SIDEBAR_ENTRIES_EVENT, entryName, getSidebarEntries, hiddenIds } from './sidebar.js';
+import { SIDEBAR_ENTRIES_EVENT, entryName, getSidebarEntries, hiddenIds, startPage } from './sidebar.js';
 import { REMOTE_KEYS, SELECTORS, isWatchPage, isPointerOk } from './utils.js';
 import { fonts, sheet as css } from './settings-files.cjs';
 
@@ -72,10 +73,10 @@ const FRAME = '<div class="win"><div class="mist" data-ref="mist"></div>' +
   `<div class="head"><span class="wordmark" data-ref="logo"></span>YouTube Foxtended<span class="r">Settings</span><button tabindex="-1" class="x" data-do="close" aria-label="Close">${CROSS}</button></div>` +
   '<div class="cats" data-ref="cats"></div><div class="main" data-ref="main"><h1 data-ref="title"></h1>' +
   '<div class="list" data-ref="list"><div class="rail" data-ref="rail"></div><div class="fade" data-ref="up"></div><div class="fade lo" data-ref="down"></div></div>' +
-  '<div class="track" data-ref="track"><i data-ref="thumb"></i></div><div class="side"><div data-ref="pic"></div><div data-ref="words"></div></div></div>' +
+  '<div class="track" data-ref="track"><i data-ref="thumb"></i></div><div class="side"><div data-ref="pic"></div><div data-ref="words"></div></div><div class="board" data-ref="board"></div></div>' +
   '<div class="keys" data-ref="keys"></div></div>';
 
-const PLACEHOLDER = { blockedKeywords: 'A word or phrase, then OK' };
+const PLACEHOLDER = { blockedKeywords: 'A word or phrase' };
 const NOTHING = {
   hiddenSidebarEntries: 'None yet: they show here once YouTube has loaded its left menu.',
   '@segments': 'None. They show here while a video with marked parts is open.'
@@ -91,7 +92,7 @@ const isRow = (row) => typeof row !== 'string';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * @param {{ close: () => void, videoChannel: () => string, logo: () => string, menuKey: () => string }} app
+ * @param {{ close: () => void, videoChannel: () => string, logo: () => string, menuKey: () => string, repeats: () => boolean }} app
  * @returns the screen's element, with show(), toDefault() and roll(evt) for ui.js.
  */
 export function createSettingsPanel(app) {
@@ -121,6 +122,14 @@ export function createSettingsPanel(app) {
   let before = -1;
   // A choice being looked at: the drawing shows it, nothing is stored yet.
   let trial = {};
+  // The open list of names, as its lines stand: also those taken out since it was opened. Null with none open.
+  let names = null;
+  // The app's own keyboard is open under the text box, and the row and the column of its chosen key.
+  let typing = false;
+  let down = 0;
+  let across = 0;
+  // The TV's own keyboard has opened over the box: it is the one to type with here.
+  let tvTypes = false;
   // The @ row waiting for a second OK, or that has just done its work or could not.
   let asked = null;
   let askedTimer = 0;
@@ -131,7 +140,9 @@ export function createSettingsPanel(app) {
 
   // ---- values ----
 
-  const get = (key) => (key in trial ? trial[key] : key === 'fixBlackPreviews' && configRead('enableOledCareMode') ? true : configRead(key));
+  // A start page that YouTube's menu no longer has counts as Home, but stays stored.
+  const stored = (key) => (key === 'startPage' ? startPage().value : configRead(key));
+  const get = (key) => (key in trial ? trial[key] : key === 'fixBlackPreviews' && configRead('enableOledCareMode') ? true : stored(key));
   const textOf = (key) => {
     const value = get(key);
     const choice = choicesOf(key).filter((c) => c.value === value)[0];
@@ -143,7 +154,7 @@ export function createSettingsPanel(app) {
   function changed(key) {
     if (kindOf(key) === 'do') return false;
     const colourKey = colourKeyOf(key);
-    return !same(configRead(key), configGetDefault(key)) || (!!colourKey && configRead(colourKey) !== configGetDefault(colourKey));
+    return !same(stored(key), configGetDefault(key)) || (!!colourKey && configRead(colourKey) !== configGetDefault(colourKey));
   }
 
   // ---- rows that do something ----
@@ -183,6 +194,10 @@ export function createSettingsPanel(app) {
   function valueText(key) {
     const value = configRead(key);
     const kind = kindOf(key);
+    if (key === 'subscriptionsFilters') {
+      const own = options({ key }).filter((line) => line.own).length;
+      return own ? own + ' different' : 'Same as elsewhere';
+    }
     if (kind === 'menu') return value.length ? value.length + ' hidden' : 'All shown';
     if (kind === 'names') return value.length ? `${value.length} ${key === 'blockedKeywords' ? 'word' : 'channel'}${value.length > 1 ? 's' : ''}` : 'None';
     return textOf(key);
@@ -200,20 +215,39 @@ export function createSettingsPanel(app) {
 
   // ---- the choices of a row ----
 
+  /** The line of a name in the open list, whatever its letters. */
+  const lineOf = (name) => names.filter((other) => String(other).toLowerCase() === name.toLowerCase())[0];
+
+  /** Takes a name of the open list out, or puts it back in its place. */
+  function turn(key, name) {
+    const listed = configRead(key);
+    configWrite(key, names.filter((other) => (listed.indexOf(other) !== -1) !== (other === name)));
+  }
+
   /** The lines to pick from: choices (with a palette), names with their text box, menu entries or marked parts. */
   function options({ key }) {
     if (key === '@segments') return markedParts().map((part) => ({ text: part.name, note: part.time, colour: part.colour }));
+    if (key === 'subscriptionsFilters') {
+      return subscriptionsKinds.map((id) => {
+        const shown = !hiddenOnSubscriptions(id);
+        return { text: configGetDesc(id), id, shown, own: shown === !!configRead(id) };
+      });
+    }
     const kind = kindOf(key);
     if (kind === 'menu') {
       const hidden = hiddenIds();
       return getSidebarEntries().map((entry) => ({ text: entryName(entry), id: entry.id, shown: hidden.indexOf(entry.id) === -1 }));
     }
     if (kind === 'names') {
-      const names = configRead(key);
+      const listed = new Set(configRead(key));
+      const known = new Set(names || []);
+      names = (names || []).concat(configRead(key).filter((name) => !known.has(name)));
       const channel = key === 'blockedChannels' ? app.videoChannel() : '';
-      const blocked = names.some((name) => String(name).toLowerCase() === channel.toLowerCase());
-      return [{ box: true }].concat(channel && !blocked ? [{ channel, text: 'Block this video\'s channel: ' + channel }] : [],
-        names.map((name, index) => ({ text: String(name), index })));
+      return [{ box: true }].concat(channel && lineOf(channel) === undefined ? [{ channel, text: 'Block this video\'s channel: ' + channel }] : [],
+        names.map((name, index) => {
+          const out = !listed.has(name);
+          return { text: String(name), index, out, note: out ? 'Taken out' : '' };
+        }));
     }
     const list = choicesOf(key).map(({ value, text }) => {
       const note = refusalOf(key, value);
@@ -235,11 +269,11 @@ export function createSettingsPanel(app) {
       if (option.swatch) {
         palette += `<button tabindex="-1" aria-label="Colour ${esc(option.swatch)}" data-opt="${i}"${option.swatch === configRead(colourKey) ? ' class="cur"' : ''}><i style="background:${esc(option.swatch)}"></i></button>`;
       } else if (option.box) {
-        h += `<div class="opt" data-opt="${i}"><input class="foxtended-text-input" type="text" placeholder="${PLACEHOLDER[key] || 'Channel name, then OK'}"/><button tabindex="-1" class="add" data-do="add">Add</button></div>`;
+        h += `<div class="opt" data-opt="${i}"><input class="foxtended-text-input" type="text" placeholder="${PLACEHOLDER[key] || 'Channel name'}"/><button tabindex="-1" class="add" data-do="add">Add</button></div>`;
       } else {
         if (option.index === 0) h += '<div class="grp">OK takes one out</div>';
-        const current = 'value' in option && option.value === configRead(key);
-        h += `<button tabindex="-1" class="opt${current ? ' cur' : ''}${option.dead ? ' dead' : ''}" data-opt="${i}">${option.colour ? dot(option.colour) : TICK}<span>${esc(option.text)}</span>` +
+        const current = 'value' in option && option.value === stored(key);
+        h += `<button tabindex="-1" class="opt${current ? ' cur' : ''}${option.dead || option.out ? ' dead' : ''}${option.own ? ' mine' : ''}" data-opt="${i}">${option.colour ? dot(option.colour) : TICK}<span>${esc(option.text)}</span>` +
           ('shown' in option ? `<span class="tip">${option.shown ? 'Shown' : 'Hidden'}${toggle(option.shown)}</span>` : option.note ? `<span class="tip">${esc(option.note)}</span>` : '') + '</button>';
       }
     });
@@ -256,29 +290,34 @@ export function createSettingsPanel(app) {
     else if (option.swatch) trial[colourKeyOf(key)] = option.swatch;
   }
 
+  const textBox = () => ref.rail.querySelector('.foxtended-text-input');
+  const typed = () => textBox().value.trim();
+
   function addName(key) {
-    const input = ref.rail.querySelector('.foxtended-text-input');
-    const name = input.value.trim();
-    input.value = '';
+    const name = typed();
+    textBox().value = '';
+    typing = false;
     if (!name) return;
-    const names = configRead(key);
-    if (names.some((other) => String(other).toLowerCase() === name.toLowerCase())) {
-      showNotification((key === 'blockedChannels' ? 'Already blocked: ' : 'Already in the list: ') + name);
-      return;
-    }
-    configWrite(key, names.concat([name]));
+    options(row()); // the names as they are now
+    const line = lineOf(name);
+    const listed = configRead(key);
+    if (line === undefined) configWrite(key, listed.concat([name]));
+    else if (listed.indexOf(line) === -1) turn(key, line);
+    else showNotification((key === 'blockedChannels' ? 'Already blocked: ' : 'Already in the list: ') + name);
   }
 
   function choose() {
     const { key } = row();
-    const option = options(row())[optAt];
+    const option = lines[optAt]; // as it is on the screen: another video can be playing by now
     if (!option || option.dead) return;
-    if (option.box) addName(key);
-    else if (option.channel) { blockChannel(option.channel); optAt = 0; } else if ('index' in option) {
-      const names = configRead(key).slice();
-      names.splice(option.index, 1);
-      configWrite(key, names);
-      optAt = Math.min(optAt, options(row()).length - 1);
+    if (option.box) {
+      if (tvTypes || typed()) addName(key);
+      else openKeys();
+    } else if (option.channel) { blockChannel(option.channel); optAt = 0; } else if ('index' in option) turn(key, names[option.index]);
+    else if (key === 'subscriptionsFilters') {
+      const own = Object.assign({}, configRead(key), { [option.id]: option.shown });
+      if (option.own) delete own[option.id]; // as elsewhere again
+      configWrite(key, own);
     } else if (option.id) {
       const hidden = hiddenIds().filter((id) => id !== option.id);
       configWrite(key, option.shown ? hidden.concat([option.id]) : hidden);
@@ -293,7 +332,66 @@ export function createSettingsPanel(app) {
 
   function leaveOptions() {
     trial = {};
+    typing = false;
     zone = 'rows';
+  }
+
+  // ---- the app's own keyboard ----
+
+  // The cursor goes to the end, where the keys type, and the end is kept in sight.
+  function toEnd() {
+    const input = textBox();
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.scrollLeft = input.scrollWidth;
+  }
+
+  function openKeys() {
+    typing = true;
+    down = across = 0;
+  }
+
+  // The last row has three wide keys: the columns under each, and the one to go up from.
+  const isWide = () => down === ref.board.children.length - 1;
+  const WIDE_FROM = [1, 5, 8];
+
+  /** The chosen key. A short row leaves the column as it is for the next one. */
+  function keyAt() {
+    const keys = ref.board.children[down].children;
+    return keys[isWide() ? (across < 4 ? 0 : across < 7 ? 1 : 2) : Math.min(across, keys.length - 1)];
+  }
+
+  function pointAt(key) {
+    const place = key.getAttribute('data-at').split(' ').map(Number);
+    down = place[0];
+    across = isWide() ? WIDE_FROM[place[1]] : place[1];
+  }
+
+  /** Marks the chosen key, without a drawing. */
+  function light() {
+    marked[1].classList.remove('focus');
+    marked[1] = keyAt();
+    marked[1].classList.add('focus');
+  }
+
+  function moveKey(dir) {
+    const count = ref.board.children.length;
+    const key = keyAt();
+    if (dir === 'up') down = (down || count) - 1;
+    else if (dir === 'down') down = (down + 1) % count;
+    else if (dir === 'left') pointAt(key.previousElementSibling || key.parentNode.lastElementChild);
+    else pointAt(key.nextElementSibling || key.parentNode.firstElementChild);
+    light();
+  }
+
+  function pressKey() {
+    const key = keyAt().textContent;
+    if (key === 'Done') {
+      addName(row().key);
+      draw();
+      return;
+    }
+    textBox().value = afterKey(textBox().value, key);
+    toEnd();
   }
 
   // ---- drawing ----
@@ -380,17 +478,24 @@ export function createSettingsPanel(app) {
     const now = row();
     const opts = zone === 'choices';
     const withPicture = !!TOPICS[topic].picture;
-    lines = opts ? options(now) : [];
+    // While one types the list stands still, though another video or account can change it.
+    if (!typing) lines = opts ? options(now) : [];
+    if (!opts) names = null;
+    look.line = lines[optAt] && lines[optAt].id;
     const pictured = withPicture || opts;
     put('cats', TOPICS.map((t, i) => `<button tabindex="-1" class="cat" data-cat="${i}">${t.name}</button>`).join(''));
     put('title', esc(opts ? nameOf(now.key) : TOPICS[topic].name));
-    ref.main.className = 'main' + (pictured ? ' split' : '');
+    ref.main.className = 'main' + (pictured ? ' split' : '') + (typing ? ' typing' : '');
+    put('board', typing ? keyboardMarkup() : '');
+    const text = opts && textBox() ? textBox().value : '';
     put('rail', opts ? optionsMarkup(now, lines) : list.map((r, i) => (isRow(r) ? rowMarkup(r, i, withPicture) : `<div class="grp">${esc(r)}</div>`)).join(''));
+    if (text && textBox().value !== text) textBox().value = text; // the box was made anew with its list
 
     let words = '';
     if (pictured) {
       const plain = kindOf(now.key) === 'choice' && changed(now.key) && !same(configRead(now.key), configGetDefault(now.key));
-      const def = needOf(now) || (plain ? 'Default: ' + (choicesOf(now.key).filter((c) => c.value === configGetDefault(now.key))[0] || { text: '' }).text : '');
+      const def = needOf(now) || (plain ? 'Default: ' + (choicesOf(now.key).filter((c) => c.value === configGetDefault(now.key))[0] || { text: '' }).text :
+        opts && now.key === 'subscriptionsFilters' ? 'Elsewhere: ' + textOf(look.line) : '');
       words = `<p class="txt">${esc(explain(now))}</p><p class="def">${esc(def)}</p>`;
     }
     put('words', words);
@@ -404,13 +509,13 @@ export function createSettingsPanel(app) {
     let ok = 'Change';
     const line = lines[optAt];
     if (zone === 'topics' || over !== -1) ok = 'Open';
-    else if (opts) ok = !line || line.dead || now.key === '@segments' ? '' : line.box ? 'Add' : 'index' in line ? 'Take out' : line.channel ? 'Block' : 'id' in line ? 'Change' : 'Choose';
+    else if (opts) ok = !line || line.dead || now.key === '@segments' ? '' : line.box ? (typing || (!tvTypes && !typed()) ? 'Type' : 'Add') : 'index' in line ? (line.out ? 'Add' : 'Take out') : line.channel ? 'Block' : 'id' in line ? 'Change' : 'Choose';
     else if (now.key === '@segments') ok = 'Open';
     else if (DO[now.key]) ok = DO[now.key].run ? 'Do it' : '';
     const key = app.menuKey();
     // Whichever of its rows opens them, one press of it closes them (ui.js).
     const redCloses = ['key', 'outside', 'hold'].some((row) => configRead(`shortcut_${row}_red`) === 'config_menu');
-    const leaves = zone === 'topics' ? 'Close' : !opts ? 'Topics' : kindOf(now.key) === 'choice' ? 'Leave as it was' : 'Done';
+    const leaves = typing ? 'Close the keyboard' : zone === 'topics' ? 'Close' : !opts ? 'Topics' : kindOf(now.key) === 'choice' ? 'Leave as it was' : 'Done';
     put('keys', (ok ? `<span class="h"><em>OK</em>${ok}</span>` : '') + `<button tabindex="-1" data-do="back"><em>Back</em>${leaves}</button>` +
       (zone === 'rows' && changed(now.key) ? `<button tabindex="-1" data-do="default">${redCloses ? '' : '<span class="k kr"></span>'}${asked && asked.label === now.key ? 'Again to empty the list' : 'Default'}</button>` : '') +
       (zone !== 'topics' && key ? `<button tabindex="-1" data-do="close"><span class="k" style="background:${key}"></span>Close</button>` : ''));
@@ -419,14 +524,14 @@ export function createSettingsPanel(app) {
     const mark = ref.cats.children[topic];
     mark.classList.add('on');
     const chosen = ref.rail.querySelector(opts ? `[data-opt="${optAt}"]` : `[data-row="${at}"]`);
-    const lit = over !== -1 ? ref.cats.children[over] : zone === 'topics' ? mark : chosen;
+    const lit = over !== -1 ? ref.cats.children[over] : zone === 'topics' ? mark : typing ? keyAt() : chosen;
     if (lit) lit.classList.add('focus');
     marked = lit ? [mark, lit] : [mark];
     const all = list.filter(isRow);
     place(chosen, opts ? 'o' + now.key : 't' + topic, opts ? Math.max(0, optAt) / Math.max(1, lines.length - 1) : all.indexOf(now) / Math.max(1, all.length - 1), pointing);
 
     // The keys belong to the screen, but for the text box while it is the chosen line.
-    const box = over === -1 && opts && line && line.box ? ref.rail.querySelector('.foxtended-text-input') : null;
+    const box = over === -1 && opts && line && line.box ? textBox() : null;
     if (document.activeElement !== (box || el)) (box || el).focus();
     ref.list.scrollTop = 0;
   }
@@ -438,13 +543,15 @@ export function createSettingsPanel(app) {
     due = setTimeout(() => { due = 0; draw(); }, 0);
   }
 
-  // The left menu was loaded again while its entries are listed: the chosen one stays chosen in its new
-  // place. With it gone none is (-1), so that OK changes no other one.
+  // The left menu was loaded again while its entries or the start pages are listed: the chosen one stays
+  // chosen in its new place. With it gone none is (-1), so that OK changes no other one.
   function entriesChanged() {
     const chosen = zone === 'choices' && lines[optAt];
-    if (chosen && chosen.id) {
+    if (chosen && (chosen.id || row().key === 'startPage')) {
+      const idOf = (line) => line.id || line.value;
       lines = options(row());
-      optAt = lines.map((line) => line.id).indexOf(chosen.id);
+      optAt = lines.map(idOf).indexOf(idOf(chosen));
+      tryOut();
     }
     refresh();
   }
@@ -470,7 +577,7 @@ export function createSettingsPanel(app) {
       along = part;
       move();
     } else {
-      pos = Math.min(hold.pos, most); // a name taken out: the list got shorter
+      pos = Math.min(hold.pos, most); // the list can be shorter: opened again without the names taken out
       along = hold.along;
       const roll = node && zone !== 'topics' && !pointing;
       if (roll && top < pos) rollTo(top - 50);
@@ -535,6 +642,7 @@ export function createSettingsPanel(app) {
   function openTopic(index) {
     calm();
     trial = {};
+    typing = false;
     atOf[topic] = at;
     topic = index;
     held = {};
@@ -565,13 +673,14 @@ export function createSettingsPanel(app) {
       return;
     }
     zone = 'choices';
-    optAt = choices.length ? Math.max(0, choices.map((c) => c.value).indexOf(configRead(r.key))) : 0;
+    optAt = choices.length ? Math.max(0, choices.map((c) => c.value).indexOf(stored(r.key))) : 0;
     tryOut();
   }
 
   function back() {
     calm();
-    if (zone === 'choices') leaveOptions();
+    if (typing) typing = false;
+    else if (zone === 'choices') leaveOptions();
     else if (zone === 'rows') zone = 'topics';
     else { app.close(); return; }
     draw();
@@ -620,12 +729,14 @@ export function createSettingsPanel(app) {
     if (isPointerOk(evt)) { evt.preventDefault(); evt.stopPropagation(); return; }
     const code = evt.keyCode;
     const input = evt.target.tagName === 'INPUT' ? evt.target : null;
-    // The text box keeps the keys it types with: Left until the cursor is at
-    // its start, and OK while it is empty, which opens the TV's own keyboard.
+    // The text box keeps the keys it types with: Left until the cursor is at its start, and OK while it is
+    // empty where that opens the TV's own keyboard. With the app's own open it keeps no arrow and no OK.
     if (input) {
       const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
       const leaves = code === 27 || code === REMOTE_KEYS.BACK.code || ARROWS[code] === 'up' || ARROWS[code] === 'down' || (ARROWS[code] === 'left' && atStart);
-      if (!leaves && !(code === REMOTE_KEYS.ENTER.code && input.value.trim())) {
+      const enter = code === REMOTE_KEYS.ENTER.code;
+      const ours = typing ? ARROWS[code] || enter : enter && (!tvTypes || typed());
+      if (!leaves && !ours) {
         evt.stopPropagation();
         return;
       }
@@ -636,14 +747,19 @@ export function createSettingsPanel(app) {
     const on = over;
     over = -1;
     if (code === 27 || code === REMOTE_KEYS.BACK.code) {
-      if (!evt.repeat) back();
+      if (!app.repeats()) back();
     } else if (ARROWS[code] || code === REMOTE_KEYS.ENTER.code) {
-      if (code === REMOTE_KEYS.ENTER.code && evt.repeat) return;
+      if (code === REMOTE_KEYS.ENTER.code && app.repeats()) return;
       // The keys go on from the topic the pointer was on.
       if (on !== -1) {
         if (on !== topic) openTopic(on);
         else if (zone === 'choices') leaveOptions();
         zone = 'topics';
+      }
+      if (typing) {
+        if (ARROWS[code]) moveKey(ARROWS[code]);
+        else pressKey();
+        return;
       }
       if (ARROWS[code] === 'left' || !lost()) {
         if (ARROWS[code]) arrow(ARROWS[code]);
@@ -652,6 +768,17 @@ export function createSettingsPanel(app) {
       draw();
     }
   }, true);
+
+  // What the TV's remote or a keyboard typed into the box by itself: OK adds it now, and the footer says so.
+  el.addEventListener('input', () => {
+    if (!typing) {
+      if (!tvTypes) draw();
+    } else if (/\D$/.test(textBox().value)) { // a real keyboard's letter: its Enter is Done, not one more letter
+      down = ref.board.children.length - 1;
+      across = WIDE_FROM[2];
+      light();
+    }
+  });
 
   // A click leaves the focus where it is, but for the text box.
   el.addEventListener('mousedown', (evt) => { if (evt.target.tagName !== 'INPUT') evt.preventDefault(); });
@@ -663,8 +790,17 @@ export function createSettingsPanel(app) {
     if (evt.clientX === lastX && evt.clientY === lastY) return;
     lastX = evt.clientX;
     lastY = evt.clientY;
-    const node = evt.target.closest('.keys,[data-cat],[data-row],[data-opt]');
+    const node = evt.target.closest('.keys,[data-at],[data-cat],[data-row],[data-opt]');
     if (!node) return;
+    if (node.hasAttribute('data-at')) {
+      pointAt(node);
+      if (over === -1) light();
+      else { // back from the topics
+        over = -1;
+        draw(true);
+      }
+      return;
+    }
     const index = (name) => (node.hasAttribute(name) ? Number(node.getAttribute(name)) : -1);
     const now = [zone, over, at, optAt].join();
     over = index('data-cat');
@@ -686,8 +822,14 @@ export function createSettingsPanel(app) {
   });
 
   el.addEventListener('click', (evt) => {
-    const node = evt.target.closest('[data-do],[data-cat],[data-row],[data-opt]');
+    const node = evt.target.closest('[data-do],[data-at],[data-cat],[data-row],[data-opt]');
     if (!node) return;
+    if (node.hasAttribute('data-at')) {
+      pointAt(node);
+      light();
+      pressKey();
+      return;
+    }
     const does = node.getAttribute('data-do');
     if (does === 'close') { app.close(); return; }
     if (does === 'back') { back(); return; }
@@ -712,6 +854,10 @@ export function createSettingsPanel(app) {
         tryOut();
         // A click into the text box is there to type, not to add.
         if (evt.target.tagName !== 'INPUT') choose();
+        else if (!tvTypes) {
+          if (!typing) openKeys();
+          toEnd();
+        }
       }
     }
     draw();
@@ -719,7 +865,7 @@ export function createSettingsPanel(app) {
 
   /** The wheel rolls the list; the chosen row stays chosen. */
   el.roll = (evt) => {
-    if (!evt.deltaY || !spare()) return;
+    if (!evt.deltaY || typing || !spare()) return;
     rollTo(pos + (Math.abs(evt.deltaY) < 40 && !evt.deltaMode ? evt.deltaY : evt.deltaY > 0 ? 160 : -160));
   };
 
@@ -765,6 +911,7 @@ export function createSettingsPanel(app) {
     if (visible) {
       el.style.display = 'block';
       fit();
+      if (names || typing) leaveOptions(); // closed on a list of names: opened on its row
       under = null;
       draw();
     } else {
@@ -788,8 +935,21 @@ export function createSettingsPanel(app) {
     }
     if (shown[detail.key]) refresh();
   });
-  window.addEventListener('foxtended-profile-change', () => { calm(); refresh(); }); // a Reset half done was for the other account
+  // A Reset half done and the names taken out were the other account's. Drawn at once, so no key meets the old lines.
+  window.addEventListener('foxtended-profile-change', () => {
+    calm();
+    if (names) optAt = 0;
+    names = null;
+    draw();
+  });
   window.addEventListener(SIDEBAR_ENTRIES_EVENT, entriesChanged);
   onMarkedParts(refresh);
+  // The TV tells that its own keyboard has come or gone.
+  document.addEventListener('keyboardStateChange', (evt) => {
+    if (!evt.detail || !evt.detail.visibility) return;
+    tvTypes = true;
+    typing = false;
+    refresh();
+  });
   return el;
 }

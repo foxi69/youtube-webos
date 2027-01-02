@@ -1,17 +1,11 @@
 /**
- * Start Page: opens Subscriptions, the Library or the History instead of Home
- * when the app starts. A launch into a video, a cast or a voice search, and a
- * relaunch, are left alone. From MickLesk's fork.
+ * Start Page: opens Subscriptions, the Library, the History or another page of
+ * the left menu instead of Home when the app starts. A launch into a video, a
+ * cast or a voice search, and a relaunch, are left alone. From MickLesk's fork.
  */
-import { configRead } from './config.js';
 import { extractLaunchParams } from './launch.js';
+import { startPage } from './sidebar.js';
 
-// The browse page of each Start Page choice. 'home' opens nothing.
-const BROWSE_IDS = {
-  subscriptions: 'FEsubscriptions',
-  library: 'FEmy_youtube',
-  history: 'FEhistory'
-};
 const GIVE_UP_MS = 120000;
 // What the address carries on a launch that goes somewhere (handleLaunch): a
 // video, a playlist, a voice query, a search, a cast. A parameter counts with a
@@ -35,7 +29,8 @@ function launchedWithTarget() {
 }
 
 function initStartPage() {
-  const browseId = BROWSE_IDS[configRead('startPage')];
+  // From the menu as it was last time: this start's comes after Home, or as a guest's before an account is chosen.
+  const browseId = startPage().id;
   if (!browseId || launchedWithTarget() || !isPlainHome()) return;
 
   let observer = null;

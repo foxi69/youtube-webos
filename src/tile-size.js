@@ -106,7 +106,10 @@ function hookProps(instance) {
       }
       const pad = prev?.pad || 0;
       current = { ...next, size: next.size / thumb - pad };
-      resized.set(instance, { original: next, applied: current, pad, thumb });
+      // Its padding is not known yet (a new row, or its redraw was refused):
+      // the next frame reads it and draws the row again.
+      const pending = prev?.thumb !== thumb || !!prev.pending;
+      resized.set(instance, { original: next, applied: current, pad, thumb, pending });
     }
   });
   hooked.add(instance);
@@ -237,7 +240,7 @@ function resizeLists() {
     const prev = resized.get(instance);
     // A row already drawn at this scale, with the props it was given and the
     // same inset, needs nothing.
-    if (prev && prev.applied === props && prev.thumb === thumb && !insetChanged) continue;
+    if (prev && prev.applied === props && prev.thumb === thumb && !prev.pending && !insetChanged) continue;
     rows.push({ list, instance, redraw, pad: 0 });
   }
   // tile-size.css pads a row on the left. The row's size leaves that room out,

@@ -70,6 +70,20 @@ run(async () => {
     t(n('...once'), sent === '', sent);
     sent = await after(() => { setting(win, 'removeGlobalShorts').click(); setting(win, 'removeGlobalShorts').click(); });
     t(n('switched there and back: nothing'), sent === '', sent);
+    sent = await after(() => setting(win, 'subscriptionsFilters').pick('Shorts'));
+    t(n('Shorts switched on Subscriptions alone: loaded again'), sent === RELOADED, sent);
+    sent = await after(() => { setting(win, 'subscriptionsFilters').pick('Mixes'); setting(win, 'subscriptionsFilters').pick('Mixes'); });
+    t(n('...switched there and back: nothing'), sent === '', sent);
+    const channels = setting(win, 'blockedChannels');
+    const typed = (name) => { channels.open(); win.document.querySelector('.foxtended-text-input').value = name; win.document.querySelector('[data-do="add"]').click(); };
+    sent = await after(() => { typed('Some Channel'); typed('Other Channel'); });
+    t(n('two channels blocked: loaded again'), sent === RELOADED && channels.value === '2 channels', sent + ' ' + channels.value);
+    // OK twice on the first name, in the list as it is open.
+    const press = (times) => { channels.open(); for (let i = 0; i < times; i++) Array.from(win.document.querySelectorAll('.opt')).filter((x) => /^Some Channel/.test(x.textContent.trim()))[0].click(); };
+    sent = await after(() => press(2));
+    t(n('...one taken out and put back: nothing'), sent === '' && channels.value === '2 channels', sent + ' ' + channels.value);
+    sent = await after(() => press(1));
+    t(n('...taken out: loaded again'), sent === RELOADED && channels.value === '1 channel', sent + ' ' + channels.value);
     sent = await after(() => { setting(win, 'hideEndcards').click(); setting(win, 'hideLiveChat').click(); setting(win, 'forceQuality').step(); setting(win, 'seekStep').step(); });
     t(n('settings of the player: nothing'), sent === '', sent);
     sent = await after(() => setting(win, 'thumbnailQuality').step());
@@ -80,10 +94,16 @@ run(async () => {
       sent = await after(() => setting(win, key).step());
       t(n(`${key}: loaded again`), sent === RELOADED, sent);
     }
-    for (const key of ['keepFocusedRowSize', 'playlistPreviews', 'previewsOpenVideo']) {
+    for (const key of ['keepFocusedRowSize', 'playlistPreviews']) {
       sent = await after(() => setting(win, key).click());
       t(n(`${key}: loaded again`), sent === RELOADED, sent);
     }
+    for (const time of ['5 s', '10 s', '40 s']) {
+      sent = await after(() => setting(win, 'previewsOpenVideo').step());
+      if (time === '10 s') await after(() => setting(win, 'previewsOpenVideo').pick('30 s'));
+      t(n(`Preview opens the video, on to ${time}: loaded again`), sent === RELOADED, sent);
+    }
+    t(n('...40 s'), setting(win, 'previewsOpenVideo').value === '40 s', setting(win, 'previewsOpenVideo').value);
     sent = await env.reload();
     t(n('the key for Reload the page: loaded again'), sent === RELOADED, sent);
     t(n('no page errors'), env.errors.length === 0, env.errors.join(' | '));

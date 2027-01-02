@@ -1,28 +1,23 @@
 /**
  * Playback speed and tile previews (playback-speed.js): a speed set on a video
- * is the watch page's (and Shorts'). A preview on Home plays at 1x, without
- * the engine, and the speed is kept for the next video opened. A playback set
- * up at 1x that goes on in the watch page (a preview YouTube carries on there,
- * or a MediaSource made before the page turned) is loaded again at the speed
- * once it plays, at most once per video.
- *
- * Found on a webOS 25 TV (2026-11-14): after 1.5x on a video, every Home
- * preview played at 1.5x with the engine running.
+ * is the watch page's (and Shorts'). A preview on Home plays at 1x, without the
+ * engine, and the speed is kept for the next video opened. A playback set up at
+ * 1x that goes on in the watch page (a preview YouTube carries on there, or a
+ * MediaSource made before the page turned) is loaded again at the speed once it
+ * plays, at most once per video.
  *
  * Usage: node bench/speed-preview-test.cjs <bundle> [legacy|modern]
  */
 const { createReporter, bootPage, wait, stepTime } = require('./harness.cjs');
 
 // RESUME_AFTER_PAGE_MS in playback-speed.js, with room for the page-update
-// event, which the page's MutationObserver sends a moment after the class.
+// event that comes a moment after the class.
 const AFTER_PAGE_MS = 1000 + 300;
 
 const { t, run } = createReporter();
 stepTime();
 
-// The bundle on the watch page, of the build the command line names (the
-// bundle in a Chrome 87 environment with a webOS 23 user agent, the
-// legacy one in a Chrome 38 one). Page script errors go to `errors`.
+// The bundle on the watch page; page script errors go to `errors`.
 function boot() {
   const { win, errors } = bootPage({
     bodyClass: 'WEB_PAGE_TYPE_WATCH',
@@ -118,8 +113,7 @@ run(async () => {
 
   await setPage(win, 'WEB_PAGE_TYPE_WATCH');
   t('back on the watch page: the speed set before is 1.5x again', speed.getSpeed() === 1.5, String(speed.getSpeed()));
-  // The resume these page changes scheduled runs out here, before any player
-  // or video exists, so none of it reaches the cases below.
+  // The resume these page changes set runs out here, before there is a player.
   await wait(AFTER_PAGE_MS);
 
   // ---- A preview carried on into the watch page, already playing ----
@@ -138,8 +132,8 @@ run(async () => {
     player.loads.join() === 'pppppppppp1@12', player.loads.join());
   t('the reload is recorded (lastReloadAt)', Date.now() - speed.lastReloadAt() < AFTER_PAGE_MS + 500);
 
-  // The reloaded video plays at 1x again (here: the faked engine is not there),
-  // but the same video is not loaded a second time.
+  // The reloaded video plays at 1x again, as the faked engine is not there: it
+  // is not loaded a second time.
   speed.releaseAudioSink();
   win.document.querySelector('video').dispatchEvent(new win.Event('playing'));
   await wait(50);

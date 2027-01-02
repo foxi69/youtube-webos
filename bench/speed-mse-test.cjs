@@ -2,12 +2,11 @@
  * The playback speed's MediaSource hook (src/speed/mse-hook.js) on a fake
  * MediaSource, SourceBuffer and <video>.
  *
- * Off 1x the video SourceBuffer gets its init's time scale rewritten and
- * every time it is told converted, the audio goes to a stand-in SourceBuffer
- * that hands the frames to the engine, and the <video> reports content time.
- * Checked here: what reaches the real SourceBuffer, what the engine gets, the
- * stand-in's events and errors as a real SourceBuffer has them, and that the
- * element is left alone once another video starts.
+ * Off 1x the video SourceBuffer gets its init's time scale rewritten and every
+ * time it is told converted, the audio goes to a stand-in SourceBuffer that
+ * hands the frames to the engine, and the <video> reports content time. The
+ * stand-in has the events and errors of a real SourceBuffer, and the element is
+ * left alone once another video starts.
  *
  * Usage: node bench/speed-mse-test.cjs
  */
@@ -208,16 +207,15 @@ run(async () => {
     const scale = findTimecodeScale(webm.appends[0]);
     t('video WebM: the TimecodeScale / 1.5', scale && scale.value === Math.round(1000000 / 1.5) &&
       webm.appends[0].length === webmInit().length && env.errors.length === 0, scale && scale.value);
-    // An init cut across two appends cannot be rewritten: reported (the speed
-    // falls back to 1x), appended as it is. Cut after the ftyp, and inside the moov.
+    // An init cut across two appends cannot be rewritten: it is reported (the speed
+    // falls back to 1x) and appended as it is.
     v.appendBuffer(init.subarray(0, 20));
     v.appendBuffer(init.subarray(0, 30));
     t('video: an init split across appends is reported and appended unchanged',
       env.errors.length === 2 && /split/.test(env.errors[0].message) && /mdhd/.test(env.errors[1].message) &&
       v.appends[2].length === 20 && v.appends[3].length === 30, env.errors.map((e) => e.message).join(' | '));
-    // webOS 5 (#97): a piece from the middle of a WebM cluster or an MP4
-    // fragment, whose bytes read as an element or box too big for a number.
-    // Media to append unchanged, not an error that drops the speed to 1x.
+    // A piece from the middle of a WebM cluster or an MP4 fragment (webOS 5
+    // appends them): media to append unchanged, not an error.
     env.errors.length = 0;
     const midWebm = Uint8Array.from([0x01, 0x40, 0, 0, 0, 0, 0, 0, 0x81, 1, 2, 3]);
     webm.appendBuffer(midWebm);
@@ -318,8 +316,7 @@ run(async () => {
   }
 
   // ---- 1.5x: the same forms for the audio, which the app reads itself ----
-  // A DataView read as empty and a Uint16Array as one byte per element: the sound's
-  // init was not seen, and the video had none. A view was copied twice.
+  // Each form is read as its bytes and copied once.
   {
     const BEFORE = 6;
     const embed = (content) => {
@@ -376,9 +373,9 @@ run(async () => {
   }
 
   // ---- 1.5x: the player changes the video's container in the same SourceBuffer ----
-  // YouTube does so where the TV has changeType() (webOS 6 and newer), going from
-  // a quality in WebM to one in MP4 and back. The hook read the new init as the
-  // old container: not recognised, reported, and the speed fell back to 1x.
+  // YouTube does so where the TV has changeType() (webOS 6 and newer), going from a
+  // quality in WebM to one in MP4 and back: the hook must read the new init as the
+  // new container.
   {
     const { findMdhdTimescale, findTimecodeScale } =
       await import(pathToFileURL(path.resolve(__dirname, '../src/speed/containers.js')).href);
@@ -562,9 +559,9 @@ run(async () => {
   }
 
   // ---- 1.5x: the audio stand-in's append window ----
-  // As a real audio SourceBuffer has it (asked in Chromium 68, 79 and 132). YouTube's player sets
-  // it to the video's own length, the encoder's lead-in moved before 0 by timestampOffset, and to
-  // the times of each of two videos that share a MediaSource.
+  // As a real audio SourceBuffer has it. YouTube's player sets it to the video's own length, the
+  // encoder's lead-in moved before 0 by timestampOffset, and to the times of each of two videos
+  // that share a MediaSource.
   {
     const open = async (mime) => {
       const env = await setup(() => 1.5);

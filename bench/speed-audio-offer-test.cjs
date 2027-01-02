@@ -1,8 +1,7 @@
 /**
- * Behaviour test for keepStretchableAudio (src/speed/containers.js): off 1x
- * the player's offer keeps only the audio the speed engine can stretch.
- * The offer is the audio list a webOS 25 TV was given for aqz-KE-bpKQ
- * (Big Buck Bunny 4K60), where YouTube picked AC-3 and the speed fell back.
+ * keepStretchableAudio (src/speed/containers.js): off 1x the player's offer
+ * keeps only the audio the speed engine can stretch. The offer here is a real
+ * one with AC-3 in it, which the engine cannot stretch.
  *
  * Usage: node bench/speed-audio-offer-test.cjs
  */

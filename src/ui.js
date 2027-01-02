@@ -22,14 +22,17 @@ import { noteCaptionsPicked } from './speed/player-state.js';
 import { showNotification, setNotificationOled, setNotificationTheme } from './notifications.js';
 import { addFocusedToQueue, openFocusedLongPressMenu } from './long-press-menu.js';
 import { createSettingsPanel } from './settings-panel.js';
-import { clearQueue, nextFromQueue, playNextInQueue, playQueued, queuedVideos } from './video-queue.js';
+import { clearQueue, nextFromQueue, orderQueue, playNextInQueue, playQueued, queuedVideos } from './video-queue.js';
 import { setStop, stopsAtEnd, toggleRepeat, toggleStop } from './repeat-video.js';
 import { onWebClientRefused } from './web-client.js';
 import { ResolveCommandRegistry } from './app_api/index';
 import { closeSearchOverVideo } from './search-over-video.js';
 import { backToVideo, openPage } from './open-page.js';
 import { continueVideo } from './continue-video.js';
-import { countPress, lastPressAt } from './viewer-presses.js';
+import { countPress, lastPressAt, noteUse, POINTER_CODES, whenLeftAlone } from './viewer-presses.js';
+import { playingVideo } from './preview-fix.js';
+import { holdNextShort } from './next-short.js';
+import { endPreview } from './mute-previews.js';
 
 // YouTube puts every element that scrolls back to its top (a capture "scroll"
 // listener on window). For the app's own windows and lists the event is stopped
@@ -398,6 +401,7 @@ function showOptionsPanel(visible) {
         close: () => { panelInitBlock = false; showOptionsPanel(false); },
         videoChannel: currentVideoChannel,
         logo: () => LOGO_URLS[currentLogoVariant()],
+        repeats: () => keyRepeats,
         // The first coloured one, also when a number opens them too.
         menuKey: () => {
           const colours = { red: '#e5383b', green: '#2fae4e', yellow: '#f5c518', blue: '#2f6fe0' };
@@ -411,11 +415,14 @@ function showOptionsPanel(visible) {
     optionsPanel.show(true);
     lastSafeFocus = optionsPanel;
     optionsPanelVisible = true;
+    holdNextShort(true);
+    endPreview();
     listSettingsBefore = listSettings();
   } else if (!visible && optionsPanelVisible && optionsPanel) {
     optionsPanel.show(false);
     optionsPanel.blur();
     optionsPanelVisible = false;
+    holdNextShort(false);
     lastSafeFocus = null;
     const returnFocus = panelReturnFocus;
     panelReturnFocus = null;
@@ -515,6 +522,11 @@ function cancelDelayedPlaybackActions() {
 }
 window.addEventListener('hashchange', cancelDelayedPlaybackActions);
 window.addEventListener('foxtended-page-update', cancelDelayedPlaybackActions);
+// The queue in it is the account's before: a row being moved has no place in the new one's.
+window.addEventListener('foxtended-profile-change', () => {
+  if (listPopup) listPopup.from = -1;
+  closeList();
+});
 
 /**
  * The chapters' start times in seconds, from the bar renderer's data
@@ -710,8 +722,15 @@ async function skipChapter(direction = 'next') {
 }
 
 // --- The list pop-up: Show chapters, Show the queue ---
-// The open list: { box, rows, index, pick, closed }, or null.
+// The open list: { box, hint, rows, index, pick, moved, from, closed }, or null.
+// `from` is where the row that is being moved was picked up, -1 with none.
 let listPopup = null;
+// OK pressed on a row that can be moved, until it is let go: { at, last, timer }
+// as for a colour key (waitForHold), no timer once the press does nothing more.
+// It outlasts the list: closed with OK down, the rest of the press is held back.
+let okDown = null;
+// As long as YouTube's own long press on a tile.
+const LIST_HOLD_MS = 500;
 
 function selectListRow(index) {
   const { box, rows } = listPopup;
@@ -729,8 +748,18 @@ function selectListRow(index) {
   else if (rowBox.bottom > listBox.bottom) list.scrollTop += Math.ceil(rowBox.bottom - listBox.bottom);
 }
 
+/** An OK still down does nothing more, held on or let go. */
+function endListOk() {
+  if (!okDown) return;
+  clearTimeout(okDown.timer);
+  okDown.timer = null;
+}
+
+/** Closes the list. A row being moved stays where it is by then. */
 function closeList() {
   if (!listPopup) return;
+  if (listPopup.from !== -1) putListRowDown();
+  endListOk();
   const { box, closed } = listPopup;
   listPopup = null;
   box.remove();
@@ -743,31 +772,116 @@ function pickListRow(index) {
   pick(index);
 }
 
+// --- Its rows moved: OK held picks one up, Up and Down move it, OK puts it down ---
+/** Whether the list's rows can be moved: all but the first one, and only where there are two of them. */
+const canMoveRows = () => !!listPopup.moved && listPopup.rows.length > 2;
+
+function showListHint() {
+  if (canMoveRows()) listPopup.hint.textContent = listPopup.from === -1 ? 'Hold OK to move' : 'Up, Down: move. OK: done';
+}
+
+/** OK has been down for its time: the selected row is picked up. */
+function pickListRowUp() {
+  endListOk();
+  listPopup.from = listPopup.index;
+  listPopup.rows[listPopup.index].classList.add('moving');
+  showListHint();
+}
+
+/** Moves the picked-up row to `index`; the numbers stay in their order. */
+function moveListRow(index) {
+  const { rows } = listPopup;
+  const row = rows.splice(listPopup.index, 1)[0];
+  rows.splice(index, 0, row);
+  row.parentNode.insertBefore(row, rows[index + 1] || null);
+  for (let i = 1; i < rows.length; i++) rows[i].firstChild.textContent = String(i);
+  selectListRow(index);
+}
+
+function putListRowDown() {
+  const { rows, index, from, moved } = listPopup;
+  listPopup.from = -1;
+  rows[index].classList.remove('moving');
+  showListHint();
+  moved(from, index);
+}
+
+/** Up, Down or a notch of the wheel: the next row is selected, or the one picked up goes there. */
+function stepList(step) {
+  endListOk();
+  const moving = listPopup.from !== -1;
+  const index = listPopup.index + step;
+  if (index < (moving ? 1 : 0) || index >= listPopup.rows.length) return;
+  if (moving) moveListRow(index); else selectListRow(index);
+}
+
+/** A click on a row: with one picked up, that is put down instead. */
+function takeListRow(index) {
+  if (listPopup.from !== -1) putListRowDown(); else pickListRow(index);
+}
+
+function listOkDown(evt) {
+  if (okDown && isStillDown(okDown)) return;
+  okDown = null;
+  // Down since before the list opened.
+  if (keyRepeats) return;
+  if (listPopup.from === -1 && (!canMoveRows() || !listPopup.index)) {
+    pickListRow(listPopup.index);
+    swallowHeldKey();
+    return;
+  }
+  okDown = { at: evt.timeStamp, last: Date.now(), timer: null };
+  if (listPopup.from !== -1) putListRowDown();
+  else waitForHold(okDown, LIST_HOLD_MS, pickListRowUp);
+}
+
+function listOkUp(evt) {
+  if (!okDown) return;
+  if (wasHeld(okDown, evt, LIST_HOLD_MS)) pickListRowUp();
+  const { timer } = okDown;
+  clearTimeout(timer);
+  okDown = null;
+  if (timer) pickListRow(listPopup.index);
+}
+
+/** With the list closed: whether this is the rest of an OK that was down on it, which is not for the tile below. */
+function isRestOfOk(evt) {
+  if (!okDown || evt.keyCode !== REMOTE_KEYS.ENTER.code) return false;
+  const isUp = evt.type === 'keyup';
+  if (!isUp && isStillDown(okDown)) return true;
+  okDown = null;
+  return isUp;
+}
+
 /**
  * Opens a list with a row for each of `items` ({ mark, text }), the one at
  * `selected` chosen first. pick(index) runs for the row taken, once the list
- * has closed; closed() whenever it closes. Returns the rows.
+ * has closed; closed() whenever it closes. With moved(from, to) the rows after
+ * the first can be moved, and it runs when one is put down. Returns the rows.
  */
-function showList({ title, className, items, selected, pick, closed }) {
+function showList({ title, className, items, selected, pick, moved, closed }) {
   const theme = configRead('uiTheme');
-  const rows = items.map((item, i) => createElement('div', {
+  const rows = items.map((item) => createElement('div', {
     className: 'foxtended-chapter-row',
-    events: { click: () => { if (listPopup) pickListRow(i); } }
+    events: { click: (evt) => { if (listPopup) takeListRow(listPopup.rows.indexOf(evt.currentTarget)); } }
   }, createElement('span', { className: 'foxtended-chapter-time', text: item.mark }),
   createElement('span', { className: 'foxtended-chapter-name', text: item.text })));
+  const hint = createElement('span', { className: 'foxtended-chapter-hint' });
   const box = createElement('div', {
     className: `foxtended-chapter-list ${className}` +
       (configRead('enableOledCareMode') ? ' oled-care' : '') +
       (theme === 'classic-red' || theme === 'fox' ? ` theme-${theme}` : '')
-  }, createElement('div', { className: 'foxtended-chapter-title', text: title }),
+  }, createElement('div', { className: 'foxtended-chapter-title' }, createElement('span', { text: title }), hint),
   createElement('div', { className: 'foxtended-chapter-rows' }, ...rows));
   document.body.appendChild(box);
-  listPopup = { box, rows, index: -1, pick, closed };
+  endPreview();
+  listPopup = { box, hint, rows, index: -1, pick, moved, from: -1, closed };
+  showListHint();
   selectListRow(selected);
   return rows;
 }
 
-/** Show the queue: its videos, next first; OK plays one. The same key again closes it. */
+/** Show the queue: Clear queue, then its videos, next first; OK plays one, held it moves it. The same key again closes it. */
 function showQueueList() {
   swallowHeldKey();
   if (listPopup) { closeList(); return; }
@@ -776,9 +890,14 @@ function showQueueList() {
   showList({
     title: `Queue (${videos.length})`,
     className: 'foxtended-queue-list',
-    items: videos.map((video, i) => ({ mark: String(i + 1), text: video.title })),
-    selected: 0,
-    pick: (index) => playQueued(videos[index].videoId)
+    items: [{ mark: '', text: 'Clear queue' }].concat(videos.map((video, i) => ({ mark: String(i + 1), text: video.title }))),
+    // The first video, so a quick OK clears nothing.
+    selected: 1,
+    pick: (index) => { if (index) playQueued(videos[index - 1].videoId); else clearQueue(); },
+    moved: (from, to) => {
+      videos.splice(to - 1, 0, videos.splice(from - 1, 1)[0]);
+      orderQueue(videos.map((video) => video.videoId));
+    }
   });
 }
 
@@ -850,12 +969,20 @@ async function showChapterList() {
 
 /**
  * A list's keys, ahead of YouTube's: Up/Down move, OK takes the selected row,
- * Back closes, Left/Right do nothing (they would seek). The key that closed the
- * list is held back until released. Keys the app sends itself pass, and so do
- * all others: a bound one still runs its action.
+ * or held picks it up, Back closes or puts a picked-up row back where it was,
+ * Left/Right do nothing (they would seek). The key that closed the list is held
+ * back until released. Keys the app sends itself pass, and so do all others: a
+ * bound one still runs its action.
  */
 function handleListKey(evt) {
-  if (!listPopup || isSyntheticKey(evt)) return;
+  if (isSyntheticKey(evt)) return;
+  if (!listPopup) {
+    if (isRestOfOk(evt)) {
+      evt.preventDefault();
+      evt.stopImmediatePropagation();
+    }
+    return;
+  }
   const code = evt.keyCode;
   const k = REMOTE_KEYS;
   const handled = code === k.UP.code || code === k.DOWN.code || code === k.LEFT.code || code === k.RIGHT.code ||
@@ -864,25 +991,31 @@ function handleListKey(evt) {
   evt.preventDefault();
   evt.stopImmediatePropagation();
   // The pointer's OK is not for the selected row: the click takes the one pressed.
-  if (evt.type !== 'keydown' || isPointerOk(evt)) return;
-  const last = listPopup.rows.length - 1;
-  if (code === k.UP.code) selectListRow(Math.max(0, listPopup.index - 1));
-  else if (code === k.DOWN.code) selectListRow(Math.min(last, listPopup.index + 1));
-  else if (code === k.ENTER.code) { pickListRow(listPopup.index); swallowHeldKey(); }
-  else if (code === k.BACK.code || code === 27) { closeList(); swallowHeldKey(); }
+  if (isPointerOk(evt)) return;
+  if (evt.type !== 'keydown') {
+    if (code === k.ENTER.code) listOkUp(evt);
+    return;
+  }
+  if (code === k.UP.code) stepList(-1);
+  else if (code === k.DOWN.code) stepList(1);
+  else if (code === k.ENTER.code) listOkDown(evt);
+  else if (code === k.BACK.code || code === 27) {
+    if (listPopup.from === -1) closeList();
+    else { moveListRow(listPopup.from); putListRowDown(); }
+    swallowHeldKey();
+  }
 }
 
 /**
- * The Magic Remote's wheel while a list is open: a notch down selects the next
- * row, up the one before. It ends here, before YouTube and Scroll Wheel Seeks
+ * The Magic Remote's wheel while a list is open: a notch down is a Down, up an
+ * Up. It ends here, before YouTube and Scroll Wheel Seeks
  * (registered below, after this), so it never seeks behind the list.
  */
 function handleListWheel(evt) {
   if (!listPopup || !evt.deltaY) return;
   evt.preventDefault();
   evt.stopImmediatePropagation();
-  const last = listPopup.rows.length - 1;
-  selectListRow(Math.max(0, Math.min(last, listPopup.index + (evt.deltaY > 0 ? 1 : -1))));
+  stepList(evt.deltaY > 0 ? 1 : -1);
 }
 window.addEventListener('wheel', handleListWheel, { passive: false, capture: true });
 
@@ -913,6 +1046,60 @@ function seekBase(video) {
   return skip ? skip.from : video.currentTime;
 }
 
+// Of the video in this run of presses: its length (0: a live stream, or not known), and
+// the last place a jump forward goes to.
+let seekLength = 0;
+let seekEnd = Infinity;
+// Seconds left to play there. YouTube's player takes the last second for the end, and a
+// press in the last 3 s keeps the comments closed (Comments at the end).
+const LEFT_TO_SEE_S = 5;
+
+/**
+ * The last place for jumps forward from `from`: LEFT_TO_SEE_S before the end, or before
+ * what SponsorBlock skips up to the end. None from behind it: those go past the end.
+ */
+function lastPlace(video, from, length = seekLength) {
+  if (!length) return Infinity;
+  const left = LEFT_TO_SEE_S * Math.max(1, video.playbackRate || 1);
+  const place = window.sponsorblock ? window.sponsorblock.placeBeforeEnd(left, length) : length - left;
+  return from + 1 > place ? Infinity : place;
+}
+
+/** Where the presses lead: not past the last place either as the video plays on. */
+function seekTarget(video) {
+  const to = seekBase(video) + pendingSeekOffset;
+  return pendingSeekOffset > 0 ? Math.min(seekEnd, to) : to;
+}
+
+// Since when a key is held, and when its last repeat came.
+let heldSince = 0;
+let heldAt = 0;
+// A held key's pace: a step for each repeat in the first second, then so many steps a
+// second, twice as many each second, up to this part of the video a second.
+const HOLD_EVEN_MS = 1000;
+const HOLD_STEPS_PER_S = 8;
+const HOLD_SHARE = 8;
+// The most that counts between two repeats: a page that was busy does not leap.
+const HOLD_GAP_MS = 300;
+
+/**
+ * What a press adds: its step, or for a held key more and more, by how long it is held,
+ * as TVs repeat a key at different rates. Always its step without a known length, or
+ * with no message to steer by.
+ */
+function heldSeconds(seconds, held) {
+  const now = Date.now();
+  const gap = Math.min(now - heldAt, HOLD_GAP_MS);
+  heldAt = now;
+  if (!held) heldSince = now;
+  const since = now - heldSince;
+  if (since <= HOLD_EVEN_MS || configRead('disableNotifications')) return seconds;
+  const step = Math.abs(seconds);
+  const pace = Math.min(step * HOLD_STEPS_PER_S * 2 ** (since / 1000 - 1), seekLength / HOLD_SHARE);
+  // In whole 5 s, as every step is.
+  return seconds / step * Math.max(step, 5 * Math.round(pace * gap / 5000));
+}
+
 /**
  * Where a video that opens, or loads again, starts. Its <video> is empty and
  * says 0 meanwhile; YouTube's player names the place once it has the answer for
@@ -923,6 +1110,27 @@ function startingPlace(video) {
   try { return Number(document.getElementById(SELECTORS.PLAYER_ID).getCurrentTime()) || 0; }
   catch { return null; }
 }
+
+/** The length of a video that loads, from YouTube's player: 0 for a live stream, or before it has the answer. */
+function loadingLength(video) {
+  const player = document.getElementById(SELECTORS.PLAYER_ID);
+  try { return isLiveStream(player, video) === false ? Number(player.getDuration()) || 0 : 0; }
+  catch { return 0; }
+}
+
+/** Where the presses lead on one that loads and would start at `start`. */
+function loadingTarget(video, start) {
+  if (!seekLength) {
+    seekLength = loadingLength(video);
+    seekEnd = lastPlace(video, start);
+  }
+  // As on one that plays, a press the other way counts from the last place, or from 0:00.
+  pendingSeekOffset = Math.max(-start, Math.min(seekEnd - start, pendingSeekOffset));
+  return start + pendingSeekOffset;
+}
+
+/** Moves the place a video that loads again for another speed goes on from; null when none does. */
+const moveLoading = (video, seconds) => moveReload(seconds, (from) => lastPlace(video, from, loadingLength(video)));
 
 /** Has it start at `place` instead. A cued one (Sound only, while paused) waits for Play, which a seek would be. */
 function startFrom(place) {
@@ -942,7 +1150,7 @@ function seekPlace(video, reloadTo) {
   const start = startingPlace(video);
   if (start === null ? !isFinite(video.duration) : !start) return '';
   if (isLiveStream(document.getElementById(SELECTORS.PLAYER_ID), video)) return '';
-  const place = start === null ? Math.min(video.duration, seekBase(video) + pendingSeekOffset) : start + pendingSeekOffset;
+  const place = start === null ? Math.min(video.duration, seekTarget(video)) : loadingTarget(video, start);
   return ` · ${formatTime(Math.floor(place))}`;
 }
 
@@ -950,7 +1158,7 @@ function seekPlace(video, reloadTo) {
 function applyPendingSeek(video, seekUntil, openUntil) {
   seekApplyTimer = null;
   // Loading again for another speed since the press: it goes on from there once it plays.
-  if (pendingSeekOffset !== 0 && moveReload(pendingSeekOffset) !== null) pendingSeekOffset = 0;
+  if (pendingSeekOffset !== 0 && moveLoading(video, pendingSeekOffset) !== null) pendingSeekOffset = 0;
   if (pendingSeekOffset === 0) {
     if (!seekResetTimer) endSeekRun();
     return;
@@ -975,15 +1183,16 @@ function applyPendingSeek(video, seekUntil, openUntil) {
   }
   // Apply the total calculated seek in one single operation
   if (start === null) {
-    video.currentTime = seekBase(video) + pendingSeekOffset;
+    video.currentTime = seekTarget(video);
     seekedTo = video.currentTime;
-  } else startFrom(Math.max(0, start + pendingSeekOffset));
+  } else startFrom(loadingTarget(video, start));
   pendingSeekOffset = 0;
   seekedAt = Date.now();
   if (!seekResetTimer) endSeekRun();
 }
 
-function performBurstSeek(seconds, video) {
+/** `held`: a held key's repeat. */
+function performBurstSeek(seconds, video, held) {
   if (!video) video = getVideo();
   if (!video) return;
   if (seekContext && !seekContext()) resetPendingSeek();
@@ -994,7 +1203,25 @@ function performBurstSeek(seconds, video) {
     if (Date.now() - skippedOnAt > SEEN_MS) endSeekRun();
   }
   const isFirst = !seekContext;
-  if (isFirst) seekContext = capturePlaybackContext(video);
+  if (isFirst) {
+    seekContext = capturePlaybackContext(video);
+    const player = document.getElementById(SELECTORS.PLAYER_ID);
+    seekLength = isFinite(video.duration) && isLiveStream(player, video) === false ? video.duration : 0;
+    // Not the last video's: a live stream has none.
+    seekEnd = Infinity;
+  }
+  seconds = heldSeconds(seconds, held && !isFirst);
+  if (seekLength && startingPlace(video) === null) {
+    const base = seekBase(video);
+    // What is gathered leads no further than 0:00 and the last place, so that a press the
+    // other way counts from there.
+    pendingSeekOffset = Math.max(-base, Math.min(pendingSeekOffset, Math.max(0, seekEnd - base)));
+    const at = base + pendingSeekOffset;
+    if (held) seconds = Math.max(seconds, -at);
+    if (isFirst || seconds < 0) seekEnd = lastPlace(video, at + Math.min(0, seconds));
+    const room = seekEnd - at;
+    if (seconds > room) seconds = room < 1 ? 0 : room;
+  }
 
   if ((seekAccumulator > 0 && seconds < 0) || (seekAccumulator < 0 && seconds > 0)) {
     // The other direction: only the message's total restarts. The part not
@@ -1002,18 +1229,24 @@ function performBurstSeek(seconds, video) {
     seekAccumulator = 0;
   }
 
-  seekAccumulator += seconds;
   // Only added up here. A video that loads again for another speed has no time
   // to add to: it goes on from there once it plays.
-  const reloadTo = moveReload(seconds);
-  if (reloadTo === null) pendingSeekOffset += seconds;
+  const before = moveLoading(video, 0) ?? pendingSeekOffset;
+  const reloadTo = moveLoading(video, seconds);
+  if (reloadTo === null) {
+    pendingSeekOffset += seconds;
+    const start = startingPlace(video);
+    if (start) loadingTarget(video, start);
+  }
+  // The message counts no further forward than the last place on one that loads either.
+  seekAccumulator += seconds > 0 ? (reloadTo ?? pendingSeekOffset) - before : seconds;
 
   // The run is over 1.2 s after its last press.
   if (seekResetTimer) clearTimeout(seekResetTimer);
   seekResetTimer = setTimeout(endSeekRun, 1200);
 
   const directionSymbol = seekAccumulator > 0 ? '+' : '';
-  const msg = `Skipped ${directionSymbol}${seekAccumulator}s${seekPlace(video, reloadTo)}`;
+  const msg = `Skipped ${directionSymbol}${Math.round(seekAccumulator)}s${seekPlace(video, reloadTo)}`;
 
   // One at a time: also the next run's takes the place of one still on the screen.
   if (activeSeekNotification && activeSeekNotification.isShown()) {
@@ -1023,12 +1256,13 @@ function performBurstSeek(seconds, video) {
   }
 
   // The first press jumps at once. Those that follow are gathered until 200 ms
-  // after the last, so that quick presses, or a held key, are one seek.
+  // after the last (300 ms for a held key, whose repeats can be 200 ms apart), so
+  // that quick presses, or a held key, are one seek.
   if (seekApplyTimer) clearTimeout(seekApplyTimer);
   const now = Date.now();
   const apply = () => applyPendingSeek(video, now + SEEK_WAIT_MS, now + OPENING_WAIT_MS);
   if (isFirst) apply();
-  else seekApplyTimer = setTimeout(apply, 200);
+  else seekApplyTimer = setTimeout(apply, held ? 300 : 200);
 }
 
 // --- Magic Remote scroll-wheel seeking ---
@@ -1071,9 +1305,6 @@ function noteRepeat(evt) {
 }
 
 // --- Black screen: any button only brings the picture back ---
-// The Magic Remote's pointer coming and going. No keys, though they are sent as such.
-const POINTER_CODES = [1536, 1537];
-
 /** Takes the press away from the app and from YouTube. Before every other key listener of this file. */
 function handleBlackScreenKey(evt) {
   // A repeat is of a key pressed before.
@@ -1132,6 +1363,7 @@ function handleSeekStepKey(evt) {
     // The keyup of a press we seeked with is ours too.
     if (code === seekStepKeyCode) {
       seekStepKeyCode = null;
+      if (heldKey === keyOf(code)) heldKey = null;
       evt.preventDefault();
       evt.stopImmediatePropagation();
     }
@@ -1148,7 +1380,9 @@ function handleSeekStepKey(evt) {
   evt.preventDefault();
   evt.stopImmediatePropagation();
   seekStepKeyCode = code;
-  performBurstSeek(code === REMOTE_KEYS.RIGHT.code ? step : -step, video);
+  // For noteRepeat(): no later listener gets this key.
+  heldKey = keyOf(code);
+  performBurstSeek(code === REMOTE_KEYS.RIGHT.code ? step : -step, video, keyRepeats);
 }
 
 window.addEventListener('keydown', handleSeekStepKey, true);
@@ -1595,6 +1829,13 @@ function clearSleepTimer() {
   sleepTimerStep = -1;
 }
 
+// YouTube takes no key but Back for a Short paused as it starts: it plays for a moment first.
+function pauseForSleep(video) {
+  const now = Date.now();
+  if (isShortsPage() && video.currentTime < 1) setTimeout(() => { if (lastPressAt() < now) video.pause(); }, 2000);
+  else video.pause();
+}
+
 // The timer ran out between two videos: the next one is paused as it starts,
 // unless the viewer has pressed a key by then, and again for a few seconds, as
 // Force Max Quality plays it after its switch. Later it is the viewer's, also
@@ -1606,7 +1847,7 @@ function pauseNextVideo() {
     const now = Date.now();
     if (lastPressAt() >= ranOutAt || now > endsAt) document.removeEventListener('playing', onPlaying, true);
     else if (evt.target === getVideo()) {
-      evt.target.pause();
+      pauseForSleep(evt.target);
       endsAt = Math.min(endsAt, now + 5000);
     }
   };
@@ -1618,8 +1859,8 @@ function endSleepTimer() {
   // The TV slept and did not report the app hidden: last night's timer.
   if (Date.now() > sleepTimerEndsAt + 60000) return;
   const video = getVideo();
-  if (video && !video.paused) video.pause();
-  if (isWatchPage() && (!video || video.ended || !video.played || !video.played.length)) pauseNextVideo();
+  if (video && !video.paused) pauseForSleep(video);
+  if ((isWatchPage() || isShortsPage()) && (!video || video.ended || !video.played || !video.played.length)) pauseNextVideo();
   showNotification('Sleep timer: playback paused');
 }
 
@@ -1650,7 +1891,8 @@ function cycleSleepTimer() {
   showNotification(`Sleep timer: ${minutes} min`);
 }
 
-function handleShortcutAction(action) {
+/** `held`: a held key's repeat (Fast forward, Rewind). */
+function handleShortcutAction(action, held) {
   // Global Actions - Do not require Video
   if (action === 'config_menu') {
     showOptionsPanel(!optionsPanelVisible);
@@ -1672,8 +1914,9 @@ function handleShortcutAction(action) {
       // (window._lact) fresh, so that "Are you still watching?" does not pause
       // the video under the overlay with Bypass Nag Screens off. They do not
       // reset the TV's idle timer: screensaver-fix.js holds the screensaver
-      // off.
+      // off. Not on Shorts, where that is never asked and an Up goes back a Short.
       oledKeepAliveTimer = setInterval(() => {
+        if (isShortsPage()) return;
         sendKey(REMOTE_KEYS.UP);
         setTimeout(() => sendKey(REMOTE_KEYS.UP), 250);
       }, 30 * 60 * 1000);
@@ -1694,6 +1937,7 @@ function handleShortcutAction(action) {
     return;
   }
   if (action === 'queue_clear') {
+    closeList();
     clearQueue();
     return;
   }
@@ -1750,10 +1994,10 @@ function handleShortcutAction(action) {
       showChapterList();
       break;
     case 'seek_15_fwd':
-      performBurstSeek(5, video);
+      performBurstSeek(5, video, held);
       break;
     case 'seek_15_back':
-      performBurstSeek(-5, video);
+      performBurstSeek(-5, video, held);
       break;
     case 'play_pause':
       playPauseLogic(video);
@@ -1909,10 +2153,7 @@ window.addEventListener('keyup', (evt) => {
   if (colourDown && key === colourDown.name) {
     evt.preventDefault();
     evt.stopImmediatePropagation();
-    // A busy page reads the release before its own timer has run: the times the
-    // remote sent the two tell how long the key was down. Chromium 38 gives the
-    // dates the page read them, which say nothing of it: one press there.
-    if (colourDown.timer && evt.timeStamp < 1e12 && evt.timeStamp - colourDown.at >= HOLD_MS) colourHeld();
+    if (wasHeld(colourDown, evt, HOLD_MS)) colourHeld();
     colourUp();
   }
   if (key === swallowedKey) {
@@ -1922,25 +2163,47 @@ window.addEventListener('keyup', (evt) => {
   }
 }, true);
 
-// --- A colour key held for a second action ---
-// With one set (shortcut_hold_*), what one press does waits for the release.
-// { name, code, at, last, timer } from the press to the release, `last` when the
-// page last read it going down; no timer once the second action has run. Null
-// with no such key down.
-let colourDown = null;
-const HOLD_MS = 2000;
+// --- How long a key is down ---
+// A press that is waited on is { at, last, timer }: the keydown's timeStamp,
+// when the page last read the key going down, and the timer of its hold.
 const HOLD_LATE_MS = 100;
 
-/** Runs the second action once its time is up, unless the key is let go before. */
-function waitForHold() {
-  const due = Date.now() + HOLD_MS;
-  colourDown.timer = setTimeout(() => {
+/** Runs held() once `press` has been down for `ms`, unless its timer is cleared before. */
+function waitForHold(press, ms, held) {
+  const due = Date.now() + ms;
+  press.timer = setTimeout(() => {
     // Late, the page was busy, and a release may wait to be read: it goes
     // first. Once is enough, however busy the page still is.
-    if (Date.now() - due > HOLD_LATE_MS) colourDown.timer = setTimeout(colourHeld, HOLD_LATE_MS);
-    else colourHeld();
-  }, HOLD_MS);
+    if (Date.now() - due > HOLD_LATE_MS) press.timer = setTimeout(held, HOLD_LATE_MS);
+    else held();
+  }, ms);
 }
+
+/**
+ * Whether the keydown being read is still of `press`: a repeat, or the key's
+ * second code. Down anew after a pause, its release was lost: another press.
+ */
+function isStillDown(press) {
+  const lost = !keyRepeats && Date.now() - press.last > RELEASE_LOST_MS;
+  press.last = Date.now();
+  if (lost) clearTimeout(press.timer);
+  return !lost;
+}
+
+/**
+ * Whether a release says that `press` was held, though its timer has not run
+ * yet: a busy page reads the release first, and the times the remote sent the
+ * two tell how long the key was down. Chromium 38 gives the dates the page read
+ * them, which say nothing of it: one press there.
+ */
+const wasHeld = (press, evt, ms) => !!press.timer && evt.timeStamp < 1e12 && evt.timeStamp - press.at >= ms;
+
+// --- A colour key held for a second action ---
+// With one set (shortcut_hold_*), what one press does waits for the release.
+// { name, code, at, last, timer } from the press to the release; no timer once
+// the second action has run. Null with no such key down.
+let colourDown = null;
+const HOLD_MS = 2000;
 
 function runColour(action) {
   shortcutDebounceTime = 100;
@@ -1981,6 +2244,8 @@ function forgetKeysDown() {
   heldKey = null;
   if (colourDown) clearTimeout(colourDown.timer);
   colourDown = null;
+  if (okDown) clearTimeout(okDown.timer);
+  okDown = null;
 }
 window.addEventListener('blur', forgetKeysDown);
 document.addEventListener('visibilitychange', () => { if (document.hidden) forgetKeysDown(); });
@@ -1994,14 +2259,30 @@ let leftResultsHeld = false;
 // the page has moved the focus.
 const YELLOW_PRESS_MS = 500;
 
+/** Whether the focus is on the search results: not on the bar, its keyboard or the suggestions. */
+function onSearchResults() {
+  const focused = document.activeElement;
+  return isSearchPage() && !!focused && !!focused.closest('ytlr-search-results');
+}
+
 function leaveSearchResults(repeat) {
   if (repeat ? leftResultsHeld : Date.now() - leftResultsAt < YELLOW_PRESS_MS) return true;
-  const focused = document.activeElement;
-  leftResultsHeld = !repeat && isSearchPage() && !!focused && !!focused.closest('ytlr-search-results');
+  leftResultsHeld = !repeat && onSearchResults();
   if (!leftResultsHeld) return false;
   simulateBack();
   leftResultsAt = Date.now();
   return true;
+}
+
+// When a letter was typed, or a digit soon after one; 0 after an arrow.
+let typedAt = 0;
+const TYPING_MS = 3000;
+
+/** Whether a number on the search page is text: beside the results always, on them only within what a keyboard types. */
+function isTypedNumber() {
+  const typing = Date.now() - typedAt < TYPING_MS;
+  if (typing) typedAt = Date.now();
+  return typing || !onSearchResults();
 }
 
 /** Whether this key belongs to the last press that ran an action, less than `ms` ago. */
@@ -2030,7 +2311,7 @@ const eventHandler = (evt) => {
   const isNumberKey = evt.type === 'keydown' && evt.keyCode >= 48 && evt.keyCode <= 57;
 
   if (isNumberKey) {
-    if (isSearchPage() && !optionsPanelVisible) return true;
+    if (isSearchPage() && !optionsPanelVisible && isTypedNumber()) return true;
     keyName = String(evt.keyCode - 48);
   }
 
@@ -2038,6 +2319,9 @@ const eventHandler = (evt) => {
   if (otherKeys[code] && shortcutCache[code] !== 'none') keyName = code;
 
   if (!keyName) {
+    // Other keys can be in a text too (a sign, Shift, Backspace); an arrow is not.
+    if (code === 32 || (code >= 65 && code <= 90)) typedAt = Date.now();
+    else if (code >= 37 && code <= 40) typedAt = 0;
     // Not a managed key, unless Back leads from the page to the video below it.
     if ((code !== REMOTE_KEYS.BACK.code && code !== 27) || keyRepeats || !backToVideo()) return true;
     // Held, its repeats would leave the video again.
@@ -2047,17 +2331,13 @@ const eventHandler = (evt) => {
     return false;
   }
 
-  // A held colour key goes on: its repeats, or its second code. Down anew after
-  // a pause, its release was lost: another press.
+  // A held colour key goes on.
   if (colourDown && colourDown.name === keyName) {
-    const lost = !keyRepeats && Date.now() - colourDown.last > RELEASE_LOST_MS;
-    colourDown.last = Date.now();
-    if (!lost) {
+    if (isStillDown(colourDown)) {
       evt.preventDefault();
       evt.stopImmediatePropagation();
       return false;
     }
-    clearTimeout(colourDown.timer);
     colourDown = null;
   }
 
@@ -2090,7 +2370,7 @@ const eventHandler = (evt) => {
       // The release of another one was lost: its time ends here.
       if (colourDown) clearTimeout(colourDown.timer);
       colourDown = { name: keyName, code, at: evt.timeStamp, last: Date.now(), timer: null };
-      waitForHold();
+      waitForHold(colourDown, HOLD_MS, colourHeld);
     }
     return false;
   }
@@ -2136,7 +2416,7 @@ const eventHandler = (evt) => {
 
   evt.preventDefault();
   evt.stopPropagation();
-  handleShortcutAction(action);
+  handleShortcutAction(action, keyRepeats);
 
   return false;
 };
@@ -2454,6 +2734,7 @@ function oledGradientCss() {
 
   // Shorts tile fade and opaque fills under scrolled channel rows and posts.
   rules.push(`${underOledCare(['.bel0Db'])} { background-image: linear-gradient(to bottom,transparent 50%,#000 100%) !important; }`);
+  const picture = 'ytlr-thumbnail-details[style*="url("]:not(.foxtended-pfix-cleared)';
   const fills = [
     '.Vdm04.IFZMkd:before',
     '.Vdm04.KECKYc:before',
@@ -2469,9 +2750,13 @@ function oledGradientCss() {
     '.Vdm04.jxtlY:before',
     '.IF1t9e',
     // Any page with a thumbnail URL. Placeholders and loading skeletons keep their grey.
-    'ytlr-thumbnail-details[style*="url("]:not(.foxtended-pfix-cleared)'
+    picture
   ];
   rules.push(`${underOledCare(fills)} { background-color: #000 !important; }`);
+  // A Short's picture lies over its video. While the video plays YouTube fades it out, but where it saves
+  // memory (app-quality-root) it only takes the picture out of the element: a black fill would then hide
+  // the whole Short.
+  rules.push(`${underOledCare([`.app-quality-root ytlr-shorts-page ${picture}`])} { background-color: transparent !important; }`);
   return rules.join('\n');
 }
 
@@ -2503,6 +2788,7 @@ function addOledStyles() {
         html.oled-theme-active .iha0pc { color: #000 !important; }
         html.oled-theme-active .p0DeOc { background-color: #000 !important; background-image: none !important; }
         html.oled-theme-active ytlr-player-focus-ring { border: 0.375rem solid rgb(200, 200, 200) !important; }
+        html.foxtended-frame-out ytlr-player-focus-ring { visibility: hidden !important; }
         html.oled-theme-active ytlr-surface-page { background-image: none !important; background-color: #000 !important; }
         html.oled-theme-active.oled-transparent-shelf .UGcxnc .dxLAmd,
         html.oled-theme-active.oled-transparent-shelf .UGcxnc .Dc2Zic .JkDfAc { background-color: rgba(0, 0, 0, 0) !important; }
@@ -2664,6 +2950,23 @@ function syncOledShelfOpacity() {
   document.documentElement.classList.toggle('oled-transparent-shelf', opacityVal > 50);
 }
 
+// The white frame round a Short stands still on the screen: with OLED care it goes out once the remote
+// was left alone, and is back with the next key. By a class on <html>, as YouTube rewrites the frame's own.
+const FRAME_OUT_MS = 4000;
+let endFrameWait = null;
+const setFrameOut = (out) => document.documentElement.classList.toggle('foxtended-frame-out', out);
+
+function syncShortsFrame() {
+  if (endFrameWait) {
+    endFrameWait();
+    endFrameWait = null;
+    setFrameOut(false);
+  }
+  if (!isShortsPage() || !configRead('enableOledCareMode')) return;
+  endFrameWait = whenLeftAlone(FRAME_OUT_MS, () => setFrameOut(true), () => setFrameOut(false));
+}
+window.addEventListener('foxtended-page-update', syncShortsFrame);
+
 function applyOledMode(enabled) {
   // The OLED rules (addOledStyles) hang on a class on <html>, not on <body>:
   // YouTube rewrites body.className as pages and panels change.
@@ -2675,6 +2978,7 @@ function applyOledMode(enabled) {
   else document.documentElement.classList.remove('oled-transparent-shelf');
 
   syncPointerButtonTheme();
+  syncShortsFrame();
 }
 
 function applyTheme(theme) {
@@ -2734,30 +3038,70 @@ configAddChangeListener('videoShelfOpacity', () => {
   if (configRead('enableOledCareMode')) syncOledShelfOpacity();
 });
 
-// --- UI Brightness ---
+// --- Menu brightness and Menus go darker ---
 //
 // A dark layer over the browse UI (home, search, channels...), never over the
 // watch page or Shorts, so that the video is not dimmed. It lets every pointer
-// event through and sits under the settings panel, the notifications, the clock
-// and the pointer button (ui.css).
+// event through. For Menu brightness it sits under the settings panel, the
+// clock and the pointer button (ui.css). Once the remote was left alone it is
+// darker and lies over them too, under the Black screen and the messages.
+const IDLE_DIM = 0.8; // leaves 3% of the light: the focus can still be made out
 let dimOverlay = null;
-function syncUiBrightness() {
-  const brightness = Number(configRead('uiBrightness')) || 100;
-  const on = brightness < 100 && !isWatchPage() && !isShortsPage();
-  if (!on) {
-    if (dimOverlay) dimOverlay.style.display = 'none';
-    return;
-  }
+let idleDim = false;
+let endIdleWait = null;
+
+function drawDim() {
+  const menuDim = (100 - (Number(configRead('uiBrightness')) || 100)) / 100;
+  const dim = isWatchPage() || isShortsPage() ? 0 : idleDim ? IDLE_DIM : menuDim;
   if (!dimOverlay) {
-    if (!document.body) return;
+    if (!dim || !document.body) return;
     dimOverlay = createElement('div', { id: 'foxtended-dim-overlay' });
     document.body.appendChild(dimOverlay);
   }
-  dimOverlay.style.opacity = String((100 - Math.max(0, brightness)) / 100);
-  dimOverlay.style.display = 'block';
+  dimOverlay.style.opacity = String(dim);
+  dimOverlay.style.zIndex = idleDim ? '9998' : '';
+  dimOverlay.style.display = dim ? 'block' : 'none';
+}
+
+function setIdleDim(on) {
+  idleDim = on;
+  drawDim();
+}
+
+let firstPageSeen = false;
+
+/** Whether YouTube shows a page of any kind. The time the remote is left alone counts from the first one. */
+function hasPage() {
+  const shown = !!document.body && document.body.className.indexOf('WEB_PAGE_TYPE_') !== -1;
+  if (shown && !firstPageSeen) {
+    firstPageSeen = true;
+    noteUse();
+  }
+  return shown;
+}
+
+// YouTube's code for signing in, and any QR code: read or scanned with a phone in the hand, not the remote.
+const PHONE_CODES = 'ytlr-url-sign-in-renderer, ytlr-qr-code-renderer';
+const phoneCodeShown = () => !!document.querySelector(PHONE_CODES) || (optionsPanelVisible && !!document.querySelector('.foxtended-qr'));
+
+function canDim() {
+  const begun = firstPageSeen;
+  return hasPage() && begun && !playingVideo() && !phoneCodeShown();
+}
+
+/** Draws the layer as the settings and the page want it, and begins the wait for Menus go darker anew. */
+function syncUiBrightness() {
+  if (endIdleWait) endIdleWait();
+  const seconds = isWatchPage() || isShortsPage() ? 0 : Number(configRead('dimIdleMenus'));
+  endIdleWait = seconds ? whenLeftAlone(seconds * 1000, () => canDim() && setIdleDim(true), () => setIdleDim(false)) : null;
+  setIdleDim(false);
 }
 configAddChangeListener('uiBrightness', syncUiBrightness);
+configAddChangeListener('dimIdleMenus', syncUiBrightness);
 window.addEventListener('foxtended-page-update', syncUiBrightness);
+// Something new without a key: a preview that starts late, or a page opened by voice. Between two pages of a kind only the address changes.
+document.addEventListener('playing', () => { if (idleDim) syncUiBrightness(); }, true);
+window.addEventListener('hashchange', () => { if (endIdleWait) syncUiBrightness(); });
 
 // --- Settings button for the Magic Remote pointer ---
 //
@@ -2823,6 +3167,7 @@ document.addEventListener('mousemove', (evt) => {
   if (evt.clientX === lastPointerX && evt.clientY === lastPointerY) return;
   lastPointerX = evt.clientX;
   lastPointerY = evt.clientY;
+  noteUse();
   showPointerButton();
 }, true);
 // webOS reports the pointer appearing and disappearing (it hides on a D-pad
@@ -2852,10 +3197,7 @@ syncTrackingBlock();
 // selector), but no longer than 30 s.
 (function showStartupHint() {
   const startedAt = Date.now();
-  const pageReady = () => {
-    const cls = (document.body && document.body.className) || '';
-    return cls.indexOf('WEB_PAGE_TYPE_') !== -1 && cls.indexOf(SELECTORS.ACCOUNT_SELECTOR) === -1;
-  };
+  const pageReady = () => hasPage() && document.body.className.indexOf(SELECTORS.ACCOUNT_SELECTOR) === -1;
   const check = () => {
     if (pageReady() || Date.now() - startedAt > 30000) {
       // The key bound at start (a viewer may have moved the menu off Green).

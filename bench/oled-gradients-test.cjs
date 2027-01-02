@@ -44,6 +44,14 @@ run(async () => {
   const oled = setting(win, 'enableOledCareMode').set(true);
   t('only the thumbnail with an image URL becomes black when enabled',
     colorOf(thumbnail) === 'rgb(0, 0, 0)' && colorOf(placeholder) === grey, colorOf(thumbnail));
+  // The picture of a Short lies over its video. YouTube's memory saving (app-quality-root) takes it out while the video plays.
+  const page = document.body.appendChild(document.createElement('div'));
+  const short = page.appendChild(document.createElement('ytlr-shorts-page')).appendChild(document.createElement('ytlr-thumbnail-details'));
+  short.style.backgroundImage = 'url(short.jpg)';
+  const shown = colorOf(short);
+  page.className = 'app-quality-root';
+  t('...and no fill is left over the video of a Short once its picture is taken out', shown === 'rgb(0, 0, 0)' &&
+    /^(?:transparent|rgba\(0, 0, 0, 0\))$/.test(colorOf(short)), `${shown} then ${colorOf(short)}`);
   const style = oledSheets()[0];
   const css = style ? style.textContent.split(header)[1] : '';
   t('...its rules have come, right before the shared ones, which overrule equal ones', oledSheets().length === 1 &&

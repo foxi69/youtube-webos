@@ -4,13 +4,14 @@
  * fixPreviewCommands), also with every other use of the JSON.parse hook off. On, both stay, but the seamless
  * flag goes with Force Max Quality on. With Previews on Playlist Rows off (the default) a playlist page's
  * rows get no preview, as the TV plays it unseen behind the page. Also Keep the Focused Row's Size, in the
- * same walk, and Video Previews, Without sound (mute-previews.js).
+ * same walk, and Video Previews, Without sound (mute-previews.js). With a time chosen, the preview's own
+ * time becomes that; preview-end-test.cjs has what ends a preview before it.
  *
  * The field values are a TV's: the preview starts 3 s after focus, opens the video at 39 s and ends at 40 s.
  *
  * Usage: node bench/preview-autoopen-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
-const { createReporter, bootPage, UA, setting } = require('./harness.cjs');
+const { createReporter, bootPage, UA, setting, until } = require('./harness.cjs');
 
 // Every setting that reads or changes YouTube's answers, off.
 const ALL_OFF = {
@@ -22,8 +23,7 @@ const ALL_OFF = {
   subtitlesAtStart: 'youtube', forceOriginalAudio: false, extendLongPressMenu: false,
   enableDeArrow: false, hiddenSidebarEntries: [], videoPreviews: 'default'
 };
-// The left menu's entries are already learnt: until then the left menu itself
-// keeps the hook installed (sidebarHookRequired).
+// The left menu's entries as the app keeps them.
 const LEARNT_SIDEBAR = JSON.stringify([{ id: 'FEtopics_music', title: 'Music' }]);
 
 const pad = 'z'.repeat(600);
@@ -435,6 +435,34 @@ async function switches() {
       commands(channel)[0].delayMs === 3000 && !('autotransitionDelayMs' in commands(channel)[0]), JSON.stringify(commands(channel)));
     t('opens the video: no page errors', errors.length === 0, errors.join(' | '));
   }
+  {
+    // A time chosen. A text for YouTube's own time counts as one; no time and none any more stay so.
+    const { win, errors } = boot(Object.assign({}, ALL_OFF, { previewsOpenVideo: 5, playlistPreviews: true, forceQuality: 'off' }));
+    const P = (obj) => win.JSON.parse(win.JSON.stringify(obj));
+    const tiles = () => [tile('aaaaaaaaaa1', 39000, true, 0), tile('aaaaaaaaaa2', '39000', true, 3), tile('aaaaaaaaaa3', 0, true, 0), tile('aaaaaaaaaa4', -1, true, 0)];
+    const want = '[[5000,true],[5000,true],[0,true],[-1,true]]';
+    let got = JSON.stringify(timers(P(browse(tiles()))));
+    t('5 s: each preview with a time opens its video after 5 s, without loading it again', got === want, got);
+    const page = browse(tiles());
+    page.responseContext.serviceTrackingParams = [{ service: 'GFEEDBACK', params: [{ key: 'browse_id', value: 'FEsubscriptions' }] }];
+    got = JSON.stringify(timers(P(page)));
+    t('5 s, on Subscriptions: the same', got === want, got);
+    const channel = commands(P(channelPage('cccccccccc1')));
+    t("5 s: the channel header's Play button keeps its preview, which gets no time", channel.length === 1 &&
+      channel[0].delayMs === 3000 && !('autotransitionDelayMs' in channel[0]), JSON.stringify(channel));
+    t('5 s: the row says so', setting(win, 'previewsOpenVideo').value === '5 s', setting(win, 'previewsOpenVideo').value);
+    t('5 s: no page errors', errors.length === 0, errors.join(' | '));
+  }
+  {
+    const { win, errors } = boot(Object.assign({}, ALL_OFF, { previewsOpenVideo: 20, forceQuality: 'max' }));
+    const got = commands(win.JSON.parse(win.JSON.stringify(browse([tile('aaaaaaaaaa1', 39000, true, 0)])))).map((c) => [c.autotransitionDelayMs, c.forceSeamlessAutotransition, c.fadeoutDurationMs]);
+    t('20 s, Force Max Quality max: after 20 s, loaded again, no fade-out', JSON.stringify(got) === '[[20000,false,1]]', JSON.stringify(got));
+    t('20 s: no page errors', errors.length === 0, errors.join(' | '));
+  }
+  {
+    const { win } = boot(Object.assign({}, ALL_OFF, { previewsOpenVideo: true }));
+    t('stored as On before there were times: 40 s', setting(win, 'previewsOpenVideo').value === '40 s', setting(win, 'previewsOpenVideo').value);
+  }
   for (const mode of ['max', 'up1080']) {
     const { win, errors } = boot(Object.assign({}, ALL_OFF, { previewsOpenVideo: true, forceQuality: mode }));
     const home = timers(win.JSON.parse(win.JSON.stringify(browse([tile('aaaaaaaaaa1', 39000, true, 0)]))));
@@ -474,15 +502,23 @@ async function switches() {
     const { win, errors } = boot(Object.assign({}, ALL_OFF, { forceQuality: 'off' }));
     const P = (obj) => win.JSON.parse(win.JSON.stringify(obj));
     const open = setting(win, 'previewsOpenVideo'), rows = setting(win, 'playlistPreviews');
-    t('settings: both switches are there, off', !open.checked && !rows.checked);
+    t('settings: both are there, off', open.value === 'Off' && !rows.checked, open.value);
+    const times = open.list().map((line) => line.name).join();
+    t('settings, Preview opens the video: the times', times === 'Off,5 s,10 s,20 s,30 s,40 s', times);
     {
-      open.click();
+      open.pick('40 s');
       rows.click();
       const home = timers(P(browse([tile('aaaaaaaaaa1', 39000, true, 0)])));
       t('settings, switched on: the next preview keeps its timer', home.length === 1 && home[0][0] === 39000 && home[0][1] === true,
         JSON.stringify(home));
       t('settings, switched on: the next playlist page keeps its rows\' previews', commands(P(playlistPage(['wwwwwwwwww1']))).length === 1);
-      open.click();
+      const stored = () => win.JSON.parse(win.localStorage.getItem('foxtended-configuration')).previewsOpenVideo;
+      // The settings are stored a moment after a change.
+      t("settings, 40 s: stored as YouTube's own time", await until(() => stored() === true), String(stored()));
+      open.pick('10 s');
+      const ten = timers(P(browse([tile('aaaaaaaaaa1', 39000, true, 0)])));
+      t('settings, 10 s: stored as a number, the next preview has it', await until(() => stored() === 10) && JSON.stringify(ten) === '[[10000,true]]', `${stored()} ${JSON.stringify(ten)}`);
+      open.pick('Off');
       rows.click();
       const off = timers(P(browse([tile('aaaaaaaaaa1', 39000, true, 0)])));
       t('settings, switched off again: the timer is stopped', off.length === 1 && off[0][0] === -1 && off[0][1] === false, JSON.stringify(off));

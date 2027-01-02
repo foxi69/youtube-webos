@@ -571,6 +571,62 @@ run(async () => {
     t(n("highlight: the viewer's own jump right after it stays"), first === '120' && jumps(env) === '120,125' && env.state.time === 125, jumps(env));
   }
 
+  // ---- A jump forward near the end stops 5 s before the part that is skipped up to it ----
+  {
+    const END = { seekStep: '60' };
+    const auto = [seg('outro', 280, 300)];
+    // On webOS 3 a part up to the end is skipped to 0.3 s before it: that bit plays.
+    const rest = modern ? 0 : 0.3;
+    // A video of 300 s, Right with 60 s at 4:10 (`at`): where it goes. `ready` runs before that.
+    const jumpNearEnd = async (label, cfg, segments, want, { at = 250, ready = () => { } } = {}) => {
+      const env = await boot(Object.assign({}, END, cfg), segments,
+        { duration: 300, author: 'Some Channel', bar: '<yt-focus-container idomkey="controls"></yt-focus-container>' });
+      env.doc.getElementById('ytlr-player__player-container-player').getVideoData = () => ({ video_id: VIDEO_ID, author: 'Some Channel', isLive: false });
+      await env.playTo(at - 1);
+      await ready(env);
+      await env.playTo(at);
+      env.state.seeks.length = 0;
+      trustedKey(env.win, 39);
+      const place = Number(env.state.seeks[0].toFixed(2));
+      trustedKey(env.win, 39, env.doc.body, 'keyup');
+      t(n(`a jump near the end, ${label}: to ${want}`), place === want, jumps(env));
+      return env;
+    };
+    await jumpNearEnd('no part there', {}, [seg('sponsor', 30, 60)], 295);
+    const env = await jumpNearEnd('an outro that is skipped', {}, auto, 275 + rest);
+    await env.playTo(279);
+    const before = jumps(env);
+    await env.playTo(280.2);
+    t(n('...the 5 s play, then the outro is skipped'), before === String(275 + rest) && env.state.time === (modern ? 300 : 299.75), `${before} ${jumps(env)}`);
+    await jumpNearEnd('an outro with a Skip button', { sbMode_outro: 'manual_skip' }, auto, 295);
+    await jumpNearEnd('an outro only marked', { sbMode_outro: 'seek_bar' }, auto, 295);
+    await jumpNearEnd('an outro up to 3 s before the end', {}, [seg('outro', 280, 297)], 278);
+    await jumpNearEnd('an outro up to 6 s before the end', {}, [seg('outro', 280, 294)], 295);
+    await jumpNearEnd('two parts, one after the other', {}, [seg('sponsor', 270, 280), seg('outro', 280, 300)], 265 + rest);
+    await jumpNearEnd('a part inside another', {}, [seg('outro', 280, 300), seg('sponsor', 285, 290)], 275 + rest);
+    await jumpNearEnd('a part inside another, near its end', {}, [seg('outro', 280, 300), seg('sponsor', 285, 298)], 275 + rest);
+    await jumpNearEnd('two parts, the first one\'s end in the second', {}, [seg('outro', 280, 299), seg('sponsor', 285, 300)], 275 + rest);
+    await jumpNearEnd('two parts, 2 s between them', {}, [seg('sponsor', 270, 293), seg('outro', 295, 300)], 267 + rest);
+    await jumpNearEnd('a channel never skipped on', { sbWhitelistChannels: ['some channel'] }, auto, 295);
+    await jumpNearEnd('from within the 5 s before the part', {}, auto, 337, { at: 277 });
+    // A part that will play does not count.
+    const skipFirst = (after) => async (e) => {
+      await e.playTo(280.2);
+      await after(e);
+      await wait(1300);
+    };
+    await jumpNearEnd('the outro skipped, then gone back', {}, auto, 275 + rest, { ready: skipFirst((e) => e.seekTo(240)) });
+    await jumpNearEnd('...with Skip Segments Once', { skipSegmentsOnce: true }, auto, 295, { ready: skipFirst((e) => e.seekTo(240)) });
+    await jumpNearEnd('Skip Segments Once, not skipped yet', { skipSegmentsOnce: true }, auto, 275 + rest);
+    await jumpNearEnd('the skip undone', {}, auto, 295, { ready: skipFirst((e) => { e.sb().undoLastSkip(); return e.seekTo(240); }) });
+    await jumpNearEnd('the outro gone back to with its key', {}, auto, 295, {
+      at: 285, ready: (e) => {
+        e.sb().skipToPreviousSegment();
+        return wait(40);
+      }
+    });
+  }
+
   // ---- Fast forward and Rewind around a part ----
   const KEYS = { shortcut_key_4: 'seek_15_back', shortcut_key_6: 'seek_15_fwd' };
   const BACK = 52;

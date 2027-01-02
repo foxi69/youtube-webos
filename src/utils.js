@@ -113,6 +113,12 @@ if (typeof document !== 'undefined') {
   }
 }
 
+/** Whether the settings, a window or a list of the app lies over the page. */
+export function isWindowOpen() {
+  const panel = document.querySelector('.foxtended-ui-container');
+  return (!!panel && panel.style.display !== 'none') || !!document.querySelector('.foxtended-dialog-backdrop, .foxtended-chapter-list');
+}
+
 // YouTube's UI language (its own setting, not the TV's), lower case.
 export function uiLang() {
   try {

@@ -1,13 +1,11 @@
 /**
- * Force Max Quality and Show Video Quality on Start (src/video-quality.js)
- * against the built bundle, case by case: a video that starts below its best
- * level is paused, upgraded and played on, with a notice once the player
- * moved; one already at its best, or whose levels are not listed yet, is left
- * alone; the quality record it keeps (written, renewed before it expires,
- * dropped when switched off, a viewer's own left alone); a player that sends
- * no state events (polled instead) or mounts late; leaving the watch page;
- * the first video on webOS 25, which can wait unstarted until it is told to
- * play; and the "Playing in" notice when the player has no label.
+ * Force Max Quality and Show Video Quality on Start (src/video-quality.js), in
+ * the bundle: a video that starts below its best level is paused, upgraded and
+ * played on, with a notice; one at its best, or whose levels are not listed
+ * yet, is left alone. Also the quality record it keeps, a player that sends no
+ * state events or mounts late, leaving the watch page, the first video on webOS
+ * 25 (it can wait unstarted until it is told to play), and the "Playing in"
+ * notice when the player has no label.
  *
  * The position fix after the switch is quality-reload-test's, the carried-over
  * preview handover-quality-test's, the relock after a fall review-fixes-test's.
@@ -17,8 +15,7 @@
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, failingXHR, dispatchTrusted, trustedKey, wait, stepTime, until, UA, setting } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const bundle = readBundle();
 
@@ -228,9 +225,8 @@ run(async () => {
   }
   for (const [name, data, kept] of [['ours (left by an older build)', { quality: 4320, previousQuality: 4320 }, false],
     ['the viewer’s', { quality: 720, previousQuality: 1080 }, true]]) {
-    // A start with Force Max Quality off: a 4320p record of ours left from
-    // before (the old on/off switch) goes, or YouTube keeps forcing with the
-    // panel at Off; one of the viewer's stays.
+    // A start with Force Max Quality off: a 4320p record of ours goes, or
+    // YouTube keeps forcing with the panel at Off; one of the viewer's stays.
     const now = Date.now();
     const record = { data: JSON.stringify(data), creation: now - 86400000, expiration: now + 200 * 86400000 };
     const { stored } = boot({ forceQuality: 'off' }, { record });
@@ -248,12 +244,10 @@ run(async () => {
     t('switched on again: written again at once', stored()?.data?.quality === 4320, JSON.stringify(stored()));
   }
   {
-    // Changed in the panel while a video plays: the video playing gets the
-    // new level at once, once the row stops (Off steps through Max on the way
-    // to an Up to). Its formats were read with the option off, so it lists
-    // them all: Up to picks the best level up to its size.
-    // The 600 ms settle timer is held: each step of the row starts it again,
-    // and only the one after the last step applies the level.
+    // Changed in the panel while a video plays: the video gets the new level
+    // once the row stops (Off steps through Max on the way to an Up to). The
+    // 600 ms settle timer is held: each step starts it again, and only the last
+    // one applies the level.
     const { win, log, s, emit, toggle, applyTimers } = boot({ forceQuality: 'off' }, { holdApply: true });
     await wait(50);
     emit(1);
@@ -282,10 +276,10 @@ run(async () => {
       ranges.join() === 'range:hd1080' && s.quality === 'hd1080', log.calls.join() + ' ' + s.quality);
   }
   {
-    // Up to 480p when the video was read: its bigger formats were left out.
-    // Raised to Max in the panel while it plays, it has nothing bigger to go
-    // to, so it is loaded again where it is (no speed feature here: the plain
-    // load). Not when it is paused, nor for a video whose formats were whole.
+    // Read with Up to 480p, the video has no bigger formats to go to: raised to
+    // Max in the panel while it plays, it is loaded again where it is (the
+    // plain load, with no speed feature here). Not when it is paused, nor when
+    // its formats were whole.
     const formats = () => [
       { itag: 401, mimeType: 'video/webm; codecs="vp9"', width: 3840, height: 2160, qualityLabel: '2160p' },
       { itag: 399, mimeType: 'video/webm; codecs="vp9"', width: 1920, height: 1080, qualityLabel: '1080p' },
@@ -461,19 +455,17 @@ run(async () => {
     t(`Same level, ${name}: ${kept ? 'kept' : 'removed'} when switched off`,
       kept ? stored()?.data?.quality === 720 : win.localStorage.getItem(KEY) === null, win.localStorage.getItem(KEY));
   }
-  // Paused to raise the quality, and the levels gone by the frame that sets
-  // the range (a list being rebuilt): no range then, which a player could
-  // ignore for a level it does not list, leaving the video taken as done;
-  // playback resumes, and once listed again the limit's level is set.
+  // Paused to raise the quality, and the levels gone by the frame that sets the
+  // range (a list being rebuilt): no range then, as a player could ignore it.
+  // Playback resumes, and once the levels are listed again the limit's is set.
   {
     let emptied = false;
     const { log, s, emit } = boot({ forceQuality: 'up1080' }, {
       quality: 'hd720', state: 1, levels: ['hd2160', 'hd1080', 'hd720', 'auto'],
       rafHook: (st) => { if (!emptied && log.calls.includes('pause')) { emptied = true; st.levels = ['auto']; } }
     });
-    // Until playback goes on, not a fixed 100 ms: the frames run on timers,
-    // and under coverage on a busy CI machine they had not run by then. A
-    // range would come before the play, so the check below still sees it.
+    // Until playback goes on: a range would come before the play, so the check
+    // below still sees it.
     await until(() => log.calls.includes('play'));
     t('levels gone in the frame: precondition: paused to raise it, then the list emptied', emptied && log.calls.includes('pause'), log.calls.join());
     t('levels gone in the frame: no range then, and playback goes on', !log.calls.some((c) => c.startsWith('range')) && log.calls.includes('play'),
@@ -604,8 +596,7 @@ run(async () => {
       t('pick, then back to it: ...also the second time', !log.calls.some((c) => c.startsWith('range')), log.calls.join());
       win.document.querySelector('video').dispatchEvent(new win.Event('resize'));
       t('pick, then back to it: ...and when the picture gets smaller', !log.calls.some((c) => c.startsWith('range')), log.calls.join());
-      // YouTube plays it at the other video's level by now (webOS 26, 2026-12-23): Best quality set anew applies,
-      // or it did nothing on this video any more.
+      // YouTube plays it at the other video's level by now: Best quality set anew applies.
       s.quality = 'hd2160';
       t('pick, then back to it: precondition: Up to 1080p chosen', setting(win, 'forceQuality').stepTo('Up to 1080p', 1) === 'Up to 1080p');
       runLive(applyTimers);
@@ -697,11 +688,10 @@ run(async () => {
       runLive(applyTimers);
       t('Force’s record at 1x: the new limit applies', log.calls.includes('range:hd1080'), log.calls.join());
     }
-    // Force asks for the same level twice, a frame apart: paused to upgrade, the
-    // video buffers, which asks too, and the player still names the old level.
-    // YouTube writes a record for the first call only: still Force's, so a raise
-    // applies. A 480p the viewer picks between the two calls stays.
-    // Also after 1.5x and back, where the speed keeps a pick over Force (seen on a TV, 2026-12-23).
+    // Force asks for the same level twice, a frame apart: paused to upgrade, the video buffers,
+    // which asks too while the player still names the old level. YouTube writes a record for the
+    // first call only: it is still Force's, so a raise applies, and a 480p the viewer picks between
+    // the two calls stays. Also after 1.5x and back, where the speed keeps a pick over Force.
     for (const [speed, change] of [[false, false], [true, false], [true, true]]) {
       for (const picked of [false, true]) {
         const n = (text) => `asked twice${picked ? ', a pick between' : ''} (speed ${change ? 'changed' : speed ? 'on' : 'off'}): ${text}`;
@@ -848,9 +838,8 @@ run(async () => {
   }
   {
     // Storage refused: Force Max Quality still sets the range. Switched off
-    // first, so its cached record is gone and switching on really writes.
-    // The panel's settle timer is held and run before the video's events: a
-    // state event while the row may still move forces nothing.
+    // first, so that switching on really writes. The settle timer runs before
+    // the video's events: nothing is forced while the row may still move.
     const { win, log, s, emit, toggle, errors, applyTimers } = boot({}, { levels: ['auto'], holdApply: true });
     await wait(50);
     toggle(false);
@@ -981,10 +970,9 @@ run(async () => {
   // ---- webOS 25: the player replaced while its first video is told to play ----
   if (modern) {
     const { win, p, log, toggle } = boot({}, { ua: UA25, state: -1, quality: 'hd2160' });
-    // The enforcer, started at attach, tells the player to play and then sets
-    // its wait for the next attempt in the same step. That wait, the first
-    // after one of the old player's attempts, is held here until the new
-    // player is attached; every other timer runs as usual.
+    // The enforcer tells the player to play and sets its wait for the next
+    // attempt in the same step: that wait is held here until the new player is
+    // attached, every other timer runs as usual.
     const held = [];
     let holdNext = false;
     const realSetTimeout = win.setTimeout;
