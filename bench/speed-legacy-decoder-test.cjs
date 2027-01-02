@@ -155,6 +155,8 @@ async function engineOn(mod, env) {
   const { AudioEngine } = await import(ENGINE);
   const sources = [];
   let tickFn = null;
+  // The page's own clock (ms).
+  let pageTime = 5000;
   // The audio clock standing: it goes on once a source starts at or before the
   // time it stands at, if `wakes`.
   const clock = { stands: false, wakes: true };
@@ -164,7 +166,7 @@ async function engineOn(mod, env) {
     state: 'running',
     destination: {},
     // Its fades are looked at in speed-engine-test.cjs.
-    createGain: () => ({ gain: { value: 1, setValueAtTime() { }, linearRampToValueAtTime() { } }, connect() { }, disconnect() { } }),
+    createGain: () => ({ gain: { value: 1, setValueAtTime() { }, linearRampToValueAtTime() { }, cancelScheduledValues() { } }, connect() { }, disconnect() { } }),
     createBuffer(channels, length) {
       const data = Array.from({ length: channels }, () => new Float32Array(length));
       return { length, data, copyToChannel(src, c) { data[c].set(src); } };
@@ -186,6 +188,7 @@ async function engineOn(mod, env) {
   };
   const win = Object.assign({}, env.win, {
     AudioContext: function AudioContext() { return ctx; },
+    performance: { now: () => pageTime },
     setInterval: (fn) => { tickFn = fn; return 1; },
     clearInterval: () => { }
   });
@@ -216,6 +219,7 @@ async function engineOn(mod, env) {
     for (let i = 0; i < ticks; i++) {
       if (!clock.stands) ctx.currentTime += 0.05;
       video.currentTime += 0.05 * 1.5;
+      pageTime += 50;
       tickFn();
       await settle();
       env.release();

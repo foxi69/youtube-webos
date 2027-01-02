@@ -16,6 +16,35 @@ const MAX_WAIT_S = 0.6;
 // picture (nextTempo()): a part of the speed, below 1x a part of 1x. So small a
 // change of tempo is not noticed.
 const MAX_BEND = 0.04;
+// After a start a TV may play the picture at another pace than the speed: one on webOS 26
+// does so for 1 to 3 s at the speeds between 1x and 2x, H.264 at 1x, and some videos in VP9
+// and AV1 in between. The sound goes at the picture's own pace then (followPace()): once
+// the picture is PACE_OFF_S (content) from where it should be twice in a row, its pace is
+// taken from the last PACE_WINDOW_S. One nearer to the last than PACE_SAME, a part of the
+// speed, is the same, and one that near to 1x is 1x. At another pace, PACE_BACK_S towards
+// the speed within that window is enough, and is taken for the speed: until the sound
+// follows, it is off the picture. Where it took longer, the pace was a little wrong, and is
+// put right once it was watched for PACE_KNOWN_S.
+const PACE_OFF_S = 0.1;
+const PACE_BACK_S = 0.05;
+const PACE_WINDOW_S = 0.4;
+const PACE_KNOWN_S = 1;
+const PACE_SAME = 0.08;
+// The picture changes its pace as long after each start. From the second one on the sound does
+// so with it: planned TURN_AHEAD_S before, and looked at again TURN_OVER_S after. One that is
+// seen to go back within TURN_BACK_S did not come (noteTurn()).
+const TURN_AHEAD_S = 0.2;
+const TURN_OVER_S = 0.1;
+const TURN_BACK_S = 0.3;
+// The queue is made anew from this long after now (s) on: what comes sooner may play already.
+const REQUEUE_AFTER_S = 0.15;
+// The old sound goes down to nothing over this (s), as the new comes up in its first
+// half window (wsola.js).
+const REQUEUE_FADE_S = 0.023;
+// The sound is further off by then, so its tempo may bend by this part of the pace.
+const PACE_BEND = 0.4;
+// At the speed for this long (s), the picture is no longer watched.
+const SETTLED_S = 3;
 // The audio clock (AudioContext.currentTime), in ticks on one value: from
 // CTX_STEP_TICKS on it stands. It is set going (holdForClock()) after
 // CTX_STALL_TICKS, or at once in a context that says it does not run. A try each
@@ -123,6 +152,23 @@ export class AudioEngine {
     this.owed = 0;
     // The tempo of the last piece (tick()).
     this.tempo = speed;
+    // How fast the picture plays, and by what part of that the tempo may bend (nextTempo()).
+    this.pace = speed;
+    // After each kind of start (startAnew()), when the picture changed its pace: { at, pace },
+    // `at` s after it. And of this start: its kind, when it was, how many of its changes are
+    // behind, and until when nothing is read from the video's clock (followPace()).
+    this.turns = {};
+    this.startKind = '';
+    this.startedAt = 0;
+    this.turned = 0;
+    this.blindUntil = 0;
+    this.bend = MAX_BEND;
+    // While the picture is watched after a start (followPace()): where it was of late ({ t, now },
+    // `now` by the page's clock), since where at this pace, and how far off that it was at the
+    // last look. `places` is null once it is no longer watched.
+    this.places = null;
+    this.paceFrom = null;
+    this.paceOff = 0;
 
     this.sources = new Set();
 
@@ -168,14 +214,14 @@ export class AudioEngine {
       // anew with the picture's next movement.
       this.stopFuture();
       this.stretcher = null;
-      this.anchorPending = true;
+      this.startAnew('pause');
     };
     this.onWaiting = () => {
       this.stopFuture();
       this.stretcher = null;
       // The picture stands here: what it moved since the last tick is no new start (tick()).
       this.lastVideoTime = this.video.currentTime;
-      this.anchorPending = true;
+      this.startAnew('stall');
     };
     this.onSeeking = () => {
       this.stopFuture();
@@ -183,7 +229,7 @@ export class AudioEngine {
       // Nor is the jump itself, when it is a short one.
       this.lastVideoTime = this.video.currentTime;
       // The browser sends `waiting` only for the first of two quick jumps.
-      this.anchorPending = true;
+      this.startAnew('jump');
       this.decodeGen++;
       // Decoded again around the new position anyway: kept, the blocks would
       // pile up with every seek back.
@@ -195,8 +241,14 @@ export class AudioEngine {
       // anchored anew it would be heard twice.
       if (this.sources.size) return;
       this.lastVideoTime = this.video.currentTime;
-      this.anchorPending = true;
+      this.startAnew('stall');
     };
+  }
+
+  /** The sound starts anew with the picture's next movement. `kind`: what stopped it, as the picture starts otherwise after each. */
+  startAnew(kind) {
+    if (!this.anchorPending || kind === 'jump') this.startKind = kind;
+    this.anchorPending = true;
   }
 
   attachVideo(el) {
@@ -208,7 +260,7 @@ export class AudioEngine {
     this.lastVideoTime = this.video.currentTime;
     this.clockT = this.video.currentTime;
     this.clockAt = this.ctx.currentTime;
-    if (!this.video.paused) this.anchorPending = true;
+    if (!this.video.paused) this.startAnew('load');
   }
 
   setVolume(v, muted) {
@@ -466,13 +518,16 @@ export class AudioEngine {
     // The queued sound may hold the discarded part: it is stopped and starts
     // anew, past the hole.
     if (this.stretcher && !this.anchorPending) {
-      const queuedFrom =
-        this.outContent -
-        Math.max(0, this.nextWhen - this.ctx.currentTime) * this.speed;
+      const nowCtx = this.ctx.currentTime;
+      let queuedFrom = this.outContent;
+      // Each piece at its own tempo: together they may be well off the pace (PACE_BEND).
+      this.sources.forEach((s) => {
+        if (s.when + s.dur > nowCtx) queuedFrom = Math.min(queuedFrom, s.content + Math.max(0, nowCtx - s.when) * s.tempo);
+      });
       if (a < this.outContent && b > queuedFrom) {
         this.stopFuture();
         this.stretcher = null;
-        this.anchorPending = true;
+        this.startAnew('sound');
       }
     }
     const aUs = Math.round(a * 1e6);
@@ -649,33 +704,180 @@ export class AudioEngine {
 
   /**
    * Stops all that is queued, what plays with a fade. No fade while the audio clock
-   * stands: it would be a blip once the clock goes on.
+   * stands: it would be a blip once the clock goes on. What requeue() fades out at that
+   * moment may end by its own fade, REQUEUE_FADE_S at most.
    */
   stopFuture() {
-    if (!this.sources.size) return;
-    const { bus } = this;
     const nowCtx = this.ctx.currentTime;
-    const fades = this.ctxFrozenTicks < CTX_STEP_TICKS;
-    const end = fades ? nowCtx + FADE_S : nowCtx;
-    if (fades) {
-      // Before the stops: what the browser renders until it is there goes on in full.
-      bus.gain.setValueAtTime(1, nowCtx);
-      bus.gain.linearRampToValueAtTime(0, end);
+    const fade = this.ctxFrozenTicks < CTX_STEP_TICKS ? FADE_S : 0;
+    // They play into two nodes where the queue was just made anew (requeue()).
+    while (this.sources.size) {
+      const [{ bus }] = this.sources;
+      this.stopSources(Array.from(this.sources).filter((s) => s.bus === bus), nowCtx, fade);
     }
-    let last = null;
-    for (const s of this.sources) {
+  }
+
+  /** Stops these sources, which all play into one node, at `at`, with a fade from there on. */
+  stopSources(list, at, fade) {
+    const { bus } = list[0];
+    if (fade) {
+      // Before the stops: what the browser renders until it is there goes on in full.
+      bus.gain.cancelScheduledValues(at);
+      bus.gain.setValueAtTime(1, at);
+      bus.gain.linearRampToValueAtTime(0, at + fade);
+    }
+    list.forEach((s) => {
       try {
-        s.node.stop(end);
+        s.node.stop(at + fade);
       } catch {
         /* already stopped */
       }
-      last = s.node;
+      this.sources.delete(s);
+    });
+    if (this.bus === bus) this.bus = null;
+    if (!fade) {
+      // With what requeue() left in it.
+      bus.disconnect();
+      return;
     }
-    this.sources.clear();
-    if (!fades) return;
-    last.onended = () => bus.disconnect();
-    this.bus = null;
-    this.fadedAt = nowCtx;
+    list[list.length - 1].node.onended = () => bus.disconnect();
+    this.fadedAt = at;
+  }
+
+  /** A new start: the picture is taken to play at the speed, and to change its pace as after the last one of its kind. */
+  watchPace() {
+    this.turns[this.startKind] = this.turns[this.startKind] || [];
+    this.pace = this.speed;
+    this.startedAt = this.win.performance.now() / 1000;
+    this.turned = 0;
+    this.blindUntil = 0;
+    this.bend = MAX_BEND;
+    this.clearPlaces();
+  }
+
+  /** The picture was seen to change its pace, `at` s after the start: kept for the next one. */
+  noteTurn(at, pace) {
+    const turns = this.turns[this.startKind];
+    if (this.turned && at < turns[this.turned - 1].at + TURN_BACK_S) turns.splice(--this.turned, 1);
+    if (pace !== (this.turned ? turns[this.turned - 1].pace : this.speed)) turns.splice(this.turned++, 0, { at, pace });
+    // The same one, planned for later.
+    if (turns[this.turned] && turns[this.turned].pace === pace) turns.splice(this.turned, 1);
+  }
+
+  clearPlaces() {
+    this.places = [];
+    this.paceFrom = null;
+    this.paceOff = 0;
+  }
+
+  /**
+   * Watches how fast the picture plays after a start. By the page's clock: the audio's may
+   * move in steps. Where that is not the pace the sound was queued for, it is queued anew at
+   * the picture's own, and its tempo makes good what it is off by then. A resync would be a
+   * short silence, again and again until the picture plays at its speed. That goes for a leap
+   * of the video's clock right after the start as well: a slow start may begin with one.
+   */
+  followPace(moving) {
+    const { places, speed } = this;
+    const here = { t: this.clockT, now: this.win.performance.now() / 1000 };
+    // A jump tells no pace: it starts anew from there, at the same one.
+    if (!moving || here.now < this.blindUntil) {
+      this.clearPlaces();
+      return;
+    }
+    if (this.blindUntil) {
+      this.blindUntil = 0;
+      this.requeue();
+    }
+    const next = this.turns[this.startKind][this.turned];
+    if (next && here.now > this.startedAt + next.at - TURN_AHEAD_S) {
+      // Until then the picture goes on as it does.
+      this.requeue();
+      this.pace = next.pace;
+      this.turned++;
+      this.blindUntil = this.startedAt + next.at + TURN_OVER_S;
+      this.clearPlaces();
+      return;
+    }
+    if (!this.paceFrom) this.paceFrom = here;
+    places.push(here);
+    // Three at least, as a clock that moves in steps gives few.
+    while (places.length > 3 && here.now - places[0].now > PACE_WINDOW_S) places.shift();
+    const since = here.now - this.paceFrom.now;
+    if (this.pace === speed && since > SETTLED_S) {
+      this.places = null;
+      this.bend = MAX_BEND;
+      return;
+    }
+
+    const last = this.paceOff;
+    this.paceOff = here.t - this.paceFrom.t - since * this.pace;
+    const back = (speed - this.pace) * this.paceOff > 0;
+    if (Math.min(Math.abs(last), Math.abs(this.paceOff)) < (back ? PACE_BACK_S : PACE_OFF_S) || last * this.paceOff < 0) return;
+    // Seen for too short a time yet to tell its pace.
+    const [first] = places;
+    if (places.length < 3 || here.now - first.now < PACE_WINDOW_S / 2) return;
+    const soon = Math.abs(here.t - first.t - (here.now - first.now) * this.pace) >= PACE_BACK_S;
+    const pace = back && soon ? speed : this.seenPace();
+    const same = Math.abs(pace - this.pace) < PACE_SAME * speed;
+    // For the sound still to come: what is queued stays. At the speed, it only stood for a moment.
+    if (same && this.pace !== speed) {
+      if (since < PACE_KNOWN_S) return;
+      const known = this.limitPace(this.pace + this.paceOff / since);
+      this.pace = Math.abs(known - speed) < PACE_SAME * speed ? speed : known;
+      this.makeGood();
+    }
+    const off = this.paceOff;
+    this.paceFrom = here;
+    this.paceOff = 0;
+    if (same) return;
+    const was = this.pace;
+    this.pace = pace !== speed && Math.abs(pace - 1) < PACE_SAME ? 1 : pace;
+    if (this.pace !== was) this.noteTurn(Math.max(0, here.now - this.startedAt - off / (this.pace - was)), this.pace);
+    this.requeue();
+  }
+
+  /**
+   * The pace between every two places, and the middle one of them: a moment the picture
+   * stood in between does not count.
+   */
+  seenPace() {
+    const paces = [];
+    this.places.forEach((a, i) => {
+      this.places.slice(i + 1).forEach((b) => { paces.push((b.t - a.t) / (b.now - a.now)); });
+    });
+    return this.limitPace(paces.sort((a, b) => a - b)[paces.length >> 1]);
+  }
+
+  /** One that can be listened to: not below half of 1x or of the speed, nor far above them. */
+  limitPace(pace) {
+    return Math.min(1.25 * Math.max(1, this.speed), Math.max(0.5 * Math.min(1, this.speed), pace));
+  }
+
+  /** Queues the sound anew at the picture's pace, from a little after now on, where the old fades out. */
+  requeue() {
+    const soon = this.ctx.currentTime + REQUEUE_AFTER_S;
+    // In the order they play.
+    const old = Array.from(this.sources).filter((s) => s.when >= soon);
+    // Nothing that far ahead: what comes next is at the new pace anyway.
+    if (!old.length) return;
+    const [from] = old;
+    // Where all that plays into its node is still to come, as in a wait for the picture or just
+    // after the last time, there is nothing to fade, and a pause would not find the fading part.
+    const plays = Array.from(this.sources).some((s) => s.when < soon && s.bus === from.bus);
+    this.stopSources(old, from.when, plays ? REQUEUE_FADE_S : 0);
+    this.bend = PACE_BEND;
+    this.nextWhen = from.when;
+    this.outContent = from.content;
+    this.inPos = from.content;
+    this.stretcher = null;
+    this.makeGood();
+  }
+
+  /** The tempo makes good all that the next piece is off the picture. */
+  makeGood() {
+    this.owed = this.outContent - (this.clockT + (this.nextWhen - this.clockAt) * this.pace);
+    this.drifts = [];
   }
 
   /** Counts the ticks the audio clock stands, in a pause too: played on, it is woken at once. */
@@ -714,7 +916,7 @@ export class AudioEngine {
     this.stopFuture();
     this.stretcher = null;
     this.drifts = [];
-    this.anchorPending = true;
+    this.startAnew('sound');
     if (this.ctxFrozenTicks < this.ctxRetryAt) return true;
     if (this.ctxTries >= CTX_TRIES) {
       this.reportError(new Error('The audio clock stands'));
@@ -816,7 +1018,7 @@ export class AudioEngine {
     } else {
       this.clockTicks++;
     }
-    const seenT = this.clockT + (nowCtx - this.clockAt) * this.speed;
+    let seenT = this.clockT + (nowCtx - this.clockAt) * this.pace;
 
     if (this.holdForClock(delta)) {
       this.lastVideoTime = currT;
@@ -827,8 +1029,9 @@ export class AudioEngine {
       this.anchorPending = false;
       // A new start (a seek, a pause, a stall): what was heard before it no longer counts.
       this.lastHeard = null;
+      this.watchPace();
       this.nextWhen = nowCtx + 0.03;
-      this.outContent = seenT + (this.nextWhen - nowCtx) * this.speed;
+      this.outContent = seenT + (this.nextWhen - nowCtx) * this.pace;
       this.inPos = this.outContent;
       this.stretcher = null;
       this.owed = 0;
@@ -844,12 +1047,18 @@ export class AudioEngine {
     if (this.clockTicks >= this.stallTicks()) {
       this.stopFuture();
       this.stretcher = null;
-      this.anchorPending = true;
+      this.startAnew('stall');
       this.drifts = [];
       return;
     }
 
-    const predictedT = seenT + (this.nextWhen - nowCtx) * this.speed;
+    // Between two steps of the video's clock there is nothing to see.
+    if (this.places && delta !== 0) {
+      this.followPace(moving);
+      seenT = this.clockT + (nowCtx - this.clockAt) * this.pace;
+    }
+
+    const predictedT = seenT + (this.nextWhen - nowCtx) * this.pace;
     const drift = this.outContent - predictedT;
     const starving = this.nextWhen <= nowCtx;
 
@@ -865,10 +1074,12 @@ export class AudioEngine {
     this.drifts = this.drifts || [];
     if (!standing) this.drifts.push(drift - this.owed);
     if (this.drifts.length > DRIFT_WINDOW) this.drifts.shift();
-    const last2 = this.drifts.slice(-2).map((d) => d + this.owed);
+    // What the tempo has yet to make good after a change of pace (requeue()) is no jump.
+    const known = this.bend === PACE_BEND ? this.owed : 0;
+    const last2 = this.drifts.slice(-2).map((d) => d + this.owed - known);
     const jumped =
       !standing &&
-      (Math.abs(drift) > 0.5 ||
+      (Math.abs(drift - known) > 0.5 ||
         (last2.length === 2 &&
           last2.every((d) => Math.abs(d) > 0.25) &&
           last2[0] * last2[1] > 0));
@@ -884,7 +1095,7 @@ export class AudioEngine {
           if (next === null || s.content < next) next = s.content;
           continue;
         }
-        const at = s.content + Math.min(nowCtx - s.when, s.dur) * this.speed;
+        const at = s.content + Math.min(nowCtx - s.when, s.dur) * s.tempo;
         if (heard === null || at > heard) heard = at;
       }
       // Still waiting after the last resync, its sources not started: what was
@@ -899,10 +1110,10 @@ export class AudioEngine {
       // picture is there: a short silence, not the last words twice. Further
       // ahead, the video went back (a jump without an event), and the sound
       // goes there.
-      const wait = !starving && ahead > 0 && ahead <= MAX_WAIT_S ? ahead / this.speed : 0;
+      const wait = !starving && ahead > 0 && ahead <= MAX_WAIT_S ? ahead / this.pace : 0;
       this.nextWhen = nowCtx + 0.03 + wait;
       this.lastHeard = { content: heard, until: this.nextWhen };
-      this.outContent = seenT + (this.nextWhen - nowCtx) * this.speed;
+      this.outContent = seenT + (this.nextWhen - nowCtx) * this.pace;
       this.inPos = this.outContent;
       this.stretcher = null;
       this.owed = 0;
@@ -932,7 +1143,7 @@ export class AudioEngine {
           // that much early, and no drift shows it.
           const hole = b.t - this.inPos;
           if (hole > MAX_HOLE_S) break;
-          this.nextWhen += hole / this.speed;
+          this.nextWhen += hole / this.pace;
           this.outContent += hole;
           this.inPos = b.t;
         }
@@ -954,7 +1165,8 @@ export class AudioEngine {
       }
 
       const tempo = this.nextTempo();
-      this.stretcher.setSpeed(tempo);
+      // At exactly 1 the stretcher hands the sound on as it is, and drops what it still holds.
+      this.stretcher.setSpeed(tempo === 1 ? 1.000001 : tempo);
       const pcmToPush = this.extractPcm(this.inPos, this.chunkS * tempo);
       const ends = !pcmToPush;
       // A new one has the block it was made for: never round again with nothing done.
@@ -1002,23 +1214,25 @@ export class AudioEngine {
           node.connect(this.bus);
           node.start(this.nextWhen);
 
+          // Each part of it at the tempo it was made at: the whole at this one's would
+          // be a little wrong at every change of tempo, which adds up, and no drift
+          // shows it.
+          const old = left / toPull;
           const srcInfo = {
             node,
+            bus: this.bus,
             when: this.nextWhen,
             dur: len / outRate,
-            // The content it starts at: where a resync reads what was heard.
-            content: this.outContent
+            // The content it starts at, and how fast it goes on: where a resync reads what was heard.
+            content: this.outContent,
+            tempo: old * this.tempo + (1 - old) * tempo
           };
           this.sources.add(srcInfo);
           node.onended = () => this.sources.delete(srcInfo);
 
           this.nextWhen += len / outRate;
-          // Each part of it at the tempo it was made at: the whole at this one's would
-          // be a little wrong at every change of tempo, which adds up, and no drift
-          // shows it.
-          const old = left / toPull;
-          this.outContent += (len / outRate) * (old * this.tempo + (1 - old) * tempo);
-          this.owed -= (len / outRate) * (this.speed - tempo);
+          this.outContent += (len / outRate) * srcInfo.tempo;
+          this.owed -= (len / outRate) * (this.pace - tempo);
         }
       }
       this.tempo = tempo;
@@ -1080,13 +1294,14 @@ export class AudioEngine {
   }
 
   /**
-   * The tempo of the next piece: the speed, or a little off it while the sound has
-   * to come back to the picture. A silence or a piece left out would do that at
-   * once, but each is a click.
+   * The tempo of the next piece: the picture's pace, or off it (`bend`) while the sound has
+   * to come back to the picture. A silence or a piece left out would do that at once, but
+   * each is a click.
    */
   nextTempo() {
-    const most = MAX_BEND * Math.max(1, this.speed);
-    return this.speed - Math.max(-most, Math.min(most, this.owed / this.chunkS));
+    // At most half the pace: at 0.25x a picture may play so slowly that the tempo got to nothing.
+    const most = Math.min(this.bend * Math.max(1, this.pace), this.pace / 2);
+    return this.pace - Math.max(-most, Math.min(most, this.owed / this.chunkS));
   }
 
   /** The decoded audio from startT on, `duration` or as much as there is, or null: views, good until the next call. */

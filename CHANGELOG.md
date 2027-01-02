@@ -91,6 +91,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 + *Scroll long titles* (*Settings, Browsing*) on webOS 4: the title scrolls. It lost its "…" and stood still.
 + *Less tracking* (*Settings, App*) and the previews kept out of the watch history, on webOS 3 to 5: YouTube takes a stopped report as sent. It got an error instead.
 + Playback speed: after two quick jumps in a video the sound no longer starts before the picture.
++ Playback speed: between 1× and 2×, the sound no longer drops out again and again for a fifth of a second in the first seconds after a jump or a pause. A webOS 26 TV starts some videos slower than the speed each time, and the sound ran ahead of the picture. It now goes at the pace of the picture, and comes up to the speed with it. From the second jump in such a video on, it changes its pace together with the picture.
 + Playback speed: going above 1× loads a 1440p or 4K video once, not twice. The change took 7 to 10 seconds on a webOS 26 TV, now 4 to 6.
 + *Search over the video* (*Settings, Player*): the TV's screensaver no longer starts over the video while the search stays open.
 + *Search over the video* (*Settings, Player*): *Sound only*, *Repeat the video*, the subtitles you turned off, the playback speed and the picture quality stay as they were while you search. SponsorBlock goes on skipping, the time watched beside the clock goes on counting, and the way back no longer jumps to the video's highlight again.

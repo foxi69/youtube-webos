@@ -42,7 +42,8 @@ function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = []
       gain: {
         value: 1,
         setValueAtTime(to, at) { changes.push({ to, at }); },
-        linearRampToValueAtTime(to, at) { changes.push({ to, at, ramp: true }); }
+        linearRampToValueAtTime(to, at) { changes.push({ to, at, ramp: true }); },
+        cancelScheduledValues(at) { changes.splice(0, changes.length, ...changes.filter((x) => x.at < at)); }
       },
       connect(to) { node.to = node.wentTo = to; },
       disconnect() {
@@ -51,8 +52,10 @@ function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = []
       },
       at(T) {
         if (T >= node.cutAt) return 0;
-        const past = changes.filter((x) => x.at <= T).pop();
-        const next = changes.find((x) => x.at > T);
+        // In the order of their times, whenever they were asked for.
+        const inOrder = changes.slice().sort((a, b) => a.at - b.at);
+        const past = inOrder.filter((x) => x.at <= T).pop();
+        const next = inOrder.find((x) => x.at > T);
         if (!past) return node.gain.value;
         return next && next.ramp ? past.to + (next.to - past.to) * (T - past.at) / (next.at - past.at) : past.to;
       }
@@ -82,7 +85,10 @@ function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = []
           node.when = when;
           if (clock.stands && clock.wakes && when <= ctx.currentTime) clock.stands = false;
         },
-        stop(at) { node.stoppedAt = at === undefined ? ctx.currentTime : at; },
+        stop(at) {
+          node.stoppedAt = at === undefined ? ctx.currentTime : at;
+          node.toldAt = ctx.currentTime;
+        },
         onended: null
       };
       ctx.sources.push(node);
@@ -99,12 +105,21 @@ function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = []
     }
   };
   let tickFn = null;
+  // The page's own clock (ms): a tick is due every TICK_S of it.
+  let pageTime = 5000;
   let cleared = false;
   // The timeouts the engine set, run by hand: { fn, ms }.
   const timeouts = [];
   const win = {
     AudioContext: function AudioContext() { return ctx; },
-    setInterval: (fn) => { tickFn = fn; return 1; },
+    performance: { now: () => pageTime },
+    setInterval: (fn) => {
+      tickFn = () => {
+        pageTime += TICK_S * 1000;
+        fn();
+      };
+      return 1;
+    },
     clearInterval: () => { cleared = true; },
     setTimeout: (fn, ms) => timeouts.push({ fn, ms })
   };
@@ -263,7 +278,14 @@ function setup(AudioEngine, { speed = 1.5, start = 0, videoRate = 1, errors = []
     }
   };
 
-  return { engine, ctx, clock, video, push, run, runSteps, trueTime: () => trueT, decoded, inputs, hold, release, decoders, errors, win, timeouts, cleared: () => cleared };
+  /** One tick that comes `seconds` after the last, on a busy page. */
+  const late = (seconds) => {
+    ctx.currentTime += seconds;
+    pageTime += (seconds - TICK_S) * 1000;
+    tickFn();
+  };
+
+  return { engine, ctx, clock, video, push, run, runSteps, late, trueTime: () => trueT, decoded, inputs, hold, release, decoders, errors, win, timeouts, cleared: () => cleared };
 }
 
 // What is stopped in the middle fades out over this.
@@ -1162,7 +1184,7 @@ runTest(async () => {
     env.engine.configure(CFG);
     await tick();
     env.push(0, 30);
-    env.run(1);
+    env.run(4); // Long enough for the picture's pace not to be watched any more.
     for (let i = 0; i < 40; i++) { // 2 s at 1.2x
       env.video.currentTime += TICK_S * 1.2;
       env.run(TICK_S, { frozen: true });
@@ -1190,6 +1212,381 @@ runTest(async () => {
     const off = offsets(q, (T) => v0 + (T - c0) * 1.5);
     t('a picture slower for a while: the audio is back in step after it', q.length > 5 && within(off, 0.12),
       `max ${max(off).toFixed(3)} s`);
+    env.engine.destroy();
+  }
+
+  // ---- A start at another pace than the speed ----
+  // For about 2 s after a start some TVs play the picture at 1x, whatever the speed. The
+  // sound goes at the picture's pace then, with no silence and nothing left out or played twice.
+  /**
+   * A jump to `to` s, of a new engine or of `env`, and what is heard in the `seconds` after it: `env`, and for every 10 ms the
+   * level, the content, and how far that is ahead of the picture. `pace(T)`: how fast the
+   * picture plays T s after the jump. `steps`: the audio clock shows its time only every so
+   * often (s), `videoSteps`: the video's every so many ticks, `frame`: and whole pictures of
+   * that length (s) only. `hole`: from where to where (s) there is no sound. `paused`: in a pause,
+   * without a jump where `to` is null.
+   */
+  const afterJump = async ({ env, to = 20, speed = 1.5, pace, seconds = 7, steps = 0, videoSteps = 1, frame = 0, hole = null, paused = false }) => {
+    if (!env) {
+      env = setup(AudioEngine, { speed, even: true });
+      env.engine.configure(CFG);
+      await tick();
+      env.push(0, hole ? hole[0] : 50);
+      if (hole) env.push(hole[1], 50);
+      env.runSteps(2, [videoSteps]);
+    }
+    if (paused) {
+      env.video.paused = true;
+      env.video.fire('pause');
+      env.run(0.5, { frozen: true });
+    }
+    if (to === null) to = env.video.currentTime;
+    else {
+      env.video.fire('seeking');
+      env.video.currentTime = to;
+    }
+    env.video.paused = false;
+    env.video.fire('playing');
+    const before = new Set(env.ctx.sources);
+    const t0 = env.ctx.currentTime;
+    const shown = [to];
+    let pos = to;
+    for (let i = 1; i * TICK_S < seconds + 1e-9; i++) {
+      pos += TICK_S * pace((i - 1) * TICK_S + 1e-9);
+      shown.push(pos);
+      if (i % videoSteps === 0) env.video.currentTime = frame ? Math.floor(pos / frame + 1e-6) * frame : pos;
+      const T = t0 + i * TICK_S;
+      env.ctx.currentTime = (steps ? t0 + Math.floor((T - t0) / steps + 1e-6) * steps : T) - TICK_S;
+      env.run(TICK_S, { frozen: true });
+    }
+    const picture = (T) => {
+      const i = Math.min(shown.length - 2, Math.floor(T / TICK_S + 1e-9));
+      return shown[i] + (shown[i + 1] - shown[i]) * (T / TICK_S - i);
+    };
+    const mine = env.ctx.sources.filter((s) => !before.has(s));
+    const heard = [];
+    // From the first step of the video's clock on: before it nobody knows that the picture plays.
+    for (let T = videoSteps * TICK_S + 0.1; T < seconds - 0.1; T += 0.01) {
+      let level = 0;
+      let top = 0;
+      let content = null;
+      for (const s of mine) {
+        const n = Math.floor((t0 + T - s.when) * RATE + 1e-6);
+        if (n < 0 || n >= s.buffer.length || t0 + T >= (s.stoppedAt === undefined ? Infinity : s.stoppedAt)) continue;
+        const [one, minus] = s.buffer.data;
+        const part = one[n] * s.wentTo.at(t0 + T);
+        level += part;
+        if (part <= top) continue;
+        top = part;
+        content = -minus[n] / one[n];
+      }
+      heard.push({ T, level, content, ahead: content - picture(T) });
+    }
+    const stopped = mine.filter((s) => s.stoppedAt !== undefined);
+    return { env, mine, heard, t0, requeued: stopped.length, times: new Set(stopped.map((s) => s.toldAt)).size };
+  };
+  /** The largest part of `heard`, from `from` to `to` s after the jump, that `of` gives. */
+  const most = (heard, from, to, of) => heard.filter((h) => h.T >= from && h.T < to).reduce((m, h) => Math.max(m, of(h)), 0);
+  /** How far the content heard is from going on smoothly, at most: what is left out or played twice (s). */
+  const torn = (heard, speed) => heard.reduce((m, h, i) => (i ? Math.max(m, Math.abs(h.content - heard[i - 1].content - 0.01 * speed)) : m), 0);
+
+  const slowFor = (speed, first, seconds) => (T) => (T < seconds ? first : speed);
+  /** As `pace`, but `at` s after the jump the picture is at once `by` s further on, without an event. */
+  const hop = (at, by, pace) => (T) => pace(T) + (T >= at && T < at + TICK_S ? by / TICK_S : 0);
+  for (const [name, opts, ahead] of [
+    ['1.5x, the picture at 1x for 2 s', { pace: slowFor(1.5, 1, 2) }, 0.29],
+    ['1.5x, the picture at 1.2x for 2 s', { pace: slowFor(1.5, 1.2, 2) }, 0.24],
+    ['1.25x, the picture at 1x for 2 s', { speed: 1.25, pace: slowFor(1.25, 1, 2) }, 0.22],
+    ['2x, the picture at 1x for 2 s', { speed: 2, pace: slowFor(2, 1, 2) }, 0.45],
+    ['0.5x, the picture at 1x for 2 s', { speed: 0.5, pace: slowFor(0.5, 1, 2) }, 0.3],
+    ['0.25x, the picture at 1x for 2 s', { speed: 0.25, pace: slowFor(0.25, 1, 2) }, 0.45],
+    ['1.5x, the picture at 1x for 2 s, the audio clock in steps', { pace: slowFor(1.5, 1, 2), steps: 0.1 }, 0.35],
+    ['1.5x, the picture at 1x for 2 s, the video clock in steps', { pace: slowFor(1.5, 1, 2), videoSteps: 5 }, 0.42],
+    ['2x, the picture at 1x for 2 s, the video clock in steps', { speed: 2, pace: slowFor(2, 1, 2), videoSteps: 4 }, 0.75],
+    ['0.25x, the picture at 1x for 2 s, the video clock in steps', { speed: 0.25, pace: slowFor(0.25, 1, 2), videoSteps: 4, seconds: 10 }, 0.5],
+    ['1.5x, the picture ever faster for 2 s', { pace: (T) => Math.min(1.5, 1 + T / 4) }, 0.24],
+    ['1.5x, the picture at 1x for 5 s', { pace: slowFor(1.5, 1, 5), seconds: 10 }, 0.29],
+    ['1.5x, the picture at 1x only 2 s later', { pace: slowFor(1, 1.5, 2) }, 0.29]
+  ]) {
+    const { env, mine, heard, requeued } = await afterJump(opts);
+    const { speed = 1.5 } = opts;
+    t(`a start at another pace, ${name}: the sound is queued anew`, requeued > 0, requeued);
+    // The audio clock may be a little further than it shows.
+    const soonest = mine.filter((s) => s.stoppedAt !== undefined).reduce((m, s) => Math.min(m, s.when - s.toldAt), Infinity);
+    t(`a start at another pace, ${name}: what may play already is left alone`, soonest >= 0.15 - 1e-9, `${soonest.toFixed(3)} s ahead`);
+    const quietest = Math.min(...heard.map((h) => h.level));
+    t(`a start at another pace, ${name}: no silence`, quietest > 0.7, quietest.toFixed(2));
+    t(`a start at another pace, ${name}: nothing is left out or played twice`, torn(heard, speed) < 0.05, `${torn(heard, speed).toFixed(3)} s`);
+    const off = most(heard, 0, 7, (h) => Math.abs(h.ahead));
+    t(`a start at another pace, ${name}: never further from the picture than ${ahead} s`, off < ahead, `${off.toFixed(3)} s`);
+    if (ahead < 0.3 && opts.pace(0) !== speed) {
+      const soon = most(heard, 1.7, 2, (h) => Math.abs(h.ahead));
+      t(`a start at another pace, ${name}: in step with it within 1.7 s`, soon < 0.15, `${soon.toFixed(3)} s`);
+    }
+    const end = most(heard, (opts.seconds || 7) - 2, 10, (h) => Math.abs(h.ahead));
+    t(`a start at another pace, ${name}: in step once it is over`, end < 0.1, `${end.toFixed(3)} s`);
+    env.engine.destroy();
+  }
+
+  // As the picture gets to the speed the sound is behind it, which is what a viewer sees: hardly, and not for long.
+  for (const [speed, atMost, forMs] of [[1.5, 0.2, 450], [2, 0.4, 600]]) {
+    const { env, heard } = await afterJump({ speed, pace: slowFor(speed, 1, 1.7) });
+    const late = heard.filter((h) => h.ahead < -0.1).length * 10;
+    const off = most(heard, 1.7, 7, (h) => -h.ahead);
+    t(`${speed}x, the picture at 1x for 1.7 s: the sound is never more than ${atMost} s behind it`, off < atMost, `${off.toFixed(3)} s`);
+    t(`${speed}x, the picture at 1x for 1.7 s: more than 0.1 s behind it for ${forMs} ms at most`, late < forMs, `${late} ms`);
+    env.engine.destroy();
+  }
+
+  // The speed never comes: the sound stays at the picture's pace.
+  {
+    const { env, heard } = await afterJump({ pace: () => 1.2, seconds: 9 });
+    const quietest = Math.min(...heard.map((h) => h.level));
+    const off = most(heard, 2.5, 9, (h) => Math.abs(h.ahead));
+    t('a picture that never gets to the speed: no silence', quietest > 0.7, quietest.toFixed(2));
+    t('a picture that never gets to the speed: in step with it', off < 0.05, `${off.toFixed(3)} s`);
+    env.engine.destroy();
+  }
+
+  // A clock that shows whole pictures only tells a pace a little wrong. The sound is not made
+  // anew for that again and again: once for the slower picture, and once as it gets to the speed.
+  // (At 1.08x, which is taken for 1x at first, it may be a few times.)
+  for (const fps of [24, 25, 30]) {
+    for (const pace of [1, 1.02, 1.04, 1.14, 1.22, 1.24, 1.28, 1.34]) {
+      const { env, heard, times } = await afterJump({ pace: () => pace, frame: 1 / fps, seconds: 6 });
+      t(`a picture that stays at ${pace}x, a clock of ${fps} pictures a second: the sound is queued anew once`, times === 1, times);
+      const off = most(heard, 3, 6, (h) => Math.abs(h.ahead));
+      t(`a picture that stays at ${pace}x, a clock of ${fps} pictures a second: the sound stays with it`, off < 0.15, `${off.toFixed(3)} s`);
+      env.engine.destroy();
+    }
+  }
+  for (const fps of [24, 25]) {
+    const { env, heard, times } = await afterJump({ pace: slowFor(1.5, 1, 1.7), frame: 1 / fps });
+    t(`1.5x, the picture at 1x for 1.7 s, a clock of ${fps} pictures a second: the sound is queued anew twice`, times === 2, times);
+    const late = most(heard, 1.7, 7, (h) => -h.ahead);
+    t(`1.5x, the picture at 1x for 1.7 s, a clock of ${fps} pictures a second: the sound is never more than 0.25 s behind it`, late < 0.25, `${late.toFixed(3)} s`);
+    const off = most(heard, 4, 7, (h) => Math.abs(h.ahead));
+    t(`1.5x, the picture at 1x for 1.7 s, a clock of ${fps} pictures a second: in step once it is over`, off < 0.1, `${off.toFixed(3)} s`);
+    env.engine.destroy();
+  }
+
+  // While the picture plays at 1x it goes back a little without an event: the sound waits at its pace, and goes on where it was.
+  {
+    const { env, heard } = await afterJump({ speed: 2, pace: hop(1.5, -0.3, () => 1), seconds: 5 });
+    const silent = heard.filter((h) => h.content === null);
+    const last = heard.filter((h) => h.content !== null && h.T < 1.7).pop();
+    const next = heard.find((h) => h.content !== null && h.T > silent[0].T);
+    t('2x, the picture at 1x goes back 0.3 s: a silence of about that long', Math.abs(silent.length * 0.01 - 0.3) < 0.05, `${silent.length * 10} ms`);
+    t('2x, the picture at 1x goes back 0.3 s: nothing is played twice after it', Math.abs(next.content - last.content) < 0.05, `${(next.content - last.content).toFixed(3)} s`);
+    const off = most(heard, next.T, 5, (h) => Math.abs(h.ahead));
+    t('2x, the picture at 1x goes back 0.3 s: in step from there on', off < 0.03, `${off.toFixed(3)} s`);
+    env.engine.destroy();
+  }
+  // A hole in the sound, met while the picture plays at 1x.
+  {
+    const { env, heard } = await afterJump({ speed: 2, pace: () => 1, seconds: 5, hole: [22, 22.5] });
+    const after = heard.filter((h) => h.content > 22.4);
+    const off = most(after, 0, 5, (h) => Math.abs(h.ahead));
+    t('2x, the picture at 1x, a hole in the sound: in step from its end on', after.length > 100 && off < 0.03, `${off.toFixed(3)} s`);
+    env.engine.destroy();
+  }
+
+  // Only what a change of pace left is made good that fast: later, and after a new start, a small offset is by 4% at most.
+  {
+    /** The fastest and the slowest the sound goes from `from` s on, over 0.2 s each. */
+    const tempos = (heard, from) => {
+      const all = heard.slice(20).map((h, i) => ({ T: heard[i].T, tempo: (h.content - heard[i].content) / 0.2 })).filter((h) => h.T >= from).map((h) => h.tempo);
+      return [Math.min(...all), Math.max(...all)];
+    };
+    const later = await afterJump({ pace: hop(7.5, 0.07, slowFor(1.5, 1, 2)), seconds: 10 });
+    const [, most4] = tempos(later.heard, 8);
+    t('a start at another pace, long over: a small offset is made good by 4% at most', most4 > 1.53 && most4 < 1.59, most4.toFixed(3));
+    later.env.engine.destroy();
+    const first = await afterJump({ pace: () => 1, seconds: 2 });
+    await afterJump({ env: first.env, to: 30, pace: () => 1.5, seconds: 2 });
+    const second = await afterJump({ env: first.env, to: 10, pace: hop(0.6, -0.07, () => 1.5), seconds: 4 });
+    const [least4] = tempos(second.heard, 1);
+    t('a new start soon after one at another pace: a small offset is made good by 4% at most', first.requeued > 0 && second.requeued === 0 && least4 > 1.41 && least4 < 1.47, `${least4.toFixed(3)}, ${first.requeued}, ${second.requeued}`);
+    second.env.engine.destroy();
+  }
+
+  // One reading of the video's clock that is a little further on is not yet the way back to the speed.
+  {
+    const odd = (T) => (T >= 1.5 && T < 1.5 + TICK_S ? 2.3 : T >= 1.5 + TICK_S && T < 1.5 + 2 * TICK_S ? 0.1 : 1.2);
+    const even = await afterJump({ pace: () => 1.2, seconds: 3 });
+    const once = await afterJump({ pace: odd, seconds: 3 });
+    t('a picture at another pace, one odd reading: the sound is not queued anew for it', even.requeued > 0 && once.requeued === even.requeued, `${once.requeued}, without it ${even.requeued}`);
+    even.env.engine.destroy();
+    once.env.engine.destroy();
+  }
+
+  // At the speed from the start there is nothing to do, whatever the clocks show.
+  for (const [name, opts] of [
+    ['', {}],
+    [', the audio clock in steps', { steps: 0.1 }],
+    [', the video clock in steps', { videoSteps: 5 }],
+    [', 3% slow', { pace: () => 1.455 }],
+    [', the picture 0.15 s further on with its second step', { pace: (T) => (T >= TICK_S && T < 2 * TICK_S ? 4.5 : 1.5) }]
+  ]) {
+    const { env, mine, requeued } = await afterJump({ pace: () => 1.5, ...opts });
+    t(`a start at the speed${name}: nothing is queued anew`, mine.length > 60 && requeued === 0, `${requeued} of ${mine.length}`);
+    env.engine.destroy();
+  }
+
+  // A picture that hardly moves or races is not followed all the way, nor once the pace was put
+  // right (PACE_KNOWN_S).
+  for (const [name, first, low, high, from, seconds] of [
+    ['hardly moves', 0.2, 0.35, 0.75, 0.5, 1.2],
+    ['races', 4, 1.6, 2.4, 0.5, 1.2],
+    ['hardly moves for long', 0.2, 0.35, 0.75, 2.5, 4],
+    ['races for long', 4, 1.6, 2.4, 2.5, 4]
+  ]) {
+    const { env, mine, t0 } = await afterJump({ pace: () => first, seconds });
+    // How fast the content goes on in the sound queued from then on, by what each piece holds.
+    const tempos = mine.filter((s) => s.when > t0 + from).map(({ buffer: { data: [one, minus], length } }) => {
+      const at = (n) => -minus[n] / one[n];
+      return (at(length - 1) - at(1200)) / ((length - 1201) / RATE);
+    });
+    const mean = tempos.reduce((a, b) => a + b, 0) / tempos.length;
+    t(`a picture that ${name} after a start: the sound stays at a pace that can be listened to`, tempos.length > 3 && mean > low && mean < high, `${mean.toFixed(2)}x over ${tempos.length}`);
+    env.engine.destroy();
+  }
+
+  // A video that started slowly once mostly does so at the next start too: the sound begins at
+  // that pace. Where the picture then plays at the speed, it follows, and the next start is at the speed.
+  {
+    const starts = [
+      ['the first', 20, slowFor(1.5, 1, 1.7), 2, 0.3],
+      ['the next', 30, slowFor(1.5, 1, 1.7), 3, 0.05],
+      ['one at the speed at once', 5, () => 1.5, 2, 0.35],
+      ['the one after that', 35, () => 1.5, 0, 0.06]
+    ];
+    let env;
+    for (const [name, to, pace, queuedAnew, furthest] of starts) {
+      const r = await afterJump({ env, to, pace, seconds: 5 });
+      ({ env } = r);
+      t(`starts of a slow video, ${name}: the times the sound is queued anew: ${queuedAnew}`, r.times === queuedAnew, r.times);
+      const off = most(r.heard, 0, 5, (h) => Math.abs(h.ahead));
+      t(`starts of a slow video, ${name}: never further from the picture than ${furthest} s`, off < furthest, `${off.toFixed(3)} s`);
+      const quietest = Math.min(...r.heard.map((h) => h.level));
+      t(`starts of a slow video, ${name}: no silence`, quietest > 0.7, quietest.toFixed(2));
+    }
+    const early = await afterJump({ env, to: 10, pace: slowFor(1.5, 1, 1.7), seconds: 5 });
+    const again = await afterJump({ env, to: 25, pace: slowFor(1.5, 1, 1.7), seconds: 5 });
+    const ahead = (r) => r.heard.filter((h) => h.ahead > 0.05).length * 10;
+    t('starts of a slow video: the sound runs ahead of the picture at the first only', ahead(early) > 300 && ahead(again) === 0, `${ahead(early)} and ${ahead(again)} ms`);
+    env.engine.destroy();
+  }
+
+  // Paused just after the sound was queued anew: the old one, which goes on for a moment, stops too.
+  {
+    const { env, mine, requeued } = await afterJump({ pace: () => 1, seconds: 0.35 });
+    const now = env.ctx.currentTime;
+    const old = mine.filter((s) => s.when <= now && s.when + s.buffer.length / RATE > now + FADE_S);
+    t('paused just after the sound was queued anew: the old one still plays', requeued > 0 && old.length === 1 && old[0].stoppedAt === undefined, `${requeued}, ${old.length}`);
+    env.video.paused = true;
+    env.video.fire('pause');
+    const level = max(Array.from(wave(env.ctx, now + FADE_S, now + 1)));
+    t('paused just after the sound was queued anew: silence', level === 0, level);
+    env.engine.destroy();
+  }
+
+  // The audio clock stands just after that: the old one, planned for a moment more, is gone as the clock goes on.
+  {
+    const { env, mine } = await afterJump({ pace: () => 1, seconds: 0.35 });
+    const now = env.ctx.currentTime;
+    const old = mine.filter((s) => s.when > now && s.stoppedAt > now);
+    const planned = max(Array.from(wave(env.ctx, now + 0.1, now + 0.25)));
+    Object.assign(env.clock, { stands: true, wakes: false });
+    for (let i = 1; i <= 30; i++) {
+      env.video.currentTime += TICK_S;
+      env.run(TICK_S, { frozen: true });
+    }
+    t('the audio clock stands just after the sound was queued anew: the old one was still to play', old.length > 0 && planned > 0.9 && env.ctx.currentTime === now, `${old.length}, ${planned.toFixed(2)}`);
+    const level = max(Array.from(wave(env.ctx, now, now + 1)));
+    t('the audio clock stands just after the sound was queued anew: nothing of the old one is left', level === 0, level.toFixed(2));
+    env.engine.destroy();
+  }
+
+  // The same while the sound waits for a picture that jumped back without an event: all of the old one is still to come.
+  {
+    const { env, mine } = await afterJump({ speed: 0.5, pace: (T) => (T < 0.5 ? 0.5 : T < 0.5 + TICK_S ? -0.55 / TICK_S : 1), seconds: 0.9 });
+    const now = env.ctx.currentTime;
+    const next = Math.min(...mine.filter((s) => s.stoppedAt > now).map((s) => s.when));
+    t('queued anew while the sound waits for the picture: all of the old one is still to come', next > now + 0.1 && next < Infinity, `${(next - now).toFixed(2)} s`);
+    env.video.paused = true;
+    env.video.fire('pause');
+    const level = max(Array.from(wave(env.ctx, now, now + 1.5)));
+    t('queued anew while the sound waits for the picture, then paused: silence', level === 0, level);
+    env.engine.destroy();
+  }
+
+  // Queued anew twice in a row, by a late tick, and then a pause.
+  {
+    const pace = slowFor(1.5, 1, 1.7);
+    const { env } = await afterJump({ pace, seconds: 5 });
+    const { mine } = await afterJump({ env, to: 30, pace, seconds: 1.4 });
+    const told = () => new Set(mine.concat(env.ctx.sources).filter((s) => s.stoppedAt !== undefined).map((s) => s.toldAt)).size;
+    const before = told();
+    env.video.currentTime = 31.725;
+    env.late(0.35);
+    env.video.currentTime = 31.8;
+    env.run(TICK_S, { frozen: true });
+    t('a late tick at the change of pace: the sound is queued anew twice in a row', told() === before + 2, told() - before);
+    const now = env.ctx.currentTime;
+    env.video.paused = true;
+    env.video.fire('pause');
+    const level = max(Array.from(wave(env.ctx, now + FADE_S, now + 1.5)));
+    t('queued anew twice in a row, then paused: silence', level === 0, level.toFixed(2));
+    env.engine.destroy();
+  }
+
+  // From the second slow start on the sound changes its pace with the picture, as long after the
+  // start as the last time; where that is wrong, it is put right. After a pause it is another time.
+  {
+    const leap = (turn) => (T) => (T < 0.25 || T >= turn ? 1.5 : 1);
+    let env;
+    for (const [name, to, turn, furthest, paused] of [
+      ['the first', 20, 1.7, 0.3],
+      ['the next', 30, 1.7, 0.15],
+      ['one that turns sooner', 5, 1.3, 0.3],
+      ['one that turns as late as the first', 35, 1.7, 0.3],
+      ['the one after that', 10, 1.7, 0.15],
+      ['the first after a pause', null, 0.9, 0.3, true],
+      ['the next after a pause', null, 0.9, 0.15, true],
+      ['a jump again', 30, 1.7, 0.15],
+      ['a jump in a pause', 15, 1.7, 0.15, true]
+    ]) {
+      const r = await afterJump({ env, to, paused, pace: leap(turn), seconds: 5 });
+      ({ env } = r);
+      const off = most(r.heard, 0, 5, (h) => Math.abs(h.ahead));
+      t(`slow starts with a leap, ${name}: never further from the picture than ${furthest} s`, off < furthest, `${off.toFixed(3)} s`);
+      const end = most(r.heard, 3.5, 5, (h) => Math.abs(h.ahead));
+      t(`slow starts with a leap, ${name}: in step once it is over, with no silence`, end < 0.06 && Math.min(...r.heard.map((h) => h.level)) > 0.7, `${end.toFixed(3)} s`);
+    }
+    env.engine.destroy();
+  }
+
+  // At 0.25x a picture at half of that: the tempo that makes good what the sound is ahead stays above nothing.
+  {
+    const { env, heard, requeued } = await afterJump({ speed: 0.25, pace: () => 0.125, seconds: 6 });
+    // Over a quarter of a second: from one 10 ms to the next, sound this slow always goes back a little.
+    const least = heard.reduce((m, h, i) => (i < 25 ? m : Math.min(m, h.content - heard[i - 25].content)), Infinity);
+    t('a start at half of 0.25x: the sound is queued anew', requeued > 0, requeued);
+    t('a start at half of 0.25x: no silence, and the sound always goes on', Math.min(...heard.map((h) => h.level)) > 0.7 && least > 0, `${least.toFixed(4)} s in 0.25 s`);
+    env.engine.destroy();
+  }
+
+  // What the player takes out just ahead of the sound heard, while that catches up with a faster picture.
+  {
+    const { env } = await afterJump({ speed: 0.5, pace: () => 1, seconds: 0.7 });
+    const now = env.ctx.currentTime;
+    const playing = live(env.ctx).find((s) => s.when <= now && s.when + s.buffer.length / RATE > now);
+    const [one, minus] = playing.buffer.data;
+    const n = Math.floor((now - playing.when) * RATE);
+    const at = -minus[n] / one[n];
+    env.engine.discard(at + 0.05, at + 0.1);
+    t('discard just ahead of a sound that catches up: it stops', live(env.ctx).length === 0, `${live(env.ctx).length} left`);
     env.engine.destroy();
   }
 
