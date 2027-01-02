@@ -207,6 +207,18 @@ run(async () => {
     t(n('comments: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
   {
+    // A Short's own row: the heart first, then the comments.
+    const button = '<ytlr-button-view-model><yt-button-container></yt-button-container></ytlr-button-view-model>';
+    const env = await boot({}, { html: `<ytlr-reel-action-bar-view-model>${button}${button}</ytlr-reel-action-bar-view-model>` });
+    ['EMPTY_HEART', 'COMMENT'].forEach((iconName, i) => {
+      const el = env.doc.querySelectorAll('ytlr-button-view-model')[i];
+      el.__instance = { props: { data: { iconName } } };
+      el.firstChild.addEventListener('click', () => env.clicks.push(iconName));
+    });
+    await env.press(D(K.comments));
+    t(n('comments on a Short: its own button is pressed'), env.clicks.join() === 'COMMENT' && env.toasts() === '', env.clicks.join() + ' ' + env.toasts());
+  }
+  {
     // Found by the panel it opens, as its icon is a new one.
     const env = await boot();
     env.playerButton({ icon: { iconType: 'LIKE' } }, 'like');

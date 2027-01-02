@@ -41,6 +41,8 @@ function entryId(entry) {
   const browseId = endpoint.browseEndpoint && endpoint.browseEndpoint.browseId;
   if (typeof browseId === 'string' && browseId) return browseId;
   if (endpoint.searchEndpoint) return 'search';
+  // Shorts open a player, not a page.
+  if (endpoint.reelWatchEndpoint) return 'FEshorts';
   return null;
 }
 

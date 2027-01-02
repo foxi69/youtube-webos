@@ -75,6 +75,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Fixed
 
++ The *Comments* action of a button (*Settings, Remote*) works on Shorts too. It said "Comments Unavailable".
++ *Left menu* (*Settings, Browsing*) lists *Shorts* too, so they can be taken out of the menu alone. They were missing where YouTube opens a Short straight from the menu.
 + Playback speed: after another input or app, the video goes on at the speed it had. It fell back to 1×, with "Playback speed not available for this video".
 + *Block this video's channel* and *Never skip on this channel* on a joint video take the channel that uploaded it. They took all its channels as one name, so the uploader's other videos stayed.
 + *DeArrow*: a video whose picture YouTube translated gets the better title, picture and mark on the screen too, and YouTube's own back when you turn them off.

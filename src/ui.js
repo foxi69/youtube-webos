@@ -180,13 +180,14 @@ function resolveCached(cacheKey, selectors) {
 // A player button found by what it does (its icon or the panel it opens), as
 // its label and class change with the UI language and YouTube's builds.
 const panelTargetOf = (d) => d.command && d.command.changeEngagementPanelVisibilityAction && d.command.changeEngagementPanelVisibilityAction.targetId;
-const iconTypeOf = (d) => (d.icon && d.icon.iconType) || '';
+const iconTypeOf = (d) => (d.icon && d.icon.iconType) || d.iconName || '';
 const isCommentsButton = (d) => iconTypeOf(d) === 'COMMENT' || panelTargetOf(d) === 'comment-item-section';
 const isDescriptionButton = (d) => panelTargetOf(d) === 'video-description-ep-identifier';
 const isSaveButton = (d) => iconTypeOf(d).indexOf('BOOKMARK') === 0;
 
 function findPlayerButton(match) {
-  const renderers = document.querySelectorAll('ytlr-player-actions-container ytlr-button-renderer');
+  // A Short has a row of its own, of YouTube's newer buttons.
+  const renderers = document.querySelectorAll('ytlr-player-actions-container ytlr-button-renderer, ytlr-reel-action-bar-view-model ytlr-button-view-model');
   for (let i = 0; i < renderers.length; i++) {
     const inst = renderers[i].__instance;
     const data = inst && inst.props && inst.props.data;
