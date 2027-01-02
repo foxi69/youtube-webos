@@ -74,8 +74,6 @@ function load(entry) {
     webOS: true,
     errorStacks: true,
     console: { info: (...a) => info.push(a.join(' ')) },
-    // The legacy page stays without Element#remove.
-    restoreRemove: false,
     // A fetch that records what reaches it (the cast block cancels before).
     // jsdom has no Request, which src/hooks/fetch.ts checks every request
     // against: without one each request fails, which would pass for a block.

@@ -1,8 +1,6 @@
-// The vendored DeArrow formatter's emoji clean-up (src/vendor/dearrow), run as it
-// is: a long run of emoji joined with a variation selector and a joiner is
-// cleaned at once (the patterns doubled their time with each one before, 22 of
-// them taking the better part of a second on a desktop), and the results are
-// what they were.
+// The vendored DeArrow formatter's emoji clean-up (src/vendor/dearrow): a long
+// run of joined emoji is cleaned at once, without the time doubling with each
+// one, and the results stay the same.
 import assert from 'node:assert';
 import { cleanEmojis } from '../src/vendor/dearrow/titleFormatter.js';
 

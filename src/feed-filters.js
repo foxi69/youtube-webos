@@ -1,13 +1,10 @@
 /**
- * What the feed filters read from a video item: its title, its channel, its
- * length and how much of it was watched. The items come in three shapes - the
- * tileRenderer of the older TV layouts, the lockupViewModel of the current one,
- * and the video renderers some surfaces (search, watch-next) still send - and
- * each field is looked for in all three. (Idea from MickLesk's fork.)
- *
- * Every reader returns null (or 0) when the item has no such field, so a
- * channel, a playlist or a live stream without a length is never dropped for a
- * field it does not have.
+ * What the feed filters read from an item: its title, channel, length, age and
+ * how much of it was watched. Each is looked for in the three shapes an item
+ * can have: a tileRenderer (older TV layouts), a lockupViewModel (the current
+ * one) or a video renderer (search, watch-next). A reader returns null (or 0)
+ * for a field the item does not have, so nothing is dropped for it. Idea from
+ * MickLesk's fork.
  */
 
 import { uiLang } from './utils.js';
@@ -59,10 +56,10 @@ export function itemTitle(item) {
 }
 
 /**
- * A tile's title and lines, looked for as YouTube's app does: under its
- * picture, over it (a film), or in what a tile of the carousel has the carousel
- * show while it is in focus. Over the picture only a video's: the Library's own
- * pages (History, Watch Later) have their names there too, and those stay.
+ * A tile's title and lines, where YouTube's app looks for them: under its
+ * picture, over it (a film), or in what the carousel shows while the tile is in
+ * focus. Over the picture only a video's, as the Library's own pages (History,
+ * Watch Later) have their names there.
  */
 function tileMetadata(item) {
   const tile = item.tileRenderer;
@@ -101,9 +98,8 @@ function isChannelItem(item) {
 }
 
 /**
- * Whether an item is a game people stream now, in any language: its tile says
- * how many watch it, where that of a game nobody streams has no line at all
- * (the Gaming page as a guest, 2026-12-28).
+ * Whether an item is a game people stream now, in any language: only such a
+ * game's tile has a line, with how many watch.
  */
 export function isLiveGame(item) {
   const tile = item && item.tileRenderer;
@@ -124,9 +120,9 @@ export function itemHandle(item) {
 }
 
 /**
- * The channel: the first metadata line of a tile or a lockup, a video's
- * byline. A channel itself has its name for its title, and a Short can name its
- * channel in its menu alone, with its views for its first line.
+ * The item's channel: the first metadata line of a tile or a lockup, or a
+ * video's byline. A channel has its name for its title, and a Short can name
+ * its channel in its long-press menu alone.
  */
 export function itemChannel(item, isShort) {
   if (item.tileRenderer || item.lockupViewModel) {
@@ -212,13 +208,10 @@ export function itemWatchedPercent(item) {
 const HOUR = 1 / 24;
 
 /**
- * How old a video is, from the "2 years ago" its tile shows, where
- * intlAgePatterns() below has no answer (an engine without
- * Intl.RelativeTimeFormat, or the web's wording): [pattern, [[unit stem, days], ...]]. The first group
- * is the number, the second the unit; a unit is matched by the first stem it
- * starts with, so longer stems come before the shorter ones they begin with.
- * Seconds and minutes count as 0 days. (Idea from MickLesk's fork, which reads
- * English and German.)
+ * How old a video is, from the "2 years ago" on its tile, where intlAgePatterns() below has no answer:
+ * [pattern, [[unit stem, days], ...]]. The first group is the number, the second the unit. A unit goes
+ * by the first stem it starts with, so a longer stem comes before a shorter one. Seconds and minutes
+ * count as 0 days. Idea from MickLesk's fork.
  */
 const AGE_PATTERNS = [
   [/(\d+)\s*(second|minute|hour|day|week|month|year)s?\s+ago/i,
@@ -283,8 +276,7 @@ function ageTexts(item) {
     part = video ? video.publishedTimeText : null;
   }
   const out = [];
-  // The channel's line is not a date, even when it reads like one and the
-  // tile has no date of its own.
+  // The channel's line is left out: it can read like a date.
   collectStrings(part, out, 0, channelText(item) || null);
   return out;
 }
@@ -308,12 +300,10 @@ function parseNumber(text, digits) {
 }
 
 /**
- * "2 years ago" as the browser words it in YouTube's language, for any
- * language: [RegExp, days per unit, or the days of a wording with no number in
- * it (Arabic "قبل سنتين", "two years ago")], or none where
- * Intl.RelativeTimeFormat is missing (Chromium < 71, webOS 3-5). YouTube's TV
- * app words it the same way, e.g. Hungarian "2 évvel ezelőtt", where the web
- * says "2 éve".
+ * "2 years ago" as the browser words it in YouTube's language, which is how
+ * YouTube's TV app words it too: [RegExp, days per unit, the days of a wording
+ * with no number in it (Arabic "قبل سنتين", "two years ago")]. None where the
+ * engine has no Intl.RelativeTimeFormat (webOS 3 to 5).
  */
 function intlAgePatterns() {
   const lang = uiLang();
@@ -368,12 +358,12 @@ function daysIn(text) {
 }
 
 /**
- * How many days ago a video came out, from the "2 years ago" its tile shows,
- * or null: no such text, or a language AGE_PATTERNS does not know.
+ * How many days ago a video came out, from the "2 years ago" on its tile, or
+ * null when that cannot be read.
  */
 export function itemAgeDays(item) {
-  // The date comes after the channel: read from the last text back, so a
-  // channel named "Class of 2 years ago" is not taken for the date.
+  // Read from the last text back: the date comes after the channel, whose name
+  // can read like one.
   const texts = ageTexts(item);
   for (let i = texts.length - 1; i >= 0; i--) {
     const days = daysIn(texts[i]);
@@ -384,9 +374,8 @@ export function itemAgeDays(item) {
 
 /**
  * The playlist (a Mix too) the video of a watch-next response plays from, or
- * null: the one the response names for the playing video (as Hide Recommended
- * Videos reads it), its playlist panel, or the address. Its row under the
- * player is the playlist, and stays whole.
+ * null: the one the response names for the video, its playlist panel's, or the
+ * one in the address.
  */
 export function playingPlaylistId(data) {
   const next = data && data.contents && data.contents.singleColumnWatchNextResults;
@@ -405,10 +394,8 @@ export function playingPlaylistId(data) {
 }
 
 /**
- * Whether a playlist id is a Mix: YouTube's generated mixes and radios start
- * with "RD" (RD<video id>, RDMM "My Mix", RDEM, RDAMVM...). RDCLAK ones are
- * YouTube Music's albums and charts, which are generated too but are not
- * mixes, so they stay.
+ * Whether a playlist id is a Mix: those start with "RD" (RD<video id>, RDMM "My
+ * Mix"...). RDCLAK ones are YouTube Music's albums and charts, not mixes.
  */
 export function isMixId(id) {
   return typeof id === 'string' && id.indexOf('RD') === 0 && id.indexOf('RDCLAK') !== 0;
@@ -429,11 +416,9 @@ function opensMix(command) {
 }
 
 /**
- * Whether an item is a Mix: a tile or a lockup of the MIX type; one that opens
- * a Mix's page (VLRD...), whatever its type; one of the playlist type whose id
- * or command is a Mix; or one of the older radio renderers. A video that
- * merely plays inside a Mix (its watch endpoint names the Mix as its
- * playlist) is a video and stays. (Idea from MickLesk's fork.)
+ * Whether an item is a Mix: by its type, by the Mix's page it opens (VLRD...),
+ * by a playlist's id or command, or as one of the older radio renderers. A
+ * video that only plays inside a Mix is not one. Idea from MickLesk's fork.
  */
 export function isMixItem(item) {
   const tile = item.tileRenderer;
@@ -457,9 +442,8 @@ export function isMixItem(item) {
 }
 
 /**
- * The browse page a response names, in its tracking parameters (its
- * continuations too, webOS 26, 2026-12-22); '' for one that names none, as a
- * video's or a search's.
+ * The browse page a response or a continuation names in its tracking
+ * parameters, or '' when it names none (a video's, a search's).
  */
 export function namedPage(data) {
   const services = data && data.responseContext && data.responseContext.serviceTrackingParams;
@@ -480,11 +464,9 @@ const pageChannels = new Map();
 const PAGE_CHANNELS_MAX = 50;
 
 /**
- * The channel whose own page a response is of; undefined on any other page.
- * Only the page itself names it, in its header: what loads further down and
- * the pages of its videos and Shorts name the same page (as a guest,
- * 2026-12-28). A series has such a header too, with its own title in it, and a
- * game's page has a channel's id, with another header.
+ * The channel whose own page a response is of, or undefined on any other page.
+ * Only the page itself has it, in its header; what loads further down names the
+ * same page, so it is looked up by that.
  */
 export function pageChannel(data) {
   const page = namedPage(data);
@@ -503,9 +485,9 @@ export function pageChannel(data) {
 }
 
 /**
- * Whether a channel is the one of that page. The header can have its name in
- * the viewer's language where its videos do not (MrBeast in Japanese and
- * Arabic, 2026-12-28): the @handle is the same in both.
+ * Whether a channel is the one of that page: by its name, or by its @handle, as
+ * the header can have the name in the viewer's language where the videos do
+ * not.
  */
 export function isSameChannel(owner, name, handle) {
   return !!owner && (name.toLowerCase() === owner.name || (!!handle && handle === owner.handle));
@@ -532,8 +514,7 @@ function browseIdOf(data) {
 
 /**
  * Whether watched videos stay in this response: the history, the library and
- * playlists (Watch later included) list videos because they were watched or
- * saved, and would empty out without them.
+ * playlists (Watch later too) would be empty without them.
  */
 export function keepsWatchedVideos(data) {
   const id = browseIdOf(data);

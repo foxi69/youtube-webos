@@ -3,21 +3,14 @@ import { isWatchPage, isShortsPage, getVideo } from './utils.js';
 import { isSearchOverVideo } from './search-over-video.js';
 
 /**
- * Video Previews, Off: YouTube draws the first Home before it reads that they
- * are off (another account chosen, say), starts the preview of the focused
- * tile, then draws the tile again as one without a preview. When nothing was
- * left to stop it, it played on unseen, with sound (webOS 26, 2026-12-19). So
- * a video that starts outside a watch or Shorts page is paused; one that is
- * opened starts on its own page (measured on the same TV).
+ * Video Previews, Off: pauses a video that starts outside a watch or Shorts
+ * page, as YouTube draws the first Home before it reads that previews are off.
+ * A video that is opened starts on its own page.
  *
- * Video Previews, Without sound: the previews that play when a tile on the
- * home screen or in search is focused start with sound; with this they are
- * muted.
- *
- * The TV app plays previews and real playback in one shared <video>, and a
- * preview that is opened carries on in it, so the mute is undone as soon as
- * the page becomes a watch or Shorts page. Only a mute this module set is ever
- * undone. (From MickLesk's fork; webosbrew/youtube-webos#25.)
+ * Video Previews, Without sound: mutes the previews. YouTube plays them and the
+ * opened video in one shared <video>, so the mute is undone as soon as the page
+ * becomes a watch or Shorts page. Only a mute this module set is undone. From
+ * MickLesk's fork.
  */
 
 let mutedByUs = null;
@@ -43,9 +36,8 @@ function update(video) {
   }
 }
 
-// Capture: media events do not bubble. volumechange too: YouTube writes its own
-// unmuted state back on a volume change, at the start of a preview and on each
-// step of its fade-out at the end, and the preview was heard each time.
+// Capture: media events do not bubble. volumechange too: YouTube unmutes the
+// video at the start of a preview and on each step of its fade-out.
 const onPlay = (evt) => {
   if (!(evt.target instanceof HTMLVideoElement)) return;
   if (evt.type !== 'volumechange') pausePreview(evt.target);

@@ -8,25 +8,16 @@ import { listedTrack, originalInstead, translatedFrom, translationsRefused } fro
 /**
  * Auto-translated subtitles in a language of the viewer's choosing.
  *
- * The TV (leanback) client gets a truncated `translationLanguages` list in the
- * /player response - about 16 entries where the web client gets about 125 - so
- * most languages (Hungarian, Serbian, Czech, ...) never appear in the TV's
- * Auto-translate menu, and on many videos there is no translated track to
- * pick at all.
+ * The TV page's /player response lists only a few of the languages YouTube
+ * translates to, and on many videos no translated track at all. YouTube
+ * translates any translatable track when the request for it carries
+ * `&tlang=<code>`, so two edits to the response are enough:
  *
- * The translation itself is done server side: YouTube's timedtext endpoint
- * machine-translates any translatable track when the request carries
- * `&tlang=<code>`, whichever client asked for the track. So two edits to the
- * /player response are enough:
- *
- *   1. The chosen language is added to `translationLanguages` (pinned to the
- *      top, so it is not a hundred presses away on a remote), and ASR tracks
- *      the TV client forgot to flag as translatable are flagged.
- *   2. When the video has no track in that language, a ready-made
- *      "<Language> (auto-translated)" track is added: a copy of an existing
- *      track's baseUrl (auth/signature params kept) with `tlang` set. It is
- *      registered on every audio track, because the captions menu is built
- *      from `captionTrackIndices`, not from `captionTracks` directly.
+ * - the chosen language goes to the top of `translationLanguages`, and speech
+ *   recognition tracks are marked as translatable;
+ * - a video with no track in that language gets one: another track's baseUrl
+ *   with `tlang` set. It is registered on every audio track, as the captions
+ *   menu is built from `captionTrackIndices`.
  *
  * Ported and generalised from the forks of DavidVodus (English), relianceai
  * (Serbian) and ZUI-WebOS (Turkish).
@@ -115,10 +106,7 @@ export function listedCode(tag) {
   return Object.keys(ALIASES).find((code) => ALIASES[code].test(tag)) || tag;
 }
 
-/**
- * YouTube renders names either as `{ simpleText }` or `{ runs: [{ text }] }`
- * depending on client and version; mirror whatever shape it already sent.
- */
+/** A name in the shape YouTube uses here: `{ simpleText }` or `{ runs }`. */
 function makeName(template, text) {
   if (isObject(template) && Array.isArray(template.runs)) return { runs: [{ text }] };
   return { simpleText: text };
@@ -139,8 +127,7 @@ function withTlang(baseUrl, code) {
 
 function addTranslationLanguage(renderer, code) {
   const list = renderer.translationLanguages;
-  // No list means nothing on this video is translatable; an entry would be a
-  // dead option.
+  // No list: nothing here is translatable, and an entry would do nothing.
   if (!Array.isArray(list) || list.length === 0) return;
 
   let index = -1;
@@ -159,9 +146,8 @@ function addTranslationLanguage(renderer, code) {
 
 /**
  * The caption tracks that fit the sound the video starts with (startSound). A
- * dubbed video has a speech recognition track for each of its sounds, timed to
- * that sound, and the player offers it with that sound only
- * (captionTrackIndices): another sound's is left out.
+ * dubbed video has a speech recognition track for each of its sounds, which the
+ * player offers with that sound only (captionTrackIndices).
  */
 function tracksForSound(renderer, sound) {
   const tracks = renderer.captionTracks;
@@ -177,9 +163,8 @@ function addTranslatedTrack(renderer, code, sound, spoken) {
   const fitting = tracksForSound(renderer, sound);
   if (pickTrack(fitting, code)) return; // already offered
 
-  // The source: a human-made track in the language spoken, which is no
-  // translation itself, else in English, else the first. Speech recognition
-  // last: machine-translating machine transcription compounds the errors.
+  // The source: a human-made track in the language spoken, else in English,
+  // else the first. Speech recognition last: its errors get translated too.
   const speech = spoken ? listedCode(spoken.split('-')[0]) : 'en';
   let source = null;
   let best = 4;
@@ -194,11 +179,10 @@ function addTranslatedTrack(renderer, code, sound, spoken) {
   if (!baseUrl) return;
 
   const label = `${nativeName(code)} (auto-translated)`;
-  // A clean track rather than a copy of the source: copying would drag along
-  // wrong fields (rtl from an Arabic source, kind: 'asr'). A distinct vssId and
-  // languageCode keep the menu from folding it into the source as a duplicate.
-  // The id is the one YouTube's statistics give a translation, and says what
-  // it is made from (translatedFrom).
+  // A new track, not a copy of the source, whose other fields would be wrong
+  // here (rtl, kind: 'asr'). Its own vssId and languageCode keep the menu from
+  // folding it into the source. The id is the one YouTube's statistics give a
+  // translation, and says what it is made from (translatedFrom).
   const newIndex = tracks.push({
     baseUrl,
     name: makeName(source.name, label),
@@ -233,10 +217,9 @@ function patchRenderer(renderer, code, sound, spoken) {
 }
 
 /**
- * The track to turn on for `code`: a human-made one first, then YouTube's
- * own speech recognition in that language. The injected auto-translated
- * track is a plain (non-ASR) track in that language, so it is found here too;
- * it only exists when the video had no track in the language to begin with.
+ * The track to turn on for `code`: a human-made one first, then YouTube's own
+ * speech recognition in that language. The translated track added above is
+ * found here too.
  */
 export function pickTrack(list, code) {
   if (!Array.isArray(list)) return null;
@@ -250,10 +233,10 @@ export function pickTrack(list, code) {
 }
 
 /**
- * The sound the video starts with, from its /player response: the captions'
- * entry of the default audio track; with Prefer Original Audio over Dubbed of
- * the track its format filter keeps (holder: the response the renderer is in),
- * its id alone when the captions do not list it. {} when nothing is said.
+ * The sound the video starts with: the captions' entry of the default audio
+ * track; with Prefer Original Audio over Dubbed, of the original one in
+ * `holder` (the response the renderer is in), or its id alone when the captions
+ * do not list it. {} when nothing is said.
  */
 function startSound(renderer, holder) {
   const sounds = Array.isArray(renderer.audioTracks) ? renderer.audioTracks : [];
@@ -265,19 +248,17 @@ function startSound(renderer, holder) {
 }
 
 /**
- * The language the video starts speaking (at: startSound's): its sound's id says
- * it ("en-US.4" the original, "de.3" a dub, on a webOS 26 TV, 2026-12-12); else
- * YouTube's speech recognition track, made from the only sound there is. Null
- * when neither says.
+ * The language the video starts speaking (`at`: from startSound). Its sound's id
+ * says it ("en-US.4" the original, "de.3" a dub), else YouTube's speech
+ * recognition track, when there is only one sound. Null when neither says.
  */
 function spokenLanguage(renderer, holder, at) {
   const id = typeof at.audioTrackId === 'string' ? at.audioTrackId : '';
   const tracks = renderer.audioTracks;
   const dot = id.lastIndexOf('.');
   if (dot > 0) return id.slice(0, dot);
-  // The speech recognition track names the language of the only sound; with
-  // several sounds (in the captions or the formats) and no ids it may be
-  // another one's, so nothing is guessed.
+  // With several sounds (in the captions or the formats) and no ids, the speech
+  // recognition track may be another one's, so nothing is guessed.
   if (Array.isArray(tracks) && tracks.length > 1) return null;
   const formats = holder && holder.streamingData && holder.streamingData.adaptiveFormats;
   if (Array.isArray(formats)) {
@@ -297,14 +278,14 @@ function spokenLanguage(renderer, holder, at) {
   return null;
 }
 
-// The response's view of the target track, per video, for a player whose
-// captions API answers with no tracklist (see autoEnableCaptions below), and
-// whether the video speaks the target language (No Subtitles in That Language).
+// What each video's response said: its track in the target language, for a
+// player whose captions API lists none (autoEnableCaptions), and the language
+// it speaks (No Subtitles in That Language).
 const RESPONSE_TRACKS_MAX = 20;
 const responseTracks = [];
 
-// spoken: the language the video speaks (spokenLanguage), or null, kept apart
-// from the switch and the target: either may change before the start.
+// spoken: the language the video speaks, or null. It is compared with the
+// target only at the start (isSpokenTarget), as that may change until then.
 function rememberResponseTrack(videoId, track, spoken) {
   if (typeof videoId !== 'string' || !videoId) return;
   for (let i = 0; i < responseTracks.length; i++) {
@@ -324,18 +305,19 @@ function responseTrack(videoId) {
   return null;
 }
 
-// The vss id of the track this video's translation is made from, while YouTube
-// refuses translations: the one to start with. Null with a track of its own in
-// the language, which nobody refuses: the player's, as the language may have
-// changed since the response was read.
+// The vss id of the track to start with while YouTube refuses translations: the
+// one this video's translation is made from. Null when the player lists a track
+// of the video's own in the language (which may have changed since the
+// response), as that is never refused.
 function originalToStart(player, videoId, code) {
   if (!translationsRefused()) return null;
   const own = pickTrack(captionsOption(player, 'tracklist'), code);
   return own && !translatedFrom(own) ? null : translatedFrom(responseTrack(videoId));
 }
 
-// Asked again at the start, with the switch and the target as they are then: a
-// video opened again (whose response YouTube reuses, not parsed again) follows.
+// Whether the video speaks the target language, with No Subtitles in That
+// Language on. Asked at each start: YouTube reuses the response of a video
+// opened again.
 function isSpokenTarget(videoId) {
   const code = currentTarget();
   if (!code || !configRead('noSubtitlesSpokenLanguage')) return false;
@@ -383,18 +365,16 @@ function isOpenedVideo(videoId) {
   return isWatchAddress(location.hash) && (videoIdOf(location.hash) || videoId) === videoId;
 }
 
-// The player's own memory of subtitles being on. Without it, it leaves even a
-// default track off as the video loads, and only the app's decision a second
-// later turns it on. It sets this itself once any track is on.
+// The player's own memory of subtitles being on, which it sets once any track
+// is on. Without it even a default track stays off until YouTube's app decides
+// a second later.
 const CAPTIONS_REMEMBERED_KEY = 'yt-html5-player-modules::subtitlesModuleData::module-enabled';
 
 /**
- * Translated. For the opened video, the target track becomes the default,
- * turned on from the start: the player puts it on as the video loads and the
- * app's own start-up decision a second later keeps it, so the subtitles are
- * there from the first line and never go off and on. Any other response, or
- * none in the language: YouTube's own default goes and subtitles start off
- * (the attempt below then turns on the target, if there is one).
+ * Subtitles When a Video Starts: Translated. The opened video's target track
+ * becomes its default, on from the start, so the subtitles are there from the
+ * first line. With no target, YouTube's own default goes and subtitles start
+ * off (autoEnableCaptions then turns on a track in the language, if any).
  */
 function startWith(renderer, target) {
   const index = target && Array.isArray(renderer.captionTracks) ? renderer.captionTracks.indexOf(target) : -1;
@@ -421,13 +401,12 @@ export function currentTarget() {
   return code && code !== 'off' && subtitleTranslateLanguages[code] ? code : null;
 }
 
-// Installed once and gated internally, like force-codec.js: unwinding a
-// JSON.parse wrapper after other modules have stacked theirs would drop them.
+// Installed once and gated inside, like force-codec.js: taking a JSON.parse
+// wrapper off would drop the ones other modules put over it.
 const origParse = JSON.parse;
 JSON.parse = function (text, reviver) {
   const out = origParse.call(this, text, reviver);
-  // A /player response is tens of kilobytes; the small blobs YouTube parses
-  // constantly never get past the first check.
+  // A /player response is long; YouTube parses small texts all the time.
   if (typeof text !== 'string' || text.length < 1000 || !out || typeof out !== 'object') return out;
   if (!out.captions && !(out.playerResponse && out.playerResponse.captions)) return out;
   try {
@@ -440,46 +419,35 @@ JSON.parse = function (text, reviver) {
 };
 
 /**
- * Subtitles When a Video Starts: Translated.
+ * Subtitles When a Video Starts: Translated. As a video starts, turns subtitles
+ * on in the chosen language through the player's own API: the video's own
+ * track, or else the translated one added above.
  *
- * When a video starts playing, captions are switched to the chosen language
- * through the player's own API: a native track in that language if the video
- * has one, otherwise the auto-translated track added above. Restraint is the
- * point, both for the viewer and for YouTube's timedtext endpoint (every track
- * switch is a request, and a burst earns HTTP 429):
- *
- *   - one attempt per viewing of a video (until another video plays or it is
- *     unloaded), plus at most one re-apply when the player resets
- *     the track on its own within a few seconds (it does that while the
- *     captions module settles);
- *   - any key the viewer presses ends it for that video, so captions turned
- *     off (or another language picked) by hand stay that way;
- *   - no player API, no tracklist in the language: nothing happens.
+ * Every track switch is a request, and YouTube answers a burst of them with
+ * HTTP 429. So there is one attempt per viewing of a video (until another one
+ * plays or it is unloaded), and one more when the player drops the track within
+ * a few seconds. Any key the viewer presses ends it, so their choice stays.
  */
 const STATE_PLAYING = 1;
 const TRACKLIST_POLL_MS = 300;
 const TRACKLIST_TRIES = 10; // ~3 s for the captions module to list its tracks
 const REAPPLY_WINDOW_MS = 5000;
 const REAPPLY_POLL_MS = 500;
-// The TV app sets its own start-up subtitles 1 s after the player reports
-// onPlaybackStartExternal (off, unless YouTube wants them on). Turned on
-// before that, the subtitles showed for a second, went off and came back with
-// the re-apply: so the attempt waits for that decision, or, when the event
-// never comes, for a while after PLAYING.
+// YouTube's app sets its own start-up subtitles a second after the player's
+// onPlaybackStartExternal, and would turn off a track put on before that. So
+// the attempt waits for that, or, without the event, for a while after PLAYING.
 const APP_DECISION_MS = 1150;
 const NO_START_EVENT_MS = 2500;
 
-// The video this viewing's one attempt was made for. Kept for the viewing
-// only: remembered for the whole session, a video watched again later got no
-// subtitles (YouTube's own are dropped with Translated and a language).
+// The video this viewing's one attempt was made for. Kept for the viewing only
+// (newViewing), so a video watched again gets its subtitles too.
 let attemptedVideoId = null;
 let lastUserKeyAt = 0;
 let autoTimer = null;
 let startTimer = null;
 let startSince = 0;
 let startVideoId = null;
-// The last onPlaybackStartExternal: when, and for which video. Another
-// video's PLAYING does not count from it.
+// The last onPlaybackStartExternal: when, and for which video.
 let externalStart = { at: 0, videoId: null };
 // Off: the video the app's start-up decision was checked for.
 let offVideoId = null;
@@ -502,10 +470,9 @@ function cancelStart() {
 }
 
 /**
- * Runs the start-up handling after `delay`. A key pressed since the first call
- * for this video still ends it; one for the video before (Next) does not.
- * Dropped once the player shows another video: that one (still loading after
- * Next) gets its own start-up handling, which this one must not use up.
+ * Runs the start-up handling after `delay`, unless the player shows another
+ * video by then, which gets its own. A key pressed since the first call for
+ * this video still ends it.
  */
 function scheduleAutoEnable(delay) {
   const player = captionsPlayer();
@@ -522,9 +489,9 @@ function scheduleAutoEnable(delay) {
 }
 
 /**
- * Off, after the app's start-up decision: it turns subtitles on when YouTube
- * wants them, or when they were turned on earlier in the session. Kept off for
- * a few seconds (the app may wait for the tracklist), unless a key is pressed.
+ * Off: YouTube's app can still turn subtitles on after a start (when YouTube
+ * wants them, or they were on earlier in the session), so they are kept off for
+ * a few seconds, unless a key is pressed.
  */
 function enforceOff(since) {
   if (isShortsPage() || !isWatchPage()) return;
@@ -544,11 +511,9 @@ function enforceOff(since) {
   check();
 }
 
-// YouTube's own track, put on when the player remembers subtitles being on,
-// showed until the app's decision (or ours): with Off, or Translated and a
-// language, it goes at once. One already in the language too: the app turns
-// it off a second later and the attempt turns it on again, a blink in the
-// middle of the first line. Once per video, so one picked by hand stays.
+// YouTube's own track, on when the player remembers subtitles being on: with
+// Off, or Translated and a language, it goes at once, unless it is the one to
+// start with. Once per video, so one picked by hand stays.
 let checkedVideoId = null;
 
 function dropYouTubeTrack(player) {
@@ -574,8 +539,7 @@ function newViewing() {
 
 function onPlaying() {
   const player = captionsPlayer();
-  // Another video playing is a new viewing, also watch to watch (A, B, A),
-  // whatever B's settings skipped: the once-per-viewing markers go.
+  // Another video playing starts a new viewing, also of one seen before.
   const playingId = player ? playerVideoId(player) : null;
   if (playingId && playingId !== viewingVideoId) {
     viewingVideoId = playingId;
@@ -673,9 +637,8 @@ function watchForReset(player, videoId, code, track, appliedAt) {
 }
 
 function autoEnableCaptions(since) {
-  // The watch page only: the player also reports the tile previews that play
-  // in it on Home, and a preview counted as the video's one attempt, so the
-  // video then opened got no subtitles.
+  // The watch page only: the tile previews on Home play in the same player, and
+  // would use up the video's one attempt.
   if (configRead('subtitlesAtStart') !== 'translated' || isShortsPage() || !isWatchPage()) return;
   const code = currentTarget();
   if (!code) return;
@@ -683,14 +646,12 @@ function autoEnableCaptions(since) {
   if (!player) return;
   const videoId = playerVideoId(player);
   if (!videoId || videoId === attemptedVideoId) return;
-  // In that language: kept off, as with Off, also when YouTube turns a
-  // remembered track on after its start-up decision.
+  // The video speaks that language: kept off, as with Off.
   if (isSpokenTarget(videoId)) { enforceOff(since); return; }
 
   attemptedVideoId = videoId;
   cancelAutoEnable();
-  // Already on (the default given in the response): the module is not loaded
-  // again, which could drop the line on screen.
+  // Already on: loading the module again could drop the line on screen.
   if (isStartTrack(player, captionsOption(player, 'track'), videoId, code)) {
     if (originalToStart(player, videoId, code)) sayRefused(videoId, true);
     return;
@@ -731,12 +692,10 @@ function autoEnableCaptions(since) {
 }
 
 /**
- * While YouTube refuses translations: puts the track one is made from on in its
- * place, and says whether it did.
- *
- * YouTube's app puts the player's default track on once more a second after the
- * start, so the original becomes that too: the player has the refused one on
- * its object of the sound, under a name that changes with its versions.
+ * While YouTube refuses translations: puts the track `translation` is made from
+ * on in its place, and says whether it did. YouTube's app puts the sound's
+ * default track on once more a second after the start, so the original becomes
+ * that too, under whatever name the player's version has for it.
  */
 function showOriginal(player, translation) {
   const original = originalInstead(player, translation);
@@ -758,9 +717,8 @@ let saidThisHour = false;
 
 /**
  * Tells of the refusal once a video, and once in the hour; after that only for a
- * translation `picked` by hand. The hour can begin where nothing is said, in a
- * preview (it too asks for the track last picked in YouTube's menu) or with the
- * search open over the video: the next video to start with the original tells it.
+ * translation `picked` by hand. In a preview, or with the search open over the
+ * video, nothing is said: the next video to start with the original tells it.
  */
 function sayRefused(videoId, shown, picked) {
   if (!openVideoId() || videoId === refusalSaidFor || (saidThisHour && !picked)) return;
@@ -770,9 +728,8 @@ function sayRefused(videoId, shown, picked) {
 }
 
 /**
- * YouTube refused a translation (subtitle-refused.js). If it is the track that
- * is on, the one it is made from goes on instead; another one picked since,
- * subtitles turned off or another video stay.
+ * YouTube refused a translation (subtitle-refused.js). If it is still the track
+ * that is on, the one it is made from goes on instead.
  */
 function onTranslationRefused({ videoId, code, askedAt, again }) {
   if (!again) saidThisHour = false;

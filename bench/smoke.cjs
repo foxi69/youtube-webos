@@ -1,14 +1,11 @@
 /**
- * Load the built userScript.js in a jsdom page that has been downgraded to a
- * Chrome 38 feature set, with a fake YouTube-TV DOM, and report:
- *   - any exception thrown during evaluation
- *   - whether the app's expected side effects are present
+ * Loads the built userScript.js in a jsdom page with a fake YouTube TV DOM, and
+ * checks that nothing is thrown and that what the app should leave in the page
+ * is there.
  *
  *   node bench/smoke.cjs <bundle> [legacy|modern]
  *
- * `modern`: the bundle, in a Chrome 87 environment with a webOS 23
- * user agent. The page comes from the harness; the checks are listed and
- * printed here ("PASS  name", "N/N checks passed"), as they always were.
+ * `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
  */
 const { flavorFromArgs, bootPage, failingXHR, readBundle } = require('./harness.cjs');
 
@@ -29,15 +26,13 @@ const HTML = `<!doctype html><html><head><title>YouTube</title></head>
 </body></html>`;
 
 // Minimal webOS/YT host surface the script pokes at: launchParams, a small
-// webOS object and requests that fail at once. The legacy page stays without
-// Element#remove, as before this test moved to the harness.
+// webOS object and requests that fail at once.
 const page = bootPage({
   html: HTML,
   webOS: true,
   xhr: failingXHR(),
   errorStacks: true,
   setup(win) { win.__foxtended_debug__ = false; },
-  restoreRemove: false,
   catchThrow: true,
   evaluate: false
 });
@@ -55,11 +50,13 @@ const done = () => {
   // and fails the app on webOS 3.
   push('no property named class', !/[{,]class:/.test(readBundle()));
   // Without the parentheses V8 reads the whole bundle once more before it runs
-  // (webpack.config.js). The coverage build starts with a comment and is not minified.
+  // (webpack.config.js). The app's own function is the one with "use strict"; a
+  // CommonJS module in the bundle puts another around it. The coverage build
+  // starts with a comment and is not minified.
   const bundle = readBundle();
   if (bundle[0] !== '/') {
-    push('both wrapper functions stand in parentheses',
-      bundle.startsWith('(function(') && bundle.includes(',(function(){"use strict"'), bundle.slice(0, 40));
+    push('the functions around the app stand in parentheses',
+      bundle.startsWith('(function(') && bundle.includes('(function(){"use strict"'), bundle.slice(0, 40));
   }
   push('JSON.parse was hooked', win.JSON.parse.toString().indexOf('native code') === -1);
   push('JSON.stringify was hooked', win.JSON.stringify.toString().indexOf('native code') === -1);
@@ -75,7 +72,7 @@ const done = () => {
   'style tags holding bundle CSS: ' + bundleSheets.length);
   push('Element#matches polyfilled', typeof win.Element.prototype.matches === 'function');
   push('Node#isConnected polyfilled', 'isConnected' in win.Node.prototype);
-  // The panel navigates by itself since 0.8.6; the polyfill is no longer shipped.
+  // The panel navigates by itself, with no polyfill.
   push('no spatial-navigation polyfill shipped', !win.__spatialNavigation__);
 
   // Exercise the hooked JSON.parse with a realistic YouTube payload.

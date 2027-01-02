@@ -1,9 +1,8 @@
 /**
- * Show Video Quality, Under Title and Both (quality-tag.js): a stylesheet
- * rule puts the quality the video plays in after the metadata line under the
- * title, follows the picture when the stream switches quality, and is
- * cleared off the watch page and on Off and At Start. The stored setting is
- * Show Video Quality on Under Title.
+ * Show Video Quality, Under Title and Both (quality-tag.js): a stylesheet rule
+ * puts the quality the video plays in after the metadata line under the title.
+ * It follows the picture when the stream switches quality, and is cleared off
+ * the watch page and on Off and At Start.
  *
  * Usage: node bench/quality-tag-test.cjs <bundle> [legacy|modern]
  */
@@ -11,14 +10,11 @@ const { createReporter, bootPage, wait, setting } = require('./harness.cjs');
 
 const { t, run } = createReporter();
 
-// The bundle on the watch page, of the build the command line names (the
-// modern one in a Chrome 87 environment with a webOS 23 user agent, the
-// legacy one in a Chrome 38 one). Page script errors go to `errors`.
+// The bundle on the watch page; page script errors go to `errors`.
 const { win, doc, errors } = bootPage({
   bodyClass: 'WEB_PAGE_TYPE_WATCH',
   inner: '<video></video>',
   consoleErrors: false,
-  restoreRemove: false,
   raf: 'timer',
   config: {
     enableAdBlock: false, enableLegacyEmojiFix: false, enableSponsorBlock: false,

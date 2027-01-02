@@ -22,7 +22,6 @@ function boot(cfg, opts = {}) {
       enableReturnYouTubeDislike: false, thumbnailQuality: 'off', enableAutoLogin: false
     }, cfg),
     consoleErrors: false,
-    restoreRemove: false,
     setup: (w) => {
       NS = w.JSON.stringify;
       if (opts.mse) w.MediaSource = { isTypeSupported: opts.mse };
@@ -98,9 +97,9 @@ run(async () => {
     t('an unknown limit (up360) caps nothing', itags(boot({ forceQuality: 'up360' }).parse(formats360())) === '398,397,396,251');
     t('...a listed one (up480) does', itags(boot({ forceQuality: 'up480' }).parse(formats360())) === '397,396,251');
     t('...and Max caps nothing either', itags(boot({ forceQuality: 'max' }).parse(formats360())) === '398,397,396,251');
-    // Both on, the limit wins: the only 720p is upscaled, beside a native
-    // 1440p. It stays and the 1440p goes, or the video would play above the
-    // limit. With nothing under the limit at all, the upscaled one still goes.
+    // Both on, the limit wins: the only 720p is upscaled and stays, the native
+    // 1440p goes. With nothing under the limit at all, the upscaled one still
+    // goes.
     const onlyUpscaledFits = boot({ forceQuality: 'up720', removeUpscaledFormats: true }).parse(player([video(400, 2560, 1440), video(398, 1280, 720, SR), audio]));
     t('up to 720p and upscaled: the upscaled 720p stays, the 1440p goes', itags(onlyUpscaledFits) === '398,251', itags(onlyUpscaledFits));
     const noneFits = boot({ forceQuality: 'up480', removeUpscaledFormats: true })
@@ -154,9 +153,8 @@ run(async () => {
     const throws = boot({ forceQuality: 'up720', removeUpscaledFormats: false }, { mse: () => { throw new Error('probe'); } })
       .parse(player([av1(398, 1280, 720), avc(137, 1920, 1080), audio]));
     t('playable: a probe that throws counts as no: the formats stay', itags(throws) === '398,137,251', itags(throws));
-    // The probe throws for AV1 only, and an AVC 720p is there to play: handled
-    // as a no, the cap still applies (1080p goes); an exception that escaped
-    // would leave the whole response as it came (1080p stays).
+    // The probe throws for AV1 only, and an AVC 720p is there to play: the
+    // throw counts as a no, and the cap still applies (1080p goes).
     const avcOnly = (type) => { if (String(type).indexOf('av01') !== -1) throw new Error('probe'); return true; };
     const contained = boot({ forceQuality: 'up720', removeUpscaledFormats: false }, { mse: avcOnly })
       .parse(player([av1(398, 1280, 720), avc(136, 1280, 720), avc(137, 1920, 1080), audio]));
@@ -195,9 +193,7 @@ run(async () => {
 
   // ---- Up to as the only filter on ----
   {
-    // Every other filter of player responses off: Ad Blocking (and the
-    // filters under it), the upscaled formats, end cards, thumbnails, nag
-    // screens, captions at start, original audio, the long-press menu, DeArrow.
+    // Every other filter of player responses off.
     const alone = {
       enableAdBlock: false, removeUpscaledFormats: false, hideEndcards: false, thumbnailQuality: 'off',
       enableAutoLogin: false, subtitlesAtStart: 'youtube', forceOriginalAudio: false,

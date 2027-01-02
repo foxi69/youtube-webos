@@ -24,8 +24,7 @@ function boot(cfg, opts) {
   opts = opts || {};
   let win;
   let NS;
-  // opts.fakeClock: the page's Date.now and setTimeout on a clock the test
-  // moves (clock.advance), so a timing case depends on no scheduler.
+  // opts.fakeClock: Date.now and setTimeout run on a clock the test advances.
   let clock = null;
   const fakeClock = () => {
     let now = 1e12;
@@ -82,13 +81,11 @@ function boot(cfg, opts) {
     }
   };
   const release = (id) => { const respond = heldAnswers[id]; delete heldAnswers[id]; if (respond) respond(); };
-  // The page of the run the command line names, its XMLHttpRequest the one
-  // above.
+  // The page the command line names, with the XMLHttpRequest above.
   bootPage({
     url: 'https://www.youtube.com/tv#/',
     inner: '<div id="root"></div>',
     consoleErrors: false,
-    restoreRemove: false,
     xhr: false,
     config: Object.assign({
       enableAdBlock: true, enableTrackingBlock: false, removeGlobalShorts: false,
@@ -431,8 +428,8 @@ function resultItems(win, out, surface) {
     h.close();
   }
 
-  // A video known as AI has its badge at every start without a request, and is
-  // asked about again a week after its answer: a label can be taken away.
+  // A video known as AI has its badge at the start without a request, and is
+  // asked about again after a week: a label can be taken away.
   {
     const h = boot({ aiVideos: 'mark' }, {
       aiStore: [entry(id(33), 22), entry(id(34), 30), entry(id(35), 24), entry(id(36), 22)].join(),
@@ -480,9 +477,8 @@ function resultItems(win, out, surface) {
     }
     return true;
   };
-  // A page booted with fakeClock: its clock moved `ms` in five steps, with
-  // the promise jobs and observers between them run, so what a step starts
-  // (a sweep, a lookup) has happened before the next step.
+  // Moves a fakeClock page's clock on by `ms` in five steps, with the promise
+  // jobs and observers run between them.
   const settleClock = async (h, ms) => {
     for (let i = 0; i < 5; i++) {
       await new Promise((r) => setImmediate(r));
@@ -491,8 +487,7 @@ function resultItems(win, out, surface) {
     await new Promise((r) => setImmediate(r));
   };
 
-  // "No AI label" is remembered for a week, so the same videos are not asked
-  // about again at every start of the app.
+  // "No AI label" is remembered for a week: no new question at every start.
   {
     const h = boot({ aiVideos: 'mark' }, { answers: { [id(20)]: 'plain', [id(21)]: 'ai' } });
     h.card(id(20));
@@ -542,12 +537,9 @@ function resultItems(win, out, surface) {
     h.close();
   }
 
-  // A second arrow key within the pause starts it again for the lookups
-  // already queued: the first key's timer must not let them go 350 ms after
-  // the first key.
+  // A second arrow key within the pause starts it again for the queued lookups.
   {
-    // On the page's own clock, moved by the test: no scheduler delay can
-    // make it pass or fail.
+    // On the page's own clock: the machine's delays do not count.
     const h = boot({ aiVideos: 'mark' }, { held: [id(45), id(46)], fakeClock: true });
     const settle = (ms) => settleClock(h, ms);
     for (let n = 45; n < 49; n++) h.card(id(n));
@@ -572,11 +564,9 @@ function resultItems(win, out, surface) {
     h.close();
   }
 
-  // Lookups already queued wait for the remote too: two run at a time, and
-  // the third and fourth do not start while the arrows move.
+  // Queued lookups wait while the arrows move; the two running go on.
   {
-    // The first two answer only when let go, so the other two cannot start
-    // before the key; on the page's own clock, moved by the test.
+    // The first two are held, so the other two cannot start before the key.
     const h = boot({ aiVideos: 'mark' }, { held: [id(50), id(51)], fakeClock: true });
     for (let n = 50; n < 54; n++) h.card(id(n));
     // The sweep has queued all four, two are running.

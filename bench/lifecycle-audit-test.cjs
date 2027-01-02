@@ -13,8 +13,8 @@ const transpile = (file) => ts.transpileModule(fs.readFileSync(path.join(__dirna
 }).outputText;
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-// A promise that never settles leaves no real timer behind, so Node would exit
-// with status 0 before the checks after it ran: that is a failure too.
+// A promise that never settles would end node with status 0, the checks after
+// it not run: that is a failure too.
 let finished = false;
 process.on('exit', () => {
   if (!finished) {
@@ -157,7 +157,7 @@ run(async () => {
     env.ctx = ctx;
     env.Registry = ctx.exports.ResolveCommandRegistry;
     // Moves the clock to `to`, running each timer due by then at its own time,
-    // in order (one set by a timer runs too, when due by `to`).
+    // also one that a timer has set.
     env.advance = (to) => {
       for (; ;) {
         let id = null, at = Infinity;
@@ -189,8 +189,7 @@ run(async () => {
       const settled = Promise.allSettled(pending);
       let done = 0;
       pending.forEach((p) => { p.then(() => { done++; }, () => { done++; }); });
-      // Every poll due before the deadline runs, at its own time: still
-      // looking, every caller waiting.
+      // The polls before the deadline run: still looking, every caller waiting.
       const before = env.next;
       env.advance(29900);
       await flush(); await flush();
@@ -212,8 +211,7 @@ run(async () => {
       await Registry.getInstance() === ready[0] && env.timers.size === 0);
   }
   {
-    // A scan that throws (a YouTube getter) ends the lookup instead of
-    // leaving its callers waiting for good.
+    // A scan that throws (a YouTube getter) ends the lookup for its callers.
     const env = resolver();
     const waiting = env.Registry.getInstance();
     let throwing = true;
@@ -243,8 +241,7 @@ run(async () => {
     t('resolver: a candidate that throws is passed over for the one after it', found.dispatchCommand({ test: 'next' }) === 'next');
   }
   {
-    // A getter that throws a falsy value still fails the scan (no resolver):
-    // the callers are told at once, not after the deadline.
+    // A getter that throws a falsy value fails the scan at once all the same.
     const env = resolver();
     const waiting = env.Registry.getInstance();
     env.ctx.window._yttv = { get First() { throw false; }, get Second() { throw new Error('second'); } };
@@ -257,8 +254,7 @@ run(async () => {
       outcome === 'rejected: false' && env.timers.size === 0, outcome);
   }
   {
-    // Hooks set while the startup lookup runs out hold once a later lookup
-    // finds the resolver.
+    // Hooks set during a lookup that runs out hold once a later one succeeds.
     const env = resolver();
     const setting = env.Registry.setHooks({ hooked: () => 'from the hook' }).then(() => 'resolved', () => 'rejected');
     env.now = 31000;
@@ -301,8 +297,7 @@ run(async () => {
       threw === 'resolver failed' && ran.join() === 'part one,boom', `${threw} ${ran.join()}`);
   }
   {
-    // A caller that joined a lookup started long before it gets a fresh one
-    // when that lookup runs out; the caller that started it does not.
+    // A lookup runs out: its starter is told, a late joiner gets a fresh one.
     const env = resolver();
     const first = env.Registry.getInstance().then(() => 'resolved', () => 'rejected');
     env.now = 1000;
@@ -360,7 +355,7 @@ run(async () => {
     t('...and works', (await finding).dispatchCommand({ test: 'soon' }) === 'soon' && env.timers.size === 0);
   }
   {
-    // What the looks in between cost. YouTube has 1,855 names there: on a slow TV not to be gone through 20 times a second.
+    // What the looks in between cost: YouTube has over 1,000 names there, too many to read 20 times a second.
     const env = resolver();
     env.Registry.getInstance();
     env.advance(2100);
@@ -445,9 +440,8 @@ run(async () => {
   }
 
   {
-    // The queue's command waits for the resolver while the viewer starts
-    // another video: that video is not replaced, the queued one plays at the
-    // next end.
+    // The viewer starts another video while the queue's command waits for the
+    // resolver: it is not replaced, and the queued one plays at its end.
     const dispatched = [];
     let release = null;
     const win = new EventTarget();
@@ -516,8 +510,7 @@ run(async () => {
       t('...and the second plays at the end of the first', env.dispatched.join() === 'aaaaaaaaaaa,bbbbbbbbbbb', env.dispatched.join());
     }
     {
-      // One chosen from the list while the first command waits: that one plays,
-      // and the others keep their order.
+      // One chosen from the list while the first command waits plays instead.
       const env = queueEnv();
       for (const id of ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']) env.ctx.addToQueue(id, id);
       env.ctx.playNextInQueue();
@@ -535,8 +528,7 @@ run(async () => {
       t('...and the others play after it, in their order', env.dispatched.join() === 'ccccccccccc,aaaaaaaaaaa,bbbbbbbbbbb', env.dispatched.join());
     }
     {
-      // An earlier attempt for the same video fails after a newer one started
-      // (put back by a video the viewer chose, then that one's end).
+      // An older attempt for the same video fails after a newer one started.
       const env = queueEnv();
       env.ctx.addToQueue('aaaaaaaaaaa', 'A');
       env.state(1, 'current0001');
@@ -569,8 +561,7 @@ run(async () => {
       t('...and the queued video plays at its end', env.dispatched.join() === 'aaaaaaaaaaa', env.dispatched.join());
     }
     {
-      // Another video chosen during the lookup and still loading when the
-      // resolver is found: it has not reported PLAYING, the address names it.
+      // Another video chosen meanwhile, loading: only the address names it.
       const env = queueEnv();
       env.ctx.addToQueue('aaaaaaaaaaa', 'A');
       env.state(1, 'current0001');
@@ -607,8 +598,8 @@ run(async () => {
       t('...and plays', env.dispatched.join() === 'aaaaaaaaaaa', env.dispatched.join());
     }
     {
-      // Home between the two videos (YouTube steps back after an end): no
-      // video chosen, the late command goes.
+      // Home between the two videos (YouTube steps back after an end): no other
+      // video was chosen, so the queued one plays.
       const env = queueEnv();
       env.ctx.addToQueue('aaaaaaaaaaa', 'A');
       env.state(1, 'current0001');
@@ -619,8 +610,7 @@ run(async () => {
       t('queue: off the watch page when the resolver is found, the queued video plays', env.dispatched.join() === 'aaaaaaaaaaa', env.dispatched.join());
     }
     {
-      // Queue Next pressed while the current video plays: during the lookup it
-      // reports PLAYING again (after buffering), with its id and with none.
+      // Queue Next: the current video reports PLAYING again during the lookup.
       const env = queueEnv();
       env.ctx.addToQueue('aaaaaaaaaaa', 'A');
       env.state(1, 'current0001');
@@ -650,11 +640,9 @@ run(async () => {
         env.dispatched.length === 0 && env.lookups.length === 1, `${env.dispatched.join()} | lookups ${env.lookups.length}`);
     }
     // A refusal of the queued video on its way: A is sent at the current
-    // video's end, then YouTube answers with `status`; the settle timer is the
-    // test's. `before` runs between the send and the answer, `after` before
-    // the timer fires. The clock is the test's: it stands 1 ms short of the
-    // settle time first, then at it. Returns what was told and sent then, and
-    // just before.
+    // video's end, then YouTube answers with `status`. `before` runs between
+    // the two, `after` before the settle timer fires. Returns what was told and
+    // sent at the settle time, and in `early` 1 ms before it.
     const refusal = async (status, { before = () => { }, after = () => { } } = {}) => {
       const env = queueEnv();
       let now = 0;
@@ -734,8 +722,7 @@ run(async () => {
     target.removeEventListener('y', cb, true);
     target.dispatchEvent(new Event('y'));
     t('...which goes with its own removal', both === 1, both);
-    // One listener removes the next during a dispatch: the removed one does
-    // not run, as with a real EventTarget.
+    // A listener removed during the dispatch does not run, as in a browser.
     const ran = [];
     const second = () => { ran.push('second'); };
     target.addEventListener('z', () => { ran.push('first'); target.removeEventListener('z', second); });

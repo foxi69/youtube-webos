@@ -1,25 +1,21 @@
 /**
- * The clock in the corner (src/watch.js): the time or the date and time from
- * the Clock in UI setting, kept to the minute without a keypress, caught up
- * when the TV comes back from the background, OLED-Care's black style, and
- * when it hides over a playing video and shows again (focus, the player's
- * state, Keep the Clock On During Playback). And 12 or 24 hours, for the time
- * a video ends too (src/time-remaining.js).
+ * The clock in the corner (src/watch.js): its text for each Clock in UI
+ * setting, kept to the minute and caught up when the TV comes back from the
+ * background, OLED-Care, and when it hides over a playing video and shows
+ * again. And 12 or 24 hours, for the time a video ends too
+ * (src/time-remaining.js).
  *
  *   node bench/clock-test.cjs <bundle> [legacy|modern]
  *
- * watch-time-test covers the watch time after the clock; nothing ran the
- * date mode, the minute timer, the hiding or the switching off and on.
- * The page's clock is a fake the test sets (real time plus an offset); the
- * text is compared with what Intl gives for that time.
+ * The page's clock is a fake the test sets; the text is compared with what Intl
+ * gives for that time. watch-time-test covers the watch time after the clock.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, wait: sleep, stepTime, until: waitFor, setting } = require('./harness.cjs');
 
 // Not UTC, where a time zone's offset taken the wrong way round shows nothing.
 process.env.TZ = 'Asia/Kolkata';
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const MIN = 60000;
@@ -33,9 +29,9 @@ const DAYDATETIME = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 
 const FULLDAYDATETIME = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric' });
 
 /**
- * Intl.DateTimeFormat as the TVs have it, whatever Node's does. `old` (webOS 3 to 5, Chromium up to 68) does not know hourCycle and has
- * the right hours for hour12. Newer ones (seen in 87 to 120) count 1 to 24, or 0 to 11, for hour12 where the language has it the other
- * way: 24:05 in English, and in Hungarian 0:05 in the afternoon for five past noon. `made`: what each one was made with.
+ * Intl.DateTimeFormat as the TVs have it. `old` (webOS 3 to 5) does not know hourCycle and has the right
+ * hours for hour12. In newer ones hour12 counts 1 to 24, or 0 to 11, where the language has it the other way:
+ * 24:05 in English, 0:05 for five past noon in Hungarian. `made`: what each one was made with.
  */
 function tvFormat(Real, old, made) {
   return function DateTimeFormat(lang, opts) {
@@ -50,16 +46,14 @@ function tvFormat(Real, old, made) {
 }
 
 /** The bundle with the clock settings `cfg`; the page's time starts at `start`. */
-// A time well inside a minute, for the cases that compare the clock's text
-// with the time: with the real time, a minute turning between the drawing
-// and the comparison failed them now and then (seen with the tests running
-// side by side).
+// A time well inside a minute, so that none turns between the drawing of the
+// clock and the comparison of its text with the time.
 const MID = new Date(2026, 2, 7, 15, 0, 10);
 
 function boot(cfg, start, hold = false, staleIntl = false, more = () => { }) {
-  // The page's time stands still at `start` while the bundle loads (and, with
-  // `hold`, until release()), so a slow start (CI, coverage) does not carry it
-  // past the minute the test is about.
+  // The page's time stands still at `start` while the bundle loads (with
+  // `hold`, until release()), so a slow start does not carry it past the
+  // minute.
   const clock = { offset: 0, held: start ? start.getTime() : null };
   let RealDate;
   const pageNow = () => (clock.held !== null ? clock.held : RealDate.now() + clock.offset);
@@ -139,8 +133,7 @@ run(async () => {
     // The page's time runs from 14:05:58.5 only now.
     env.release();
     const before = env.text();
-    // Due 1.5 s after the release; the wide limit only keeps a stalled CI
-    // machine from failing a correct clock, the check itself is unchanged.
+    // Due 1.5 s after the release; the wide limit is for a slow machine.
     t(n('the minute turns over without a key press'), await waitFor(() => env.text() !== before, 15000) &&
       env.text() === TIME.format(env.now()) && /:06/.test(env.text()), JSON.stringify(env.text()));
 
@@ -170,14 +163,14 @@ run(async () => {
     const els = env.doc.querySelectorAll('.webOs-watch').length;
     t(n('...in the same clock'), els === 1, String(els));
 
-    // Day, Date and Time: in English the weekday before the date (discussion #302).
+    // Day, Date and Time: in English the weekday comes before the date.
     const day = env.cycleClock();
     t(n('Day, Date and Time: the weekday, the date and the time, at once'), day === 'Short day, date, time' &&
       env.text() === DAYDATETIME.format(env.now()) && /^Sat, Mar 7/.test(env.text()), JSON.stringify(env.text()));
     t(n('...the setting is stored'), await waitFor(() => env.stored().clockMode === 'daydatetime', 1000));
     t(n('...in the same clock'), env.doc.querySelectorAll('.webOs-watch').length === 1);
-    // Full Day, Date and Time: the weekday written out, for languages whose
-    // short weekday is a single letter (Hungarian "P" for péntek).
+    // Full Day, Date and Time: the weekday written out, for languages that
+    // shorten it to a single letter (Hungarian).
     const fullDay = env.cycleClock();
     t(n('Full Day, Date and Time: the whole weekday, the date and the time, at once'), fullDay === 'Full day, date, time' &&
       env.text() === FULLDAYDATETIME.format(env.now()) && /^Saturday, Mar 7/.test(env.text()), JSON.stringify(env.text()));
@@ -202,10 +195,9 @@ run(async () => {
   }
 
   // ---- A country that has changed its time since the TV's Chromium was made ----
-  // Chromium 38 and 53 (webOS 3-4) format local times by a time zone table of
-  // their own, from 2014 and 2016, while Date asks the TV. Seen in Türkiye,
-  // which has kept its summer time since: an hour behind all winter
-  // (NicholasBly/youtube-webos#241).
+  // webOS 3 and 4 format local times by a time zone table of their own, while Date
+  // asks the TV: in Türkiye, which has kept its summer time since, an hour behind
+  // all winter.
   {
     const env = boot({ clockMode: 'time', timeRemainingMode: 'end' }, MID, false, true);
     await sleep(100);
@@ -288,8 +280,7 @@ run(async () => {
     const env = boot({ clockMode: 'datetime', enableOledCareMode: true }, MID);
     await sleep(100);
     t(n('Date and Time from the start'), env.text() === DATETIME.format(env.now()), env.text());
-    // The clock has no style of its own for it: switching it leaves the
-    // clock and its text as they are.
+    // No style of its own for it: the clock and its text stay as they are.
     const intact = () =>
       env.doc.querySelectorAll('.webOs-watch').length === 1 && env.text() === DATETIME.format(env.now());
     env.toggle('enableOledCareMode');
@@ -403,8 +394,8 @@ run(async () => {
     env.toggle('clockDuringPlayback');
     t(n('switched off: hidden again over the video'), await waitFor(env.hidden, 1000), env.el().style.display);
 
-    // Not in the menus: with a video as before, and gone on the other pages.
-    // What a focus move or a setting still has waiting comes first: after it only the page change is left to act.
+    // Not in the menus: with a video as before, and gone on the other pages. What a focus move or a setting
+    // still has waiting comes first, so only the page change is left to act.
     const page = async (cls) => { await sleep(150); doc.body.className = cls; await sleep(150); };
     overlay.remove();
     control.focus();

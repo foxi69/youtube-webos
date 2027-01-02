@@ -1,9 +1,8 @@
 /**
  * More entries in the menu a long press on a video tile opens: "Add to queue",
  * "Not interested", "Don't recommend channel" and "Block channel". Where YouTube
- * opens its feedback panel instead of a menu, a menu with the usual entries
- * (Play, Watch later, Save to playlist, the panel's own "Go to channel") and
- * these is put in its place.
+ * opens its feedback panel instead, a menu with the usual entries and these
+ * takes its place.
  *
  * From MickLesk's fork, which adapted it from TizenTube
  * (https://github.com/reisxd/TizenTube, mods/features/adblock.js and
@@ -45,9 +44,9 @@ function navigationItem(text, navigationEndpoint) {
 }
 
 /**
- * A service endpoint that runs one of our actions. Menus only take endpoints
- * YouTube knows, so it rides in a playlistEditEndpoint that the hook below
- * takes back out before YouTube sees it.
+ * A service endpoint that runs one of our actions. Menus take only endpoints
+ * YouTube knows, so it is put in a playlistEditEndpoint, and the hook below
+ * takes it out again.
  */
 function actionEndpoint(action, params) {
   return { clickTrackingParams: null, playlistEditEndpoint: { [ACTION_KEY]: { action, params } } };
@@ -252,8 +251,8 @@ export function addFocusedToQueue() {
 }
 
 /**
- * Opens the focused tile's long-press menu, as a held OK would: for remotes
- * that can only send whole key presses (LG's network remote API).
+ * Opens the focused tile's long-press menu, for remotes that can only send
+ * whole key presses (LG's network remote API).
  */
 export function openFocusedLongPressMenu() {
   const card = focusedCard();
@@ -330,8 +329,8 @@ function openChannel(panel) {
   });
 }
 
-// The panel holds the feedback entries in order: "Not interested" first, then
-// "Don't recommend channel". Their tokens are read from it and sent.
+// Sends the feedback token of the panel's entry `index`: 0 is "Not interested",
+// 1 is "Don't recommend channel".
 function sendFeedback(panel, index) {
   return readPanel(panel, (node) => (typeof node.feedbackToken === 'string' ? node.feedbackToken : null)).then((tokens) => {
     const token = tokens[index];
@@ -344,9 +343,8 @@ function sendFeedback(panel, index) {
 }
 
 /**
- * Takes a video's tile off the page, by the tile's contentId and with YouTube's
- * own command for it: the row or grid that holds it moves the focus on, and
- * goes itself with its last tile.
+ * Takes a video's tile off the page (by its contentId) with YouTube's own
+ * command, which moves the focus on and takes a row away with its last tile.
  */
 function takeOut(childId) {
   ResolveCommandRegistry.getInstance()
@@ -408,13 +406,11 @@ function safeRunAction(custom) {
 
 /**
  * The Queue row under the player: a Clear queue tile, then the queued videos,
- * next first, as YouTube's own tiles, each video with a long-press menu of its
- * own (these tiles are added after the menus are extended). Put first in the
- * rows of a watch-next response while the queue has videos (adblock.js). OK on
- * a video plays it now, and it leaves the queue (video-queue.js). From TizenTube.
+ * next first, as YouTube's own tiles. It goes first in the rows of a watch-next
+ * response while the queue has videos (adblock.js). From TizenTube.
  */
-// exceptId: the video the watch page opens (still queued while its response
-// is read, before it plays): not offered again on its own row.
+// exceptId: the video the watch page opens, still queued while its response is
+// read. It is left out.
 export function queueShelf(exceptId) {
   const videos = queuedVideos().filter((video) => video.videoId !== exceptId);
   if (!videos.length) return null;
@@ -451,9 +447,8 @@ export function queueShelf(exceptId) {
   const header = { title: { simpleText: `Queue (${videos.length})` } };
   return {
     shelfRenderer: {
-      // webOS 25's client draws a watch-page row only with its header in
-      // headerRenderer (as YouTube's own rows have it); without it the row is
-      // in the response but never shown. The bare key stays for older clients.
+      // webOS 25's client shows the row only with its header in headerRenderer;
+      // the bare key is for older clients.
       headerRenderer: { shelfHeaderRenderer: header },
       shelfHeaderRenderer: header,
       tvhtml5ShelfRendererType: 'TVHTML5_SHELF_RENDERER_TYPE_GRID',
@@ -470,10 +465,9 @@ ResolveCommandRegistry.setHooks({
     safeRunAction(custom);
     return true;
   },
-  // Newer clients (webOS 25) wrap a menu entry's endpoint, after a
-  // CLOSE_POPUP signal, in a commandExecutorCommand, and run its commands
-  // without coming back through the hook above: YouTube then gets our
-  // endpoint and shows "Something went wrong".
+  // Newer clients (webOS 25) wrap a menu entry's endpoint in a
+  // commandExecutorCommand, whose commands do not come back through the hook
+  // above: ours are run here.
   commandExecutorCommand: (resolveCommand, payload, extra) => {
     const commands = payload.commandExecutorCommand?.commands;
     if (!Array.isArray(commands)) return resolveCommand(payload, extra);

@@ -1,23 +1,19 @@
 /**
- * The shortcut actions, end to end in the bundle: a key press of the remote
- * (a number or a colour key bound to an action) and what the action does on
- * the page. Until this test most of handleShortcutAction's switch never ran:
- * comments, description, Save, subtitles, Jump to Live, the sleep timer,
- * audio-only, Refresh Page, the two SponsorBlock actions, the OLED blackout's
- * keep-alive and its switching off, and the scope rules (a player action on
- * the home screen, a held key, a key typed into a text box).
+ * The shortcut actions in the bundle: a key press of the remote (a number or a
+ * colour key bound to an action), what the action does on the page, and where
+ * it does nothing (a player action on the home screen, a held key, a key typed
+ * into a text box).
  *
  *   node bench/shortcut-actions-test.cjs <bundle> [legacy|modern]
  *
- * The player's buttons are stand-ins with the shape the TV app gives them
- * (a ytlr-button-renderer whose __instance carries its data); a click on one
+ * The player's buttons are stand-ins with the TV app's shape (a
+ * ytlr-button-renderer whose __instance carries its data), and a click on one
  * is counted. The sleep timer's and the keep-alive's long timers are held by
  * the test and run when it says.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, setting, trustedKey, wait, stepTime, until } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -97,8 +93,7 @@ async function boot(cfg = {}, opts = {}) {
     pause: { configurable: true, value: () => { vs.paused = true; vs.pauses++; } }
   });
 
-  // The keys the bundle sends itself (Back to close a panel, Up to keep the TV awake).
-  // sentAt: when each was sent (Date.now()).
+  // The keys the bundle sends itself, and when each was sent (Date.now()).
   const sent = [];
   const sentAt = [];
   win.document.addEventListener('keydown', (e) => { if (e.__foxtendedSynthetic) { sent.push(e.keyCode); sentAt.push(Date.now()); } });
@@ -109,13 +104,11 @@ async function boot(cfg = {}, opts = {}) {
 
   const container = () => win.document.querySelector('.foxtended-notification-container');
   const toasts = () => (container() || {}).textContent || '';
-  // Messages still on screen are reused for the same text: start each press
-  // with none, so the text after it is what that press showed.
+  // Each press starts with no message on screen: the text after it is its own.
   const clearToasts = () => { const c = container(); if (c) while (c.firstChild) c.removeChild(c.firstChild); };
-  // One press of a remote key: a trusted keydown and keyup on what has the
-  // focus. Returns whether the keydown was taken (preventDefault). Then waits
-  // past the shortcut's debounce, so the next press of the same key counts.
-  // `only`: 'keydown' or 'keyup' for half a press (a key held down).
+  // One press of a remote key on what has the focus, then a wait past the
+  // shortcut's debounce. Returns whether the keydown was taken
+  // (preventDefault). `only`: 'keydown' or 'keyup' for half a press.
   const press = async (keyCode, init = {}, only = null) => {
     clearToasts();
     const target = win.document.activeElement || win.document.body;
@@ -154,8 +147,8 @@ async function boot(cfg = {}, opts = {}) {
   return { win, doc: win.document, errors, warnings, clearToasts, video, vs, long, sent, sentAt, backs, toasts, press, clicks, playerButton, byHtml };
 }
 
-// Holds the page's timeouts of exactly `ms` (the one under test), so the test
-// decides when they run: `count()` of those waiting, `run()` runs them.
+// Holds the page's timeouts of exactly `ms`, so the test decides when they run:
+// `count()` of those waiting, `run()` runs them.
 function holdTimeouts(env, ms) {
   const held = new Map();
   let next = 5e6;
@@ -214,7 +207,7 @@ run(async () => {
     t(n('comments: no page errors'), env.errors.length === 0, env.errors.join(' | '));
   }
   {
-    // Found by the panel it opens (a button with a new icon, as on webOS 25 in Hungarian).
+    // Found by the panel it opens, as its icon is a new one.
     const env = await boot();
     env.playerButton({ icon: { iconType: 'LIKE' } }, 'like');
     env.playerButton({ command: { changeEngagementPanelVisibilityAction: { targetId: 'comment-item-section' } } }, 'comments');
@@ -249,8 +242,7 @@ run(async () => {
       env.clicks.length === 2, env.toasts());
   }
   {
-    // Live chat on Hidden: the stream's own button for it is not there. The one after Like, where some layouts have the
-    // comments, is Save then.
+    // Live chat on Hidden: its button is gone; after Like, where some layouts have the comments, comes Save.
     const env = await boot({ hideLiveChat: true }, { html: '<ytlr-redux-connect-ytlr-like-button-renderer></ytlr-redux-connect-ytlr-like-button-renderer><ytlr-button-renderer><ytlr-button></ytlr-button></ytlr-button-renderer>' });
     env.byHtml('ytlr-button', 'save');
     const stream = (videoId, page = { conversationBar: { liveChatRenderer: {} } }) => env.win.JSON.parse(JSON.stringify({
@@ -278,7 +270,7 @@ run(async () => {
     t(n('...of the last 50 streams, not of one opened before those'), near === 'Live chat is hidden in the settings' && env.toasts() === '' && env.clicks.join() === 'save,save', `${near} | ${env.toasts()} ${env.clicks.join()}`);
     env.clicks.length = 1;
     stream(VIDEO_ID);
-    // Set back to Shown over the stream: it is still without its chat, but not because of the settings any more.
+    // Set back to Shown over the stream: its chat comes with the next video.
     const hidden = async (on) => {
       setting(env.win, 'hideLiveChat').set(on);
       await wait(600); // the settings do not close in their first half second
@@ -371,8 +363,7 @@ run(async () => {
   }
   {
     const env = await boot({}, { html: '<yt-button-container class="save"><yt-icon class="p9sZp"></yt-icon></yt-button-container>' });
-    // The button itself is pressed, not the icon in it (whose click the TV's
-    // component does not take).
+    // The button is pressed, not its icon, whose click YouTube does not take.
     const button = env.doc.querySelector('yt-button-container.save');
     button.addEventListener('click', (e) => env.clicks.push(e.target === button ? 'save' : 'icon'));
     await env.press(D(K.save));
@@ -440,8 +431,7 @@ run(async () => {
       /Subtitles: OFF/.test(env.toasts()), env.toasts());
   }
   {
-    // The player chooses (toggleSubtitlesOn, as on the TV): its track is used
-    // and named, not the first of an alphabetical list.
+    // The player chooses (toggleSubtitlesOn): its track, not the list's first.
     const env = await boot();
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     let track = {};
@@ -458,9 +448,8 @@ run(async () => {
     t(n('...and off again with an empty track'), set.length === 1 && Object.keys(set[0]).length === 0, JSON.stringify(set));
   }
   {
-    // A subtitle language set (Auto-Translate Subtitles): its track wins over
-    // the player's choice, picked as Subtitles When a Video Starts picks it
-    // (its own words over speech recognition).
+    // A subtitle language set: its track wins over the player's choice, its own
+    // words over speech recognition.
     const env = await boot({ subtitleTranslateLang: 'hu' });
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     const set = [];
@@ -475,8 +464,7 @@ run(async () => {
       `${asked} ${JSON.stringify(set)} ${env.toasts()}`);
   }
   {
-    // A language with a script (zh-Hans) is matched as itself, not by its
-    // base (zh-Hant comes first in the list).
+    // A language with a script (zh-Hans) is matched whole, not by its base.
     const env = await boot({ subtitleTranslateLang: 'zh-Hans' });
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     const set = [];
@@ -488,8 +476,7 @@ run(async () => {
     t(n('subtitles: a set language with a script (zh-Hans) is found'), set.length === 1 && set[0].languageCode === 'zh-Hans', JSON.stringify(set));
   }
   {
-    // No track list yet: the set language from the video's caption tracks,
-    // and a name given as { simpleText } in the notice.
+    // No track list yet: the set language from the video's caption tracks.
     const env = await boot({ subtitleTranslateLang: 'hu' });
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     const set = [];
@@ -516,8 +503,7 @@ run(async () => {
     t(n('subtitles: a list with nothing to use, the video\'s own tracks'), set.length === 1 && set[0].languageCode === 'de', JSON.stringify(set));
   }
   {
-    // No list yet and the video's data throwing (a player still starting):
-    // the player's own choice is still tried.
+    // No list yet and the video's data throws: the player's choice is tried.
     const env = await boot();
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     let track = {};
@@ -530,8 +516,7 @@ run(async () => {
       track.languageCode === 'en' && /Subtitles: ON \(English\)/.test(env.toasts()), env.toasts());
   }
   {
-    // A translation entry of another shape (its language a plain string): not
-    // taken by the TV's language either, as the fallback would not take it.
+    // A translation entry whose language is a plain string is not taken.
     const env = await boot();
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     const set = [];
@@ -542,8 +527,7 @@ run(async () => {
       set.length === 1 && set[0].languageCode === 'fr', JSON.stringify(set));
   }
   {
-    // The player's list lacks the set language, the video's tracks have it
-    // (the auto-translated copy): that one, not the player's own choice.
+    // The set language is in the video's tracks alone: that one is switched on.
     const env = await boot({ subtitleTranslateLang: 'hu' });
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     let track = {};
@@ -557,8 +541,7 @@ run(async () => {
       set.length === 1 && set[0].languageCode === 'hu', `${JSON.stringify(set)} ${env.toasts()}`);
   }
   {
-    // The player's own choice throwing (a player still starting): the list's
-    // track is switched on instead of giving up.
+    // The player's own choice throws: the list's track is switched on.
     const env = await boot();
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     let track = {};
@@ -571,8 +554,7 @@ run(async () => {
       set.length === 1 && set[0].languageCode === 'de' && /Subtitles: ON \(Deutsch\)/.test(env.toasts()), `${JSON.stringify(set)} ${env.toasts()}`);
   }
   {
-    // A list entry that names no track ({}, what switches them off): not
-    // switched on as a track, the video's own tracks instead.
+    // A list entry that names no track ({}): the video's own tracks instead.
     const env = await boot();
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     const set = [];
@@ -584,8 +566,7 @@ run(async () => {
       set.length === 1 && set[0].languageCode === 'de' && /Subtitles: ON \(Deutsch\)/.test(env.toasts()), JSON.stringify(set));
   }
   {
-    // A list with nothing to use and a subtitle language set: the video's
-    // track in it, before the player's own choice (English here).
+    // Nothing usable in the list: the video's track in the set language.
     const env = await boot({ subtitleTranslateLang: 'hu' });
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     let track = {};
@@ -624,8 +605,7 @@ run(async () => {
       set.length === 1 && set[0].languageName === 'Magyar (auto-translated)', JSON.stringify(set));
   }
   {
-    // No choice from the player (no toggleSubtitlesOn, or it set nothing):
-    // the TV's language from the list, not its alphabetical first.
+    // No choice from the player: the list's track in the TV's language.
     const env = await boot();
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     const set = [];
@@ -638,8 +618,7 @@ run(async () => {
       set.length === 1 && set[0].languageCode === 'en' && /Subtitles: ON \(English\)/.test(env.toasts()), JSON.stringify(set));
   }
   {
-    // A TV language with a region (pt-BR): that track before another of the
-    // same base listed first; the base alone when the region has none.
+    // A TV language with a region (pt-BR): its track, else one of its base.
     const env = await boot();
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     const set = [];
@@ -654,8 +633,8 @@ run(async () => {
     t(n('subtitles: ...else its base language'), set.length === 2 && set[1].languageCode === 'pt', JSON.stringify(set));
   }
   {
-    // A TV language whose region says the script (Taiwan: Traditional Chinese), or
-    // that YouTube writes with another code. Of no Chinese in that script, the other.
+    // A TV language whose region says the script (Taiwan: Traditional Chinese, else
+    // the other), or that YouTube writes with another code.
     const env = await boot();
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     let tag = '';
@@ -691,8 +670,7 @@ run(async () => {
       asked === 1 && set.length === 0 && /Subtitles: ON \(English\)/.test(env.toasts()), `${asked} ${JSON.stringify(set)} ${env.toasts()}`);
   }
   {
-    // The player's own track object names its id vss_id: still a choice
-    // made, not overridden from the list.
+    // The player's choice names only its vss_id: kept, not taken from the list.
     const env = await boot();
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     let track = {};
@@ -705,8 +683,8 @@ run(async () => {
       set.length === 0 && /Subtitles: ON \(English\)/.test(env.toasts()), `${JSON.stringify(set)} ${env.toasts()}`);
   }
   {
-    // Names in the notice: { runs }, an empty name skipped for the next, the
-    // language code when no name has text, and no brackets with nothing at all.
+    // The name in the notice: from { runs }, the next one for an empty name,
+    // the language code for none.
     const env = await boot();
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     let track = {};
@@ -725,8 +703,7 @@ run(async () => {
     t(n('subtitles: no name, the language code'), /Subtitles: ON \(hu\)/.test(env.toasts()), env.toasts());
   }
   {
-    // Translation entries are not tracks: none is switched on as the
-    // default or the first.
+    // Translation entries are no tracks: none is taken as default or first.
     const env = await boot();
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     const set = [];
@@ -896,10 +873,8 @@ run(async () => {
     await env.press(D(K.sleep));
     t(n('...and the next press starts again at 15'), /Sleep timer: 15 min/.test(env.toasts()), env.toasts());
   }
-  // Running out between two videos (one over, the next not started): the next
-  // is paused as it starts, each time (Force Max Quality plays it again after
-  // its switch), until a key is pressed. A video paused by the timer and
-  // played again by the viewer plays.
+  // Running out between two videos: the next is paused at each start (Force Max
+  // Quality plays it again after its switch), until a key is pressed.
   for (const [label, ended, key, pauses] of [['over', true, '', 1], ['not started', false, '', 1], ['stalled', false, '', 0], ['over, then a key', true, 'key', 0], ['over, then the pointer', true, 'pointer', 0], ['playing', false, 'key', 0]]) {
     const env = await boot();
     Object.defineProperties(env.video, {
@@ -930,8 +905,8 @@ run(async () => {
     t(n(`sleep timer, video ${label}: ...after a key it plays`), env.vs.pauses === pauses * 2, String(env.vs.pauses));
   }
 
-  // The TV asleep meanwhile (Quick Start+), and the timer with it: what is left
-  // of it runs on the next day, and leaves that day's video alone.
+  // The TV slept meanwhile (Quick Start+), and the timer with it: the rest runs
+  // on the next day, and leaves that day's video alone.
   for (const [label, late, over] of [['a minute late', 60000, false], ['more than a minute late', 60001, false],
     ['nine hours late', 9 * 3600000, false], ['nine hours late, between two videos', 9 * 3600000, true]]) {
     const env = await boot();
@@ -955,9 +930,8 @@ run(async () => {
     t(n(`sleep timer ${label}: ...the next press starts again at 15`), /Sleep timer: 15 min/.test(env.toasts()), env.toasts());
   }
 
-  // Away for a while the same evening (the TV off and on again, another app),
-  // the timer held meanwhile: back on the screen, the rest goes by the clock.
-  // One whose time went by meanwhile is over, one switched off stays off.
+  // Away for a while, the timer held: back on the screen, the rest goes by the
+  // clock. One whose time went by is over, one switched off stays off.
   for (const [label, away, left, off] of [['two minutes', 2, 8], ['till its very end', 10, 0], ['nine hours', 540, 0],
     ['two minutes, switched off before', 2, 0, true]]) {
     const env = await boot();
@@ -1027,11 +1001,8 @@ run(async () => {
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     const notLive = () => ({ isLive: false });
     player.getVideoData = notLive;
-    // The module's own timer is caught when a press starts it and run by hand
-    // (`tick`), so no check happens unless a test asks for it. `step`: its
-    // interval in seconds.
-    // `active`: its intervals not cleared yet, by id; `tick` runs only those,
-    // so an interval the module cleared never runs again.
+    // The module's timer is caught when a press starts it and run by hand
+    // (`tick`). `step`: its interval in s. `active`: those still set, by id.
     let check = null;
     let step = 0;
     let nextId = 9e6;
@@ -1104,7 +1075,7 @@ run(async () => {
     t(n('...seeking 1.5 s before the end while playing stays where it is'), tick(598.5) === 598.5);
     seeking = false;
     t(n('...and goes back once the seek is done and the end is near'), tick(599.5) === 0);
-    // The player moves on after a seek into the last second (seen on the TV).
+    // The player moves on after a seek into the last second.
     seeking = true;
     t(n('...seeking into the last second while playing goes back at once'), tick(599.0) === 0);
     seeking = false;
@@ -1112,8 +1083,7 @@ run(async () => {
     seeking = true;
     t(n('...a seek to the very end (an auto-skip of an outro) goes back at once'), tick(600) === 0);
     seeking = false;
-    // The seek event itself: the seek is sent to the start before it lands
-    // (the end would move the player on before a look).
+    // Sent to the start by the seek event: the end would move the player on.
     env.vs.time = 600;
     env.video.dispatchEvent(new env.win.Event('seeking'));
     t(n('...a seek to the very end is sent to the start as it begins'), env.vs.time === 0, String(env.vs.time));
@@ -1141,8 +1111,7 @@ run(async () => {
     env.video.dispatchEvent(new env.win.Event('seeking'));
     t(n('...a seek to the end of a live stream (its live edge) is left alone'), env.vs.time === 600, String(env.vs.time));
     player.getVideoData = notLive;
-    // Paused, the viewer seeks near the end: it stays there, by the seek
-    // event and by the timer, and is not played.
+    // A seek near the end while paused stays there, and nothing is played.
     env.vs.paused = true;
     const playsPaused = env.vs.plays;
     env.vs.time = 599.8;
@@ -1166,8 +1135,8 @@ run(async () => {
     t(n('...at 2x the window is 1.2 s: 1.1 s before the end it goes back'), tick(598.9) === 0);
     env.video.playbackRate = 1;
     t(n('...at 1x 1.1 s before the end is too early'), tick(598.9) === 598.9);
-    // Playing at 2x, one look every `step`: at every phase of the timer the
-    // video goes back before its end, also the shortest one repeated.
+    // At 2x, with one look every `step`, the video goes back before its end at
+    // every phase of the timer, also the shortest one repeated.
     env.video.playbackRate = 2;
     // No timer (step 0) would never move on: the simulation needs one.
     for (const duration of step > 0 ? [1.3, 1.4, 2, 600] : []) {
@@ -1176,8 +1145,7 @@ run(async () => {
       for (let phase = 0; phase < 10; phase++) {
         let x = Math.max(0, duration - 3) + (phase / 10) * step * 2;
         tick(x);
-        // At most as many looks as fit in 3 s at 2x, so a sample that does not
-        // move on is a miss, not a hang.
+        // At most the looks that fit in 3 s at 2x: a miss instead of a hang.
         for (let look = 0; ; look++) {
           if (look > 3 / (step * 2)) { missed.push(phase); break; }
           x += step * 2;
@@ -1189,8 +1157,7 @@ run(async () => {
     }
     env.video.playbackRate = 1;
     env.vs.duration = 600;
-    // Navigation: no look runs between the page changes, so only the
-    // hashchange listener can end it.
+    // No look between the page changes: only the hashchange listener ends it.
     env.win.location.hash = '#/watch?v=zyxwvutsrqp';
     await wait(30);
     env.win.location.hash = '#/watch?v=' + VIDEO_ID;
@@ -1247,9 +1214,8 @@ run(async () => {
     env.ended = false;
     Object.defineProperty(env.video, 'ended', { configurable: true, get: () => env.ended });
     const midway = () => Object.assign(env.vs, { time: 300, paused: false, seeking: false });
-    // The video is at `time`, playing unless `state` says otherwise, for two looks of
-    // the module: where it is after them, whether it plays, and what was said. Then
-    // it is midway again.
+    // The video at `time` for two looks of the module, playing unless `state` says
+    // otherwise: its place then, whether it plays, and what was said.
     env.at = async (time, state = {}) => {
       Object.assign(env.vs, { time }, state);
       env.vs.jumps.length = 0;
@@ -1339,9 +1305,8 @@ run(async () => {
     t(n('no errors (stop after this video)'), env.errors.length === 0, env.errors[0]);
   }
 
-  // Playing, this close to the end, YouTube's player takes a time told twice for
-  // the end, and goes on 5 s later; the browser tells it once more as a video is
-  // paused (youtube.com/tv, headless Chromium 94 and 132).
+  // This close to the end YouTube's player takes a time told twice for the end,
+  // and goes on 5 s later; the browser tells it once more as a video is paused.
   for (const own of ['pauses it', 'is not up to it']) {
     const env = await bootStop();
     let state = 1, told = 0;
@@ -1468,9 +1433,9 @@ run(async () => {
   }
 
   // ---- A page opened over the video (Subscriptions by its key, a channel) ----
-  // As youtube.com/tv does it (2026-12-28): the video stays in the player, paused, and Back
-  // goes on with it. The previews of that page's tiles play in the same player and <video>.
-  // For a video left for good YouTube stops its player (5) and unloads the video.
+  // The video stays in the player, paused, and Back goes on with it; the previews of that
+  // page's tiles play in the same player and <video>. For a video left for good YouTube
+  // stops its player (5) and unloads the video.
   for (const [name, key, atEnd] of [['repeat', D(1), '0 playing'], ['stop after this video', D(5), `599.5 ${STOPPED}`]]) {
     const over = async (how) => {
       const env = await bootStop();
@@ -1589,9 +1554,8 @@ run(async () => {
     t(n('...and the keep-alive stops'), env.long.filter((h) => h.kind === 'interval').length === 0);
   }
   {
-    // Quick Start+ keeps the app running while the TV is off, or behind
-    // another app: come back to, it is not black. LG's voice search only
-    // takes the focus: the screen stays black under it.
+    // Left and come back to (Quick Start+ keeps the app running): not black.
+    // LG's voice search only takes the focus: the screen stays black.
     const env = await boot({}, { page: 'WEB_PAGE_TYPE_BROWSE' });
     let hidden = false;
     Object.defineProperty(env.doc, 'hidden', { configurable: true, get: () => hidden });
@@ -1611,8 +1575,8 @@ run(async () => {
       `${state()} ${env.toasts()}`);
   }
 
-  // The black screen: any button only brings the picture back. YouTube, and the
-  // app, get nothing of that press; of the next one what they always do.
+  // The black screen: any button only brings the picture back. YouTube and the
+  // app get nothing of that press, and all of the next one.
   {
     // What still comes through to YouTube, whose first listeners are on the window or the document.
     const youtube = (env) => {
@@ -1781,8 +1745,7 @@ run(async () => {
   }
 
   // ---- Chapters ----
-  // Missing renderer chapter data must use the visible bar, rather than
-  // coercing null into a spurious chapter at 0. Test through the remote key.
+  // Without usable chapter data in the renderer the visible bar gives them.
   for (const [label, chapters] of [
     ['empty data (control)', []],
     ['null entry', [null]],
@@ -1896,10 +1859,9 @@ run(async () => {
       env.sent.filter((c) => c === 13).length === (up ? 0 : 1) && /No chapters found/.test(env.toasts()), `${env.sent.join()} ${env.toasts()}`);
   }
 
-  // A delayed chapter lookup must belong to the video that requested it. Its
-  // 500 ms wait and the closing Back's 250 ms are held and run by the test, so
-  // timing cannot pass or fail it; 'none' (no change) shows that the held
-  // timers are the lookup's: there it seeks and closes the controls.
+  // A chapter lookup that waits belongs to the video that asked for it. Its 500
+  // ms wait and the closing Back's 250 ms are held and run by the test; 'none'
+  // is the control, where it seeks and closes the controls.
   for (const change of ['none', 'left watch', 'reused video']) {
     const env = await boot({}, { gap: 10 });
     const lookup = holdTimeouts(env, 500);
@@ -1927,8 +1889,7 @@ run(async () => {
     env.win.close();
   }
   for (const navigate of [false, true]) {
-    // No chapters: the lookup queues its closing Back. Held, it runs after
-    // the navigation (or, as a control, with none: then Back is sent).
+    // No chapters: a navigation cancels the lookup's queued closing Back.
     const env = await boot({}, { gap: 10 });
     const lookup = holdTimeouts(env, 500);
     const back = holdTimeouts(env, 250);
@@ -1949,8 +1910,7 @@ run(async () => {
     env.win.close();
   }
   {
-    // A lookup discarded by A -> B -> A during its (held) wait: the next press
-    // sends the Enter that loads the chapter bar again.
+    // A lookup dropped by A -> B -> A: the next press loads the bar again.
     const env = await boot({}, { gap: 10 });
     const lookup = holdTimeouts(env, 500);
     const ENTER = 13;
@@ -1967,8 +1927,7 @@ run(async () => {
     env.win.close();
   }
   {
-    // A video with no chapter bar: the lookup ran. The id unreadable on the
-    // next press is the same video: no second Enter.
+    // An id unreadable on the next press is the same video: no second Enter.
     const env = await boot({}, { gap: 10 });
     const lookup = holdTimeouts(env, 500);
     const player = env.doc.getElementById('ytlr-player__player-container-player');
@@ -1986,8 +1945,7 @@ run(async () => {
     env.win.close();
   }
   {
-    // An id that is not a string (a fresh object on each read) is unreadable,
-    // not a change: the pending lookup still seeks.
+    // An id that is no string is unreadable, not a change: the lookup seeks.
     const env = await boot({}, { gap: 10 });
     const lookup = holdTimeouts(env, 500);
     const player = env.doc.getElementById('ytlr-player__player-container-player');
@@ -2002,8 +1960,7 @@ run(async () => {
   }
 
   {
-    // A navigation lets go of the old lookup: a press on the new video, while
-    // the old (held) wait is still running, is taken and loads its bar.
+    // The old lookup still waits: a press on the new video loads its own bar.
     const env = await boot({}, { gap: 10 });
     const lookups = holdTimeouts(env, 500);
     const ENTER = 13;
@@ -2013,8 +1970,7 @@ run(async () => {
     await env.press(D(5));
     t(n('chapter lookup on A still waiting: a press on B is taken and sends its own Enter'),
       env.sent.filter((c) => c === ENTER).length === 2 && lookups.count() === 2, `${env.sent.join()} held ${lookups.count()}`);
-    // A's wait ends after B's lookup started, then B's, with the bar there:
-    // A's must leave B's lookup alone, and B seeks.
+    // A's wait ends first, then B's: A's leaves B's lookup alone, and B seeks.
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     player.insertAdjacentHTML('afterend', '<ytlr-multi-markers-player-bar-renderer><div idomkey="progress-bar"><div idomkey="chapter-0" style="width:50%"></div><div idomkey="chapter-1" style="width:50%"></div></div></ytlr-multi-markers-player-bar-renderer>');
     lookups.runFirst();
@@ -2096,8 +2052,32 @@ run(async () => {
     env.win.close();
   }
 
+  // A held key writes into the message's own text node: a new node would wake every observer of the page.
+  {
+    const env = await boot({ shortcut_key_1: 'seek_15_fwd' }, { gap: 60 });
+    let added = 0;
+    new env.win.MutationObserver((records) => { added += records.length; }).observe(env.doc.body, { childList: true, subtree: true });
+    const jump = async () => {
+      added = 0;
+      trustedKey(env.win, D(1), env.doc.body);
+      trustedKey(env.win, D(1), env.doc.body, 'keyup');
+      await wait(60);
+      return env.toasts();
+    };
+    let said = await jump();
+    t(n('a jump\'s message: control: a new one is added to the page'), said === 'Skipped +5s · 1:45' && added > 0, `${said} ${added}`);
+    said = await jump();
+    t(n('...the next press writes the sum into it, nothing is added'), said === 'Skipped +10s · 1:50' && added === 0, `${said} ${added}`);
+    const message = env.doc.querySelector('.foxtended-notification-container .message');
+    message.appendChild(env.doc.createElement('img'));
+    said = await jump();
+    t(n('...one with more in it than its text (an emoji drawn) is written whole'), said === 'Skipped +15s · 1:55' && message.childNodes.length === 1,
+      `${said} ${message.childNodes.length}`);
+    env.win.close();
+  }
+
   // YouTube's player does not notice a jump made while a seek of its own is
-  // open (to where the video was left, as it starts), and goes back after 3 s.
+  // open, and goes back after 3 s.
   {
     const env = await boot({ shortcut_key_1: 'seek_15_fwd' }, { gap: 60 });
     env.vs.time = 300;
@@ -2146,9 +2126,9 @@ run(async () => {
     env.win.close();
   }
 
-  // While a video opens, or is loaded again, its <video> is empty: YouTube's player says 0 until it has the answer for it, then where
-  // it starts (where the viewer left it), and takes another place. Asked before the answer it starts at 0:00, and from a place written to
-  // the empty <video> it starts there.
+  // While a video opens, or is loaded again, its <video> is empty: YouTube's player says 0 until it has the
+  // answer, then where the viewer left it. A jump made before the answer would start the video at the wrong
+  // place, so it waits.
   {
     const env = await boot({ shortcut_key_1: 'seek_15_fwd', shortcut_key_2: 'seek_15_back' }, { gap: 60 });
     const player = env.doc.getElementById('ytlr-player__player-container-player');
@@ -2210,7 +2190,7 @@ run(async () => {
     t(n('...and is made on it then'), did() === 'asked  | video 5.2', did());
     await wait(1300);
 
-    // The place and the picture come between two looks: YouTube still puts it where the viewer left it, and would go back there.
+    // The place and the picture come between two looks: YouTube still goes to where the viewer left it.
     opens();
     await env.press(D(1));
     await wait(8000);
@@ -2244,7 +2224,7 @@ run(async () => {
     t(n('another video opened meanwhile: that one starts where it was left'), did() === 'asked  | video ', did());
     await wait(1300);
 
-    // Loaded again while paused (Sound only) it is cued: it waits for Play, which a seek of the player's would be.
+    // Loaded again while paused (Sound only) it is cued: a seek of the player's would start it.
     opens();
     answered(60, 5);
     await env.press(D(1));
@@ -2355,8 +2335,7 @@ run(async () => {
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     let id = VIDEO_ID;
     player.getVideoData = () => ({ video_id: id });
-    // The seek and its 1.2 s reset held: the context changes while the seek
-    // waits, however slow the runner.
+    // The seek and its 1.2 s reset are held: the context changes meanwhile.
     const seekTimer = holdTimeouts(env, 200);
     holdTimeouts(env, 1200);
     await env.press(D(1));
@@ -2378,9 +2357,8 @@ run(async () => {
   }
 
   {
-    // The seek timer held: the second press (+5) is still waiting when the
-    // video changes; the third is a rewind, so the writes show which presses
-    // were applied.
+    // The second press (+5) still waits when the video changes; the third is a
+    // rewind, so the writes show which were applied.
     const env = await boot({ shortcut_key_1: 'seek_15_fwd', shortcut_key_2: 'seek_15_back' }, { gap: 60 });
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     let id = VIDEO_ID;
@@ -2401,8 +2379,7 @@ run(async () => {
     env.win.close();
   }
   {
-    // The seek timer is held until the route is back on A and its hashchange
-    // has been delivered: only that listener can cancel the seek.
+    // Held until the route is back on A: only hashchange can cancel the seek.
     const env = await boot({ shortcut_key_1: 'seek_15_fwd' }, { gap: 60 });
     const seekTimer = holdTimeouts(env, 200);
     holdTimeouts(env, 1200);
@@ -2421,8 +2398,7 @@ run(async () => {
   }
 
   {
-    // The player cannot give the video id when the seek lands (between
-    // videos, or not ready): that is no change, and the seek is applied.
+    // The video id is unreadable when the seek lands: no change, it is applied.
     const env = await boot({ shortcut_key_1: 'seek_15_fwd' }, { gap: 60 });
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     let unreadable = false;
@@ -2437,8 +2413,7 @@ run(async () => {
     env.win.close();
   }
   {
-    // Unreadable at the first press, A at the second, B when the seek lands
-    // (route, element and source unchanged): A is kept, B is a change.
+    // No id at the first press, A at the second, B as the seek lands: a change.
     const env = await boot({ shortcut_key_1: 'seek_15_fwd' }, { gap: 10 });
     const player = env.doc.getElementById('ytlr-player__player-container-player');
     let id = '';
@@ -2456,8 +2431,7 @@ run(async () => {
   }
 
   // ---- Two quick presses are two, one press that sends two codes is one ----
-  // What counts is when the page reads the keys: after a busy moment it reads
-  // two taps a few ms apart. Red sends 403 and 166 for one press.
+  // A busy page reads two taps a few ms apart; one press of Red is 403 and 166.
   for (const [action, key] of [['seek_15_fwd', 'red'], ['sleep_timer', 'red'], ['sleep_timer', '5']]) {
     const env = await boot({ [`shortcut_key_${key}`]: action });
     const [A, B] = key === 'red' ? [403, 166] : [D(5), D(5)];
@@ -2519,8 +2493,8 @@ run(async () => {
     env.win.close();
   }
   {
-    // A switch pressed again because the TV did not answer was meant once: with
-    // both read together it is on, not on and off again. A later press counts.
+    // A switch pressed twice before the page reads the keys was meant once: on,
+    // not on and off again. A later press counts.
     const env = await boot();
     const colour = (first, second) => {
       for (const [keyCode, type] of [[first, 'keydown'], [second, 'keydown'], [first, 'keyup'], [second, 'keyup']]) {
@@ -2607,8 +2581,8 @@ run(async () => {
     t(n('a number key bound to nothing goes on to YouTube'), unbound === false);
   }
   {
-    // The search page: a number is typed into YouTube's search, even one bound
-    // to an action that runs on every page (the sleep timer).
+    // On the search page a number is typed, even one bound to an action that
+    // runs on every page (the sleep timer).
     const env = await boot({}, { page: 'WEB_PAGE_TYPE_SEARCH' });
     const sleeping = () => env.long.filter((h) => h.kind === 'timeout' && h.ms === 15 * 60000).length;
     // Where YouTube's own key listeners are: what reaches the document, bubbling.
@@ -2625,15 +2599,14 @@ run(async () => {
       taken === true && sleeping() === 1 && /Sleep timer: 15 min/.test(env.toasts()), `taken=${taken} timers=${sleeping()} ${env.toasts()}`);
   }
   {
-    // Yellow bound to nothing, on the search results (#364): back to the
-    // search bar, as Back goes there. YouTube opens its voice search instead.
+    // Yellow bound to nothing goes from the search results back to the search
+    // bar, as Back does; YouTube's own Yellow opens its voice search.
     const html = '<ytlr-search-bar tabindex="-1"></ytlr-search-bar>' +
       '<ytlr-search-results><ytlr-tile-renderer tabindex="-1"></ytlr-tile-renderer></ytlr-search-results>';
     const open = async (cfg, page) => {
       const env = await boot(cfg, { page, html });
       const at = (name) => env.doc.querySelector(name);
-      // YouTube's part: Back takes the focus from the results to the bar, and
-      // any Yellow that gets to it is its own (voice search).
+      // YouTube's part: Back goes to the bar, Yellow opens its voice search.
       env.voice = 0;
       env.win.addEventListener('keydown', (e) => {
         if (e.keyCode === KEY.BACK) at('ytlr-search-bar').focus();
@@ -2684,7 +2657,7 @@ run(async () => {
     t(n('...and one press goes back to the search bar as well'), both.onBar() && both.backs() === 1 && both.voice === 0, `backs ${both.backs()}, voice ${both.voice}`);
   }
 
-  // ---- A colour key held for 2 s: a second action (#356) ----
+  // ---- A colour key held for 2 s: a second action ----
   {
     const RED2 = 166, YELLOW2 = 170;
     const hold = async (cfg, page) => {
@@ -2704,8 +2677,8 @@ run(async () => {
       // What reaches YouTube, whose listener comes after the app's.
       const youtube = [];
       for (const type of ['keydown', 'keyup']) env.win.addEventListener(type, (e) => youtube.push(`${type} ${e.keyCode}`), true);
-      // `at`: when the remote sent it, for one the page reads later. Its timeStamp, counted from
-      // the page's start; on Chromium 38 it is the date the page read it.
+      // `at`: when the remote sent it. The timeStamp tells it, counted from the page's start;
+      // Chromium 38's is the date the page read it.
       const start = Date.now();
       const send = (type, repeat, codes, at = Date.now()) => {
         const timeStamp = modern ? at - start : Date.now();
@@ -2757,9 +2730,8 @@ run(async () => {
     await wait(700);
     t(n('let go after 1.9 s: one press'), env.look() === 'zoom', env.look());
 
-    // A busy page reads what came meanwhile all at once, before its own timer:
-    // the time the remote sent it tells how long the key was down. Chromium 38
-    // does not know it: one press.
+    // A busy page reads the keys at once, before its own timer: their timeStamp
+    // tells how long the key was down. Chromium 38's does not: one press.
     for (const [ms, ran] of [[1900, 'zoom'], [2050, modern ? 'sleep' : 'zoom']]) {
       env = await hold();
       const at = Date.now();
@@ -3247,8 +3219,8 @@ run(async () => {
       setting(env.win, 'shortcut_key_green').value);
   }
   {
-    // Video Zoom (video-zoom.js): the key switches Fit and Fill; Fill marks
-    // <html> for the rule in yt-fixes.css (object-fit: cover on the video).
+    // Video Zoom (video-zoom.js): the key switches Fit and Fill, and Fill marks
+    // <html> for the rule in yt-fixes.css.
     const env = await boot({ shortcut_key_5: 'video_zoom' });
     const fill = () => env.doc.documentElement.classList.contains('foxtended-video-fill');
     t(n('Video Zoom: Fit by default, <html> not marked'), !fill());
@@ -3262,7 +3234,7 @@ run(async () => {
       started.doc.documentElement.classList.contains('foxtended-video-fill'));
   }
   {
-    // A binding the settings no longer offer (an older version's action).
+    // A binding the settings do not offer.
     const env = await boot({ shortcut_key_5: 'retired_action' });
     const taken = await env.press(D(5));
     t(n('a key bound to an unknown action is taken, and only logged'), taken === true &&

@@ -1,11 +1,8 @@
 /**
  * Force Max Quality and a preview carried over to the watch page
- * (video-quality.js): the playback a hand-over keeps going is not forced to
- * the top quality, which would load it again (on a webOS 25 TV 4 of 8 OK
- * presses handed over with Force Max Quality on, 8 of 8 with it off). A video
- * loaded anew is forced as before, and so is one opened with no preview.
- *
- * Runs as webOS 22 and newer, as quality-reload-test.
+ * (video-quality.js): the playback a hand-over keeps going is not forced to the
+ * top quality, which would load it again. A video loaded anew is forced, and so
+ * is one opened with no preview. Runs as webOS 22 and newer.
  *
  * Usage: node bench/handover-quality-test.cjs <bundle>
  */
@@ -15,9 +12,8 @@ const bundle = readBundle();
 
 const { t, run: report } = createReporter();
 
-// scenario: 'carried' (a preview plays on Home, then the page turns to watch
-// with the same source still playing), 'reloaded' (the same, but the element
-// gets a new source first), 'direct' (no preview: the watch page from the start).
+// scenario: 'carried' (a preview plays on Home, then the watch page with the same
+// source), 'reloaded' (a new source first), 'direct' (the watch page at once).
 async function run(scenario) {
   const startPage = scenario === 'direct' ? 'WEB_PAGE_TYPE_WATCH' : 'WEB_PAGE_TYPE_BROWSE';
   // A modern run whatever the command line says, with no network.
@@ -27,7 +23,6 @@ async function run(scenario) {
     html: `<body class="${startPage}"><div id="ytlr-player__player-container-player"><video></video></div></body>`,
     url: 'https://www.youtube.com/tv#/',
     consoleErrors: false,
-    restoreRemove: false,
     xhr: failingXHR(),
     // The frames run when the test pumps them, each with a time of 0.
     raf: 'manual',

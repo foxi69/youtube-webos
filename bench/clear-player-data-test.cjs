@@ -49,8 +49,7 @@ function boot(storage) {
     config: { enableAdBlock: false, seekStep: '10', enableDeArrow: true },
     storage,
     raf: 'none',
-    fetch: () => Promise.reject(new Error('offline')),
-    restoreRemove: false
+    fetch: () => Promise.reject(new Error('offline'))
   });
   return { win, errors };
 }

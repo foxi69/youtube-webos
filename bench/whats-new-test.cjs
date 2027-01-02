@@ -1,7 +1,7 @@
 /**
- * Behaviour test for What's New (src/about.js): the seen version is stored only
- * when the window opens, so an update whose window never got its browse page
- * (a long stay on "Who's watching") still shows it on the next start.
+ * What's New (src/about.js): the seen version is stored only when the window
+ * opens, so an update whose window never got its browse page (a long stay on
+ * "Who's watching") still shows it on the next start.
  *
  * Usage: node bench/whats-new-test.cjs [bundle] [legacy|modern]
  */
@@ -17,8 +17,6 @@ function boot(bodyClass, storage, setup) {
   return bootPage({
     bodyClass,
     storage,
-    // The legacy environment has no Element#remove here.
-    restoreRemove: false,
     raf: 'timer',
     setup
   }).win;
@@ -72,8 +70,7 @@ run(async () => {
 
   // An update offered while What's New is owed, both waiting on "Who's
   // watching": the Update window waits its turn instead of opening over What's
-  // New. Timers run ten times faster here, What's New's own start on another
-  // beat, so the update offer is the first to see the browse page.
+  // New. The timers here let the update offer see the browse page first.
   {
     const bridgeErrors = [];
     let hbAnswered = false;
@@ -101,9 +98,9 @@ run(async () => {
     await sleep(1600);
     update.document.body.className = 'WEB_PAGE_TYPE_BROWSE';
     const titles = () => Array.from(update.document.querySelectorAll('.foxtended-dialog-title')).map((n) => n.textContent);
-    // Both windows must have had their chance: What's New is open and the
-    // Homebrew Channel has answered the update offer. Only then does "one
-    // window" say the Update window waited, whatever the timing on CI.
+    // Both windows have had their chance: What's New is open and the Homebrew
+    // Channel has answered the update offer. Only then does "one window" say
+    // the Update window waited.
     const whatsNewOpen = await waitFor(() => titles().some((x) => /What's new/.test(x)));
     const hbDone = await waitFor(() => hbAnswered);
     // The answer's window, had it not waited, opens on the next turns.

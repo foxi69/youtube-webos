@@ -1,12 +1,12 @@
 /**
- * Behaviour of thumbnail-quality.js and return-dislike.js: thumbnail URLs are
- * upgraded in the parsed response and verified by probes, and the dislike
- * panel must still be detected by focus and navigate the same way.
+ * Thumbnail quality: the URLs in a parsed response are upgraded, and checked by
+ * probes. Return YouTube Dislike: the description panel is found by the focus,
+ * and the arrows move in it. Force Max Quality: the video goes to its best
+ * level.
  *
  *   node bench/module-behaviour-test.cjs <bundle> [legacy|modern]
  *
- * `modern`: the bundle, in a Chrome 87 environment
- * with a webOS 23 user agent, instead of a Chrome 38 one.
+ * `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
  */
 const { createReporter, bootPage, wait, stepTime } = require('./harness.cjs');
 
@@ -34,16 +34,11 @@ function boot(cfg, html, url) {
         return { top: 0, left: 0, right: 200, bottom: 100, width: 200, height: 100, x: 0, y: 0 };
       };
       win.Element.prototype.scrollIntoView = function () { };
-      // jsdom never loads images, so the module's WebP feature-detect would await a
-      // promise that never settles and no upgrade would ever run. Resolve it as
-      // "no webp", which is the Chromium 38 answer anyway. Tiles on screen are
-      // probed by loading the image (thumbnail-quality.js imageExists), not by a
-      // HEAD request, so image loads count as probes too.
+      // jsdom loads no images, so the module would wait for its WebP check for
+      // ever: the answer is "no WebP", as in Chromium 38. Tiles on screen are
+      // probed by loading the image, so a load counts as a probe too.
       win.Image = class { set src(v) { probed.push(v); setTimeout(() => this.onerror && this.onerror(), 0); } };
-    },
-    // The legacy page stays without Element#remove, as before this test moved
-    // to the harness.
-    restoreRemove: false
+    }
   });
   return { win, probed, pump: frames.pump };
 }
@@ -55,8 +50,8 @@ const tick = () => wait(0);
 run(async () => {
   await wait(500);
   // ---- thumbnail-quality: URLs are rewritten in the parsed response ----
-  // The module works inside adblock.js's JSON.parse hook, on the response
-  // before the app sees it, and verifies unproven rungs with background probes.
+  // Inside adblock.js's JSON.parse hook, before the app sees the response; an
+  // unproven size is checked by a probe in the background.
   const pad = 'z'.repeat(600);
   const tileResponse = (NS, ids) => NS({
     responseContext: { _pad: pad },
@@ -113,9 +108,9 @@ run(async () => {
   }
 
   {
-    // On-screen tiles of an earlier parse spend the visible budget; the new
-    // parse's own tiles (below the fold) are next, now - not after the idle
-    // delay behind on-screen tiles the budget no longer admits.
+    // The on-screen tiles of an earlier response use up the visible budget: the
+    // tiles of a new one, below the fold, are probed next, without the idle
+    // delay.
     const rendered = [];
     for (let i = 0; i < 24; i++) rendered.push('onscreen' + String(i).padStart(3, '0'));
     const tiles = rendered.map((id) =>
@@ -124,7 +119,7 @@ run(async () => {
       '<!doctype html><html><body class="WEB_PAGE_TYPE_BROWSE"><ytlr-app>' + tiles + '</ytlr-app></body></html>');
     await tick();
     // The module's clock stands still, so the idle gate (1.2 s after a parse)
-    // never opens here, however slow the run: only the budgets let probes go.
+    // never opens: only the budgets let probes go.
     const frozen = win.performance.now();
     Object.defineProperty(win.performance, 'now', { value: () => frozen, configurable: true });
     win.JSON.parse(tileResponse(win.JSON.stringify, rendered));
@@ -175,11 +170,8 @@ run(async () => {
       ryd.lastFocusedElement === items[1].it,
       ryd.lastFocusedElement ? ryd.lastFocusedElement.getAttribute('role') : 'null');
 
-    // Arrow key navigation still moves within the panel.
-    // jsdom makes Event#isTrusted an unforgeable own property, so a dispatched
-    // event can never look like a real remote press. Call the handler directly
-    // with a plain object for the "real press" cases; the dispatch path is still
-    // exercised by the synthetic-marker case below.
+    // The arrows move within the panel. jsdom does not let a dispatched event be
+    // trusted, so the handler is called with a plain object that is.
     const key = (code, synthetic) => {
       const e = {
         isTrusted: true, keyCode: code,
@@ -196,8 +188,7 @@ run(async () => {
     t('ArrowDown advances the focused item', ryd.focusedIndex === (before + 1) % 4,
       `${before} -> ${ryd.focusedIndex}`);
 
-    // A key this mod synthesised must be ignored - both via the direct call and
-    // through a real dispatched event carrying the marker.
+    // A key press of the app's own is ignored, called directly or dispatched.
     const idx = ryd.focusedIndex;
     key(40, true);
     await tick();
@@ -222,8 +213,7 @@ run(async () => {
   }
 
   // ---- video-quality: Force Max Quality upgrades to the video's best level ----
-  // A 1440p video that plays in 720p is not "max" (it used to count as max
-  // because 720p is a named level, so nothing was ever upgraded).
+  // A 1440p video that plays in 720p is not at its best level yet.
   for (const [start, want] of [['hd720', 1], ['hd1440', 0]]) {
     const { win, pump } = boot({ forceQuality: 'max' },
       '<body class="WEB_PAGE_TYPE_WATCH"><div id="ytlr-player__player-container-player"></div></body>',

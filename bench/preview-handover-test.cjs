@@ -1,21 +1,16 @@
 /**
- * Open Playing Previews Without Reloading: the blockAdoption flag the server
- * puts on a preview's data is cleared in the response, so OK on a playing
- * preview carries that playback on (adblock.js, allowPreviewHandover).
- *
- * Where the flag sits in a real response is not known here: the fixtures put
- * it in several places, which is what the search by name is for.
- *
- * And YouTube's own switches (player-animation.js): the two for the player,
- * by their settings, and the one for answers without indents, always on.
+ * Open Playing Previews Without Reloading (adblock.js, allowPreviewHandover): the blockAdoption
+ * flag on a preview's data is cleared in the response, so OK on a playing preview carries that
+ * playback on. The fixtures have the flag in several places, as it is looked for by name. And
+ * YouTube's own switches (player-animation.js): the two for the player, by their settings, and the
+ * one for answers without indents, always on.
  *
  * Usage: node bench/preview-handover-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
 const { createReporter, bootPage, wait, UA, setting } = require('./harness.cjs');
 
-// Everything that needs the JSON.parse hook off, so a case can show the
-// switch keeps the hook by itself. With the left menu's entries learnt
-// (LEARNT): until then Hide Left Menu Entries keeps the hook too.
+// Everything else that needs the JSON.parse hook, off. LEARNT: the left menu's
+// entries, as Hide Left Menu Entries keeps the hook until it knows them.
 const ALL_OFF = {
   enableAdBlock: false, enableTrackingBlock: false, removeGlobalShorts: false,
   removeLiveVideos: false, aiVideos: 'show', removeTopLiveGames: false,
@@ -35,11 +30,9 @@ function boot(cfg, storage = {}, tectonic) {
     config: cfg,
     storage,
     consoleErrors: false,
-    // The legacy environment has no Element#remove here.
-    restoreRemove: false,
     raf: 'none',
-    // Before the environment is applied: in a legacy run
-    // this fetch is taken away with jsdom's, and the bundle's polyfill runs.
+    // Before the environment is applied: a legacy run takes this fetch away,
+    // and the bundle's polyfill runs.
     setup: (w) => { w.fetch = () => Promise.reject(new Error('offline')); },
     beforeEval: (w) => { if (tectonic) w.tectonicConfig = tectonic; }
   });
@@ -90,9 +83,8 @@ function flags(node, out = []) {
 
 const panelSwitch = (win, key = 'continuePreviews') => setting(win, key);
 
-// How YouTube's TV app writes its config: each path into the objects that are
-// there, and its switches as a new object, a copy of the old one with the
-// given values over it. Returns what puts the old one back (YouTube's too).
+// As YouTube's TV app does: a path is written into the objects that are there,
+// the switches as a new copy. Returns what puts the old ones back.
 function writePath(win, path, value) {
   const keys = path.split('.');
   let at = win;
@@ -276,8 +268,7 @@ run(async () => {
     t('no page errors', errors.length === 0, errors.join(' | '));
   }
   {
-    // YouTube turns a switch on by itself, at its start or later: what is
-    // given back is that.
+    // YouTube's own true, at its start or later: that is what is given back.
     for (const later of [false, true]) {
       const { win } = boot(Object.assign({}, ALL_OFF, { continuePreviews: true }), LEARNT);
       youTubeStarts(win, { supportsPlayerResizeAnimation: !later });

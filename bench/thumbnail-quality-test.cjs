@@ -1,23 +1,20 @@
 /**
- * Max Thumbnail Quality (src/thumbnail-quality.js) against the built bundle,
- * case by case: the response shapes whose thumbnails it rewrites (and the
- * ones it leaves alone), the names it maps and the ones it does not (a Shorts
- * crop, a thumbnail test variant), the probes that verify an unproven rung
- * (HEAD, then the image when a HEAD cannot tell) and what each answer does to
- * the response and to the tiles on screen, the verification cache across
- * sessions, and the panel's Max Thumbnail Quality row.
+ * Max Thumbnail Quality (src/thumbnail-quality.js) in the built bundle, case by
+ * case: the responses whose thumbnails it rewrites and the ones it leaves
+ * alone, the names it maps and the ones it does not (a Shorts crop, a thumbnail
+ * test variant), the probes that verify an unproven rung (HEAD, then the image
+ * when a HEAD cannot tell) and what each answer does to the response and to the
+ * tiles on screen, the answers kept across sessions, and the panel's row.
  *
- * module-behaviour-test checks the three strategies on one tile and the probe
- * order; this test is for the rest. The network is faked: a HEAD answers what
- * `head(url)` says, an image loads as `image(url)` says.
+ * The network is faked: a HEAD answers what `head(url)` says, an image loads as
+ * `image(url)` says. The three strategies on one tile and the probe order are
+ * in module-behaviour-test.
  *
  * Usage: node bench/thumbnail-quality-test.cjs <bundle> [legacy|modern]
  */
 const { createReporter, readBundle, bootPage, trustedKey, wait, stepTime, setting } = require('./harness.cjs');
 
-// The bundle of the command line; bootPage gives it the environment the
-// command line names (legacy: Chrome 38 with a webOS 3 user agent; modern:
-// Chrome 87 with a webOS 23 one).
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const bundle = readBundle();
 
 const pad = 'z'.repeat(600);
@@ -44,8 +41,8 @@ function boot(cfg, { head = () => big, image = () => ({ width: 1280 }), stored, 
   const images = [];
   // Both kinds of probe, in the order they started: 'head <url>' or 'image <url>'.
   const probes = [];
-  // The page in its environment (the user agent, the Chrome 38 or 87 one,
-  // Element#remove); the stubs below go in before the bundle runs.
+  // The page in its environment (the user agent, the Chrome 38 or 87 one);
+  // the stubs below go in before the bundle runs.
   const page = bootPage({
     code: bundle,
     inner: html,
@@ -627,6 +624,34 @@ run(async () => {
     await wait(SETTLE_MS);
     t('switched on again (Original): a new video is probed', tileUrl(homeItems(on)[0]) === HQ('switchedon1') &&
       heads.includes(MAX('switchedon1')), heads.join(' '));
+  }
+
+  // ---- webOS 4: YouTube's own small pictures go without the smooth filter (yt-fixes.css) ----
+  {
+    const { win, parse } = boot({ thumbnailQuality: 'eager' });
+    await wait(SETTLE_MS);
+    const gated = [];
+    for (const sheet of win.document.styleSheets) for (const rule of sheet.cssRules) if (rule.conditionText !== undefined && rule.cssText.includes('image-rendering')) gated.push(rule);
+    t('one rule, for an engine that knows variables and no grid: Chromium 53', gated.length === 1 &&
+      gated[0].cssRules.length === 1 && gated[0].conditionText.replace(/\s+/g, '') === '(--a:0)and(not(display:grid))', gated.map((rule) => rule.cssText).join());
+    const plain = gated[0].cssRules[0];
+    t('...asks for the plain filter', plain.style.getPropertyValue('image-rendering') === '-webkit-optimize-contrast', plain.cssText);
+    const SMALL = 'https://i.ytimg.com/vi/smallpic001/hqdefault.jpg?sqp=-oaymwEVCMACELQBSFXyq4qpAwcIARUAAIhC&rs=AOn4CLDbkasD4YOTCL';
+    const SHORT = 'https://i.ytimg.com/vi/smallpic001/oar2.jpg?sqp=-oaymwEWCJUDENAFSFXyq4qpAwgVAACIQhgB&rs=AOn4CLDbkasD4YOTCL';
+    const item = tile('smallpic001');
+    item.tileRenderer.header.tileHeaderRenderer.thumbnail.thumbnails[0].url = SMALL;
+    const sharper = tileUrl(homeItems(parse(home([shelf([item])])))[0]);
+    // By script, as YouTube makes them: a parser reads <image> as <img>.
+    const meets = (open, tag, ...addresses) => {
+      const picture = win.document.body.appendChild(win.document.createElement(open)).appendChild(win.document.createElement(tag));
+      picture.style.backgroundImage = addresses.map((address) => `url("${address}")`).join(', ');
+      return picture.matches(plain.selectorText);
+    };
+    t('it meets the 320x180 picture of a tile and of a lockup', meets('ytlr-tile-header-renderer', 'ytlr-thumbnail-details', SMALL) && meets('yt-lockup-view-model', 'image', SMALL));
+    t('...not the larger one of Sharper thumbnails', sharper === MAX('smallpic001') && !meets('ytlr-tile-header-renderer', 'ytlr-thumbnail-details', sharper), sharper);
+    t('...nor the two together, as a tile on the screen gets it: the larger one laid over the small one', !meets('ytlr-tile-header-renderer', 'ytlr-thumbnail-details', sharper, SMALL) && !meets('yt-lockup-view-model', 'image', sharper, SMALL));
+    t('...not a Shorts picture or an avatar', ![SHORT, 'https://yt3.ggpht.com/abc=s176-c-k'].some((address) => meets('ytlr-tile-header-renderer', 'ytlr-thumbnail-details', address) || meets('yt-lockup-view-model', 'image', address)));
+    t('...not the same picture outside a tile, where it can be shrunk', !meets('div', 'ytlr-thumbnail-details', SMALL) && !meets('div', 'image', SMALL));
   }
 
   t('no jsdomError in any case', allErrors.length === 0, allErrors[0]);

@@ -2,68 +2,25 @@ import { configRead, segmentTypes } from './config.js';
 import './sponsorblock-labels.css';
 
 /**
- * Two small SponsorBlock readouts rendered into YouTube's own DOM.
+ * Two small SponsorBlock readouts in YouTube's own page: the Full Video Label,
+ * a coloured pill before the title when the whole video is a sponsorship, a
+ * self-promotion or the like, and the duration without what will be skipped, in
+ * brackets after the duration under the seek bar.
  *
- *   1. Full Video Label badge - a coloured pill before the video title when
- *      SponsorBlock says the whole video is a sponsorship / self-promo, the
- *      same thing the desktop extension shows.
- *   2. Time with skips removed - the duration minus everything that will be
- *      skipped, in brackets after the duration under the seek bar.
+ * This module never touches the DOM, as YouTube's renderer deletes nodes it did
+ * not make. It writes one stylesheet that gives YouTube's own elements a
+ * ::before and an ::after with `content`; sponsorblock-labels.css styles them
+ * and sets none. The browser applies it whenever a matching element appears.
  *
- * THIS MODULE NEVER TOUCHES THE DOM
- *   Not a node, not an attribute. Everything is done by rewriting one
- *   stylesheet:
- *
- *       <title selector>::before { content: "Sponsor"; ... }
- *       <duration selector>::after { content: "(27:07)"; }
- *
- *   sponsorblock-labels.css carries all the styling for those two
- *   pseudo-elements but deliberately sets no `content`, so neither renders.
- *   This module supplies `content` (and the badge colour) when a readout is
- *   active, and clears the sheet when it is not.
- *
- * WHY, AFTER TRYING TWO OTHER WAYS
- *   The obvious approach - append a node - loses to incremental-dom, which
- *   deletes children it did not render. Watching for that costs a
- *   MutationObserver per readout.
- *
- *   The second approach set a data attribute on YouTube's element and read it
- *   back with attr(). That removed the observers but kept the real problem:
- *   something has to find the host element, and the host does not exist until
- *   the player chrome is built. Whatever drives that search is either a polling
- *   loop or a signal that fires too late - which is exactly why the badge used
- *   to appear only after the progress bar had been brought up.
- *
- *   A selector has no such problem. The rule is written once and the browser
- *   applies it the instant a matching element exists, however long that takes,
- *   and re-applies it every time the element is destroyed and rebuilt. There is
- *   nothing to schedule, nothing to retry, and no window in which the readout
- *   can be missing while the element is present.
- *
- * COST
- *   One textContent write when the value changes, which is roughly once per
- *   video. Zero work per frame, per timeupdate, or per mutation.
- *
- * NO CSS CUSTOM PROPERTIES
- *   Segment colours are user-configurable, so the badge colour has to be
- *   dynamic. var() would be the obvious vehicle and is not available: this app
- *   targets down to Chrome 38 / Safari 7 (webOS 1-3) and custom properties need
- *   Chrome 49. Hence the colour being written into the rule itself.
+ * The label's colour is in the rule itself: custom properties need Chrome 49.
  */
 
 const DEBUG = false;
 
 /**
- * Where each readout renders.
- *
- * The badge is scoped to the watch page's metadata block so it cannot leak onto
- * other titles that happen to reuse the same idomkey.
- *
- * The time attaches to the duration span rather than its time-label parent.
- * The parent lays elapsed and duration out at opposite ends of the seek bar, so
- * a pseudo-element on it becomes a third item at the far edge instead of text
- * next to the duration. On the span it reads "42:49 (27:07)", which is the
- * desktop arrangement.
+ * Where each readout goes. The label only on the watch page's own titles, as
+ * others use the same idomkey; the time on the duration span, as its time-label
+ * parent would put it at the far edge of the seek bar.
  */
 const BADGE_SELECTOR =
   'ytlr-watch-metadata [idomkey="title-text"]::before,' +
@@ -72,12 +29,9 @@ const BADGE_SELECTOR =
 const TIME_SELECTOR = '[idomkey="time-label"] [idomkey="duration"]::after';
 
 /**
- * Categories that can carry a full-video label but are not in segmentTypes.
- *
- * exclusive_access is full-only, so it has no skip mode and no colour entry in
- * config. It is kept local rather than added to segmentTypes: doing that would
- * mint a colour picker and a mode control for a category that can never be
- * skipped.
+ * Categories that can carry a full-video label but are not in segmentTypes,
+ * which would give them a colour picker and a skip mode: exclusive_access is
+ * never skipped.
  */
 const EXTRA_FULL_CATEGORIES = {
   exclusive_access: { color: '#008a5c' }
@@ -133,14 +87,9 @@ export function safeColor(value, fallback) {
 }
 
 /**
- * Readable foreground for an arbitrary user-chosen background: black or white,
- * the one with more contrast.
- *
- * Segment colours are configurable and several defaults are light - selfpromo
- * is pure yellow. White-on-yellow is unreadable, so the text colour follows the
- * background's relative luminance, as WCAG counts it (the screen's values made
- * linear light first): black has the higher ratio above 0.179, and the better
- * of the two is never below 4.5:1.
+ * Black or white, whichever has more contrast on the background `hex`, as
+ * segment colours are the viewer's to choose. By the relative luminance, as
+ * WCAG counts it: black has the higher ratio above 0.179.
  */
 export function contrastColor(hex) {
   const m = /^#?([\da-f]{6})$/i.exec(String(hex).trim());
@@ -154,11 +103,8 @@ export function contrastColor(hex) {
 }
 
 export function categoryColor(category) {
-  // Only segmentTypes have a colour key: configRead() throws on any other
-  // key, which made an exclusive_access label abort the whole SponsorBlock
-  // setup ("SB Error: tried to read unknown config key").
-  // Own keys only: an inherited name ("constructor") would read a colour
-  // key that does not exist.
+  // Only segmentTypes have a colour key, and configRead() throws on any other.
+  // Own keys only: an inherited name ("constructor") has none either.
   const own = (map) => Object.prototype.hasOwnProperty.call(map, category);
   if (own(segmentTypes)) {
     const configured = configRead(`${category}Color`);
@@ -171,8 +117,8 @@ export function categoryColor(category) {
 
 /**
  * Ignore Segments Shorter Than: whether [start, end] is shorter than `min`
- * seconds (0: off). Compared with a millisecond to spare, so a segment of
- * exactly that length counts (8.2 - 3.2 is 4.999999999999999).
+ * seconds (0: off), with a millisecond to spare for rounding (8.2 - 3.2 is
+ * 4.999999999999999).
  */
 export function shorterThan(start, end, min) {
   return min > 0 && end - start < min - 0.001;
@@ -184,19 +130,9 @@ export function isFullVideoSegment(segment) {
 }
 
 /**
- * Total seconds removed by skipping, with overlaps counted once.
- *
- * WHAT COUNTS
- *   Every category the user has not switched off. Auto Skip and Manual Skip
- *   segments come off because they will be skipped past; Show in Seek Bar
- *   segments come off too, which is what was asked for. Disable means the
- *   segment plays in full, so it stays in the running time.
- *
- * WHY MERGING IS NOT OPTIONAL
- *   SponsorBlock regularly returns overlapping segments for the same stretch of
- *   video - a sponsor read that is also tagged self-promo, for instance - and
- *   summing the raw durations would subtract that stretch twice and report a
- *   video shorter than it can possibly be.
+ * Total seconds removed by skipping, with overlaps counted once: SponsorBlock
+ * often returns several segments for one stretch. Every category not switched
+ * off counts, Show in Seek Bar too; a disabled one plays in full.
  */
 export function skippableSeconds(segments, duration) {
   if (!segments || segments.length === 0) return 0;
@@ -206,9 +142,8 @@ export function skippableSeconds(segments, duration) {
     const seg = segments[i];
     if (!seg || !seg.segment) continue;
 
-    // Only things that actually remove playback time. A muted segment is still
-    // watched, a highlight is a point, a chapter is a label, and a full-video
-    // label is [0, 0].
+    // Only what takes playback time away: not a muted segment, a highlight, a
+    // chapter or a full-video label.
     if (seg.actionType && seg.actionType !== 'skip') continue;
     if (seg.category === 'poi_highlight' || seg.category === 'chapter') continue;
 
@@ -247,13 +182,7 @@ export function skippableSeconds(segments, duration) {
   return total + (curEnd - curStart);
 }
 
-/**
- * Pick the label to show when a video carries more than one full-video label.
- *
- * Order is deliberate rather than "first in the array": sponsor is the
- * strongest claim and the one the user asked to be warned about, so it wins
- * over a self-promo or exclusive-access label on the same video.
- */
+/** Which label shows when a video has several: the strongest claim first. */
 const FULL_PRIORITY = ['sponsor', 'selfpromo', 'exclusive_access'];
 
 export function pickFullLabel(segments) {
@@ -264,8 +193,7 @@ export function pickFullLabel(segments) {
     const seg = segments[i];
     if (!isFullVideoSegment(seg)) continue;
 
-    // Respect a category the user switched off, so the badge cannot contradict
-    // the rest of the SponsorBlock settings.
+    // Not a category the viewer switched off.
     const modeKey = SEGMENT_MODE_KEYS[seg.category];
     if (modeKey && configRead(modeKey) === 'disable') continue;
 
@@ -281,13 +209,9 @@ export function pickFullLabel(segments) {
 
 /* ------------------------------------------------------------ the sheet --- */
 
-/**
- * Build the rules for the current state. Empty string means "show nothing".
- *
- * Exported so the tests can assert on the generated CSS directly.
- */
-// noSkips: nothing is skipped on this video (Never Skip on These Channels),
-// so no time is taken off; the full-video label still says what it is.
+/** The rules for the current state; '' when there is nothing to show. */
+// noSkips: nothing is skipped on this video (Never Skip on These Channels), so
+// no time is taken off.
 export function buildCss(segments, duration, noSkips = false) {
   let css = '';
 
@@ -304,8 +228,7 @@ export function buildCss(segments, duration, noSkips = false) {
 
   if (configRead('sbShowTimeWithSkips') && !noSkips && duration > 0 && isFinite(duration)) {
     const skipped = skippableSeconds(segments, duration);
-    // Nothing to remove means nothing worth saying - the bracketed figure would
-    // just repeat the duration already next to it.
+    // Less than a second: the figure would only repeat the duration beside it.
     if (skipped >= 1) {
       const remaining = formatTime(Math.max(0, duration - skipped));
       css += `${TIME_SELECTOR}{content:${cssString(`(${remaining})`)};}`;
@@ -340,10 +263,8 @@ class SponsorBlockLabels {
   }
 
   /**
-   * Recompute both readouts.
-   *
-   * Called whenever an input can have moved: after the fetch, on
-   * durationchange, and when a SponsorBlock setting changes.
+   * Writes both readouts anew: after the fetch, on durationchange, and when a
+   * SponsorBlock setting changes.
    */
   update(segments, duration, { noSkips = false } = {}) {
     this.write(buildCss(segments, duration, noSkips));

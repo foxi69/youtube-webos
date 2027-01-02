@@ -1,9 +1,7 @@
 /**
  * lunaCall (src/webos-utils.js) keeps each call's bridge until it is done, so
- * the answer is not lost. Done includes a call cancelled and a subscription
- * the TV refused: neither gets more answers, and its bridge must not stay
- * held for the rest of the session. (A refusal ends the screensaver
- * subscription through its keep: bench/screensaver-cases-test.)
+ * the answer is not lost. A call that was cancelled and a subscription the TV
+ * refused are done too: their bridges are let go.
  *
  *   node bench/luna-release-test.cjs
  */

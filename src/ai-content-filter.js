@@ -22,8 +22,8 @@ const WRAPPER_NAME = 'YTLR-PLAYLIST-PANEL-VIDEO-WRAPPER-RENDERER';
 const CARD_SELECTOR = INNER_CARD_SELECTOR + ', ' + WRAPPER_NAME.toLowerCase();
 const CARD_ATTRIBUTES = ['style', 'src', 'href', 'idomkey'];
 const SWEEP_DELAY_MS = 50;
-// No sweep, so no lookup either, this long after an arrow key: moving along
-// the rows is when the app is busiest, and the tiles passed are gone again.
+// No sweep, so no lookup either, this long after an arrow key: the app is
+// busiest then.
 const NAV_PAUSE_MS = 350;
 let lastNavAt = 0;
 let resumeTimer = null;
@@ -115,9 +115,9 @@ function onResult(owner, id, gen, result) {
   rec.id = id;
   rec.result = result;
   applyResult(owner, rec);
-  // A lookup that failed is asked again once it may be: on a still screen no
-  // change of the page would bring the card up again.
-  // (One with no time at all was refused for its id: not again.)
+  // A lookup that failed is asked again once it may be, as a still screen does
+  // not bring the card up again. (One with no time was refused for its id: not
+  // again.)
   if (result.status === 'unknown' && result.expiresAt > 0) {
     setTimeout(() => { if (owner.isConnected) scheduleSweep(owner); }, Math.max(0, result.expiresAt - Date.now()) + 50);
   }
@@ -204,9 +204,9 @@ function onRootMutations(mutations) {
 }
 
 /**
- * A card shown for another video by now has the badge of that one at once, as
- * far as it is known: the sweep, which asks for it, waits for the arrow keys to
- * rest, and until then the badge of the video before would stand on it.
+ * A card that shows another video by now gets that one's badge at once, if it
+ * is known: the sweep waits for the arrow keys to rest, and the old badge would
+ * stand until then.
  */
 function followCard(owner) {
   const rec = records.get(owner);

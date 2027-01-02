@@ -3,34 +3,26 @@
  * and config.js's name for an account's settings record.
  */
 /**
- * A small IndexedDB: one database whose records are kept in `data` across
- * page loads, with its version and object stores on data.version and
- * data.stores. As the real one: a database opened at a higher version gets
- * onupgradeneeded before onsuccess, and a transaction on a store that was
- * never created throws NotFoundError, so the app must create its store. A
- * transaction is readonly unless opened 'readwrite': a write in it throws
- * ReadOnlyError, and its cursor still reads. A write transaction's records
- * land only once no cursor is reading, so a read never sees part of a write.
- * opts.gate: a promise the cursor waits for before its first record;
- * opts.abortReads: a read transaction aborts once its cursor has given every
- * record (the connection closed at the end); opts.readsAborted counts the
- * aborts delivered to an onabort handler, for a test to wait for;
- * opts.failAfter: the cursor fails after that many records (opts.cursorFailed
- * counts the failures delivered, for a test to wait for); opts.openFails:
- * the database does not open (onerror): true for every open, a number for
- * that many first opens; opts.abortWrites: a write transaction
- * aborts (onabort) with none of its records changed; opts.txIds: an array
- * each write's [note, transaction number] is pushed to; opts.opened: set
- * to the number of opens asked for so far; opts.blockFirst: the first open (blocked for opts.blockMs, 20 ms by default, or until opts.blockGate resolves)
- * is blocked (onblocked), then gets through 20 ms later, and opts.closed
- * counts the closes of that late connection. opts.conns: an array each
- * opened connection is pushed to; conn.drop() closes it as the browser does
- * (onclose, and a transaction on it throws InvalidStateError), conn.lose()
- * only makes its transactions throw. opts.openGate: a promise each open waits
- * for before it answers (never resolved: an open that never settles).
- * The records are those of the app's database, DB_NAME: an open of any other
- * name fails, so a renamed database (whose users would lose their copy) does
- * not pass the restore tests.
+ * A small IndexedDB: one database whose records are kept in `data` across page loads, with its version and
+ * object stores on data.version and data.stores. Like a real one, it calls onupgradeneeded before onsuccess
+ * at a higher version, throws NotFoundError for a store never created and ReadOnlyError for a write in a
+ * readonly transaction, and lands a write only once no cursor is reading. An open of any name but DB_NAME
+ * fails: under another name the users would lose their copy.
+ *
+ * opts:
+ *   - gate: a promise the cursor waits for before its first record
+ *   - abortReads: a read transaction aborts once its cursor has given every record; readsAborted counts the
+ *     aborts delivered
+ *   - failAfter: the cursor fails after that many records; cursorFailed counts the failures delivered
+ *   - openFails: the database does not open: true for every open, a number for that many first ones
+ *   - abortWrites: a write transaction aborts with none of its records changed
+ *   - txIds: an array each write's [note, transaction number] is pushed to
+ *   - opened: set to the number of opens asked for so far
+ *   - blockFirst: the first open is blocked for blockMs (20 ms by default) or until blockGate resolves;
+ *     closed counts the closes of that late connection
+ *   - conns: an array each opened connection is pushed to; conn.drop() closes it as the browser does
+ *     (onclose), conn.lose() only makes its transactions throw
+ *   - openGate: a promise each open waits for before it answers
  */
 const DB_NAME = 'foxtended-settings-backup';
 function fakeIndexedDB(data, log, opts = {}) {
@@ -38,12 +30,10 @@ function fakeIndexedDB(data, log, opts = {}) {
   if (!data.stores) data.stores = new Set();
   const notFound = (name) => Object.assign(new Error(`No objectStore named ${name}`), { name: 'NotFoundError' });
   let txCount = 0;
-  // As the real one, transactions on the store run in the order they were
-  // made: a write lands only once every transaction made before it is done
-  // (so a cursor never sees a write land part way), and a read starts only
-  // once the writes made before it have landed (so it sees them, and not a
-  // write made after it). Reads run side by side. A read is done when its
-  // cursor ends, fails, or delivers a record without continue() being called.
+  // As in a real one, transactions run in the order they were made: a write
+  // lands once every one before it is done, a read starts once the writes
+  // before it have landed. Reads run side by side. A read is done when its
+  // cursor ends, fails, or gives a record without continue() being called.
   const order = [];
   let seq = 0;
   let waiters = [];
@@ -66,8 +56,8 @@ function fakeIndexedDB(data, log, opts = {}) {
     };
     const tx = { oncomplete: null, onerror: null, onabort: null };
     const txId = ++txCount;
-    // In the order of transactions from its creation, as the real one; one
-    // given no request in the task that made it ends by itself.
+    // A transaction has its place in the order from its creation; one given no
+    // request in the task that made it ends by itself.
     const entry = enqueue(mode === 'readwrite');
     let used = false;
     later(() => { if (!used) finish(entry); });

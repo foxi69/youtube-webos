@@ -102,10 +102,9 @@ t('build: a name that is only a text in a response is not a key it holds',
 fs.writeFileSync(path.join(asTextDir, '03.json'), '{"heatmapRenderer" : {}}');
 t('build: a key with a space before its colon counts',
   JSON.stringify(build(asTextDir, ours).serverNames) === '["heatmapRenderer","tileRenderer"]');
-// A snapshot written into the capture's own folder, as its usage line does:
-// the old one holds forceSeamlessAutotransition as a key (its preview
-// command's fields), the new responses do not, so read as a response it
-// would bring the name back.
+// A snapshot written into the capture's own folder, as its usage line does: the
+// old one holds forceSeamlessAutotransition as a key, the new responses do not,
+// so read as a response it would bring the name back.
 const besideDir = capture('beside', command({ forceSeamlessAutotransition: undefined }));
 const oursBeside = { tileRenderer: ['a.js'], forceSeamlessAutotransition: ['b.js'] };
 const oldSnap = build(capture('beside-old', command()), oursBeside);
@@ -189,8 +188,7 @@ run(async () => {
   await watchCode(unwritten, { fetchFn: stub(PAGE, changedBundle) });
   t('watch without --write leaves the snapshot as it was', fs.readFileSync(unwritten, 'utf8') === before);
 
-  // The YouTube names src/ uses: one the bundle had and has no more is a
-  // change, with the files that use it.
+  // A name src/ uses that left YouTube's bundle is a change, with its files.
   const names = { 'ytlr-foo-renderer': ['a.js', 'b.css'], fooViewModel: ['a.js'], 'yt-never-there': ['c.js'] };
   const tracked = { names: ['fooViewModel', 'ytlr-foo-renderer'] };
   const kept2 = await watchCode(snapshotFile(true, tracked), { names, fetchFn: stub(PAGE, BUNDLE + 'ytlr-foo-renderer fooViewModel') });

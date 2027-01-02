@@ -1,9 +1,7 @@
 /**
- * The first home screen that YouTube drew before the userScript came (another
- * account chosen: the page loads from the cache) is asked for once more, so
- * that it goes through the filters (early-browse.js). One still on its way is
- * filtered in place (adblock-test.cjs) and not asked for again; no text is made
- * of it for the checks that look at one, and it comes out as if there were.
+ * A home screen that YouTube drew before the userScript came is asked for once
+ * more, so that it goes through the filters (early-browse.js). One still on its
+ * way is filtered in place, and not asked for again.
  *
  * Usage: node bench/early-browse-test.cjs [bundle] [legacy|modern]
  */

@@ -1,8 +1,6 @@
 /**
- * sponsorblock-labels.js behaviour tests.
- *
- * Loads the real module source into a sandbox with stubbed config and a minimal
- * DOM, so the assertions run against the shipped code.
+ * sponsorblock-labels.js: its own source, run in a sandbox with a stand-in
+ * config and a minimal DOM.
  *
  * Run: node bench/sponsorblock-labels-test.cjs
  */
@@ -39,9 +37,9 @@ class StyleEl {
 function load(config) {
   const source = fs
     .readFileSync(SRC, 'utf8')
-    // Blanked rather than removed (and the export replaced by as many
-    // characters), so every line and column stays where it is in the file and
-    // coverage maps onto src/sponsorblock-labels.js.
+    // Blanked, not removed (the export gets as many characters), so every line
+    // and column stays in place and coverage maps onto
+    // src/sponsorblock-labels.js.
     .replace(/^import[^;]+;$/gm, (m) => m.replace(/[^\n]/g, ' '))
     // var, not const: only var creates a property on the sandbox global.
     .replace(/^export default new SponsorBlockLabels\(\);$/m, 'var __labels = new SponsorBlockLabels();')
@@ -104,8 +102,8 @@ console.log('\noverlaps are counted once');
 {
   const { sandbox } = load(allEnabled);
   const f = sandbox.skippableSeconds;
-  // Real shape: a sponsor read that is also tagged self-promo. Summing raw
-  // durations would report 52s removed from a 26s stretch.
+  // A sponsor read that is also tagged self-promo: adding up the durations
+  // would count the overlap twice.
   near('overlapping pair', f([seg('sponsor', 323, 350), seg('selfpromo', 328, 350)], 772), 27);
   near('fully contained', f([seg('sponsor', 10, 100), seg('intro', 40, 50)], 600), 90);
   near('chained overlap', f([seg('sponsor', 0, 30), seg('intro', 20, 50), seg('outro', 45, 60)], 600), 60);
@@ -227,8 +225,8 @@ console.log('\nend to end: the number under the seek bar');
 console.log('\nno DOM lookup, so mount order cannot matter');
 {
   const { sandbox, labels, css } = load(allEnabled);
-  // The module must never reach for an element. If it did, it would race the
-  // player chrome being built and the readout would show up late (or never).
+  // The module never looks for an element: the player's controls may not be
+  // built yet, and the time would show late or never.
   eq('no querySelector on document', typeof sandbox.document.querySelector, 'undefined');
   eq('no querySelectorAll on document', typeof sandbox.document.querySelectorAll, 'undefined');
   eq('no MutationObserver available', typeof sandbox.MutationObserver, 'undefined');
@@ -324,8 +322,8 @@ console.log('\nturning an option on mid-video takes effect immediately');
   labels.update(segments, 600);
   eq('nothing while off', css(), '');
 
-  // The same segment list the handler already holds - which is only true
-  // because the fetch always asks for full labels.
+  // The same segment list the handler already holds: the fetch always asks for
+  // the full labels.
   cfg.sbFullVideoLabel = true;
   labels.update(segments, 600);
   check('badge appears on the same data', css().indexOf('content:"Sponsor"') !== -1, css());

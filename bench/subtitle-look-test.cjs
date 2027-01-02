@@ -15,7 +15,6 @@ function boot(config, beforeEval) {
     config: Object.assign({ enableSponsorBlock: false, enableAutoLogin: false }, config),
     beforeEval,
     consoleErrors: false,
-    restoreRemove: false,
     fetch: () => Promise.reject(new Error('offline'))
   });
 }

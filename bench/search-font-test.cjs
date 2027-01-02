@@ -1,8 +1,7 @@
 /**
- * Search page titles: the app leaves their font to YouTube (Roboto, as on
- * every other page; it used to set the TV's LG Display there). And titles
- * over more than one line get tighter lines in the black boxes of YouTube's
- * memory saving, always on, with no switch in the panel.
+ * The app leaves the font of the search page's titles to YouTube. Titles over
+ * more than one line get tighter lines in the black boxes of YouTube's memory
+ * saving, always, with no switch in the settings.
  *
  * Usage: node bench/search-font-test.cjs <bundle> [legacy|modern]
  */
@@ -10,9 +9,8 @@ const { createReporter, bootPage, UA, settingRows } = require('./harness.cjs');
 
 const { t, done } = createReporter();
 
-// The bundle of the build the command line names, in the Chrome 87 (modern)
-// or Chrome 38 (legacy) environment; the user agent is webOS 23 on both.
-// YouTube TV's own rule for the search titles, as on a webOS 26 TV.
+// `modern`: Chrome 87 instead of Chrome 38; the user agent is webOS 23 on both.
+// YouTube TV's own font for the search titles.
 const YT_FONT = 'Roboto, Arial, sans-serif';
 
 function boot(cfg, page) {
@@ -22,7 +20,6 @@ function boot(cfg, page) {
     inner: '<ytlr-tile-renderer><span class="prqC5c">A video title</span></ytlr-tile-renderer>',
     userAgent: UA.webos23,
     consoleErrors: false,
-    restoreRemove: false,
     config: Object.assign({
       enableSponsorBlock: false, enableReturnYouTubeDislike: false, enableAutoLogin: false
     }, cfg),
@@ -53,9 +50,9 @@ const fontOf = (win) => win.getComputedStyle(win.document.querySelector('.prqC5c
   t('no page errors', errors.length === 0, errors.join(' | '));
 }
 {
-  // Multiline titles in the black boxes of YouTube's memory saving (kept with
-  // Remove Black Text Boxes off): tighter lines, with no switch, and an old
-  // stored Fix Multiline Titles "off" does not count.
+  // Multiline titles in the black boxes of YouTube's memory saving, which stay
+  // with Remove Black Text Boxes off: tighter lines, also with an old stored
+  // Fix Multiline Titles "off".
   const { win, errors } = boot({ removeLowMemoryStyle: false, fixMultilineTitles: false },
     'WEB_PAGE_TYPE_WATCH app-quality-root');
   const box = win.document.createElement('div');

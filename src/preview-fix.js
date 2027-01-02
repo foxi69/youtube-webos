@@ -4,44 +4,20 @@ import { isLegacyWebOS } from './webos-utils.js';
 import { isSearchOverVideo } from './search-over-video.js';
 
 /**
- * Fix Black Tile Previews (#67), on by default on every webOS.
+ * Fix Black Tile Previews. A tile preview is YouTube's one full-screen player
+ * scaled down onto the tile, under the browse page, and on webOS the video is a
+ * hole punched through the page: anything drawn over it covers the picture while
+ * the sound plays. So the elements over the middle of a playing preview that
+ * draw anything of their own (a background, a shadow, an image) lose it until
+ * the preview stops or the page changes.
  *
- * A tile preview does not play inside the tile: YouTube's one full-screen
- * player is scaled down onto it, under the browse page. On webOS the video is
- * a hole punched through the page down to a hardware plane, so anything drawn
- * over that hole covers the picture, while the sound plays. On an OLED C9
- * (webOS 4.10) the browse page's ytlr-surface-page, full screen, drew a black
- * background over the player: YouTube leaves it transparent where previews
- * work, by a rule the old engine apparently cannot read.
+ * They are looked up every second on webOS 3 to 6. On webOS 22 and newer it is
+ * when the preview starts, when the layout changes, once the focus has rested
+ * and every RESCAN_MS, and a shadow stays, as it can be the focus ring. A timed
+ * re-check looks nothing up while the page and the video's place are unchanged.
  *
- * While a preview plays, the elements stacked over the middle of its video
- * that draw anything of their own (a background colour or image, a shadow, an
- * image) lose it; when it stops or the page changes, they get it back. On the
- * C9 that is the one surface page; nothing else on the tile changes.
- *
- * On webOS 22 and newer most TVs show previews with their picture (a webOS 25
- * TV), but some play the sound over a black tile (NicholasBly/youtube-webos#221,
- * a webOS 26 C4 and others); the same clearing shows it there
- * (NicholasBly/youtube-webos#229, by valentinBoch, tested on such a TV). There
- * the stack is looked up when the preview starts, when the layout changes
- * (once per frame, however many events), when the focus has stayed put for
- * FOCUS_SETTLE_MS and every RESCAN_MS, not every second, as each lookup
- * restyles the whole page twice (stackAt: about 10 ms on a desktop for 4000
- * elements, several times that on a TV); and a shadow stays (the focus ring
- * can be one). A focus move is waited out, not looked up in its own frame:
- * moving off the playing tile stops the preview, and then there is nothing
- * to look up, so a press of the remote no longer pays for a lookup. webOS
- * 3-6 keep the 1 s re-check and the shadow cleared, as tested on the C9. On
- * a TV that shows the picture anyway the clearing changes nothing visible (a
- * webOS 25 TV, 2026-11-24: same focus ring, no flash, same scroll time).
- *
- * The timed re-checks (every second on webOS 3-6, every RESCAN_MS from 22)
- * look the stack up again only when something may have changed since the
- * last lookup: YouTube's page changed (a node added or removed, a class or
- * style set, as a MutationObserver sees it) or the video moved; and every
- * FULL_EVERY re-checks anyway. A preview playing on a page that holds still
- * then costs no restyle a second, which on a webOS 4-6 TV (the C9) was two
- * of the whole page.
+ * The part for webOS 22 and newer is from valentinBoch's PR
+ * (NicholasBly/youtube-webos #229).
  */
 
 const CLEAR_CLASS = 'foxtended-pfix-cleared';
@@ -50,16 +26,15 @@ const OWN_UI = '.foxtended-ui-container, .foxtended-dialog-backdrop, .foxtended-
 const ON_CLASS = 'foxtended-pfix-clear';
 const TICK_MS = 1000;
 const RESCAN_MS = 5000;
-// webOS 22 and newer: a focus move is looked up once the focus has stayed
-// this long, so a preview it stops (the focus left its tile) costs no lookup,
-// and a held key one lookup, not one a step.
+// webOS 22 and newer: a focus move is looked up once the focus has rested this
+// long, so a held key costs one lookup, and a preview the move stops costs
+// none.
 const FOCUS_SETTLE_MS = 200;
-// A timed re-check with nothing changed looks the stack up anyway every this
-// many times: 5 s on webOS 3-6, 25 s from 22.
+// With nothing changed, one timed re-check in this many looks the stack up
+// anyway.
 const FULL_EVERY = 5;
 // How much of the video an element must cover to be cleared: a layer over the
-// preview (the page, the tile's own picture) covers it all; another row's
-// thumbnail that only lies under its middle does not.
+// preview covers it all, another row's thumbnail only a small part.
 const MIN_COVER = 0.5;
 // On webOS 22 and newer: the shadow is not cleared (yt-fixes.css).
 const MODERN_CLASS = 'foxtended-pfix-modern';
@@ -77,8 +52,8 @@ let quiet = 0;
 let cleared = [];
 
 const isPreviewPage = () => !isWatchPage() && !isShortsPage() && !isSearchOverVideo();
-// OLED-Care Mode paints the browse page black (ui.js), over the preview on
-// every TV (NicholasBly/youtube-webos#231): with it the fix is always on.
+// OLED-Care Mode paints the browse page black (ui.js), over the preview too:
+// with it the fix is always on.
 const enabled = () => !!configRead('fixBlackPreviews') || !!configRead('enableOledCareMode');
 
 function playingVideo() {
@@ -101,31 +76,6 @@ function paints(el) {
   return !!(cs.boxShadow && cs.boxShadow !== 'none');
 }
 
-/**
- * Every element hit at (x, y), topmost first, pointer-events: none ones too.
- * webOS 3 (Chrome 38) has no elementsFromPoint: there the surface pages that
- * cover the point are taken instead.
- */
-function stackAt(x, y) {
-  if (typeof document.elementsFromPoint === 'function') {
-    const tmp = document.createElement('style');
-    tmp.textContent = '*{pointer-events:auto!important}';
-    (document.head || document.documentElement).appendChild(tmp);
-    try {
-      return Array.prototype.slice.call(document.elementsFromPoint(x, y));
-    } finally {
-      tmp.parentNode.removeChild(tmp);
-    }
-  }
-  const out = [];
-  const pages = document.querySelectorAll('ytlr-surface-page');
-  for (let i = 0; i < pages.length; i++) {
-    const r = pages[i].getBoundingClientRect();
-    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) out.push(pages[i]);
-  }
-  return out;
-}
-
 /** How much of the rectangle `r` (its area) the element covers, 0 to 1. */
 function coveredShare(el, r) {
   const e = el.getBoundingClientRect();
@@ -135,26 +85,69 @@ function coveredShare(el, r) {
 }
 
 /**
+ * What is hit at the middle of the video (`r` its rectangle), topmost first. An
+ * element with pointer-events: none is not hit, so those over at least MIN_COVER
+ * of the video, or around it, take the pointer for the moment, unless a rule with
+ * !important keeps it from them. webOS 3 has no elementsFromPoint: there the
+ * surface pages that cover the point are taken.
+ */
+function stackOver(video, r, app) {
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  if (typeof document.elementsFromPoint === 'function') {
+    // coverOf() stops at the video: where YouTube's root does not hold it, the whole
+    // page is asked, or what lies under the video would be cleared too.
+    const root = app && app.contains(video) ? app : document.documentElement;
+    const all = Array.prototype.slice.call(root.getElementsByTagName('*'));
+    for (let el = root; el; el = el.parentElement) all.unshift(el);
+    const lent = [];
+    try {
+      // From the outside in, so what only inherits its none gets the pointer with the
+      // one above and keeps its style attribute: the player's is watched
+      // (tile-size.js). What lies in an element with display: none cannot be hit, and
+      // asking for its style is slow.
+      let hidden = null;
+      all.forEach((el) => {
+        if (hidden && hidden.contains(el)) return;
+        const cs = window.getComputedStyle(el);
+        hidden = cs.display === 'none' ? el : null;
+        if (hidden || cs.pointerEvents !== 'none') return;
+        if (!el.contains(video) && coveredShare(el, r) < MIN_COVER) return;
+        if (!el.style || el.style.getPropertyPriority('pointer-events')) return;
+        lent.push({ el, own: el.hasAttribute('style') ? el.style.pointerEvents : null });
+        el.style.pointerEvents = 'auto';
+      });
+      return Array.prototype.slice.call(document.elementsFromPoint(x, y));
+    } finally {
+      lent.forEach(({ el, own }) => {
+        el.style.pointerEvents = own || '';
+        // Read first: from Chromium 68 on a style attribute not read since it changed stays, empty.
+        if (own === null && !el.getAttribute('style')) el.removeAttribute('style');
+      });
+    }
+  }
+  const out = [];
+  const pages = document.querySelectorAll('ytlr-surface-page');
+  for (let i = 0; i < pages.length; i++) {
+    const p = pages[i].getBoundingClientRect();
+    if (x >= p.left && x <= p.right && y >= p.top && y <= p.bottom) out.push(pages[i]);
+  }
+  return out;
+}
+
+/**
  * The painting elements drawn over the middle of the video, each covering at
- * least MIN_COVER of it. On a webOS 26 TV a playlist page's preview (Previews
- * on Playlist Rows) left the thumbnail of the second row below the focused one
- * blank: the middle of the video's rectangle lay on that row's thumbnail,
- * which covers only a small part of it (NicholasBly discussion 220,
- * 2026-12-10). Reproduced on another webOS 26 TV (an LG QNED): there the
- * preview filled the screen (1920x1080 or 1552x1080) and the row thumbnail at
- * its middle, 288x162 (about 2-3% of it), was cleared; with MIN_COVER only the
- * surface page is. The reporter's TV not measured.
+ * least MIN_COVER of it: another row's thumbnail can lie there too, and stays.
  */
 function coverOf(video) {
   const r = video.getBoundingClientRect();
   if (!(r.width > 0 && r.height > 0)) return [];
-  const stack = stackAt(r.left + r.width / 2, r.top + r.height / 2);
-  // Only YouTube's own page is cleared. The app's own layers (the settings
-  // panel, What's New and the other dialogs, notifications) sit on <body>
-  // outside it and keep their look over a playing preview
-  // (NicholasBly/youtube-webos 4f7d787 for the panel). Without YouTube's
-  // root, the panel and the dialogs are still left alone by name.
+  // Only YouTube's own page is cleared: the app's layers (the settings panel,
+  // dialogs, notifications) sit outside it on <body> and keep their look.
+  // Without YouTube's root they are left alone by name. From
+  // NicholasBly/youtube-webos 4f7d787.
   const app = document.querySelector('ytlr-app');
+  const stack = stackOver(video, r, app);
   const out = [];
   for (let i = 0; i < stack.length; i++) {
     const el = stack[i];
@@ -242,8 +235,8 @@ function start() {
   if (!timer) timer = setInterval(recheck, legacy ? TICK_MS : RESCAN_MS);
 }
 
-// webOS 22 and newer: the layout changed while a preview plays: looked up
-// again in the next frame, once however many events came.
+// webOS 22 and newer: looks the stack up again in the next frame, once however
+// many events came.
 function queueTick() {
   if (!timer || frame !== null) return;
   frame = requestAnimationFrame(() => {
@@ -252,9 +245,9 @@ function queueTick() {
   });
 }
 
-// webOS 22 and newer: the focus moved while a preview plays: looked up once
-// it has stayed put for FOCUS_SETTLE_MS. Each move starts the wait again; a
-// preview stopped meanwhile (the focus left its tile) stops the wait too.
+// webOS 22 and newer: the stack is looked up once the focus has rested for
+// FOCUS_SETTLE_MS. Each move starts the wait again, and a preview that stops
+// ends it.
 function onFocusIn() {
   if (!timer) return;
   if (settle !== null) clearTimeout(settle);
@@ -264,9 +257,8 @@ function onFocusIn() {
   }, FOCUS_SETTLE_MS);
 }
 
-// A transition ended: only one around the playing video moves it (the
-// player scaled onto the tile); the page's other transitions (each focus
-// move has some) look nothing up (NicholasBly/youtube-webos 4f7d787).
+// Only a transition around the playing video moves it (the player scaled onto
+// the tile). From NicholasBly/youtube-webos 4f7d787.
 function onTransitionEnd(evt) {
   if (!timer) return;
   const video = playingVideo();
@@ -279,19 +271,16 @@ function onPlaying(evt) {
   start();
 }
 
-// A preview stopping: what was cleared gets its look back at once, not at the
-// next re-check up to a second later (until then the stopped video's hole
-// shows through it).
+// A preview stopped: what was cleared gets its look back at once, or the
+// stopped video's hole would show through it.
 function onStopped(evt) {
   if (!timer || !(evt.target instanceof HTMLVideoElement)) return;
   tick();
 }
 
-// The setting switched, or another page. A preview already playing is fixed
-// now rather than from the next one: the setting turned on meanwhile, or Back
-// from a video, which plays on in its tile with no new 'playing' event. Also
-// while it is already being fixed: OLED-Care turned on paints the page black,
-// looked up again at once (start() keeps a running timer).
+// The setting switched, or another page: a preview already playing is fixed at
+// once. After Back a video plays on in its tile with no new 'playing' event,
+// and OLED-Care turned on paints the page black.
 function sync() {
   document.documentElement.classList.toggle(ON_CLASS, enabled());
   if (!enabled() || !isPreviewPage()) stop();

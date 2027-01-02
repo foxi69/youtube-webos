@@ -1,19 +1,16 @@
-// DeArrow's answers kept on the TV from one start of the app to the next: Home
-// shows much the same videos each time, and each would otherwise wait for the
-// server with YouTube's title on it. The latest KEPT_LIMIT, only while DeArrow
-// is on.
+// DeArrow's answers kept on the TV from one start of the app to the next, as
+// Home shows much the same videos each time. The latest KEPT_LIMIT, only while
+// DeArrow is on.
 //
 // One localStorage key with a line per video, oldest first, each a short JSON
 // array without its empty end:
 //   [id, hour, title, frame, random, casual]
 //     hour     when DeArrow is asked again (askAgainAt), in hours since 1970
 //     title    the title viewers voted for, 0 for none
-//     frame    the time of the frame they voted for, -1 for none, -2 for
-//              YouTube's own thumbnail
+//     frame    the time of the frame voted for, -1 none, -2 YouTube's own
 //     random   the time of the random frame, -1 while not known
 //     casual   the titles casual voters found fine, "" for any
-// Lines, not one JSON text: most are never needed, and a line is read only
-// when its video is seen (0.14 ms for all of them on Chromium 38, not 1.2).
+// Lines, not one JSON text: a line is read only when its video is seen.
 import { deArrowOn } from './state.js';
 import { isTrusted, keepsOriginal } from './titles.js';
 import { BELIEVED_MS } from './constants.js';
@@ -79,12 +76,11 @@ export function takeKept(id, video) {
 const topOf = (list) => (Array.isArray(list) && list[0]) || null;
 
 /**
- * Keeps the answer `video` was given last; `random`: the time of its random
- * frame, null when this answer does not say (one known from before stays).
+ * Keeps the answer `video` was given last. `random`: the time of its random
+ * frame, or null to keep the one known from before.
  */
 export function keepAnswer(id, video, random) {
-  // Switched off while it was on its way, or never answered (its own request
-  // failed, the random frame's did not).
+  // Switched off meanwhile, or only the random frame's request was answered.
   if (!deArrowOn() || !video.askAgainAt) return;
   const raw = video.raw || {};
   const title = topOf(raw.titles);

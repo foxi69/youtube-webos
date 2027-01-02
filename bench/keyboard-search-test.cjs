@@ -1,10 +1,9 @@
 /**
  * Type in Search with a Keyboard (src/keyboard-search.js): the first character
  * is a probe of whether YouTube types by itself. A query box that went away
- * while it waited (Back pressed at once) settles nothing: the next character
- * decides, and on a TV that does not type by itself the on-screen keys are
- * still pressed. It used to read the missing box as YouTube typing natively,
- * and left the keyboard alone for the rest of the session.
+ * meanwhile (Back pressed at once) settles nothing: the next character decides,
+ * and on a TV that does not type by itself the on-screen keys are still
+ * pressed.
  *
  * Usage: node bench/keyboard-search-test.cjs [bundle] [legacy|modern]
  */
@@ -15,7 +14,7 @@ const { t, run } = createReporter();
 // The bundle of the command line: `modern` is the bundle
 // in a Chrome 87 environment, instead of a Chrome 38
 // one. The user agent is webOS 23 on both. Only page script errors are
-// collected, and the environment is left without Element#remove.
+// collected.
 const { win, doc, errors } = bootPage({
   bodyClass: 'WEB_PAGE_TYPE_SEARCH',
   inner: '<ytlr-search-text-box><span></span></ytlr-search-text-box>' +
@@ -23,21 +22,18 @@ const { win, doc, errors } = bootPage({
   url: 'https://www.youtube.com/tv#/search',
   userAgent: UA.webos23,
   config: { enableAdBlock: false, checkForUpdates: false, showWhatsNew: false },
-  // Before the environment is applied: the Chrome 38 one takes this fetch
-  // away again, so only a modern run has it.
+  // Before the environment, which takes this fetch away in a legacy run.
   setup(w) {
     w.fetch = () => new Promise(() => { });
     w.Element.prototype.getBoundingClientRect = function () {
       return { top: 0, left: 0, right: 40, bottom: 40, width: 40, height: 40, x: 0, y: 0 };
     };
   },
-  consoleErrors: false,
-  restoreRemove: false
+  consoleErrors: false
 });
 
 const app = doc.querySelector('ytlr-app');
-// An on-screen key types its label into the query; YouTube itself does
-// nothing with a keyboard's keys on this TV.
+// An on-screen key types its label; YouTube itself takes no keyboard here.
 for (const k of doc.querySelectorAll('ytlr-keyboard-key')) {
   k.addEventListener('click', () => {
     const box = doc.querySelector('ytlr-search-text-box span');

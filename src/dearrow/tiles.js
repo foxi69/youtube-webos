@@ -1,20 +1,15 @@
-// DeArrow in the responses: every video tile of an InnerTube response, found
-// by a bounded walk, is remembered with its video and gets what is decided
-// for it: the title, the thumbnail, and the DeArrow badge in its metadata
-// line. A tile seen before its video's answer is written to again when the
-// answer lands (applyToVideo), so YouTube draws it right whenever it draws it
-// from that response (scrolling, coming back to a page). YouTube keeps
-// parsed responses and renders cached pages from them, so what each tile had
-// is recorded once and can be put back.
+// DeArrow in the responses: finds every video tile of an InnerTube response by
+// a bounded walk, remembers it with its video and writes what is decided into
+// it: the title, the thumbnail, and the DeArrow badge in its metadata line. A
+// tile seen before its video's answer is written to when the answer lands
+// (applyToVideo). YouTube renders cached pages from the responses it keeps, so
+// what each tile had is recorded and can be put back.
 //
-// Two shapes of video tile: the tileRenderer of the TV layouts, and the
-// lockupViewModel of the current one (search, some rows on webOS 25). The
-// badge goes on tileRenderers only, whose metadata lines it joins.
-//
-// The title over the player's controls is a third place, treated as a tile
-// with nothing but a title: the videoMetadataRenderer of the watch page's
-// answer. The Description and "Play again" have fields of their own there,
-// which keep YouTube's title.
+// A video tile is a tileRenderer, or a lockupViewModel (search, some rows),
+// which gets no badge. The title over the player's controls is treated as a
+// tile with nothing but a title: the videoMetadataRenderer of the watch page's
+// answer. The Description and "Play again" have fields of their own there and
+// keep YouTube's title.
 import { isVideoLockup } from '../ai-video-id.js';
 import { configRead } from '../config.js';
 import { textOf, itemDurationSeconds } from '../feed-filters.js';
@@ -25,9 +20,8 @@ import { emojiText } from '../adblock.js';
 
 const VIDEO_ID_RE = /^[\w-]{11}$/;
 
-// Branches the walk never enters: they hold no tiles (the response context,
-// the entity store) or copies of a tile's data that are not drawn as a tile
-// (the long-press menu, the commands).
+// Branches the walk never enters: they hold no tiles, or copies of a tile's
+// data that are not drawn as a tile (the long-press menu, the commands).
 const SKIP_KEYS = {
   responseContext: true,
   frameworkUpdates: true,
@@ -38,16 +32,12 @@ const SKIP_KEYS = {
   trackingParams: true
 };
 
-// tile -> what YouTube had in it: { title, simpleText, runs, content,
-// overPlayer, thumbnail, listKey, thumbnails, items, badge }; `overPlayer` is
-// what holds the title of the watch page, `items` and `badge` are the
-// metadata line the DeArrow badge went into and the badge itself, while it is
-// there.
-const originals = new WeakMap();
+// tile -> what is kept of it (partsOf).
+const kept = new WeakMap();
 
-// The metadata badge YouTube draws "4K", "HD" or "CC" with, as first seen in
-// a response: copied for the DeArrow badge, so it takes the same shape and
-// look. Until one is seen, the plain shape those badges have.
+// The metadata badge YouTube draws "4K", "HD" or "CC" with, as first seen in a
+// response: copied for the DeArrow badge, so it looks the same. Until one is
+// seen, the plain shape those badges have.
 let badgeTemplate = { metadataBadgeRenderer: { style: 'BADGE_STYLE_TYPE_SIMPLE' } };
 let badgeLearned = false;
 
@@ -142,9 +132,9 @@ function makeBadge() {
 }
 
 /**
- * Where the DeArrow badge goes: after the last badge of the line that has
- * one (next to "4K"), else at the start of the last line (the one with the
- * views and the age). Returns [items, index], or null for a tile without lines.
+ * Where the DeArrow badge goes: after the last badge of the line that has one
+ * (next to "4K"), else at the start of the last line (views and age). Returns
+ * [items, index], or null for a tile without lines.
  */
 function badgeSlot(lists) {
   for (let i = 0; i < lists.length; i++) {
@@ -155,25 +145,50 @@ function badgeSlot(lists) {
   return lists.length ? [lists[lists.length - 1], 0] : null;
 }
 
-/** The record of what YouTube had in a tile, made the first time DeArrow writes to it. */
-function originalOf(node) {
-  let rec = originals.get(node);
-  if (rec) return rec;
-  const title = titleOf(node);
-  const thumb = thumbnailOf(node);
-  rec = {
+/**
+ * What is kept of a tile, in the shape of one: only the parts DeArrow reads and
+ * writes, as the commands and menus are most of its weight and a tile is
+ * remembered long after YouTube let its page go. `original` is what YouTube had
+ * in it (originalOf), once DeArrow wrote to it.
+ */
+function partsOf(node) {
+  let parts = kept.get(node);
+  if (parts) return parts;
+  const tile = node.tileRenderer;
+  const lockup = node.lockupViewModel;
+  parts = {
+    tileRenderer: tile ? { metadata: tile.metadata, header: tile.header } : null,
+    lockupViewModel: lockup ? { metadata: lockup.metadata, contentImage: lockup.contentImage } : null,
+    videoMetadataRenderer: node.videoMetadataRenderer || null,
+    original: null
+  };
+  kept.set(node, parts);
+  return parts;
+}
+
+/**
+ * The record of what YouTube had in a tile, made the first time DeArrow writes
+ * to it. `overPlayer` is what holds the title of the watch page; `items` and
+ * `badge` are the metadata line the DeArrow badge went into and the badge
+ * itself, while it is there.
+ */
+function originalOf(parts) {
+  if (parts.original) return parts.original;
+  const title = titleOf(parts);
+  const thumb = thumbnailOf(parts);
+  const rec = {
     title,
     simpleText: title ? title.simpleText : undefined,
     runs: title ? title.runs : undefined,
     content: title ? title.content : undefined,
-    overPlayer: node.videoMetadataRenderer || null,
+    overPlayer: parts.videoMetadataRenderer,
     thumbnail: thumb ? thumb[0] : null,
     listKey: thumb ? thumb[1] : null,
     thumbnails: thumb ? thumb[0][thumb[1]] : null,
     items: null,
     badge: null
   };
-  originals.set(node, rec);
+  parts.original = rec;
   return rec;
 }
 
@@ -195,9 +210,9 @@ function restoreTitle(rec) {
 }
 
 /**
- * Writes `text` as a tile's title, in the field its shape draws. No sweep
- * follows over the player, where YouTube draws the title again as the controls
- * come or go, and only when another object stands there.
+ * Writes `text` as a tile's title, in the field its shape draws. Over the
+ * player in a new object: YouTube draws that title again only when another
+ * object stands there.
  */
 function writeTitle(rec, text) {
   if (rec.overPlayer) {
@@ -223,11 +238,11 @@ function removeBadge(rec) {
 
 /**
  * Writes what is decided for `video` into a tile of a response: its title and
- * thumbnail (YouTube's own where nothing is), and the badge while either is a
- * crowdsourced one and the badge setting is on.
+ * thumbnail (YouTube's own where nothing is), and the badge where either is
+ * crowdsourced and the setting is on.
  */
-function applyToTile(node, video) {
-  const rec = originalOf(node);
+function applyToTile(parts, video) {
+  const rec = originalOf(parts);
   if (rec.title) {
     if (video.title) {
       writeTitle(rec, emojiText(video.title));
@@ -248,7 +263,7 @@ function applyToTile(node, video) {
   }
   const wantBadge = showsCrowdsourced(video) && !!configRead('dearrowShowBadge');
   if (wantBadge && !rec.badge) {
-    const slot = badgeSlot(lineItemLists(node));
+    const slot = badgeSlot(lineItemLists(parts));
     if (slot) {
       rec.items = slot[0];
       rec.badge = makeBadge();
@@ -261,15 +276,13 @@ function applyToTile(node, video) {
 
 /**
  * YouTube's own thumbnail of `video` to put back on a tile, or null: as its
- * newest remembered tile has it now, else as read when the video was first
- * seen. Either may be at a rung Max Thumbnail Quality drew before it knew and
- * has since found missing (it corrects the response, but not every entry, and
- * not what was read here): that one comes back at the rung the video has.
+ * newest remembered tile has it, else as read when the video was first seen.
+ * When Max Thumbnail Quality found that size missing, the one the video has.
  */
 export function currentOriginalThumb(video) {
   const tiles = video.tiles || [];
   for (let i = tiles.length - 1; i >= 0; i--) {
-    const rec = originals.get(tiles[i]);
+    const rec = tiles[i].original;
     const thumb = rec ? null : thumbnailOf(tiles[i]);
     const list = rec ? rec.thumbnails : thumb && thumb[0][thumb[1]];
     const url = Array.isArray(list) && list[0] && list[0].url;
@@ -289,22 +302,21 @@ export function unpatchResponses() {
   videos.forEach((video) => {
     if (!video.tiles) return;
     for (let i = 0; i < video.tiles.length; i++) {
-      const node = video.tiles[i];
-      const rec = originals.get(node);
+      const rec = video.tiles[i].original;
       if (!rec) continue;
       restoreTitle(rec);
       if (rec.thumbnail) rec.thumbnail[rec.listKey] = rec.thumbnails;
       removeBadge(rec);
-      originals.delete(node);
+      video.tiles[i].original = null;
     }
   });
 }
 
 /** Remembers a tile as one of `video`'s (the last TILES_PER_VIDEO of them). */
-function remember(video, node) {
+function remember(video, parts) {
   if (!video.tiles) video.tiles = [];
-  if (video.tiles.indexOf(node) !== -1) return;
-  if (video.tiles.push(node) > TILES_PER_VIDEO) {
+  if (video.tiles.indexOf(parts) !== -1) return;
+  if (video.tiles.push(parts) > TILES_PER_VIDEO) {
     // An older cached page may keep a DeArrow title until YouTube asks for it again.
     video.tiles.shift();
   }
@@ -343,50 +355,62 @@ export function newVideo(id, own) {
 
 /**
  * Walks a parsed response breadth first (so videos come in screen order),
- * bounded by SCAN_MAX_NODES and SCAN_MAX_DEPTH: each video tile is
- * remembered, and written to when its video is decided. Returns whether there
- * is one (`any`), and the ids of the videos to look up (`wanted`): the ones
- * seen for the first time, and the ones due for another (`wantsLookup`, from
- * lookup.js). The video that plays goes before the others, also those its
- * Description links to, which come sooner in the walk.
+ * bounded by SCAN_MAX_NODES and SCAN_MAX_DEPTH: remembers each video tile, and
+ * writes to those already decided. Returns whether there is one (`any`) and the
+ * ids of the videos to look up (`wanted`): the new ones and those due again
+ * (`wantsLookup`, from lookup.js), the playing video ahead of the others.
  */
 export function patchResponseTiles(data, wantsLookup) {
   const found = { any: false, wanted: [] };
-  const nodes = [data, 0];
-  let index = 0;
-  while (index < nodes.length && index < SCAN_MAX_NODES * 2) {
-    const node = nodes[index++];
-    const depth = nodes[index++];
-    if (depth > SCAN_MAX_DEPTH) continue;
-
-    if (node.tileRenderer || node.lockupViewModel || node.videoMetadataRenderer) {
-      const videoId = videoIdOf(node);
-      if (videoId) {
-        found.any = true;
-        if (!badgeLearned && node.tileRenderer) learnBadge(lineItemLists(node));
-        let video = knownVideo(videoId);
-        if (!video) {
-          video = newVideo(videoId, readTile(node));
-          videos.set(videoId, video);
-        } else if (video.playerOnly && !node.videoMetadataRenderer) {
-          // Its first tile: decided again, now with a picture.
-          Object.assign(video, readTile(node), { stale: true });
-        }
-        if (wantsLookup(video)) {
-          if (node.videoMetadataRenderer) found.wanted.unshift(videoId);
-          else found.wanted.push(videoId);
-        }
-        remember(video, node);
-        if (video.resolved && !video.stale) applyToTile(node, video);
-        continue;
+  // Level by level: the nodes of one stand together, up to `levelEnd`.
+  const nodes = [data];
+  let depth = 0;
+  let levelEnd = 1;
+  for (let index = 0; index < nodes.length && index < SCAN_MAX_NODES; index++) {
+    if (index === levelEnd) {
+      if (++depth > SCAN_MAX_DEPTH) break;
+      levelEnd = nodes.length;
+    }
+    const node = nodes[index];
+    if (Array.isArray(node)) {
+      for (let i = 0; i < node.length; i++) {
+        const value = node[i];
+        if (value && typeof value === 'object') nodes.push(value);
       }
+      continue;
     }
 
+    const before = nodes.length;
+    let tile = false;
     for (const key in node) {
-      if (SKIP_KEYS[key]) continue;
       const value = node[key];
-      if (value && typeof value === 'object') nodes.push(value, depth + 1);
+      if (!value || typeof value !== 'object') continue;
+      if (key === 'tileRenderer' || key === 'lockupViewModel' || key === 'videoMetadataRenderer') tile = true;
+      else if (SKIP_KEYS[key]) continue;
+      nodes.push(value);
     }
+    const videoId = tile ? videoIdOf(node) : null;
+    if (!videoId) continue;
+
+    // Nothing in a video's tile is a tile of its own.
+    nodes.length = before;
+    found.any = true;
+    if (!badgeLearned && node.tileRenderer) learnBadge(lineItemLists(node));
+    let video = knownVideo(videoId);
+    if (!video) {
+      video = newVideo(videoId, readTile(node));
+      videos.set(videoId, video);
+    } else if (video.playerOnly && !node.videoMetadataRenderer) {
+      // Its first tile: decided again, now with a picture.
+      Object.assign(video, readTile(node), { stale: true });
+    }
+    if (wantsLookup(video)) {
+      if (node.videoMetadataRenderer) found.wanted.unshift(videoId);
+      else found.wanted.push(videoId);
+    }
+    const parts = partsOf(node);
+    remember(video, parts);
+    if (video.resolved && !video.stale) applyToTile(parts, video);
   }
   return found;
 }

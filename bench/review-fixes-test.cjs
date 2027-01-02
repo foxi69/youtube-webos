@@ -1,17 +1,9 @@
 /**
- * Fixes from a review of the whole source:
- *
- * - video-quality.js attaches to the player when the app starts, on Home too
- *   (where the script runs after the page has loaded). Its attach gives up
- *   after a minute; the first video opened after that got no player, so no
- *   state events at all (Force Max Quality, the queue, the quality toast...).
- * - While it is attached on Home, the player reports the tile previews that
- *   play in it: a preview got the "Playing in ..." toast and the automatic
- *   subtitles, and used up the video's one try for both.
- * - The automatic subtitles' one try was kept for the whole session, so a
- *   video opened a second time got none.
- * - SponsorBlock drew and listed mute segments while "Allow segments that mute
- *   audio" is off, where they are neither muted nor skipped.
+ * The player's state handler (video-quality.js) is attached on Home too, also for the first
+ * video after the attach gave up. A tile preview gets no "Playing in ..." toast and no
+ * automatic subtitles; the video opened from it gets both, and the subtitles again each time it
+ * is opened. Force Max Quality puts a stream that falls by itself back up. SponsorBlock draws
+ * and lists mute segments only with "Allow segments that mute audio" on.
  *
  * Usage: node bench/review-fixes-test.cjs [dist/webOSUserScripts/userScript.js] [legacy|modern]
  */
@@ -25,9 +17,8 @@ const { t, run } = createReporter();
 stepTime();
 
 /**
- * Boots the bundle once the page has loaded (readyState 'complete'), as on a
- * TV, where the userScript comes seconds in. `speed`: the page's timers run
- * that many times faster.
+ * Boots the bundle once the page has loaded, as on a TV, where the userScript
+ * comes seconds in. `speed`: the page's timers run that many times faster.
  */
 async function boot(cfg, { html, url, speed = 1, fetch, prepare }) {
   const page = bootPage({
@@ -107,7 +98,7 @@ run(async () => {
   {
     const win = await boot({}, { html: '<body class="WEB_PAGE_TYPE_BROWSE"></body>', url: 'https://www.youtube.com/tv#/', speed: 400 });
     // The attach at the start has given up: it looked for the player its
-    // hundred-odd times and then no more, however slowly its timers ran.
+    // hundred-odd times and then no more.
     let seen = -1;
     const gaveUp = await until(() => {
       const quiet = win.playerLookups > 100 && win.playerLookups === seen;
@@ -168,8 +159,8 @@ run(async () => {
     t('the video opened from its preview: the "Playing in" toast, on the watch page',
       toasted && win.qualityToasts.length === 1 && win.qualityToasts[0] === 'WEB_PAGE_TYPE_WATCH', win.qualityToasts.join(','));
 
-    // Subtitles turned off by hand stay off while the video is watched...
-    // By hand means a key press, which also ends the watch for a reset by the player.
+    // Subtitles turned off by hand (a key press, which also ends the watch for a
+    // reset by the player) stay off while the video is watched...
     await sleep(20);
     dispatchTrusted(win.document.body, new win.KeyboardEvent('keydown', { keyCode: 13, bubbles: true }));
     const applied = player.setTrack;
@@ -230,10 +221,10 @@ run(async () => {
   }
 
   // ---- Force Max Quality: a stream that falls on its own is put back up ----
-  // A video that starts at its best level gets no range (it would reload),
-  // and after a seek the stream fell to 1080p by itself (seen on webOS 25).
+  // A video that starts at its best level gets no range (it would reload), and
+  // after a seek the stream may fall to 1080p by itself.
   // maxOwn: the preference is the level Max named (hd1440), which is Max's own;
-  // upToOwn: the same with Up to 1440p, left as before (no put back up).
+  // upToOwn: the same with Up to 1440p, which is not put back up.
   for (const variant of ['falls', 'byHand', 'throws', 'throwsAfter', 'alwaysThrows', 'maxOwn', 'upToOwn']) {
     const win = await boot({ forceQuality: variant === 'upToOwn' ? 'up1440' : 'max' },
       { html: '<body class="WEB_PAGE_TYPE_WATCH"></body>', url: 'https://www.youtube.com/tv#/watch?v=' + VIDEO, speed: 20 });
@@ -280,8 +271,7 @@ run(async () => {
     } else if (variant === 'byHand') {
       await fall('hd720');
       t('Force Max Quality: a level picked by hand in the menu is left as it is', ranges.length === 0, ranges.join());
-      // The same video once the menu is back on auto: put back up, so the
-      // case above was left alone for the preference, not for want of a handler.
+      // Control: with the menu back on auto the same video is put back up.
       preference = 'auto';
       await fall('hd1080');
       t('Force Max Quality: back on auto, the same video is put back up', ranges.join() === 'hd1440', ranges.join());

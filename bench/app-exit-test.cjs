@@ -1,8 +1,7 @@
 /**
- * Leaving the app on webOS 26 (app-exit.js): YouTube's page puts Cast's
- * window.close in place, a message nobody in this app listens to, so Back on
- * "Who's watching?" and YouTube's exit 20 minutes into a pause did nothing.
- * The browser's own close, taken from a frame, closes the app.
+ * Leaving the app on webOS 26 (app-exit.js): YouTube's page replaces
+ * window.close with Cast's, a message nobody in this app listens to. The
+ * browser's own close, taken from a frame, closes the app.
  *
  *   node bench/app-exit-test.cjs <bundle> [legacy|modern]
  */
@@ -12,7 +11,7 @@ const { modern } = flavorFromArgs();
 const { t, run } = createReporter();
 const n = (s) => `${modern ? 'modern' : 'legacy'}: ${s}`;
 
-// As YouTube's page had it on the TV (2026-12-22).
+// What YouTube's page puts in place of window.close.
 const CASTS_CLOSE = '(function () { window.close = function () { cast.__platform__.PortConnector.bind("windowCloser").postMessage("close"); }; }).call(this);';
 
 function boot({ early } = {}) {

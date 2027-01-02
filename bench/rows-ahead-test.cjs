@@ -1,20 +1,16 @@
 /**
  * Load Rows Ahead (rows-ahead.js, from mirijanristic's fork), through the
- * bundle's JSON.parse hook. The app asks for the next rows of a list once
- * fewer than autoloadThresholdItemsFromEnd rows are left below the focused
- * one; YouTube sends 1, so a quick run down the home screen reaches rows that
- * have not arrived. The hook raises it to 4 on every section list a response
- * carries. Until this test nothing checked the value the app reads: per
- * response shape (home, search, both continuation shapes, the browse tabs in
- * both content shapes), a value already high enough left as sent, the lists
- * it must not touch, the Shorts page, and the setting turned off.
+ * bundle's JSON.parse hook. The app asks for a list's next rows once fewer than
+ * autoloadThresholdItemsFromEnd rows are left below the focused one; YouTube
+ * sends 1, the hook raises it to 4 on every section list a response carries.
+ * Checked for each response shape, a value high enough already, the lists it
+ * must not touch and the Shorts page.
  *
  *   node bench/rows-ahead-test.cjs <bundle> [legacy|modern]
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, wait, settingRows } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -139,8 +135,8 @@ run(async () => {
     t(n('Ad Blocking off: still raised'), thresholds(homeList(r)) === '4', thresholds(homeList(r)));
   }
 
-  // No switch any more: a value stored off by an earlier version is no
-  // longer read, the rows are raised all the same.
+  // There is no switch: a value stored off by an earlier version is not read,
+  // the rows are raised all the same.
   {
     const h = boot({ loadRowsAhead: false });
     await wait(20);

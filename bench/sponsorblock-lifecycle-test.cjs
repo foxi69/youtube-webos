@@ -1,24 +1,21 @@
 /**
  * SponsorBlock over a video's life, in the bundle: "Periodically Check for New
- * Segments" (new segments picked up while playing, the back-off while there
- * are none or the servers fail, nothing fetched while paused, Skip Segments
- * Once kept across a change), the <video> mounting late or replaced by
- * YouTube, and the handler going away (another video, SponsorBlock switched
- * off): its marks, list and badge gone, its own mute undone, nothing skipped.
- * sponsorblock-skip-test covers the skip and sponsorblock-bar-test the bar;
- * none of this ran in a test before.
+ * Segments" (new segments picked up while playing, the back-off while there are
+ * none or the servers fail, nothing fetched while paused, Skip Segments Once
+ * kept across a change), the <video> mounting late or replaced by YouTube, and
+ * the handler going away (another video, SponsorBlock switched off): its marks,
+ * list and badge gone, its own mute undone, nothing skipped.
  *
  *   node bench/sponsorblock-lifecycle-test.cjs <bundle> [legacy|modern]
  *
- * The refresh timers (5 to 30 minutes) are held, not run: the test reads
- * their delays and fires them itself. The <video> and the API are faked as in
- * sponsorblock-skip-test.
+ * The refresh timers (5 to 30 minutes) are held and fired by hand; the <video>
+ * and the API are faked. The skip itself is in sponsorblock-skip-test, the bar
+ * in sponsorblock-bar-test.
  */
 const { createReporter, flavorFromArgs, wait, stepTime, trustedKey } = require('./harness.cjs');
 const { VIDEO_ID, OTHER_ID, BAR_MULTI, seg, bootSponsorBlock } = require('./sponsorblock-fixtures.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 
 const MIN = 60 * 1000;
@@ -28,12 +25,10 @@ const { t, run } = createReporter();
 stepTime();
 
 /**
- * The bundle on a watch page (sponsorblock-fixtures.cjs), with Periodically
- * Check for New Segments on. net.segments is what the API answers for this
- * video (net.other for OTHER_ID), net.status what both servers answer.
- * opts.noVideo: the <video> is not in the page yet.
- *
- * The refresh's timers are held for the test to fire.
+ * The bundle on a watch page (sponsorblock-fixtures.cjs) with Periodically
+ * Check for New Segments on, its timers held for the test to fire.
+ * net.segments: what the API answers for this video (net.other for OTHER_ID);
+ * net.status: what both servers answer; opts.noVideo: no <video> yet.
  */
 async function boot(cfg, segments, opts = {}) {
   const held = [];

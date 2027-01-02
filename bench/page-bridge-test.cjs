@@ -1,24 +1,20 @@
 /**
- * The bundle's ties to the page and to the TV app, end to end: the page-state
- * event (utils.js), which the player features wait on; the guest check; the
- * keys the bundle sends itself on a TV without a KeyboardEvent constructor;
- * the launch parameters (launch.js) and a relaunch; and the bridge to the TV
- * app's command resolver (app_api/index.ts), which the long-press menu, the
- * queue and the language fix go through. Until this test the page-state
- * event's own rules, the resolver found only after a wait (or never), its
- * debug log and a broken launchParams were not run.
+ * The bundle's ties to the page and to the TV app: the page-state event
+ * (utils.js), which the player features wait on; the keys the bundle sends
+ * itself on a TV without a KeyboardEvent constructor; the launch parameters
+ * (launch.js) and a relaunch; and the bridge to the TV app's command resolver
+ * (app_api/index.ts), which the long-press menu, the queue and the language fix
+ * go through.
  *
  *   node bench/page-bridge-test.cjs <bundle> [legacy|modern]
  *
- * The TV app's resolver is a stand-in in window._yttv, with the shape
- * app_api looks for: a function with an `instance` whose resolveCommand takes
- * each command.
+ * The TV app's resolver is a stand-in in window._yttv, with the shape app_api
+ * looks for: a function with an `instance` that has resolveCommand.
  */
 const path = require('path');
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, dispatchTrusted, wait } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 
@@ -32,12 +28,8 @@ function fakeResolver() {
   return { Resolver, seen, original: Resolver.instance.resolveCommand };
 }
 
-/**
- * The bundle on a page with body class `opts.page` (the home screen by
- * default). `opts.before(win)` runs just before the bundle.
- */
-// jsdom's wrapper -> implementation map (its path moved in jsdom 30), and the
-// URL serializer of the whatwg-url copy jsdom uses (as in launch-params-test).
+// jsdom's wrapper -> implementation map (its path differs by version), and the
+// URL serializer of the whatwg-url copy jsdom uses.
 function jsdomUtils() {
   for (const p of ['jsdom/lib/generated/idl/utils.js', 'jsdom/lib/jsdom/living/generated/utils.js']) {
     try { return require(p); } catch { /* the next layout */ }
@@ -46,6 +38,10 @@ function jsdomUtils() {
 }
 const { serializeURL } = require(require.resolve('whatwg-url', { paths: [path.dirname(require.resolve('jsdom/package.json'))] }));
 
+/**
+ * The bundle on a page with body class `opts.page` (Home by default).
+ * `opts.before(win)` runs just before the bundle.
+ */
 function boot(cfg = {}, opts = {}) {
   const warnings = [];
   const logs = [];
@@ -132,9 +128,9 @@ run(async () => {
   }
 
   // ---- Keys the bundle sends, without a KeyboardEvent constructor ----
-  // As on webOS 3's oldest builds: `new KeyboardEvent` throws, so the event is
-  // made with document.createEvent. Comments are bound to 1; with a side panel
-  // open the key sends Back to close it.
+  // `new KeyboardEvent` throws, as on the oldest webOS 3, so the event is made
+  // with document.createEvent. The key sent is Back: Comments, bound to 1,
+  // closes the open side panel with it.
   for (const withInit of [true, false]) {
     const env = boot({ shortcut_key_1: 'toggle_comments' }, {
       page: 'WEB_PAGE_TYPE_WATCH',
@@ -200,8 +196,7 @@ run(async () => {
     t(n('a command no hook wants reaches the app, with its extra'), out === 'resolved' && r.seen.length === 1 &&
       r.seen[0].command.browseEndpoint.browseId === 'FEwhat_to_watch' && r.seen[0].extra.extra === 1);
     t(n('...called on the app\'s own instance'), r.seen[0].self === r.Resolver.instance);
-    // A hook (the language fix): the language goes into the PREF cookie and
-    // the page reloads.
+    // A hook (the language fix): the language goes into the PREF cookie.
     r.seen.length = 0;
     resolve({ setClientSettingEndpoint: { settingDatas: [null, { clientSettingEnum: { item: 'I18N_LANGUAGE' }, stringValue: 'hu' }] } });
     t(n('a hooked command goes to its hook (the language fix sets the cookie)'), /PREF=hl=hu/.test(env.doc.cookie), env.doc.cookie);
@@ -232,8 +227,7 @@ run(async () => {
     t(n('...with no warnings'), !env.warnings.some((w) => /hook unavailable|not installed/.test(w)), env.warnings.join(' | '));
   }
   {
-    // It never appears: after 30 s the bridge gives up, with a warning, and
-    // what needs it says so.
+    // It never comes: after 30 s the bridge and what needs it give a warning.
     const env = boot({}, {
       before: (win) => {
         const RealDate = win.Date;

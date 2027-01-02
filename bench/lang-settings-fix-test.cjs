@@ -1,22 +1,18 @@
 /**
- * The app language fix (lang-settings-fix.ts, from TizenTube): choosing a
- * language in YouTube's settings is caught at the TV app's command resolver,
- * the language goes into the PREF cookie (hl=) and the page reloads in it.
- * feed-features-test and page-bridge-test cover a first choice and a missing
- * language; this test covers the cookie YouTube already has (its other
- * preferences kept, an earlier language replaced, the cookie's domain and
- * lifetime), and the settings commands the fix must hand to the app as they
- * are: another setting, and shapes it does not know.
+ * The app language fix (lang-settings-fix.ts, from TizenTube): a language
+ * chosen in YouTube's settings is caught at the TV app's command resolver, goes
+ * into the PREF cookie (hl=), and the page reloads in it. Covered here: the
+ * cookie YouTube already has (its other preferences, an earlier language, its
+ * domain and lifetime), and the settings commands that must reach the app as
+ * they are.
  *
  *   node bench/lang-settings-fix-test.cjs <bundle> [legacy|modern]
  *
- * The TV app's resolver is a stand-in in window._yttv that records what
- * reaches it.
+ * The TV app's resolver is a stand-in (window._yttv) that records its commands.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, wait } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 const URL = 'https://www.youtube.com/tv';

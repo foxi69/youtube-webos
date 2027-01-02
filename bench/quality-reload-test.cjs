@@ -1,12 +1,9 @@
 /**
- * Force Max Quality on webOS 25: the quality switch reloads the <video>, and
- * the reloaded element can wait at 0 while the player buffers around the
- * position it resumed from (a video opened from its home screen preview, or
- * resumed from the history). Once the element is stuck there for two checks,
- * video-quality.js seeks it back to the player's position; an element that has
- * data, and webOS 24 and older, are left alone.
- *
- * Runs as webOS 22 and newer.
+ * Force Max Quality on webOS 25 (video-quality.js): the quality switch reloads
+ * the <video>, which can then wait at 0 while the player buffers around the
+ * position it resumed from. An element stuck there for two checks is sent to
+ * the player's position; one that has data, and webOS 24 and older, are left
+ * alone.
  *
  * Usage: node bench/quality-reload-test.cjs <bundle>
  */
@@ -28,7 +25,6 @@ async function run(ua, ready, startAt, live, buffered = []) {
     html: '<body class="WEB_PAGE_TYPE_WATCH"><div id="ytlr-player__player-container-player"><video></video></div></body>',
     url: 'https://www.youtube.com/tv#/watch?v=abc',
     consoleErrors: false,
-    restoreRemove: false,
     xhr: failingXHR(),
     // The frames run when the test pumps them, each with a time of 0.
     raf: 'manual',

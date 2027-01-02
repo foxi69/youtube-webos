@@ -1,30 +1,16 @@
 /**
- * Subtitles: YouTube's own caption style is kept, and a position of our own.
+ * Keeps YouTube's own caption style, and moves the subtitles (Subtitle
+ * Position, Subtitle Delay).
  *
- * KEEPING THE STYLE
- *   YouTube TV keeps the caption style chosen in its settings (font, size,
- *   colours, background) in localStorage as yt-player-caption-display-settings,
- *   a record of { data, expiration, creation } that runs out at its
- *   expiration (TizenTube's users saw it go after about a month); then, and
- *   whenever localStorage is emptied, the style went back to YouTube's
- *   default. Here the record's expiration is moved a year on, before
- *   YouTube reads it, and its data is copied to the settings
- *   (captionStyleBackup); a record that is gone is written back from the copy.
- *   After localStorage was emptied, the copy that comes back with the settings
- *   (config-backup.js) is written over the default YouTube put there meanwhile.
- *   Looked at when the app starts, when the page changes (at most every 5 s,
- *   so a style changed in YouTube's settings is copied once they are left) and
- *   when the app goes to the background. No setting. From TizenTube
- *   (reisxd/TizenTube#608), as VacuumTube's and TizenTube's users asked for.
+ * YouTube keeps the style in localStorage (yt-player-caption-display-settings:
+ * { data, expiration, creation }) and loses it when the record runs out or
+ * localStorage is emptied. So its expiration is moved a year on, and a lost
+ * record is written back from a copy in the settings (captionStyleBackup). From
+ * TizenTube (reisxd/TizenTube#608).
  *
- * SUBTITLE POSITION (Player)
- *   Default leaves the subtitles where YouTube puts them; Higher and Highest
- *   lift the caption windows, for a TV or soundbar that covers the bottom of
- *   the picture, or text burnt into the video. A class on <html>, read by a
- *   static rule, so a caption window YouTube draws again keeps it. The rule
- *   moves each window, not the caption area: on the TV the area is static and
- *   0 px high, and a transform on it makes it the box the windows are placed
- *   in (bottom: 5%), which put them above the top of the screen.
+ * Subtitle Position is a class on <html>, so a caption window YouTube draws
+ * again keeps it. The rule moves each window, not the 0 px high caption area: a
+ * transform there would make it the box the windows are placed in.
  */
 import { configRead, configWrite, configAddChangeListener, configFlush, subtitleDelayMs, configRestorePending } from './config.js';
 
@@ -36,17 +22,16 @@ const RENEW_BEFORE_MS = 30 * 24 * 60 * 60 * 1000;
 const MIN_CHECK_GAP_MS = 5000;
 
 let lastCheck = 0;
-// Records not there at the first look (localStorage emptied). One that shows
-// up before the settings come back from their copy is YouTube's default: it is
-// not copied, and the restored copy is written over it (toWriteBack: until
-// localStorage takes it, before anything is copied from the record). Each
-// with the record it is to replace (over: YouTube's default, or none): once
-// that record changed (a style the viewer picked since), it stays instead.
+// Records missing at the first look (localStorage emptied). One that shows up
+// before the settings are restored is YouTube's default: it is not copied, and
+// the restored copy is written over it.
+// toWriteBack holds those copies until localStorage takes them, each with the
+// record it replaces (`over`): one changed since is the viewer's, and stays.
 const missingAtStart = new Set();
 const toWriteBack = {};
 let firstLook = true;
 
-/** The record's data as a string, or null when the record is not one of YouTube's. */
+/** The stored record, parsed; null when it is not one of YouTube's. */
 function readRecord(raw) {
   try {
     const record = JSON.parse(raw);
@@ -120,13 +105,10 @@ function applySubtitlePosition() {
 }
 
 /*
- * SUBTITLE DELAY (Player)
- *   Subtitles shown earlier or later than the video says, for a track out of
- *   step with the sound (a reupload, a dub). YouTube loads a track as JSON
- *   ("json3": wireMagic pb3, events with tStartMs) and parses it with
- *   JSON.parse, so each event's start is moved before the player sees it.
- *   Applies to the next track loaded (subtitles turned off and on, another
- *   video). From MickLesk's fork (subtitle-offset.ts).
+ * Subtitle Delay: shows the subtitles earlier or later. YouTube parses a track
+ * ("json3": wireMagic pb3, events with tStartMs) with JSON.parse, so each
+ * event's start is moved there, before the player sees it; it applies from the
+ * next track loaded on. From MickLesk's fork (subtitle-offset.ts).
  */
 function shiftCaptions(track, delayMs) {
   if (!track || track.wireMagic !== 'pb3' || !Array.isArray(track.events) || !delayMs) return 0;
@@ -142,8 +124,8 @@ function shiftCaptions(track, delayMs) {
 }
 
 /**
- * An event moved to `start`, before 0: the part before 0 is cut off. Its words
- * and its end, which count from its start, move as much as the others'.
+ * Cuts off the part before 0 of an event moved to `start`. Its words and its
+ * length count from its start, so they change with it.
  */
 function cutAtZero(event, start) {
   if (Array.isArray(event.segs)) {
@@ -155,9 +137,9 @@ function cutAtZero(event, start) {
   if (!(event.dDurationMs > 0)) return;
   event.dDurationMs += start;
   if (event.dDurationMs > 0) return;
-  // Over by then: no words, and 1 ms, as with 0 the player shows a line for 5 s
-  // and a window for the whole video. The empty list stays: a line without one
-  // is an error to the player, and the video has no subtitles then.
+  // Over by then: no words, and 1 ms, as the player shows an event of length 0
+  // for seconds. The empty list stays: a line without one is an error to the
+  // player, and the video then has no subtitles.
   event.dDurationMs = 1;
   event.segs = [];
 }
@@ -169,9 +151,8 @@ function installDelayHook() {
   const original = JSON.parse;
   JSON.parse = function (text, reviver) {
     const out = original.call(this, text, reviver);
-    // With a delay set, a caption track only (shiftCaptions checks wireMagic
-    // on the parsed object, wherever the text had it): everything else
-    // YouTube parses goes through with a property read.
+    // Moves caption tracks only (shiftCaptions checks wireMagic): everything
+    // else YouTube parses costs a property read.
     if (delayMs) {
       try { shiftCaptions(out, delayMs); } catch { /* the track as it came */ }
     }
@@ -187,15 +168,15 @@ if (typeof window !== 'undefined') {
   window.addEventListener('foxtended-page-update', () => {
     if (Date.now() - lastCheck >= MIN_CHECK_GAP_MS) keepCaptionStyle();
   });
-  // config.js writes its waiting changes on this event before this listener
-  // runs: a style copied now is written at once too, before the TV suspends the app.
+  // config.js has written its waiting changes on this event already: a style copied
+  // now is written at once, before the TV suspends the app.
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;
     keepCaptionStyle();
     configFlush();
   });
-  // A copy that came back with the settings (config-backup.js) after the look
-  // above: written over a record YouTube put there since (its default).
+  // The settings came back (config-backup.js) after the look above: their copy
+  // is written over the default YouTube put there since.
   configAddChangeListener(BACKUP_KEY, (evt) => {
     const copy = evt.detail.newValue;
     if (configRestorePending() && copy && typeof copy === 'object') {

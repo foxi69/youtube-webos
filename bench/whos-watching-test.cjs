@@ -1,19 +1,18 @@
 /**
- * Auto Login answering "Who's watching?" before it is shown (auto-login.js
- * answerAccountSelector): YouTube's startAccountSelectorCommand is given the
- * answer a pick of the same account gives, so the selector never comes up and
- * no key has to be pressed in time. auto-login-test covers the key presses
- * that stay for a selector that comes up all the same.
+ * Auto Login answering "Who's watching?" before it is shown
+ * (answerAccountSelector in auto-login.js): YouTube's
+ * startAccountSelectorCommand gets the answer a pick of the same account gives,
+ * so the selector never comes up. The key presses, for a selector that comes up
+ * all the same, are in auto-login-test.
  *
  *   node bench/whos-watching-test.cjs <bundle> [legacy|modern]
  *
  * YouTube's command resolver is a stand-in in window._yttv that records what
- * reaches it. Not seen on a TV: the command's shape is as Bolli YouTube uses it.
+ * reaches it. The command's shape is as Bolli YouTube uses it.
  */
 const { createReporter, bootPage, flavorFromArgs, wait, stepTime } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const { t, run } = createReporter();
 stepTime();
@@ -22,8 +21,7 @@ const NEXT = { browseEndpoint: { browseId: 'FEtopics' } };
 const selector = () => ({ startAccountSelectorCommand: { nextEndpoint: NEXT, other: 1 } });
 
 async function boot(cfg, opts = {}) {
-  // The messages as they are, without the harness's 'jsdomError: ' and
-  // 'console.error: ' in front.
+  // The messages without the harness's 'jsdomError: ' and 'console.error: '.
   const errors = [];
   const seen = [];
   const keys = [];
@@ -80,8 +78,7 @@ run(async () => {
       !!id.identityActionContext && JSON.stringify(id.identityActionContext.nextEndpoint) === JSON.stringify(NEXT) &&
       id.identityActionContext.eventTrigger === 'ACCOUNT_EVENT_TRIGGER_WHOS_WATCHING', JSON.stringify(id.identityActionContext));
     t(n('...as a client action'), !!got.commandMetadata && got.commandMetadata.webCommandMetadata.clientAction === true);
-    // The key presses of the other way of skipping it come 500 ms later (and
-    // 200 ms after that for a guest): past both before looking.
+    // Past the key presses of the other way (at 500 ms, for a guest at 700).
     await wait(900);
     t(n('no key is pressed for it'), env.keys.length === 0, env.keys.join());
 
@@ -116,8 +113,8 @@ run(async () => {
     env.win.close();
   }
   // "Always ask" keeps the account once one is chosen in the app session (an
-  // hour from the last page): LG's search (webOS 26) loads the app again with
-  // the video, and YouTube opens the selector for it. Seen on the TV 2026-12-01.
+  // hour from the last page): LG's search loads the app again with the video,
+  // and YouTube opens the selector for it.
   {
     const KEY = 'foxtended-account-chosen';
     const PENDING = 'foxtended-pending-video';
@@ -167,7 +164,7 @@ run(async () => {
     t(n('...and its video is not held back'), cast.win.location.search.indexOf('v=abc') !== -1 && !cast.win.sessionStorage.getItem(PENDING));
     cast.win.close();
 
-    // A video still held back when a cast comes: the cast wins (CodeRabbit on #264).
+    // A video still held back when a cast comes: the cast wins.
     const castOver = await boot(ASK, {
       session: { [PENDING]: 'https://www.youtube.com/tv?v=old#/' },
       url: 'https://www.youtube.com/tv?dialLaunch=watch&v=abc#/'

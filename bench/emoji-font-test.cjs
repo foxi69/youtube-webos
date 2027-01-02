@@ -102,6 +102,18 @@ async function legacyCases() {
     Array.from(pre.childNodes).map((c) => c.nodeName + ':' + JSON.stringify(c.nodeValue)).join(' '));
     await h.frame();
     t(n('drawn once: nothing more to do on later frames'), pre.querySelectorAll('emoji-render').length === 1 && h.pending() === 0);
+    const heading = h.title('Plain letters', 'yt-formatted-string');
+    // jsdom works out no fonts: what the rules of ours that match a title say. The sheet is in by the first frame.
+    const said = (name) => {
+      const out = [];
+      for (const sheet of h.doc.styleSheets) for (const rule of sheet.cssRules) {
+        const value = rule.selectorText && heading.matches(rule.selectorText) && rule.style.getPropertyValue(name);
+        if (value) out.push(value);
+      }
+      return out.join(' | ');
+    };
+    t(n('the legacy font rules name the fonts of a title'), /^['"]?Roboto['"]?, ?['"]?YouTube Noto['"]?,.*Noto Sans Math[^|]*$/.test(said('font-family')), said('font-family'));
+    t(n('...but do not ask for the slow way to draw it'), said('text-rendering') === '', said('text-rendering'));
     t(n('start: no page errors'), h.errors.length === 0, h.errors.join(' | '));
   }
 

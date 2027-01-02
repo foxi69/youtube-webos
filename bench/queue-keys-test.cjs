@@ -1,22 +1,20 @@
 /**
- * The queue from the remote (issues #352, #353 and #354): the player's Next
- * and Previous go along the queue (video-queue.js), a key adds the focused
- * video (long-press-menu.js) and a key shows the queue (ui.js).
+ * The queue from the remote: the player's Next and Previous go along the queue
+ * (video-queue.js), a key adds the focused video (long-press-menu.js) and a key
+ * shows the queue (ui.js).
  *
  *   node bench/queue-keys-test.cjs <bundle> [legacy|modern]
  *
- * The TV app is a stand-in that does what the real one was seen doing: the
- * player's buttons send { signalAction: { signal: 'PLAYER_PLAY_NEXT' } } (or
- * PLAYER_PLAY_PREVIOUS) through the command resolver. Its Next opens a video
- * it recommends; its Previous starts the video over, or in its first 5 s goes
- * back to the one watched before. As a video is opened the player reports the
- * one it leaves (-1, 5) and the new one (-1, 3), then the address changes; it
- * reports 1 once the new one has loaded.
+ * The TV app is a stand-in: the player's buttons send { signalAction: { signal:
+ * 'PLAYER_PLAY_NEXT' } } (or PLAYER_PLAY_PREVIOUS) through the command
+ * resolver. Its Next opens a video it recommends; its Previous starts the video
+ * over, or in its first 5 s goes back to the one watched before. As a video is
+ * opened the player reports the one it leaves (-1, 5) and the new one (-1, 3),
+ * then the address changes; it reports 1 once the new one has loaded.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, trustedKey, wait, stepTime } = require('./harness.cjs');
 
-// `modern`: the bundle, in a Chrome 87 environment
-// with a webOS 23 user agent, instead of a Chrome 38 one.
+// `modern`: Chrome 87 with a webOS 23 user agent, instead of Chrome 38.
 const { modern } = flavorFromArgs();
 const code = readBundle();
 

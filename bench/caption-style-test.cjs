@@ -21,7 +21,6 @@ function boot(config, storage, setup) {
     config: Object.assign({ enableSponsorBlock: false, enableAutoLogin: false }, config),
     storage,
     consoleErrors: false,
-    restoreRemove: false,
     setup: (w) => { NS = w.JSON.stringify; if (setup) setup(w); },
     fetch: () => Promise.reject(new Error('offline'))
   });
@@ -30,10 +29,9 @@ function boot(config, storage, setup) {
 }
 
 /**
- * What the player shows of a caption track, as its parser takes it: each word
- * from its own time to the end of its line. A line with no length, or 0, is
- * 5 s long. One without a list of words throws there, and the video then has
- * no subtitles at all.
+ * What the player shows of a caption track: each word from its own time to the
+ * end of its line. A line with no length, or 0, is 5 s long; one without a list
+ * of words throws, and the video has no subtitles.
  */
 function shown(track) {
   const out = [];
@@ -112,8 +110,8 @@ run(async () => {
       !!win.document.getElementById('foxtended-subtitle-position'));
     const css = win.document.getElementById('foxtended-subtitle-position').textContent;
     t('...and its rule lifts each caption window', /html\.foxtended-subs-high \.ytp-caption-window-container \.caption-window \{ transform: translateY\(-16vh\)/.test(css), css);
-    // On the TV the caption area is static and 0 px high: a transform on it makes
-    // it the windows' containing block, and they went above the top of the screen.
+    // The caption area is 0 px high: a transform on it would put the caption
+    // windows above the top of the screen.
     t('...and leaves the caption area itself alone', !/\.ytp-caption-window-container \{/.test(css), css);
   }
   {
@@ -158,8 +156,8 @@ run(async () => {
     const back = earlier.parse(track());
     t('0.5 s Earlier: 500 ms earlier, never before 0', back.events[0].tStartMs === 500 && back.events[1].tStartMs === 0,
       JSON.stringify(back.events));
-    // A line cut at 0 ends where it would have: 0.3-1.3 s, moved 0.5 s earlier,
-    // is 0-0.8 s. One over by then (0.1-0.4 s) is not shown, for 5 s least of all.
+    // A line cut at 0 ends where it would have: 0.3-1.3 s, moved 0.5 s earlier, is
+    // 0-0.8 s. One over by then (0.1-0.4 s) is not shown.
     const lines = () => ({ wireMagic: 'pb3', events: [
       { tStartMs: 100, dDurationMs: 300, segs: [{ utf8: 'over' }] },
       { tStartMs: 300, dDurationMs: 1000, segs: [{ utf8: 'cut' }] },

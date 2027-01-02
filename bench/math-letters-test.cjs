@@ -1,15 +1,12 @@
 /**
- * Behaviour test for src/math-letters.js: "fancy font" titles and channel
- * names written in Mathematical Alphanumeric Symbols (U+1D400-1D7FF: 𝐁𝐨𝐥𝐝,
- * 𝓢𝓬𝓻𝓲𝓹𝓽, 𝕯𝖔𝖚𝖇𝖑𝖊, 𝟏𝟐𝟑) have no glyphs in any webOS font and show as boxes,
- * so each one becomes its plain letter or digit. Only that block: other
- * compatibility characters (ligatures, full-width letters, superscripts) and
- * other surrogate pairs (emoji) render, and must stay as they are. Also: text
- * added or changed later, the legacy emoji fix's math font turning the
- * rewrite off, and engines without String#normalize or MutationObserver.
+ * src/math-letters.js: "fancy font" titles and channel names in Mathematical Alphanumeric
+ * Symbols (U+1D400-1D7FF: 𝐁𝐨𝐥𝐝, 𝓢𝓬𝓻𝓲𝓹𝓽, 𝕯𝖔𝖚𝖇𝖑𝖊, 𝟏𝟐𝟑), which no webOS
+ * font can draw, become plain letters and digits, also in text added or changed later.
+ * Other compatibility characters and emoji stay as they are. Also the legacy emoji fix's
+ * math font turning the rewrite off, and engines without String#normalize or
+ * MutationObserver.
  *
- * A unit test: the module is imported straight from src/ into a jsdom page,
- * fresh for each case (it keeps state from load time).
+ * The module is imported straight from src/ into a jsdom page, fresh for each case.
  *
  * Usage: node bench/math-letters-test.cjs
  */
@@ -110,8 +107,8 @@ run(async () => {
     plain.firstChild.data = 'other plain words';
     await tick();
     // Our own write of a fix comes back as a mutation: it must not loop, and
-    // text with nothing to fix is never written.
-    // Six changes: the module's four fixes and the test's own two writes.
+    // plain text is never written. Six changes: the module's four fixes and the
+    // test's own two.
     t('each fix is written once, plain text never', writes.length === 6
       && writes.filter(hasMath).length === 4, JSON.stringify(writes));
 
@@ -131,6 +128,24 @@ run(async () => {
   }
 
   // ---- The legacy emoji fix's math font draws them: hands off ----
+  for (const mathFont of [true, false]) {
+    // How often a change of the page wakes the module.
+    const { doc, init } = await load('');
+    const Real = globalThis.MutationObserver;
+    let woken = 0;
+    globalThis.MutationObserver = class extends Real {
+      constructor(cb) { super((...args) => { woken++; cb(...args); }); }
+    };
+    init();
+    // As in the app: emoji-font.js sets it once this module has started.
+    if (mathFont) doc.documentElement.classList.add('foxtended-legacy-emoji');
+    for (let i = 0; i < 3; i++) {
+      doc.body.appendChild(doc.createElement('p')).textContent = 'plain';
+      await tick();
+    }
+    if (mathFont) t('math font on: the page wakes it once, then never again', woken === 1, `${woken} times for 3 changes`);
+    else t('(no math font: every change wakes it)', woken === 3, `${woken} times for 3 changes`);
+  }
   {
     const { doc, init } = await load('<p id="p">\u{1D401}</p>');
     doc.documentElement.classList.add('foxtended-legacy-emoji');
@@ -142,12 +157,11 @@ run(async () => {
     doc.body.appendChild(q);
     await tick();
     t('math font on: added text is not rewritten', q.textContent === '\u{1D402}');
-    doc.documentElement.classList.remove('foxtended-legacy-emoji');
     const r = doc.createElement('p');
     r.textContent = '\u{1D403}';
     doc.body.appendChild(r);
     await tick();
-    t('math font off again: new text is fixed', r.textContent === 'D', r.textContent);
+    t('math font on: nor is text added later', r.textContent === '\u{1D403}');
   }
 
   // ---- Before <body> exists ----

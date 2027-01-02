@@ -1,23 +1,16 @@
 /**
- * Reproduces (and then guards against) the self-feeding emoji observer loop
- * seen on a real webOS 3 session: ~30 MutationObserver records per second on a
- * completely idle home screen, with domNodes flat.
- *
- * Loads the built bundle, plants ONE sentinel-wrapped emoji title of the kind
- * adblock.js produces, then leaves the page completely alone and counts how
- * many mutation records the emoji observer generates.
- *
- * On a page nothing is touching, a correct implementation converges to zero.
+ * The emoji observer must not feed itself: a title with wrapped emoji, as
+ * adblock.js makes it, is put on the page and left alone. Its emoji must be
+ * drawn, and the mutation records must stop.
  *
  * Usage: node bench/emoji-loop-test.cjs [bundle] [frames]
  */
 const { bootPage } = require('./harness.cjs');
 
-// The second argument is the number of frames here: this is always a
-// legacy run (the emoji fix is for webOS 3 and 4).
+// The number of frames; always a legacy run (the fix is for webOS 3 and 4).
 const FRAMES = +(process.argv[3] || 60);
 
-// webOS 3 in the Chrome 38 environment as it is, without Element#remove.
+// webOS 3 in the Chrome 38 environment.
 // rAF is driven manually (pumpFrame) so "one frame" is deterministic.
 const { win, frames } = bootPage({
   modern: false,
@@ -25,8 +18,7 @@ const { win, frames } = bootPage({
   config: {
     enableLegacyEmojiFix: true, enableAdBlock: true, enableSponsorBlock: false,
     enableReturnYouTubeDislike: false, thumbnailQuality: 'off', enableAutoLogin: false
-  },
-  restoreRemove: false
+  }
 });
 const pumpFrame = frames.pump;
 
@@ -45,8 +37,7 @@ setTimeout(() => {
   const nodeCount = () => win.document.getElementsByTagName('*').length;
   const injected = () => win.document.querySelectorAll('.twemoji-injected').length;
 
-  // MutationObserver records are delivered in a microtask, so each "frame"
-  // must yield before the next one or nothing is ever observed.
+  // MutationObserver records come in a microtask, so each frame has to yield.
   const samples = [];
   const tick = () => new Promise((r) => setTimeout(r, 0));
   (async () => {

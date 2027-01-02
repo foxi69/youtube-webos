@@ -1,10 +1,8 @@
 /**
- * Behaviour test for src/heatmap-data.js (the "most replayed" lookup behind
- * Show Most Replayed Graph Above the Seek Bar). No live network: a
- * controllable XMLHttpRequest and clock stand in for both. The fixture is a
- * trimmed copy of a real /youtubei/v1/next answer with the request's
- * `fields` mask (dQw4w9WgXcQ, 2026-10): one mutation without a payload, as
- * the real answer has, then the heatmap list.
+ * src/heatmap-data.js, the lookup behind Show Most Replayed Graph Above the
+ * Seek Bar, with a stand-in XMLHttpRequest and clock. The fixture is a trimmed
+ * copy of a real /youtubei/v1/next answer: one mutation without a payload, then
+ * the heatmap list.
  *
  * Usage: node bench/most-replayed-test.cjs
  */

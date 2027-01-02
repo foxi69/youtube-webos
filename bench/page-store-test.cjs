@@ -1,10 +1,9 @@
 /**
  * YouTube keeps a page it loaded for 20 minutes and shows it again without
- * asking, so a filter switched on in the settings did nothing on the pages
- * already loaded. When the settings close with another set of filters, that
- * store is emptied and a page that lists videos is loaded again
- * (page-store.js), as with the key for Reload the page; a channel blocked with
- * the long-press menu empties it too.
+ * asking. When the settings close with another set of filters, page-store.js
+ * empties that store and loads a page that lists videos again, as the key for
+ * Reload the page does; a channel blocked with the long-press menu empties it
+ * too.
  *
  *   node bench/page-store-test.cjs <bundle> [legacy|modern]
  */
@@ -101,7 +100,7 @@ run(async () => {
     t(n('over a video: the kept pages go, and the video is left alone'), sent === EMPTIED, sent);
   }
   {
-    // YouTube's own reload does nothing on a search (webOS 26, 2026-12-22).
+    // YouTube's own reload does nothing on a search.
     const env = await boot({ page: 'SEARCH', hash: '#/search?q=tom%20%26%20jerry%20100%25' });
     const AGAIN = EMPTIED + ',search:tom & jerry 100%';
     let sent = await env.after(() => setting(env.win, 'searchUploadDate').step());

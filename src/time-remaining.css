@@ -1,7 +1,6 @@
-/* Show Remaining Time / End Time (time-remaining.js puts the text in the
-   data-foxtended-remaining attribute).
-   Before the duration, which already carries SponsorBlock's
-   "time with skips removed" after it. */
+/* Show Remaining Time / End Time: time-remaining.js puts the text in the
+   data-foxtended-remaining attribute. It stands before the duration, as
+   SponsorBlock's time with skips removed comes after it. */
 [idomkey="time-label"] [idomkey="duration"]::before {
   margin-right: 0.6em;
   opacity: 0.75;

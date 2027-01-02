@@ -15,11 +15,12 @@ img.emoji {
   vertical-align: baseline;
 }
 
-/* Legacy-webOS (≤4) font fix — was injected as <style id="legacy-webos-font-fix">.
-   Gated by html.foxtended-legacy-emoji so the rules only apply when emoji-font.js
-   activates on a legacy webOS device. */
+/* The fonts for webOS 3 and 4: emoji-font.js sets html.foxtended-legacy-emoji
+   there. */
 
-/* The Noto fonts come in as a <link> from emoji-font.js. */
+/* The Noto fonts come in as a <link> from emoji-font.js. No text-rendering:
+   optimizeLegibility here: it makes the engine shape each title whole, and Arabic, Hindi and
+   the like are shaped without it. */
 
 html.foxtended-legacy-emoji yt-formatted-string,
 html.foxtended-legacy-emoji yt-core-attributed-string,
@@ -33,7 +34,6 @@ html.foxtended-legacy-emoji .video-title-text,
 html.foxtended-legacy-emoji .badge-text {
   font-family: 'Roboto', 'YouTube Noto', 'YouTube Sans', 'Noto Sans Arabic', 'Arial',
     'Noto Sans Math', sans-serif !important;
-  text-rendering: optimizeLegibility !important;
 }
 
 emoji-render.twemoji-injected {

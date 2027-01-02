@@ -1,14 +1,11 @@
 /**
- * Behaviour test for src/youtube-ai-label.js (the official AI-label lookup).
- * No live network: a controllable XMLHttpRequest and clock stand in for both.
- * Response fixtures are minimal copies of real /youtubei/v1/next answers
- * (trackingParams stripped): H3Pdf8iRw5E carried the AI badge, dQw4w9WgXcQ none.
+ * YouTube's own AI label lookup (src/youtube-ai-label.js), with a fake
+ * XMLHttpRequest and clock. The answers are cut-down /youtubei/v1/next
+ * responses: H3Pdf8iRw5E has the AI badge, dQw4w9WgXcQ none.
  *
  * Usage: node bench/ai-label-test.cjs
  */
-// Cases run one after another on purpose: they share the fake XHR list, the
-// fake clock and a freshly imported service, so running them concurrently
-// would mix their requests together.
+// The cases run one after another: they share the fake XHR list and clock.
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { createReporter } = require('./harness.cjs');
@@ -161,7 +158,7 @@ async function main() {
     let allUnknown = true;
     for (const v of bad) {
       const r = await svc.getAiLabel(v);
-      // No expiry: one of now had its card swept again every 50 ms for good.
+      // No expiry: with an expiry of now its card would be swept again and again.
       if (r.status !== 'unknown' || r.expiresAt !== 0) allUnknown = false;
     }
     t('ids: malformed ids resolve unknown, never to be asked again', allUnknown);

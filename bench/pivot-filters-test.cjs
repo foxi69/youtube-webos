@@ -1,16 +1,12 @@
 /**
  * The videos beside and under the player (the watch-next response's pivot) go
  * through the item filters on their own: Remove AI Videos, Remove Shorts and
- * the Live / Upcoming / Members-only badges each work there without a feed
- * filter turned on. Before, the pivot was only filtered when a feed filter,
- * the guest-prompt filter or the long-press entries were on, so a learned AI
- * video stayed beside the player (found in the webOS TV Simulators).
+ * the Live / Upcoming / Members-only badges each work there with no feed filter
+ * on.
  *
  *   node bench/pivot-filters-test.cjs <bundle> [legacy|modern]
  *
- * `modern`: the bundle, in a Chrome 87
- * environment, instead of a Chrome 38 one. Both run with a
- * webOS 23 user agent.
+ * `modern`: Chrome 87 instead of Chrome 38; the user agent is webOS 23 on both.
  */
 const { createReporter, bootPage, UA } = require('./harness.cjs');
 
@@ -33,10 +29,7 @@ function boot(cfg, aiIds) {
     // No frame ever runs.
     raf: 'none',
     setup(win) { NS = win.JSON.stringify; },
-    fetch: () => Promise.reject(new Error('offline')),
-    // The legacy page stays without Element#remove, as before this test moved
-    // to the harness.
-    restoreRemove: false
+    fetch: () => Promise.reject(new Error('offline'))
   });
   return { errors, parse: (obj) => win.JSON.parse(NS(obj)) };
 }

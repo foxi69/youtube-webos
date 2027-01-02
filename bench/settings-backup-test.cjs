@@ -21,7 +21,6 @@ function boot({ config, storage, data, log, noIdb, idb = {}, setup }) {
     config,
     storage,
     consoleErrors: false,
-    restoreRemove: false,
     setup: (w) => {
       w.indexedDB = noIdb ? undefined : fakeIndexedDB(data, log, idb);
       if (setup) setup(w);
@@ -341,10 +340,9 @@ run(async () => {
 
   // ---- Two owners of one account before the read, its write refused ----
   {
-    // Before the read: a change with per-account off (no account loaded),
-    // then per-account on and a change in the account. Its record survived
-    // in localStorage and every write of it is refused (quota): the restore
-    // merges both changes into it, the second over the first.
+    // Before the read: a change with per-account off, then one in the account
+    // with it on, whose record refuses every write (quota): the restore keeps
+    // both, the second over the first.
     const backup = savedCopy([
       // sbSkipCount: 7, a value nothing here changes: seen once the recovery has applied the copy.
       [KEY, JSON.stringify({ perAccountSettings: true, foxThemeApplied: true, sbSkipCount: 7 })],
@@ -401,9 +399,8 @@ run(async () => {
 
   // ---- A switch of account while the copy is still being read ----
   {
-    // Separate settings switched on and a setting changed in account abc,
-    // then the TV moves to account xyz, all before the read: abc keeps its
-    // change, xyz and the shared record do not take it.
+    // A change in account abc, then the TV moves to account xyz, all before the
+    // read: abc keeps its change, xyz and the shared record do not take it.
     const PROFILE_B = KEY + '::' + hashString('accountId=xyz');
     const backup = savedCopy([
       [KEY, JSON.stringify({ perAccountSettings: true, foxThemeApplied: true, removeUpscaledFormats: true })],
@@ -479,9 +476,8 @@ run(async () => {
 
   // ---- An account's write still waiting when the copy is read ----
   {
-    // Separate settings on in abc before the read, then Force Max Quality set
-    // to Max there, and the copy read before that write is made. The copy's
-    // shared record has no forceQuality: the account's Max must not land in it.
+    // Force Max Quality set to Max in the account, and the copy read before
+    // that write is made: the Max must not land in the shared record.
     const backup = savedCopy([
       [KEY, JSON.stringify({ perAccountSettings: false, foxThemeApplied: true, minVideoLength: '5' })],
       [PROFILE_KEY, JSON.stringify({ minVideoLength: '20' })]
@@ -540,10 +536,9 @@ run(async () => {
 
   // ---- A later change while the journal is kept for the next start ----
   {
-    // The shared record stays refused, so the changes made before the read
-    // are kept for the next start. Max was chosen in the account before the
-    // read; after it, the next step of the row. The next start must have the
-    // later value, not the journal's Max.
+    // The shared record stays refused, so the journal keeps the account's Max,
+    // chosen before the read, for the next start. A step of the row after the
+    // read must win over it.
     const backup = savedCopy([
       [KEY, JSON.stringify({ perAccountSettings: false, foxThemeApplied: true, minVideoLength: '5' })],
       [PROFILE_KEY, JSON.stringify({ minVideoLength: '20' })]
@@ -592,10 +587,9 @@ run(async () => {
 
   // ---- Reset All Settings while the copy is read ----
   {
-    // The copy has Up to 480p; the app shows Off (its default) while the read
-    // waits, and Reset All Settings is pressed: Off must stay once read. The
-    // statistics are not reset (RESET_KEEPS), so the copy's come back: the
-    // restore did run.
+    // Reset All Settings while the read waits: Force Max Quality stays Off, not
+    // the copy's Up to 480p. The statistics are not reset (RESET_KEEPS), so
+    // they show that the restore ran.
     const backup = savedCopy([[KEY, JSON.stringify({ forceQuality: 'up480', sbTimeSaved: 42, foxThemeApplied: true })]]);
     let release;
     const gate = new Promise((r) => { release = r; });
@@ -1115,9 +1109,8 @@ run(async () => {
       separate.checked === false && upscaled.checked === true);
     separate.click();
     upscaled.click();
-    // Read before the debounced write (200 ms; the fixture's read takes a few
-    // timer turns): the account's record is not stored yet, so the restore
-    // flushes it itself.
+    // Read before the debounced write (200 ms): the account's record is not
+    // stored yet, so the restore flushes it itself.
     t('precondition (no account record): none stored when the read goes on', page.win.localStorage.getItem(PROFILE_KEY) === null,
       String(page.win.localStorage.getItem(PROFILE_KEY)));
     release();
@@ -1163,8 +1156,8 @@ run(async () => {
     const backup = savedCopy([[KEY, JSON.stringify({ captionStyleBackup: { [CAPTION]: STYLE }, foxThemeApplied: true })]]);
     let release;
     const gate = new Promise((r) => { release = r; });
-    // Counts the reads of the caption record, so the test can see the look at
-    // it as the app goes to the background really happened.
+    // Counts the reads of the caption record, to see that the app looked at it
+    // as it went to the background.
     const reads = { caption: 0 };
     const page = boot({
       data: backup, log: [], idb: { gate },
@@ -1321,9 +1314,8 @@ run(async () => {
 
   // ---- A read whose transaction aborts after its last record ----
   {
-    // Every record came, then the transaction aborted (the connection
-    // closed): not a read that worked. The copy is not applied, and the mark
-    // stays, so the next start reads it again.
+    // Every record came, then the transaction aborted: the copy is not applied,
+    // and the mark stays, so the next start reads it again.
     const backup = savedCopy([[KEY, JSON.stringify({ minVideoLength: '5', foxThemeApplied: true })]]);
     const idb = { abortReads: true };
     const page = boot({ data: backup, log: [], idb });
@@ -1339,10 +1331,8 @@ run(async () => {
   }
 
   {
-    // The same abort, seen through what waits for the read: with separate
-    // settings on, a switch of account waits until the read is settled. Once
-    // the abort is handled (the read failed), the switch goes through at once,
-    // not after the read's 10 s timeout.
+    // The same abort with separate settings on: a switch of account, which
+    // waits for the read, goes through at once, not after its 10 s timeout.
     const PROFILE_B = KEY + '::' + hashString('accountId=xyz');
     const storage = Object.assign({}, IDENTITY, {
       'foxtended-settings-recovering': '1',
@@ -1366,9 +1356,8 @@ run(async () => {
 
   // ---- A Reset after the read, the shared record still refused ----
   {
-    // The copy is read (100 s, 4 skips) but localStorage refuses the shared
-    // record, so the next start reads the copy again. A Reset then: that
-    // start must not bring the old totals back.
+    // The copy is read but localStorage refuses the shared record, so the next
+    // start reads the copy again: a Reset made meanwhile must hold there.
     const backup = savedCopy([[KEY, JSON.stringify({ sbTimeSaved: 100, sbSkipCount: 4, minVideoLength: '5', foxThemeApplied: true })]]);
     const refused = { n: 0 };
     const first = boot({ data: backup, log: [], setup: (w) => refuseKeys(w, (key) => key === KEY && ++refused.n > 0) });
@@ -1395,10 +1384,9 @@ run(async () => {
 
   // ---- The journal refused once (quota), then an app record's write ----
   {
-    // A change before the read; localStorage refuses its journal, then has
-    // room again, and the next write is the app's own (the caption style
-    // copied as the app goes to the background). The read fails: the next
-    // start must keep the change, not the copy's older value.
+    // A change before the read, its journal refused; then there is room again,
+    // and the app's own next write (the caption style, as it goes to the
+    // background) stores it. The read fails: the next start keeps the change.
     const CAPTION = 'yt-player-caption-display-settings';
     const backup = savedCopy([[KEY, JSON.stringify({ minVideoLength: '5', foxThemeApplied: true })]]);
     let release;
@@ -1497,8 +1485,11 @@ run(async () => {
     t('the next start still takes the copy over the record written from the defaults',
       restored && stored(page.win, PROFILE_KEY).minVideoLength === '20', JSON.stringify(stored(page.win, PROFILE_KEY)));
     t('...the copy is not overwritten with the defaults', JSON.parse(backup.get(PROFILE_KEY)).minVideoLength === '20', backup.get(PROFILE_KEY));
-    t('...and once read, no mark is left', page.win.localStorage.getItem('foxtended-settings-seeded') === null &&
-      page.win.localStorage.getItem('foxtended-settings-recovering') === null);
+    const mark = () => page.win.localStorage.getItem('foxtended-settings-seeded');
+    t('...and once read, no mark is left', mark() === null && page.win.localStorage.getItem('foxtended-settings-recovering') === null);
+    setting(page.win, 'minVideoLength').pick('10 min');
+    const changed = await until(() => stored(page.win, PROFILE_KEY).minVideoLength === '10', 3000);
+    t('...nor does a setting changed later bring one back', changed && mark() === null, `${changed} ${mark()}`);
   }
 
   // ---- A database that fails to open once: the next write tries again ----
@@ -1571,9 +1562,8 @@ run(async () => {
       [PROFILE_B]: JSON.stringify({ minVideoLength: '5' })
     });
     const backup = savedCopy([[KEY, JSON.stringify({ perAccountSettings: true, foxThemeApplied: true })]]);
-    // The read's 10 s timeout and the selector's two later looks (1.5 s and
-    // 5 s) are held and run by hand: no real waits, and each is seen leaving
-    // the account alone while the read is pending.
+    // Held, to be run by hand: the read's 10 s timeout and the selector's two
+    // later looks (1.5 s and 5 s), which leave the account alone meanwhile.
     let timeout = null;
     let holdLooks = false;
     const looks = [];
@@ -1705,7 +1695,7 @@ run(async () => {
 
   // ---- An open that never answers: the writes waiting on it add no handler each ----
   {
-    // The handlers given to the open's promise are counted: each write used to add one.
+    // The handlers given to the open's promise are counted: the later writes add none.
     const data = new Map();
     const openGate = new Promise(() => { });
     const deadlines = [];
@@ -1765,8 +1755,7 @@ run(async () => {
     t('open never answers: precondition: four writes wait on it, each with its deadline', deadlines.length === 5,
       String(deadlines.length));
     t('open never answers: the writes add no handler each to the open', most.n === first, first + ' -> ' + most.n);
-    // The open's own deadline: once it passes, the open is given up, and the
-    // next write opens again instead of waiting on it for the rest of the run.
+    // Past its own deadline the open is given up: the next write opens again.
     t('open never answers: precondition: the open has its own deadline', noAnswer.length === 1, String(noAnswer.length));
     const opened = idbOpts.opened;
     noAnswer[0]();

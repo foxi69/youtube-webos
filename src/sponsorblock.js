@@ -1,4 +1,4 @@
-import sha256 from 'tiny-sha256';
+import sha256 from './sha256.js';
 import { configAddChangeListener, configRemoveChangeListener, segmentTypes, configGetAll, configRead, configWrite, configActiveProfile } from './config';
 import { showNotification } from './notifications.js';
 import { setMarkedParts } from './sponsorblock-parts.js';
@@ -14,8 +14,8 @@ import { viewerPresses } from './viewer-presses.js';
 import { onVideoLeft } from './video-left.js';
 import './sponsorblock.css';
 
-// The official server first. The community mirror is only asked when the
-// official one fails, so the video hash prefixes normally go to one operator.
+// The official server first. The community mirror is only asked when it fails,
+// so the hash prefixes normally go to one operator.
 const SPONSORBLOCK_CONFIG = {
   primaryAPI: 'https://sponsor.ajay.app/api',
   fallbackAPI: 'https://sponsorblock.inf.re/api',
@@ -54,44 +54,39 @@ const RETRY_NUDGE_S = 0.02;
 // How long a player that names another video than the one opened is waited for (hasItsVideo).
 const OTHER_VIDEO_MS = 10000;
 
-// By the API's names: the settings' 'musicofftopic' is 'music_offtopic' on the
-// server. Requesting the settings' spelling silently returned none of them.
-// normalizeSegments() maps the answer back to the settings' name.
-// exclusive_access is a full-video label only (actionType 'full'): it has no
-// mode, so it never reaches the skip, mute or bar paths, but without asking
-// for it the "Exclusive Access" badge could never appear.
+// By the API's names: the settings' 'musicofftopic' is 'music_offtopic' there,
+// and normalizeSegments() maps the answer back. exclusive_access has no mode
+// and is asked for its full-video label only.
 const FETCH_CATEGORIES = encodeURIComponent(JSON.stringify([
   'sponsor', 'intro', 'outro', 'interaction', 'selfpromo',
   'music_offtopic', 'preview', 'chapter', 'poi_highlight',
   'filler', 'hook', 'exclusive_access'
 ]));
 
-// Waits before asking again when both servers failed: two minutes in all, for a
-// TV whose network comes up after the video. After that it is the refresh's
-// first wait. An empty answer is an answer and is never retried.
+// Waits before asking again when both servers failed, for a TV whose network
+// comes up after the video; after these, the refresh's first wait. An empty
+// answer is an answer and is never retried.
 const FETCH_RETRY_DELAYS = [2000, 4000, 15000, 30000, 60000];
-// An answer that took more of them than this finds the viewer watching: Auto
-// Skip to Start then offers the highlight instead of jumping to it.
+// After more of them than this the viewer is watching already: Auto Skip to
+// Start then offers the highlight instead of jumping to it.
 const HIGHLIGHT_MAX_RETRIES = 2;
 
 /**
- * Periodic re-check while a video plays ("Periodically Check for New
- * Segments"). Segments are often submitted hours after upload, so a video
- * that had none - or only some - when it opened is asked about again: every
- * 15 minutes while it has segments, and with a 5/10/20/30 minute back-off
- * while it has none or the servers fail. The timer only fetches while the
- * video plays; one that comes due during a pause fetches on resume.
- * From Yasich217's fork.
+ * Periodically Check for New Segments: they often come hours after the upload,
+ * so a video is asked about again while it plays, every 15 minutes, or with a
+ * 5/10/20/30 minute back-off while it has none or the servers fail. From
+ * Yasich217's fork.
  */
 const MINUTE_MS = 60 * 1000;
 // How often marks waiting for the chapter pieces' width look again (_watchChapterMeasure).
 const CHAPTER_MEASURE_MS = 1000;
+// The seek bar hidden with the player's controls, whichever of the two is around the other.
+const HIDDEN_BAR = 'ytlr-progress-bar.zylon-hidden, ytlr-multi-markers-player-bar-renderer.zylon-hidden';
 const REFRESH_POPULATED_MS = 15 * MINUTE_MS;
 const REFRESH_BACKOFF_MS = [5, 10, 20, 30].map(m => m * MINUTE_MS);
 
-// The parts of the last videos, as the server gave them: one opened again is
-// skipped in from its first moment, not only once the server has answered.
-// For KNOWN_FRESH_MS the server is not asked again either.
+// The parts of the last videos, so that one opened again is skipped in from its
+// first moment. For KNOWN_FRESH_MS the server is not asked again either.
 const KNOWN_VIDEOS = 8;
 const KNOWN_FRESH_MS = 5 * MINUTE_MS;
 const knownSegments = new Map();
@@ -112,9 +107,9 @@ function segmentsSignature(segments) {
 }
 
 /**
- * Whether the <video> has the video loaded. On webOS 25 a video YouTube cannot
- * play ("This video isn't available") leaves it with no source: readyState 0
- * and no duration, while the player's own data still says it is playable.
+ * Whether the <video> has the video loaded. One YouTube cannot play ("This
+ * video isn't available") leaves it with no source, while the player's own data
+ * still says it is playable.
  */
 function hasMedia(video) {
   return !!video && !video.error && video.readyState >= 1 && video.duration > 0;
@@ -140,20 +135,14 @@ function normalizeSegments(segments) {
   return out;
 }
 /**
- * Full-video labels are always requested.
- *
- * They were originally fetched only when the badge was switched on, to keep the
- * default request identical. That made enabling the option mid-video do
- * nothing: the segment list had already been fetched without them, so there was
- * no label to show until the next video. One extra actionType on a request that
- * happens anyway is a much smaller cost than a setting that silently does not
- * apply.
+ * Full-video labels are always asked for, so that switching the label on works
+ * in the middle of a video.
  */
 /*
- * Chapters too: the community's chapters (category and actionType 'chapter',
- * with a name in `description`) come only when asked for by their action type.
- * They are never skipped, muted or drawn; Skip to Next/Previous Chapter uses
- * them on a video with no chapters of its own (communityChapters).
+ * The community's chapters too, which come only when asked for by their action
+ * type (with a name in `description`). They are never skipped, muted or drawn:
+ * Skip to Next/Previous Chapter uses them on a video with no chapters of its
+ * own (communityChapters).
  */
 const FETCH_ACTION_TYPES = encodeURIComponent(JSON.stringify(['skip', 'mute', 'full', 'chapter']));
 
@@ -196,6 +185,16 @@ function barPercentAt(layout, t) {
   return (x / total) * 100;
 }
 
+/**
+ * The outermost element of the seek bar around `el`. The marks go beside it, as
+ * YouTube's renderer takes what is not its own out of the element it draws. The
+ * chapters' renderer can be inside ytlr-progress-bar or around it.
+ */
+function outerBar(el) {
+  const markers = el.closest('ytlr-multi-markers-player-bar-renderer');
+  return (markers || el).closest('ytlr-progress-bar') || markers || el;
+}
+
 class SponsorBlockHandler {
   constructor(videoID) {
     this.videoID = videoID;
@@ -235,8 +234,8 @@ class SponsorBlockHandler {
     this.isSkipping = false;
     // Where the last skip of a segment went (for autoJumpToHighlight).
     this.ownSkipTarget = null;
-    // The automatic skips playback has not got past yet, { from, to, tries } each
-    // and null for none, whether one's own 'seeked' is still to come, and how many
+    // The automatic skips playback has not got past yet ({ from, to, tries } each,
+    // null for none), whether one's own 'seeked' is still to come, and how many
     // presses of the viewer's there had been at the last one (tryJump).
     this.jumps = null;
     this.jumpLanding = false;
@@ -280,6 +279,8 @@ class SponsorBlockHandler {
     this._attrObserver = null;
     this._chapterObserver = null;
     this._lastSyncSig = null;
+    // The last sync by time found the bar hidden.
+    this._syncedHidden = false;
 
     this._observedRoot = null;
     this._barRetryTimer = null;
@@ -287,6 +288,8 @@ class SponsorBlockHandler {
     // Cached _getProgressBarAnchor() result, keyed on progressBar identity.
     this._anchorCache = null;
     this._anchorCacheBar = null;
+    // _barLooks() as the bar was last set up for the marks.
+    this._setUpLooks = null;
 
     this.setupConfigListeners();
 
@@ -297,17 +300,14 @@ class SponsorBlockHandler {
   // Progress-bar geometry
   // ==========================================
   //
-  // Node#isConnected and Element#closest are guaranteed by polyfills.js,
-  // imported via utils.js.
+  // Node#isConnected and Element#closest come from polyfills.js.
 
   _getProgressBarAnchor() {
     if (!this.progressBar) return { container: null, asSibling: false };
 
-    // FIX (replay): validate the cached container too, not just the bar
-    // identity. The TV UI can reuse the same progress-bar node while
-    // rebuilding the wrapper around it, which left us holding a detached
-    // ancestor and inserting the overlay into an orphaned subtree —
-    // built, inserted, invisible.
+    // The cached container is checked too, not just the bar: YouTube can keep
+    // the bar's node and rebuild the wrapper around it, and the marks would
+    // then go into the detached one.
     if (this._anchorCache &&
       this._anchorCacheBar === this.progressBar &&
       (!this._anchorCache.container || this._anchorCache.container.isConnected)) {
@@ -315,16 +315,7 @@ class SponsorBlockHandler {
     }
 
     // ALWAYS inject as a sibling. YouTube's virtual DOM destroys foreign children.
-    //
-    // These MUST stay as two chained calls. closest('a, b') returns the
-    // NEAREST ancestor matching either selector — and ytlr-progress-bar
-    // sits inside ytlr-multi-markers-player-bar-renderer, so a union
-    // selector would silently invert this priority order and anchor the
-    // overlay to the wrong element.
-    const ytPB = this.progressBar.closest('ytlr-multi-markers-player-bar-renderer') ||
-      this.progressBar.closest('ytlr-progress-bar') ||
-      this.progressBar;
-
+    const ytPB = outerBar(this.progressBar);
     const parent = ytPB.parentNode;
     let result;
 
@@ -344,12 +335,10 @@ class SponsorBlockHandler {
     return result;
   }
 
-  // Copies ytlr-progress-bar's offset rect onto the sibling overlay so they
-  // occupy exactly the same visual space.
-  // Positions the sibling overlay to exactly cover the inner progress track element
+  // Where `el` lies in `ancestor` and how tall it is, so the marks can cover the
+  // bar's track exactly.
   _offsetRelativeTo(el, ancestor) {
     if (!el || !ancestor) return { top: 0, left: 0 };
-    // getBoundingClientRect gives the exact pixel coordinates relative to the viewport
     const rectEl = el.getBoundingClientRect();
     const rectAncestor = ancestor.getBoundingClientRect();
     return {
@@ -359,16 +348,14 @@ class SponsorBlockHandler {
   }
 
   /**
-   * The element holding the bar's chapter pieces: on a chaptered video
-   * YouTube draws one child per chapter (idomkey chapter-N), with a margin
-   * between them, beside the tracked segment element.
+   * The element holding the bar's chapter pieces: YouTube draws one child per
+   * chapter (idomkey chapter-N), with a margin between them.
    */
   _chapterTrack() {
     const bar = this.progressBar;
     if (!bar) return null;
-    // Under the bar (at any depth, the renderer tracked itself): the
-    // pieces' own parent; else beside the bar. Any piece, not chapter-0
-    // alone: a first chapter left out may leave no chapter-0.
+    // Under the bar, at any depth: the pieces' own parent; else beside the bar.
+    // Any piece will do, as a first chapter left out may leave no chapter-0.
     const keyed = bar.querySelectorAll('[idomkey^="chapter-"]');
     for (let i = 0; i < keyed.length; i++) {
       if (/^chapter-\d+$/.test(keyed[i].getAttribute('idomkey'))) return keyed[i].parentNode;
@@ -388,15 +375,15 @@ class SponsorBlockHandler {
   }
 
   /**
-   * A cheap signature of the chapter pieces (no layout read): their width,
-   * inline margins and class (the gaps of YouTube's CSS), and the start
-   * times the renderer has; a change redraws the marks. Only these of the
-   * inline style, so a style written on every frame does not.
+   * A signature of the chapter pieces without a layout read: their width,
+   * inline margins and class (the gaps of YouTube's CSS), and the renderer's
+   * start times. A change redraws the marks; the rest of the inline style is
+   * left out, as it may be written on every frame.
    */
   _chapterSig() {
     const els = this._chapterElements();
-    // The chapters drawn too: the renderer can leave out another one with
-    // the same pieces in the DOM, and the pieces then mean other chapters.
+    // The chapters drawn too: with the same pieces in the DOM the renderer can
+    // leave out another chapter, and the pieces then mean other ones.
     let sig = rendererChapterStarts().join(',') + '|' + rendererChapterStarts(true).join(',') + '|';
     for (let i = 0; i < els.length; i++) {
       const st = els[i].style;
@@ -406,15 +393,11 @@ class SponsorBlockHandler {
   }
 
   /**
-   * The chapter pieces as laid out: each one's x and width in the bar, and
-   * the times it spans. The times are the renderer's chapter start times;
-   * without them, the pieces' widths share out the duration. The bar leaves
-   * out a chapter too short to draw (the 7 s introduction of a 2-hour video,
-   * read on the TV), which the renderer gives a width of 0: the pieces are
-   * the other chapters, and a left-out one's time goes to the piece before
-   * it (the first piece starts at 0). When the pieces still do not match
-   * the chapters, which piece is which is not known, and the marks go on a
-   * plain line. Null with fewer than two pieces too (no gaps to allow for).
+   * The chapter pieces as laid out: each one's x and width in the bar, and the
+   * times it spans, by the renderer's chapter start times or else by the
+   * pieces' share of the width. A chapter too short to draw has no piece: its
+   * time goes to the one before. Null with fewer than two pieces, or when they
+   * do not match the chapters: the marks then go on a plain line.
    */
   _chapterLayout(duration) {
     this._chapterUnmeasured = this._chapterInline = false;
@@ -427,23 +410,21 @@ class SponsorBlockHandler {
     let content = 0;
     let total = 0;
     let unread = false;
-    // A piece with a width: the bar is laid out, and a piece with none
-    // there (0%, a chapter too short) is 0 px wide. The same test as
+    // Laid out once any piece has a width. The same test as
     // _chapterNowMeasurable, so the two never send each other round.
     const laidOut = els.some((el) => el.offsetWidth > 0);
     for (let i = 0; i < els.length; i++) {
       const el = els[i];
       let width = el.offsetWidth;
       if (!width && !laidOut) {
-        // Not laid out (a hidden bar): an inline width in pixels is its
-        // width (0px too); a relative one (50%, calc()) or one from a
-        // stylesheet (no inline width) is known only once laid out.
+        // On a bar not laid out (hidden), only an inline width in pixels is
+        // known, not a relative one or one from a stylesheet.
         const inline = el.style.width;
         if (/^\d+(?:\.\d+)?px$/.test(inline)) width = parseFloat(inline);
         else unread = true;
       }
-      // Margins as laid out; on a bar that is not, only pixel ones (a
-      // hidden subtree gives a relative margin back as it is written).
+      // Margins as laid out; on a hidden bar only pixel ones, as it gives a
+      // relative margin back as written.
       const cs = window.getComputedStyle(el);
       const margin = (v) => {
         if (laidOut || !v || v === '0' || /^-?\d+(?:\.\d+)?px$/.test(v)) return parseFloat(v) || 0;
@@ -462,12 +443,11 @@ class SponsorBlockHandler {
       this._watchChapterMeasure();
       return null;
     }
-    // Laid out, and still no length to place marks in (negative margins
-    // taking it all back): the plain line, with nothing to wait for.
+    // Laid out, and still no length to place marks in: the plain line, with
+    // nothing to wait for.
     if (!content || !total) return null;
-    // Placed by inline widths on a bar not laid out: a stylesheet (a
-    // min-width) may size the pieces otherwise once it is, so the first
-    // laid-out sync draws again (_chapterNowMeasurable).
+    // Placed by inline widths on a hidden bar: laid out, the pieces may have
+    // another size, so the marks are drawn again then (_chapterNowMeasurable).
     this._chapterInline = !laidOut;
     for (let i = 0; i < pieces.length; i++) {
       const p = pieces[i];
@@ -482,19 +462,17 @@ class SponsorBlockHandler {
     // A chapter with no width or no time adds nothing to place a mark in.
     const shown = pieces.filter((p) => p.width > 0 && p.to > p.from);
     if (!shown.length) return null;
-    // The pieces shown cover the whole video: the first from 0, each up to
-    // the next one shown (the time of one left out goes to the piece before).
+    // The pieces shown cover the whole video: the first from 0, each up to the
+    // next one shown.
     shown[0].from = 0;
     for (let i = 0; i < shown.length; i++) shown[i].to = i + 1 < shown.length ? shown[i + 1].from : duration;
     return { pieces: shown, total };
   }
 
   /**
-   * Marks drawn on the plain line because the chapter pieces had no width
-   * to read, or placed by their inline widths on a bar not laid out, and
-   * the pieces now have a width: their signature is the same, so only this
-   * tells that the chapters can place (or place again) the marks. Reads the
-   * layout only while such a draw is waiting.
+   * Whether marks drawn without the pieces' laid-out widths can be placed by
+   * them now: the signature is the same, so only this tells. Reads the layout
+   * only while such a draw is waiting.
    */
   _chapterNowMeasurable() {
     if (!this._chapterUnmeasured && !this._chapterInline) return false;
@@ -502,12 +480,9 @@ class SponsorBlockHandler {
   }
 
   /**
-   * While the marks wait for the pieces' width, a look once a second: the
-   * bar can be shown with no sync coming (a segment shown on the bar only
-   * keeps no time listener, and a parent showing it changes nothing the
-   * observers watch). Stops at the first draw that waits for no width (by
-   * the chapters, or the plain line for another reason), at a draw that
-   * places no marks at all, and with the handler.
+   * While the marks wait for the pieces' width, a look once a second, as the
+   * bar can be shown with no sync coming. Stops once no draw waits for a width,
+   * and with the handler.
    */
   _watchChapterMeasure() {
     if (this._measureTimer || this.isDestroyed) return;
@@ -525,10 +500,9 @@ class SponsorBlockHandler {
   }
 
   /**
-   * Attribute changes on the chapter pieces themselves, not their subtree
-   * (where the playhead writes): a gap or width changed with no other sync
-   * coming (no skip segment left to keep the time listener on) redraws the
-   * marks.
+   * Redraws the marks when a chapter piece's gap or width changes with no other
+   * sync coming. Watches the pieces themselves, not their subtree, where the
+   * playhead writes.
    */
   _watchChapters() {
     if (typeof MutationObserver === 'undefined') return;
@@ -559,8 +533,8 @@ class SponsorBlockHandler {
     const parent = ytPB.parentNode;
     if (!parent) return;
 
-    // Chapter pieces drawn (or resized) after the marks: drawn again over
-    // them. Not drawn (no duration yet): the overlay still follows the bar.
+    // Chapter pieces drawn or resized after the marks, which are drawn again.
+    // When they cannot be (no duration yet), the overlay follows the bar.
     if (this._chapterSig() !== this._drawnChapterSig) {
       this.drawOverlay();
       if (this._chapterSig() === this._drawnChapterSig) return;
@@ -570,30 +544,34 @@ class SponsorBlockHandler {
       this.drawOverlay();
       if (!this._chapterUnmeasured) return;
     }
+    this._placeOverlay(ytPB);
+  }
 
-    // Use the inner slider element for precise height/position.
-    // Fall back to ytPB itself only if progressBar is the same node or unset.
+  /** Lays the marks over the bar's track, and hides them with it. */
+  _placeOverlay(ytPB) {
+    const parent = ytPB.parentNode;
+
+    // The inner slider element has the exact place and height, if there is one.
     const trackEl = (this.progressBar && this.progressBar !== ytPB)
       ? this.progressBar
       : ytPB;
 
-    // PERF - all READS first, in one batch: interleaving them with writes
-    // forced up to 3 synchronous reflows per sync on webOS. classList and
-    // the inline-style read are recalc-free, and the inline check still
-    // catches UI builds that hide via opacity without the zylon-hidden class.
-    const isHidden = ytPB.classList.contains('zylon-hidden') || ytPB.style.opacity === '0';
+    // All reads first, in one batch: each read after a write costs a reflow.
+    // Some YouTube builds hide the bar by opacity, without the zylon-hidden
+    // class. With that class on ytlr-progress-bar, sponsorblock.css hides the
+    // marks beside it; a bar with neither element around it has no such rule.
+    const markers = trackEl.closest('ytlr-multi-markers-player-bar-renderer');
+    const isHidden = ytPB.style.opacity === '0' || (ytPB === trackEl && ytPB.classList.contains('zylon-hidden')) ||
+      (!!markers && (markers.classList.contains('zylon-hidden') || markers.style.opacity === '0'));
     const width = trackEl.offsetWidth;
     const height = trackEl.offsetHeight;
     const pos = this._offsetRelativeTo(trackEl, parent);
 
-    // PERF — skip the style writes entirely when nothing changed (the
-    // common case for the 500ms timeupdate sync and mutation-driven syncs).
+    // Nothing changed, as in most syncs: no style is written.
     const sig = (isHidden ? 'h' : 'v') + '_' + pos.top + '_' + pos.left + '_' + width + '_' + height;
     if (sig === this._lastSyncSig) return;
-    // A chaptered bar of another width: pieces with a relative width
-    // changed with it, and their marks are placed by what they measure.
-    // Not a bar hidden (0 px): its pieces have no width to read then, and
-    // shown again at the width it had, nothing changed.
+    // A chaptered bar of another width: pieces with a relative width changed
+    // with it, so their marks are placed again. Not on a hidden bar (0 px).
     const resized = width > 0 && this._syncWidth !== undefined && width !== this._syncWidth;
     if (width > 0) this._syncWidth = width;
     if (resized && this._chapterElements().length > 1) {
@@ -643,9 +621,8 @@ class SponsorBlockHandler {
     }
 
     this.skipSegments = [];
-    // The ones the backward shortcut seeks to: also those not skipped for
-    // Never Skip on These Channels or Ignore Segments Shorter Than, which
-    // stay marked on the seek bar.
+    // The ones the backward shortcut seeks to: also those not skipped for the
+    // channel or for their length, which stay marked on the seek bar.
     this.backSegments = [];
     const config = configGetAll();
     const whitelisted = this.channelWhitelisted();
@@ -670,8 +647,7 @@ class SponsorBlockHandler {
         originalIndex: i
       };
       this.backSegments.push(entry);
-      // Never Skip on These Channels; Ignore Segments Shorter Than: too
-      // short to be worth a jump.
+      // Never Skip on These Channels, and Ignore Segments Shorter Than.
       if (whitelisted || shorterThan(seg.segment[0], seg.segment[1], minLength)) continue;
       this.skipSegments.push(entry);
     }
@@ -679,10 +655,9 @@ class SponsorBlockHandler {
   }
 
   /**
-   * Segments the API marks `mute` are muted rather than skipped, when
-   * "Allow segments that mute audio" is on and their category is set to
-   * auto or manual skip. The viewer's own mute state comes back on the way
-   * out, on a seek away and on destroy.
+   * Segments the API marks `mute` are muted rather than skipped, when "Allow
+   * segments that mute audio" is on and their category is set to auto or manual
+   * skip. The viewer's own mute state comes back after them.
    */
   rebuildMuteSegments() {
     const config = configGetAll();
@@ -768,14 +743,12 @@ class SponsorBlockHandler {
     if (this.video && !isNaN(this.video.currentTime) && this.skipSegments.length > 0) {
       const time = this.video.currentTime;
 
-      // Check if we are currently inside a segment
       const currentIdx = this.findSegmentAtTime(time);
 
       if (currentIdx !== -1) {
         this.nextSegmentIndex = currentIdx;
         this.nextSegmentStart = this.skipSegments[currentIdx].start;
       } else {
-        // Not in a segment, find the next one
         this.nextSegmentIndex = this.findNextSegmentIndex(time);
         if (this.nextSegmentIndex < this.skipSegments.length) {
           this.nextSegmentStart = this.skipSegments[this.nextSegmentIndex].start;
@@ -797,11 +770,9 @@ class SponsorBlockHandler {
     this.currentManualSegment = null;
   }
 
-  // Index of the segment containing time, or -1. Segments overlap (a
-  // self-promo inside a sponsor, say), so this is a scan, not a binary
-  // search: that one missed the outer segment once the probe landed on a
-  // nested one already behind. When several contain the time a manual one
-  // wins, since a skip must stop there. From mirijanristic's fork.
+  // Index of the segment containing `time`, or -1: a scan, not a binary search,
+  // as segments overlap. When several contain it a manual one wins, since a
+  // skip must stop there. From mirijanristic's fork.
   findSegmentAtTime(time) {
     let found = -1;
     for (let i = 0; i < this.skipSegments.length; i++) {
@@ -857,8 +828,7 @@ class SponsorBlockHandler {
       this._startBarWatch();
       this.drawOverlay();
       this.updateLabels();
-      // An Auto Skip to Start that waited for the channel, with Never
-      // Skip on These Channels changed meanwhile (emptied, say).
+      // Auto Skip to Start may have waited for Never Skip on These Channels.
       this._jumpIfPending();
     };
 
@@ -908,10 +878,8 @@ class SponsorBlockHandler {
     for (let i = firstSegIdx + 1; i < segments.length; i++) {
       const current = segments[i];
 
-      // A manual segment ends the chain: at its start when that is inside
-      // the chain, where the chain got to otherwise. Passing over one
-      // that starts past the chain's end let a later auto segment close
-      // behind it carry the jump into it. It is offered there instead.
+      // A manual segment ends the chain, at its start when that is inside the
+      // chain, so that no later auto segment carries the jump into it.
       if (current.mode !== 'auto_skip') {
         finalSeekTime = Math.min(finalSeekTime, current.start);
         break;
@@ -927,13 +895,11 @@ class SponsorBlockHandler {
     }
 
     // Cut at the very start by a manual segment: a jump to where playback
-    // already is would only come back through 'seeked' and seek again,
-    // for good.
+    // already is would seek again at every 'seeked', for good.
     if (finalSeekTime <= CHAIN_SKIP_CONSTANTS.START_THRESHOLD) return null;
     if (chainSegs.length === 1 && finalSeekTime - firstSeg.start < 1) return null;
 
-    // PERF: build the description only once the chain is known-valid —
-    // this path runs on every 'seeked' event.
+    // The description only for a valid chain: this runs on every 'seeked'.
     return {
       endTime: finalSeekTime,
       segments: chainSegs,
@@ -959,10 +925,9 @@ class SponsorBlockHandler {
   /**
    * Whether an automatic skip from `from` to `to` is to be made, counted as one more try.
    * A decoder starts at a key frame, so a TV can come out of a jump seconds before its
-   * place, in the segment again. Skipped again each time, playback would never get past
-   * it (#358). So a skip that came out short is made once more, where that still saves
-   * a second or more, and then the rest of the segment plays. Its place is RETRY_NUDGE_S
-   * further on: a TV can drop a seek to the place the last one went to.
+   * place, in the segment again. Such a skip is made once more, where that still saves a
+   * second or more, and then the rest of the segment plays. The second try goes
+   * RETRY_NUDGE_S further on: a TV can drop a seek to the place the last one went to.
    * @returns {number} the try it is (1 or 2), 0 for none
    */
   tryJump(from, to) {
@@ -1013,31 +978,26 @@ class SponsorBlockHandler {
       return false;
     }
 
-    // A seek of YouTube's own (where to start, say): its player takes no
-    // notice of another one meanwhile and goes on loading for its own place.
-    // 'seeked' comes back here. Where it is lost, the segment is skipped as
-    // the video plays (handleTimeUpdate).
+    // During a seek of YouTube's own its player takes no notice of another one.
+    // 'seeked' comes back here; where it is lost, the segment is skipped as the
+    // video plays (handleTimeUpdate).
     if (video.seeking) return false;
 
     if (video.currentTime > CHAIN_SKIP_CONSTANTS.START_THRESHOLD) return false;
 
-    // Use this.skipSegments instead of filtering out manual skips so buildSkipChain can evaluate them
+    // Manual skips count too: buildSkipChain ends the chain at one.
     if (this.skipSegments.length === 0) return false;
 
     const chain = this.buildSkipChain(this.skipSegments);
     if (!chain) return false;
     if (chain.endTime >= video.duration) return false;
-    // The segment the "skip to previous" shortcut seeked back into plays,
-    // as it does everywhere else.
+    // The segment the "skip to previous" shortcut went back into plays.
     if (this.tempWhitelistIndex !== -1 &&
       chain.segments.some(seg => seg.originalIndex === this.tempWhitelistIndex)) return false;
-    // A segment of an undone skip anywhere the jump would cross, nested
-    // inside the chain's segments (a refresh) too, plays. Where the jump
-    // starts is also what the statistics count it from (noteSkip).
+    // An undone skip's segments play: no jump that would cross one.
     const chainStart = video.currentTime;
     if (this.skipSegments.some(seg => seg.start < chain.endTime && seg.end > chainStart && this.isUndone(seg))) return false;
-    // With "Skip Segments Once", a chain already skipped (the viewer went
-    // back to the start) plays through like any other skipped segment.
+    // With Skip Segments Once, a chain already skipped plays through.
     if (configGetAll().skipSegmentsOnce && this.skippedSegmentIndices &&
       chain.segments.every(seg => this.skippedSegmentIndices.has(seg.originalIndex))) return false;
     const tries = this.tryJump(chainStart, chain.endTime);
@@ -1045,18 +1005,16 @@ class SponsorBlockHandler {
 
     this.log('info', `Executing chain skip: ${chain.chainDescription}`);
 
-    // Booked like the other skips, so the highlight's seek guard
-    // (autoJumpToHighlight) does not take it for YouTube's resume seek.
+    // So that autoJumpToHighlight does not take it for YouTube's resume seek.
     this.ownSkipTarget = chain.endTime;
     video.currentTime = tries > 1 ? chain.endTime + RETRY_NUDGE_S : chain.endTime;
     this.lastSkipTime = chain.endTime;
     this.hasPerformedChainSkip = true;
-    // Reported (noteSkip): every auto segment the jump crossed, in the chain
-    // or nested in it, also one a manual segment cut the jump short inside.
-    // One already behind where it started was played, not skipped.
+    // For noteSkip: every auto segment the jump crossed, also one it was cut
+    // short inside. One already behind where it started was played.
     const covered = [];
 
-    // Fast chronologically-sorted short-circuit skip mapping
+    // In order of their start: the loop ends at the first one past the jump.
     for (let i = 0; i < this.skipSegments.length; i++) {
       const seg = this.skipSegments[i];
       if (seg.start >= chain.endTime) break;
@@ -1087,11 +1045,10 @@ class SponsorBlockHandler {
 
   /**
    * Whether nothing is to be skipped for Never Skip on These Channels: the
-   * video's channel is on the list, or, with a list, its channel is not known
-   * yet (the player still reporting the video before counts as not known).
-   * Then the segments are built again once it is (a try a second, ten at
-   * most); a channel still unknown after that counts as not listed until it
-   * is known (looked at again as playback starts, see PLAYING below).
+   * video's channel is on the list, or not known yet. It is then looked for
+   * CHANNEL_RETRIES times more, and the segments are built again once it is
+   * known; after that it counts as not listed until a later play finds it
+   * (PLAYING below).
    */
   channelWhitelisted() {
     const list = configRead('sbWhitelistChannels');
@@ -1132,8 +1089,8 @@ class SponsorBlockHandler {
   }
 
   /**
-   * Whether a skip segment belongs to an undone skip: those segments play
-   * until playback passes where their skip had gone (each skip's own end).
+   * Whether a segment belongs to an undone skip: it plays until playback passes
+   * where that skip had gone.
    */
   isUndone(skipSeg) {
     const undone = this.undone;
@@ -1158,10 +1115,9 @@ class SponsorBlockHandler {
   }
 
   /**
-   * A skip made: the time it saved goes into the statistics on the
-   * SponsorBlock tab, it can be taken back for a while (handleBlueButton),
-   * and, with Count My Skips on SponsorBlock on, each segment is reported
-   * as viewed, as SponsorBlock's own extension does.
+   * A skip made: counts the time it saved for the statistics, keeps it for an
+   * undo (handleBlueButton) and, with Count My Skips on SponsorBlock on,
+   * reports each segment as viewed, as SponsorBlock's own extension does.
    */
   noteSkip(from, to, indices) {
     const saved = to - from;
@@ -1186,8 +1142,8 @@ class SponsorBlockHandler {
   }
 
   /**
-   * The last auto skip, { from, to, at }, or null: also once the video has moved
-   * on by more than playing (at up to 2x) would have. The viewer went elsewhere then.
+   * The last auto skip, { from, to, at }, or null: also once the video has moved on
+   * by more than playing (at up to 2x) would have, as the viewer went elsewhere then.
    */
   standingSkip() {
     const last = this.lastAutoSkip;
@@ -1197,16 +1153,15 @@ class SponsorBlockHandler {
   }
 
   /**
-   * The last auto skip, taken back: back to where it started, and every
-   * segment it jumped over plays (isUndone). Kept by the segments' identity,
-   * so a refresh of the list meanwhile does not point it at another one.
+   * Takes the last auto skip back: goes to where it started, and every segment
+   * it jumped over plays (isUndone). By the segments' identity, so a refresh of
+   * the list does not point it at another one.
    */
   undoLastSkip() {
     const last = this.standingSkip();
     if (!last || Date.now() - last.at > UNDO_WINDOW_MS) return false;
-    // Taken in one account, another loaded since (a switch that waited for
-    // the copy's read, say): not that one's totals to cut. A skip with no
-    // profile loaded went to the account the restore then loaded.
+    // Another account was loaded since: not that one's totals to cut. A skip
+    // with no profile loaded went to the account the restore loaded.
     if (last.profile !== null && last.profile !== configActiveProfile()) return false;
     this.lastAutoSkip = null;
     // Each segment's key, with where its skip had gone: it plays until then.
@@ -1214,8 +1169,7 @@ class SponsorBlockHandler {
     // Its segments gone in a refresh: nothing left to take back.
     if (!this.segments.some((seg, i) => keys.has(this.segmentKey(i)))) return false;
     const video = this.video;
-    // An undo still in force on this video keeps its segments playing too
-    // (one undone, another skip then undone before passing the first).
+    // An earlier undo still in force keeps its segments playing too.
     const prior = this.undone && this.undone.video === video ? this.undone : null;
     if (prior) prior.keys.forEach((until, key) => { keys.set(key, Math.max(until, keys.get(key) || 0)); });
     this.letPlay(keys);
@@ -1235,8 +1189,7 @@ class SponsorBlockHandler {
   letPlay(keys) {
     const video = this.video;
     this.clearUndone();
-    // Its own timeupdate listener: the skip listener is off once no
-    // segment is ahead, and playback passing a skip's end must end its part.
+    // Its own listener: the skip one is off once no segment is ahead.
     const onTime = () => {
       keys.forEach((until, key) => { if (video.currentTime >= until) keys.delete(key); });
       if (!keys.size) this.clearUndone();
@@ -1247,7 +1200,7 @@ class SponsorBlockHandler {
 
   /**
    * What was done with this video's segments, by their identity, for the handler
-   * made anew once a page opened over the video is closed again (initSB).
+   * made anew when a page over the video is closed (initSB).
    */
   notes() {
     const { videoID, viewing, undone, highlightSegment, highlightPending } = this;
@@ -1282,8 +1235,7 @@ class SponsorBlockHandler {
     try {
       const known = knownSegments.get(initVideoID);
       let data = known ? { segments: JSON.parse(known.json) } : await this.fetchSegments(hashPrefix);
-      // Both servers failed: ask again a few times before leaving it to
-      // the refresh.
+      // Both servers failed: a few more tries before the refresh.
       let retries = 0;
       for (; data === null && retries < FETCH_RETRY_DELAYS.length; retries++) {
         if (this.isDestroyed || this.videoID !== initVideoID) return;
@@ -1300,12 +1252,10 @@ class SponsorBlockHandler {
       if (data === null) this.consecutiveFailures++;
 
       if (segments.length === 0) {
-        // Neither server has answered yet: asked again even with the
-        // refresh off, until one does.
+        // No answer yet: asked again, even with the refresh off.
         this.unanswered = data === null;
         if (this.unanswered || configGetAll().sbPeriodicRefresh) {
-          // Stay alive with nothing to skip: segments submitted
-          // while this video plays are picked up by the refresh.
+          // Nothing to skip yet: the refresh may find segments later.
           this.log('debug', 'No SponsorBlock segments yet, will check again');
           if (data !== null) this.consecutiveEmptyChecks++;
           this.scheduleRefresh();
@@ -1324,9 +1274,7 @@ class SponsorBlockHandler {
       if (known && Math.abs(Date.now() - known.at) >= KNOWN_FRESH_MS) this.refreshSegments();
       else this.scheduleRefresh();
 
-      // A <video> that mounted after start() gave up waiting is bound
-      // now: a local getVideo() here left this.video null, so no
-      // listener was ever attached to it.
+      // A <video> that mounted after start() gave up waiting is bound now.
       if (!this.video) this.start();
       const video = this.video;
       if (video && video.duration && !isNaN(video.duration)) {
@@ -1340,14 +1288,9 @@ class SponsorBlockHandler {
         this.executeChainSkip(video);
       }
 
-      // UI was already started, so now we just update the data.
-      // Full-video labels are excluded: they are [0, 0] markers meaning
-      // "this whole video is X", not segments, and listing one would show
-      // a nonsense 0:00-to-0:00 row.
       this.updateSegmentList();
 
-      // Explicitly draw overlay now that data is ready
-      // (checkForProgressBar might have run when segments were empty)
+      // The bar may have been found while there were no segments: draw now.
       this._startBarWatch();
       this.drawOverlay();
       this.updateLabels();
@@ -1357,9 +1300,7 @@ class SponsorBlockHandler {
         const config = configGetAll();
         const hlMode = config.sbMode_highlight;
         if (hlMode === 'auto_skip' && retries <= HIGHLIGHT_MAX_RETRIES) {
-          // No <video> with the video loaded yet: jumped to once one
-          // is (bindVideo, 'loadedmetadata'). An unplayable video
-          // never loads, so it is never jumped on.
+          // Jumped to once the video has loaded; an unplayable one never does.
           this.highlightPending = true;
           this._jumpIfPending();
         } else if (hlMode === 'ask' || hlMode === 'auto_skip') {
@@ -1376,17 +1317,13 @@ class SponsorBlockHandler {
   }
 
   /**
-   * Binds the <video>, or waits for it to mount. Re-entered on a late mount,
-   * after the fetch, on a PLAYING state without a <video>, and when the
-   * element is replaced; the window listeners and the bar watch are set up
-   * once and are not touched by a rebind.
+   * Binds the <video>, or waits for it to mount. Called again for a late or a
+   * new one; the window listeners and the bar watch are set up once.
    */
   start() {
     if (this.isDestroyed) return;
     this._bindWindowEvents();
 
-    // getVideo() caches with an isConnected guard and invalidates on page
-    // change; the wait below fires the instant the element mounts.
     const video = getVideo();
     if (video) {
       this._stopVideoWait();
@@ -1396,10 +1333,9 @@ class SponsorBlockHandler {
     this._waitForVideo();
   }
 
-  // Waits for the <video> itself, or a player subtree mounted with one
-  // inside (the old wait matched only a bare <video> node, and gave up for
-  // good after 10s). A wait that runs out is armed again by the next
-  // PLAYING state and when the segments arrive.
+  // Waits for the <video> itself, or a player subtree mounted with one inside.
+  // A wait that runs out starts again with the next PLAYING state and when the
+  // segments arrive.
   _waitForVideo() {
     if (this._videoWait || this.isDestroyed) return;
     const hasVideo = (n) => n.nodeType === 1 &&
@@ -1445,10 +1381,9 @@ class SponsorBlockHandler {
         this.jumps = null;
         this.hasEnded = true;
         this.toggleTimeListener(false);
-        // FIX (replay): the end screen is about to tear down the player
-        // chrome. Invalidate the cached drawing context so a replay
-        // rebuilds from scratch — on replay every input to the overlay
-        // hash is identical, so a stale hash would suppress the redraw.
+        // YouTube takes the player's controls down at the end, so what is
+        // cached of them goes: a replay has the same overlay hash, which would
+        // keep the marks from being drawn.
         this.lastOverlayHash = null;
         this._anchorCache = null;
         this._anchorCacheBar = null;
@@ -1463,9 +1398,8 @@ class SponsorBlockHandler {
         // Re-evaluate tracking (re-enables time listener if needed)
         this.resetSegmentTracking();
         this.hasPerformedChainSkip = false;
-        // A channel still unknown after its retries, known by now: the
-        // segments are built again for Never Skip on These Channels.
-        // One lookup a play while unresolved, none otherwise.
+        // The channel is known by now, after its retries ran out: the segments
+        // are built again for Never Skip on These Channels.
         if (this.channelUnresolved && currentChannelName(this.videoID)) {
           this.channelUnresolved = false;
           this.rebuildSkipSegments();
@@ -1480,17 +1414,14 @@ class SponsorBlockHandler {
 
     window.addEventListener('yt-player-state-change', this.boundStateChange);
 
-    // The statistics an undo takes back are the profile's that earned them:
-    // switched away from that profile, the skip is not the new one's to take
-    // back. Loaded from none (the restore of the copy loading the account in
-    // use), the skip's totals went to that account, so it stays.
+    // An undo takes the skip off the profile's statistics, so it ends when
+    // another profile is loaded.
     if (this.boundProfileChange) window.removeEventListener('foxtended-profile-change', this.boundProfileChange);
-    // A skip counted with no account loaded can be undone in the account
-    // that took those counters: the one the restore loads (its merge), or
-    // one started from the shared settings; any other never had them.
+    // A skip counted with no account loaded can still be undone in the account
+    // that took those counters over (restored or seeded).
     this.boundProfileChange = (evt) => {
       const detail = evt && evt.detail ? evt.detail : {};
-      // (Nor for the same account's settings read from the copy: the skip was this account's.)
+      // The same account's settings read again from the copy end no undo.
       if (detail.from !== detail.to && !(detail.from === null && (detail.restored || detail.seeded))) this.lastAutoSkip = null;
     };
     window.addEventListener('foxtended-profile-change', this.boundProfileChange);
@@ -1500,8 +1431,7 @@ class SponsorBlockHandler {
     this.boundResize = () => {
       this._lastSyncTime = 0;
       if (this.overlay && this.progressBar && !this.isDestroyed) {
-        // Marks on a chaptered bar are placed by its measured width,
-        // which the chapter signature does not track.
+        // On a chaptered bar the marks are placed by its width: drawn again.
         if (this._chapterElements().length > 1) {
           this.lastOverlayHash = null;
           this.drawOverlay();
@@ -1544,12 +1474,10 @@ class SponsorBlockHandler {
     if (this.video === video) return;
     this._unbindVideo();
     this.video = video;
-    // CSS is loaded via static import (./sponsorblock.css) — no runtime
-    // <style> injection needed.
     this.resetSegmentTracking();
 
     // The viewer goes elsewhere: what was skipped is skipped afresh there. A seek with
-    // no press before it is the TV's or YouTube's player's own, and counts (tryJump).
+    // no press before it is the player's own, and counts (tryJump).
     this.addEvent(this.video, 'seeking', () => {
       if (this.jumps && viewerPresses() !== this.jumpPresses) this.jumps = null;
     });
@@ -1557,10 +1485,9 @@ class SponsorBlockHandler {
     this.addEvent(this.video, 'seeked', () => {
       if (this.isDestroyed) return;
       this._playedAgain();
-      // The undo is for the skip's own seek landing and playback from
-      // there: any other seek moved away, and Blue no longer goes back.
-      // Seeking still, the skip was made as a jump into the segment came out,
-      // and this 'seeked' is that jump's.
+      // The undo is for playback from where the skip landed: any other seek
+      // ends it. While still seeking, this 'seeked' is the one of the jump that
+      // led into the segment.
       const skip = this.lastAutoSkip;
       if (skip && !this.video.seeking) {
         if (skip.landed || Math.abs(this.video.currentTime - skip.to) > 2) this.lastAutoSkip = null;
@@ -1581,7 +1508,6 @@ class SponsorBlockHandler {
         this.lastSkippedSegmentIndex = -1;
         this.lastNotifiedSegmentIndex = -1;
         this.resetSegmentTracking();
-        // Only handle time update immediately if not paused
         if (!this.video.paused) this.handleTimeUpdate();
       }
       this.isSkipping = false;
@@ -1601,8 +1527,8 @@ class SponsorBlockHandler {
 
     this.addEvent(this.video, 'timeupdate', () => {
       if (this.muteSegments && (this.muteSegments.length || this.mutedSegment)) this.checkMutedSegment();
-      // Played on past every skip made: the next time each is made afresh.
-      // Not by the time read at 'seeked': that can still be the jump's target.
+      // Played on past every skip made: the next time each is made afresh. Not
+      // at 'seeked', whose time can still be the jump's target.
       if (this.jumps && this.jumps.every((made) => this.video.currentTime > made.to + 1)) this.jumps = null;
     });
 
@@ -1619,8 +1545,7 @@ class SponsorBlockHandler {
 
     if (this.video.duration) this.processSegments(this.video.duration);
 
-    // Segments that arrived before the <video>: the start chain, and a
-    // bar tracked before it had no duration to draw with.
+    // Segments that came before the <video>: skip at the start, and draw.
     if (this.skipSegments.length) this.executeChainSkip(this.video);
     this.drawOverlay();
     this.updateLabels();
@@ -1631,10 +1556,8 @@ class SponsorBlockHandler {
   }
 
   /**
-   * The segments the settings screen lists: not a whole-video label, and not
-   * a mute segment while "Allow segments that mute audio" is off, where it
-   * is neither muted nor skipped (the extension does not even ask for them
-   * then).
+   * The segments the settings screen lists: no whole-video label or chapter,
+   * and no mute segment while "Allow segments that mute audio" is off.
    */
   updateSegmentList() {
     const muting = !!configGetAll().enableMutedSegments;
@@ -1658,10 +1581,7 @@ class SponsorBlockHandler {
     return out.sort((a, b) => a.start - b.start);
   }
 
-  /**
-   * Whether drawOverlay() may draw a mark for this segment (on a chaptered
-   * bar one starting at or after the end, or of no length, gets none).
-   */
+  /** Whether drawOverlay() may draw a mark for this segment. */
   _isDrawable(segment, config) {
     // A full-video label spans [0, 0] and would draw a zero-width bar.
     if (isFullVideoSegment(segment)) return false;
@@ -1674,12 +1594,9 @@ class SponsorBlockHandler {
   }
 
   /**
-   * PERF: the bar is only watched once there is something to draw on it. A
-   * video with no segments (kept alive by the periodic refresh) or only a
-   * whole-video label used to run the observers, the bar poll and the
-   * overlay machinery for nothing. Called when the <video> is bound, when
-   * segments arrive or change, and when a setting changes; once started it
-   * stays on for the video.
+   * Starts watching the seek bar once there is something to draw on it; the
+   * watch then stays on for the video. Called when the <video> is bound, when
+   * segments arrive or change, and when a setting changes.
    */
   _startBarWatch() {
     if (this._barObserverStarted || this.isDestroyed || !this.segments.length) return;
@@ -1709,17 +1626,17 @@ class SponsorBlockHandler {
   }
 
   observePlayerUI() {
-    // Re-run when the observed root was torn down: the old observers go,
-    // including a finder still waiting (they used to pile up, one more
-    // per call).
+    // Run again when the observed root was torn down: the old observers go.
     this._disconnectBarObservers();
 
-    // Both bar layouts: the old finder waited for ytlr-progress-bar only,
-    // and never attached where the TV UI renders the multi-markers bar
-    // without it. The outer renderer is the one the overlay sits beside.
+    // Both bar layouts: YouTube may draw the multi-markers bar without a
+    // ytlr-progress-bar. What is watched is the box the marks stand in.
     const BAR_SELECTOR = 'ytlr-progress-bar, ytlr-multi-markers-player-bar-renderer';
-    const findBar = () => document.querySelector('ytlr-multi-markers-player-bar-renderer') ||
-      document.querySelector('ytlr-progress-bar');
+    const findBar = () => {
+      const bar = document.querySelector('ytlr-multi-markers-player-bar-renderer') ||
+        document.querySelector('ytlr-progress-bar');
+      return bar && outerBar(bar);
+    };
 
     const startOptimizedObserver = (targetNode) => {
       this._disconnectBarObservers();
@@ -1737,18 +1654,15 @@ class SponsorBlockHandler {
         });
       };
 
-      // PERF: two narrow observers rather than one attributes+subtree
-      // observer, which woke a callback every animation frame on
-      // YouTube's playhead style writes just to filter them out in JS.
-      // 1) childList-only subtree observer - catches the bar being
-      //    destroyed/recreated by the framework.
+      // Two narrow observers: one over the attributes of the whole subtree
+      // would wake on every frame for the playhead. This one sees YouTube
+      // remove the bar or make it anew.
       this.domObserver = new MutationObserver(scheduleCheck);
       this.domObserver.observe(observeTarget, { childList: true, subtree: true });
       this.observers.add(this.domObserver);
 
-      // 2) attribute observer pinned to the tracked bar element itself
-      //    (no subtree); re-targeted in checkForProgressBar whenever the
-      //    bar is (re)acquired.
+      // This one sees the tracked bar's own attributes; checkForProgressBar
+      // points it at each new bar.
       this._attrObserver = new MutationObserver(scheduleCheck);
       this.observers.add(this._attrObserver);
       this.checkForProgressBar();
@@ -1773,22 +1687,16 @@ class SponsorBlockHandler {
     }
   }
 
-  // Only the <video> is rebound: re-running the whole setup re-ran
-  // observePlayerUI() and dropped the bar observers with every new element.
+  // Binds a new <video> only: the window listeners and the bar watch stay.
   _rebindVideo() {
     this._unbindVideo();
     this.log('info', 'Video element was replaced — rebinding');
     this.start();
   }
 
-  // FIX (replay): domObserver is attached to a specific container captured at
-  // setup time. When a video reaches the end, the TV UI tears down the whole
-  // player chrome — including that container — and rebuilds it when playback
-  // restarts. The observer survives but is now watching a DETACHED node, so
-  // it never sees the new progress bar appear and checkForProgressBar() is
-  // never called again. Loading a different video always worked because that
-  // fires a hashchange -> full re-init -> fresh observers; replay fires no
-  // hashchange, so nothing ever re-armed them.
+  // YouTube takes the player's controls down at a video's end and builds them
+  // again when it is replayed, with no hashchange. The bar observers would go
+  // on watching the old ones, so they are set up again.
   _ensureObserverAlive() {
     if (this.isDestroyed || !this._barObserverStarted) return;
     // A finder is already waiting for the bar to come back.
@@ -1798,8 +1706,8 @@ class SponsorBlockHandler {
     this.observePlayerUI();
   }
 
-  // Bounded poll for the progress bar. The observer alone is not enough on
-  // replay: the chrome is rebuilt asynchronously AFTER playback starts.
+  // Looks for the seek bar a limited number of times, as on a replay YouTube
+  // builds it only after playback has started.
   _scheduleBarRetry() {
     if (this._barRetryTimer || this.isDestroyed) return;
     let attempts = 0;
@@ -1830,15 +1738,12 @@ class SponsorBlockHandler {
 
     this._ensureObserverAlive();
 
-    // PERF: cheap path keyed on the tracked bar still being in the DOM.
-    // Re-sync only when there is an overlay; a bar drawn with nothing to
-    // show (every segment filtered out) needs no re-acquire either - it
-    // used to run the selector list, getComputedStyle and a full overlay
-    // rebuild on every mutation. Input changes call drawOverlay() directly.
+    // The tracked bar is still in the page: only the place of the marks is
+    // checked, if there are any. A changed segment or setting calls
+    // drawOverlay() itself.
     if (this.progressBar && this.progressBar.isConnected) {
-      // The chapter row itself replaced under a bar still in place (the
-      // renderer tracked as the bar), by pieces of the same signature:
-      // nothing redraws, so the new row and its pieces are watched here.
+      // The chapter row replaced under a bar still in place, by pieces of the
+      // same signature: nothing redraws, so the new ones are watched here.
       if (this._chapterObserver && this._chapterTrack() !== this._watchedTrack) this._watchChapters();
       if (this.overlay && this.overlay.isConnected) {
         // Ensure the sibling overlay syncs visibility when attributes mutate
@@ -1849,6 +1754,7 @@ class SponsorBlockHandler {
         return;
       }
       if (!this.overlay && this.lastOverlayHash !== null) return;
+      if (this.overlay && this._putOverlayBack()) return;
     }
 
     // If the overlay was orphaned or wiped, clear it so drawOverlay creates a fresh one
@@ -1886,8 +1792,7 @@ class SponsorBlockHandler {
 
     if (target) {
       this.progressBar = target;
-      // Bar (re)acquired — drop the cached anchor so _getProgressBarAnchor
-      // recomputes the positioning context for the new element.
+      // A new bar: _getProgressBarAnchor works out its surroundings again.
       this._anchorCache = null;
       this._anchorCacheBar = null;
 
@@ -1904,15 +1809,15 @@ class SponsorBlockHandler {
       if (style.overflow !== 'visible') target.style.setProperty('overflow', 'visible', 'important');
 
       this.drawOverlay();
+      this._setUpLooks = this._barLooks();
 
       if (this._barRetryTimer && this.overlay && this.overlay.isConnected) {
         clearInterval(this._barRetryTimer);
         this._barRetryTimer = null;
       }
     } else {
-      // FIX (replay): bar not in the DOM yet — keep looking instead of
-      // giving up silently and waiting for an observer callback that may
-      // never come.
+      // The bar is not in the page yet: keep looking, as the observer may never
+      // report it.
       this.progressBar = null;
       this._anchorCache = null;
       this._anchorCacheBar = null;
@@ -1920,19 +1825,59 @@ class SponsorBlockHandler {
     }
   }
 
+  /**
+   * Everything the marks are drawn from, as one text, but for the segments' own
+   * times: a change of those clears lastOverlayHash.
+   */
+  _overlayHash(duration, config, chapterSig) {
+    // Every segment color too, so changing one mid-video forces a redraw.
+    let colorSig = '';
+    for (const k in segmentTypes) colorSig += config[`${k}Color`] || '';
+    return `${duration}_${Array.from(this.activeCategories)}_${this.segments.length}_${config.sbMode_highlight}_${!!config.enableMutedSegments}_${colorSig}_${chapterSig}`;
+  }
+
+  /**
+   * The class and inline style of the tracked bar and of the marks' parent, to
+   * tell whether what was set on them is still there (checkForProgressBar,
+   * _getProgressBarAnchor).
+   */
+  _barLooks() {
+    const anchor = this._anchorCache;
+    return [this.progressBar, anchor && anchor.container && anchor.container.parentNode]
+      .map((el) => el ? `${el.className}|${el.getAttribute('style')}` : '').join('|');
+  }
+
+  /**
+   * Puts the marks back as they are after YouTube took them out, as it does
+   * each time it draws the box around the bar again. False when the bar or what
+   * the marks were drawn from has changed: they are then drawn anew.
+   */
+  _putOverlayBack() {
+    // Drawn before the pieces had their width: drawn again by it.
+    if (this._chapterUnmeasured || this._chapterInline) return false;
+    if (document.querySelector(this.activeBarSelector) !== this.progressBar) return false;
+    const { container } = this._getProgressBarAnchor();
+    if (!container.contains(this.progressBar) || this._barLooks() !== this._setUpLooks) return false;
+    const duration = this.video ? this.video.duration : 0;
+    if (this._overlayHash(duration, configGetAll(), this._chapterSig()) !== this.lastOverlayHash) return false;
+    // Back at once, not by the transition of sponsorblock.css.
+    this.overlay.style.opacity = '';
+    this._lastSyncSig = null;
+    container.parentNode.appendChild(this.overlay);
+    // This insertion of ours is nothing to look at in the next frame.
+    if (this.domObserver) this.domObserver.takeRecords();
+    this._placeOverlay(container);
+    return true;
+  }
+
   drawOverlay() {
-    // A draw that places no marks at all (no segments, no bar, no
-    // duration, all filtered out) ends the look for a width
-    // (_watchChapterMeasure); one unchanged since the last keeps it.
+    // No marks at all: no width to look for either (_watchChapterMeasure).
     if (this.isDestroyed || !this._barObserverStarted || !this.segments.length) {
       this._chapterUnmeasured = this._chapterInline = false;
       return;
     }
 
-    // FIX (replay): a detached progressBar is still truthy. Drawing against
-    // it inserted the overlay into an orphaned subtree — which is why the
-    // segments existed but never showed, and flashed briefly when a seek
-    // caused the stale node to be touched.
+    // A bar taken out of the page is no bar: marks put into it never show.
     if (!this.progressBar || !this.progressBar.isConnected) {
       this.progressBar = null;
       this._anchorCache = null;
@@ -1950,13 +1895,9 @@ class SponsorBlockHandler {
     }
 
     const config = configGetAll();
-    // Include a signature of every segment color so changing a color
-    // mid-video invalidates the hash and forces a redraw (§5b fix).
-    let colorSig = '';
-    for (const k in segmentTypes) colorSig += config[`${k}Color`] || '';
     this._drawnChapterSig = this._chapterSig();
     this._watchChapters();
-    const overlayHash = `${duration}_${this.activeCategories.size}_${this.segments.length}_${config.sbMode_highlight}_${!!config.enableMutedSegments}_${colorSig}_${this._drawnChapterSig}`;
+    const overlayHash = this._overlayHash(duration, config, this._drawnChapterSig);
     if (overlayHash === this.lastOverlayHash && this.overlay && this.overlay.isConnected) {
       return;
     }
@@ -1966,8 +1907,7 @@ class SponsorBlockHandler {
 
     const fragment = document.createDocumentFragment();
     // A chaptered bar has gaps between its chapters: the marks follow the
-    // chapters (one mark per chapter for a segment across a gap), not a
-    // plain time-to-percent line that drifts by the gaps.
+    // chapters, with one mark per chapter for a segment across a gap.
     const layout = this._chapterLayout(duration);
 
     const len = this.segments.length;
@@ -1976,7 +1916,6 @@ class SponsorBlockHandler {
       if (!this._isDrawable(segment, config)) continue;
       const isHighlight = segment.category === 'poi_highlight';
 
-      // Destructuring avoidance for speed, plus batch styling execution
       const start = segment.segment[0];
       const end = segment.segment[1];
 
@@ -2002,8 +1941,7 @@ class SponsorBlockHandler {
       }
     }
 
-    // Everything was filtered out (e.g. the only entry was a full-video
-    // label). Leave the bar clean rather than inserting an empty overlay.
+    // Everything was filtered out: no empty overlay.
     if (!fragment.childNodes.length) {
       this.overlay = null;
       this._chapterUnmeasured = this._chapterInline = false;
@@ -2017,22 +1955,15 @@ class SponsorBlockHandler {
 
     const { container, asSibling } = this._getProgressBarAnchor();
     if (asSibling) {
-      // insertAdjacentElement('afterend') requires Chrome 41+, not available on
-      // WebOS 3 (Chrome 38). Use insertBefore with nextSibling instead.
-      const nextSib = container.nextSibling;
-      if (nextSib) {
-        container.parentNode.insertBefore(this.overlay, nextSib);
-      } else {
-        container.parentNode.appendChild(this.overlay);
-      }
+      // Last, not right after the bar: with a node of ours among them,
+      // YouTube's renderer moves each of its own that follows to before it.
+      container.parentNode.appendChild(this.overlay);
       this._syncOverlayPosition(container);
     } else {
       container.appendChild(this.overlay);
     }
 
-    // FIX (replay): if the insert landed in an orphaned subtree, drop the
-    // hash so the next pass rebuilds rather than early-returning on an
-    // unchanged hash (identical video = identical hash on replay).
+    // Put into a part YouTube has taken out: no hash, so the next pass draws.
     if (!this.overlay.isConnected) {
       this.lastOverlayHash = null;
       this._scheduleBarRetry();
@@ -2040,11 +1971,8 @@ class SponsorBlockHandler {
   }
 
   /**
-   * Refresh the title badge and the skips-removed duration.
-   *
-   * Cheap and idempotent, so it is called from anywhere the inputs can move:
-   * after the fetch, on durationchange, and whenever a SponsorBlock setting
-   * changes.
+   * Refreshes the label before the title and the duration with skips removed;
+   * called wherever their inputs can change.
    */
   updateLabels() {
     if (this.isDestroyed) return;
@@ -2056,10 +1984,9 @@ class SponsorBlockHandler {
   processSegments(duration) {
     if (!duration || isNaN(duration)) return;
 
-    // The end always comes from the one the API gave (apiEnd, kept on the
-    // first clamp). Overwriting segment[1] with the duration lost it for
-    // good: a short duration reported early (before the real one) cut the
-    // segment off for the rest of the video. From mirijanristic's fork.
+    // The end always comes from the one the API gave (apiEnd): a duration too
+    // short at first would otherwise cut the segment off for good. From
+    // mirijanristic's fork.
     let changed = false;
     for (const segment of this.segments) {
       if (segment.apiEnd === undefined) segment.apiEnd = segment.segment[1];
@@ -2074,14 +2001,14 @@ class SponsorBlockHandler {
     }
 
     if (changed) {
+      // The marks are drawn from these times, which _overlayHash() leaves out.
+      this.lastOverlayHash = null;
       this.rebuildSkipSegments();
     }
   }
 
-  // Safety net: if the media pipeline swallows the 'seeked' event for a
-  // programmatic skip (buffer stalls / near-EOS quirks on webOS), clear the
-  // isSkipping latch so the timeupdate pipeline keeps working. Mirrors the
-  // 500ms fallback handleBlueButton already had, with headroom for slow seeks.
+  // A TV can lose the 'seeked' of a skip (while it buffers, or near the end):
+  // isSkipping is cleared after a while, so that the next segments are skipped.
   _armSkipWatchdog() {
     if (this._skipWatchdogTimer) clearTimeout(this._skipWatchdogTimer);
     this._skipWatchdogTimer = setTimeout(() => {
@@ -2132,17 +2059,21 @@ class SponsorBlockHandler {
   handleTimeUpdate() {
     if (this.isSkipping) return;
 
-    // Sync overlay layout at most every 500ms — timeupdate fires ~4Hz and the
-    // viewport rarely changes, so the previous unconditional sync wasted two
-    // getBoundingClientRect() calls + DOM writes per frame on webOS 3.
+    // The marks' place is checked every 500 ms at most: it reads the layout.
     if (this.overlay && this.progressBar) {
       const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
       if (!this._lastSyncTime || now - this._lastSyncTime > 500) {
-        const { container, asSibling } = this._getProgressBarAnchor();
-        if (asSibling && container) {
-          this._syncOverlayPosition(container);
+        // A hidden bar is looked at once, for the marks to hide too, then not
+        // until it is back.
+        const hidden = !!this.progressBar.closest(HIDDEN_BAR);
+        if (!hidden || !this._syncedHidden) {
+          const { container, asSibling } = this._getProgressBarAnchor();
+          if (asSibling && container) {
+            this._syncOverlayPosition(container);
+          }
+          this._lastSyncTime = now;
         }
-        this._lastSyncTime = now;
+        this._syncedHidden = hidden;
       }
     }
 
@@ -2171,9 +2102,9 @@ class SponsorBlockHandler {
       return;
     }
 
-    // The predicted segment is trusted outright only when it is a manual
-    // one holding the playhead; otherwise the scan decides, since a manual
-    // segment nested in the predicted one takes precedence.
+    // The predicted segment is taken as it is only when it is a manual one with
+    // the playhead in it. Otherwise the scan decides, as a manual segment
+    // nested in it goes first.
     let segmentIdx = -1;
     const expectedSeg = this.skipSegments[this.nextSegmentIndex];
 
@@ -2191,8 +2122,7 @@ class SponsorBlockHandler {
     }
 
     if (segmentIdx === -1) {
-      // We aren't in a segment. Since resetSegmentTracking was correct,
-      // and we checked timeToNext, we are just between segments or past the last one.
+      // Between two segments, or past the last one.
 
       // Re-sync next segment just in case (e.g. slight drift)
       if (currentTime >= this.nextSegmentStart) {
@@ -2224,9 +2154,8 @@ class SponsorBlockHandler {
         const title = categoryName.charAt(0).toUpperCase() + categoryName.slice(1);
 
         if (this.activeManualNotification) this.activeManualNotification.remove();
-        // The Skip button, bottom right (sponsorblock-skip-button.js):
-        // the key skips it, and so does the Magic Remote pointer. The
-        // button only skips: taking an auto skip back is the key's.
+        // The Skip button, for the key and the Magic Remote pointer. It only
+        // skips: taking an auto skip back is the key's.
         this.activeManualNotification = showSkipButton(title, () => this.skipManualSegment());
       }
       return;
@@ -2262,11 +2191,9 @@ class SponsorBlockHandler {
     for (let i = segmentIdx + 1; i < this.skipSegments.length; i++) {
       const next = this.skipSegments[i];
 
-      // Already behind the playhead: not crossed by the jump, so not
-      // marked or reported as skipped, and no reason to stop it. Stopping
-      // at the start of a manual one sent the skip backwards, into the
-      // outer segment again, and the "Skipped" toast repeated ~4 times a
-      // second while nothing was skipped.
+      // Already behind the playhead: the jump does not cross it, so it is not
+      // skipped, and no reason to stop. A stop at the start of a manual one
+      // would jump back.
       if (next.end <= currentTime) continue;
 
       // A segment of an undone skip plays: the jump stops at its start,
@@ -2303,16 +2230,15 @@ class SponsorBlockHandler {
     jumpTarget = Math.min(jumpTarget, lastJumpPlace(this.video));
 
     if (jumpTarget - currentTime < MIN_JUMP_S) {
-      // Next to nothing ahead to skip: the segment ends here, or a manual one
-      // starts here. Aim past it without booking or announcing a skip.
+      // Next to nothing left to skip: aim past it, no skip counted or told.
       this.aimPast(jumpTarget);
       return;
     }
     const tries = this.tryJump(currentTime, jumpTarget);
     if (!tries) return;
 
-    // Only those the final jump crosses: one a later manual segment cut
-    // off at its start is neither marked, reported nor undone.
+    // Only those the final jump crosses, not one that starts where a manual
+    // segment stops it.
     const crossed = chained.filter(s => s.start < jumpTarget);
     const skippedCategories = crossed.map(s => s.categoryName);
     const segmentsToMark = crossed.map(s => s.originalIndex);
@@ -2320,9 +2246,8 @@ class SponsorBlockHandler {
     this.lastSkipTime = currentTime;
     this.lastSkippedSegmentIndex = segmentIdx;
 
-    // Skip Segments Once: only one skipped to its end. One cut short at a
-    // manual segment's start still has its rest to skip after that (the
-    // undo below still takes it).
+    // Skip Segments Once: only those skipped to their end. One cut short at a
+    // manual segment still has its rest to skip after that.
     crossed.forEach(s => { if (s.end <= jumpTarget + 0.1) this.skippedSegmentIndices.add(s.originalIndex); });
 
     this.isSkipping = true;
@@ -2357,10 +2282,9 @@ class SponsorBlockHandler {
     this.log('info', `Skipped to ${jumpTarget}`);
   }
 
-  // Auto Skip to Start: on a partly watched video YouTube's resume seek lands
-  // right after a jump made at load and undoes it, so a seek away from the
-  // highlight in the first few seconds is answered with one re-jump. A
-  // segment skipped meanwhile (one right after the highlight) is no such seek.
+  // Auto Skip to Start: jumps to the highlight. On a partly watched video
+  // YouTube's resume seek can undo that jump right after, so a seek away from
+  // the highlight in the first few seconds is answered with one more jump.
   autoJumpToHighlight() {
     // Never Skip on These Channels: no jump by itself there either (Blue
     // still jumps). A channel not known yet: the jump waits for it.
@@ -2380,10 +2304,9 @@ class SponsorBlockHandler {
       if (Date.now() > until || this.video !== video || this.isDestroyed || this.channelWhitelisted()) {
         this._endHighlightGuard();
       } else if (this.ownSkipTarget !== null && Math.abs(video.currentTime - this.ownSkipTarget) < 0.5) {
-        // A skip of SponsorBlock's own. Kept, not used up: the skip
-        // can start inside the highlight's own 'seeked' (a segment
-        // that begins at the highlight), and its own 'seeked' follows.
-        // The press that took a skip back, or led into the segment, is done with.
+        // A skip of SponsorBlock's own. ownSkipTarget stays set: the skip can
+        // begin inside the highlight's 'seeked', with its own still to come. The
+        // press that led to it counts no more.
         presses = viewerPresses();
       } else if (presses !== viewerPresses()) {
         // The viewer's own jump.
@@ -2409,9 +2332,9 @@ class SponsorBlockHandler {
   }
 
   /**
-   * The highlight's auto jump, once the video has loaded and no seek of YouTube's
-   * own is under way (executeChainSkip): 'loadedmetadata', 'seeked' and, for a TV
-   * that loses the 'seeked', 'playing' come back here.
+   * Makes the highlight's waiting jump once the video has loaded and no seek of
+   * YouTube's own is under way. Called at 'loadedmetadata', at 'seeked' and at
+   * 'playing', as a TV can lose the 'seeked'.
    */
   _jumpIfPending() {
     if (!this.highlightPending || !hasMedia(this.video) || this.video.seeking || !this.hasItsVideo()) return;
@@ -2421,8 +2344,7 @@ class SponsorBlockHandler {
   }
 
   jumpToNextHighlight() {
-    // An unplayable video ("This video isn't available") leaves the
-    // <video> empty: no jump, and no toast saying it jumped.
+    // An unplayable video leaves the <video> empty: no jump, and no toast.
     if (!hasMedia(this.video) || !this.highlightSegment) return false;
 
     const config = configGetAll();
@@ -2466,9 +2388,8 @@ class SponsorBlockHandler {
   }
 
   handleBlueButton() {
-    // An auto skip that landed where this manual segment starts (a chain
-    // cut at it): Blue takes the skip back first, as the README says it
-    // does within 8 s, and the manual segment is offered again on the way.
+    // An auto skip that landed at the start of this manual segment: Blue takes
+    // that skip back first, and the segment is offered again on the way.
     const last = this.lastAutoSkip;
     const manual = this.currentManualSegment;
     if (last && manual && Math.abs(manual.start - last.to) < 0.5 && this.undoLastSkip()) {
@@ -2551,8 +2472,7 @@ class SponsorBlockHandler {
       this.consecutiveFailures = 0;
       this.unanswered = false;
       const videoData = Array.isArray(data) ? data.find(x => x && x.videoID === videoID) : data;
-      // An answer for this video with no list in it is a broken answer,
-      // not "no segments": what is here stays.
+      // No list in this video's answer: it is broken, and what is here stays.
       if (videoData && !Array.isArray(videoData.segments)) return;
       const segments = videoData ? normalizeSegments(videoData.segments) : [];
       // A list with nothing usable in it is a broken answer too.
@@ -2560,8 +2480,7 @@ class SponsorBlockHandler {
       keepSegments(videoID, segments);
       if (segments.length === 0) {
         this.consecutiveEmptyChecks++;
-        // The video's segments were all removed on the server: they
-        // go here too, with their marks on the bar.
+        // All removed on the server: they go here too, with their marks.
         if (this.segments && this.segments.length > 0) {
           this.applyRefreshedSegments(segments, segmentsSignature(segments));
           if (this.overlay) {
@@ -2594,8 +2513,8 @@ class SponsorBlockHandler {
       this.skippedSegmentIndices.clear();
       segments.forEach((s, i) => { if (s.UUID && skippedUUIDs.has(s.UUID)) this.skippedSegmentIndices.add(i); });
     }
-    // The segment chosen to be watched ("skip to previous") is an index into
-    // the list too: it follows its segment, or goes when that is gone.
+    // The segment to be watched ("skip to previous") is an index into the list
+    // too: it follows its segment, or goes with it.
     if (this.tempWhitelistIndex !== -1) {
       const chosen = before[this.tempWhitelistIndex];
       this.tempWhitelistIndex = chosen && chosen.UUID ? segments.findIndex(s => s.UUID === chosen.UUID) : -1;
@@ -2637,15 +2556,13 @@ class SponsorBlockHandler {
       try {
         const fetchURL = `${url}/skipSegments/${hashPrefix}?categories=${FETCH_CATEGORIES}&actionTypes=${FETCH_ACTION_TYPES}`;
 
-        // The deadline covers the body too: a server stalling
-        // mid-answer used to hang here for good, so the fallback
-        // server, the retries and the next refresh never ran.
+        // The deadline covers the body too: a server that stalls mid-answer
+        // must not keep the other one and the next refresh waiting.
         const res = await fetchJsonWithTimeout(fetchURL, SPONSORBLOCK_CONFIG.timeout,
           controller ? { signal: controller.signal } : undefined);
 
         if (res.ok) return res.data;
-        // 404 is the API saying it has nothing for this prefix - an
-        // answer, not a failure worth retrying.
+        // 404 is an answer: the API has nothing for this prefix.
         return res.status === 404 ? [] : null;
       } catch (e) {
         if (!this.isDestroyed && e.name !== 'AbortError') {
@@ -2736,8 +2653,8 @@ class SponsorBlockHandler {
       this.overlay = null;
     }
 
-    // sponsorblock.css stays in the page (static import) — nothing to
-    // remove. It only styles elements that exist while SB is active.
+    // sponsorblock.css stays in the page: it only styles elements that exist
+    // while SponsorBlock is on.
 
     this.listeners.forEach((events, elem) => {
       events.forEach((handler, type) => { elem.removeEventListener(type, handler); });
@@ -2780,9 +2697,9 @@ if (typeof window !== 'undefined') {
   onVideoLeft(() => { viewing++; });
 
   const initSB = () => {
-    // A hash change within the same video keeps the handler: its segments
-    // and what Skip Segments Once remembers stay. So does the search over the
-    // video, whose address names none: the video plays on behind it.
+    // A hash change within the same video keeps the handler, with its segments
+    // and what Skip Segments Once remembers. So does the search over the video,
+    // whose address names none.
     const current = window.sponsorblock;
     const id = openVideoId();
     if (current && !current.isDestroyed && configGetAll().enableSponsorBlock &&

@@ -1,23 +1,13 @@
 /**
- * YouTube wordmark selection.
+ * The YouTube wordmark in the header.
  *
- * YouTube ships two wordmarks and picks between them by account status:
+ * YouTube has two, Premium's and the default one. They differ in width, and the
+ * header places the element with a `left` worked out from it, so the image and both
+ * values are set together.
  *
- *   premium  .../livingroom/premium/wordmark_truncated/fullcolor_white_57_2x_v2.png
- *   default  .../livingroom/youtube/wordmark/fullcolor_white_57_2x_v2.png
- *
- * They are different widths, and the header positions the element with an
- * absolute `left` that is calculated from that width, so swapping the image
- * alone leaves it misaligned. Both values are set together.
- *
- * Every style is a static stylesheet rule gated by a class on <html>, as
- * Hidden always was (its rule is in initGlobalStyles() in ui.js). YouTube
- * repaints the header with its own wordmark - after "Who's watching", and
- * when the app comes back from the background or after a long idle - and an
- * !important rule wins over the inline style it writes, so the chosen
- * wordmark survives every repaint without a poll or an observer. Writing the
- * element's own style did not: it was lost on a repaint that came with no
- * page change (NicholasBly/youtube-webos#214, fork watch #96).
+ * Each style is a static rule under a class on <html> (Hidden's is in
+ * initGlobalStyles() in ui.js): with !important it wins over the inline style
+ * YouTube writes each time it draws the header again.
  */
 import { configRead, configAddChangeListener } from './config.js';
 

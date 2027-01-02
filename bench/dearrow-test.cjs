@@ -1,16 +1,10 @@
 /**
  * DeArrow (src/dearrow) against the built bundle: a response goes through the
- * JSON.parse hook, branding comes from a stubbed API, and the tiles end up
- * with the right title and thumbnail, in the stored response and on screen.
- * The lookups name only a hash prefix (one request per prefix), except the
- * random frame's time of a video nobody submitted anything for; crowdsourced
- * titles and thumbnails when trusted (a downvoted title is not); the
- * thumbnail drawn as a 16:9 copy; the random frame with the start frame
- * standing in; the Original and Blank fallbacks; lockups as well as tiles;
- * the badge; a known video rewritten inside the parse; a big answer that does
- * not evict the asked video; DeArrow switched off putting back what it
- * replaced; the panel section; and title formatting: every format in the
- * webOS 22 environment, Title Case alone in the webOS 3 one.
+ * JSON.parse hook, branding comes from a stubbed API, and the tiles end up with
+ * the right title and thumbnail, in the stored response and on screen. Also the
+ * thumbnail fallbacks, lockups, the badge, the settings, DeArrow switched off
+ * putting back what it replaced, and title formatting: every format as webOS
+ * 22, Title Case alone as webOS 3.
  *
  * Usage: node bench/dearrow-test.cjs [bundle] [legacy|modern]
  */
@@ -20,14 +14,12 @@ const { createReporter, bootPage, flavorFromArgs, wait, stepTime, setting, setti
 const { modern } = flavorFromArgs();
 const pad = 'z'.repeat(600);
 const prefixOf = (id) => crypto.createHash('sha256').update(id).digest('hex').slice(0, 4);
-// Every one of these videos has had its lookup started (its prefix asked for):
-// a wait on the four downloads alone can end with the rest still in title
-// resolution, where a settings change drops them before they reach the queue.
+// Every one of these videos has had its lookup started (its prefix asked for).
+// The four downloads alone do not show it: the rest can still be at their
+// title, where a settings change drops them.
 const allAsked = (fetched, ids) => ids.every((id) => fetched.some((u) => u.endsWith('/' + prefixOf(id))));
-// Every tile of the answer shows its crowdsourced title ('Calm ...'): each
-// video is past its title decision, where its thumbnail decision starts, so
-// after a moment each has asked for its thumbnail: four download and the
-// rest wait for a slot. That is the state the queue checks start from.
+// The state the queue checks start from: every tile shows its crowdsourced
+// title ('Calm ...'), four thumbnails download and the rest wait for a slot.
 const allQueued = async (answer, images, count) => {
   const titled = await waitFor(() => itemsOf(answer).every((item) => /^Calm /.test(tileTitle(item))), 2000);
   await wait(30);
@@ -36,19 +28,15 @@ const allQueued = async (answer, images, count) => {
 
 const { t, run } = createReporter();
 stepTime();
-/**
- * Resolves once `fn()` holds, or after `ms` with whatever it says then (the
- * harness's until() answers true or false instead).
- */
+/** Resolves once `fn()` holds, or after `ms`, with what it says then. */
 function waitFor(fn, ms) {
   const end = Date.now() + ms;
   const poll = () => (fn() || Date.now() >= end ? Promise.resolve(fn()) : wait(10).then(poll));
   return poll();
 }
 
-// What the branding server knows, by video id: the prefix answer holds the
-// videos with a submission; the by-id answer is a 404 with the random time
-// for the others.
+// What the branding server knows, by video id: the prefix answer holds these
+// videos; asked for by its id, any other one is a 404 with its random time.
 const BRANDING = {
   // A crowdsourced title (with a ">" marker) and thumbnail.
   custom00001: {
@@ -77,8 +65,8 @@ function boot(cfg, opts = {}) {
   const pendingBranding = [];
   const pendingImages = [];
   const pendingHeads = [];
-  // opts.head: what a HEAD of a thumbnail answers, after opts.head.delay ms:
-  // its Content-Length (a small one is YouTube's grey placeholder, a missing size).
+  // opts.head: what a thumbnail's HEAD answers after `delay` ms, its Content-Length
+  // (a small one is YouTube's grey placeholder, a missing size).
   const FakeXHR = class {
     open(method) { this._method = method; }
     send() {
@@ -91,8 +79,7 @@ function boot(cfg, opts = {}) {
     getResponseHeader(name) { return opts.head && name === 'Content-Length' ? String(opts.head.length) : null; }
     addEventListener() { }
   };
-  // The page's own JSON.stringify, taken before the bundle hooks JSON: it
-  // writes the configuration and, later, the responses given to parse().
+  // The page's own JSON.stringify, from before the bundle hooks JSON.
   let NS;
   const writeConfig = (win) => {
     NS = win.JSON.stringify;
@@ -125,7 +112,7 @@ function boot(cfg, opts = {}) {
       ? { ok: true, status: 200, json: () => Promise.resolve(JSON.parse(JSON.stringify(answer))) }
       : { ok: false, status: 404, json: () => Promise.reject(new Error('not json')) };
     if (opts.holdBranding) return new Promise((resolve) => pendingBranding.push(() => resolve(reply)));
-    // A slow server, as a TV saw right after the app started (8 s).
+    // A slow server.
     return opts.brandingDelay ? new Promise((r) => setTimeout(() => r(reply), opts.brandingDelay)) : Promise.resolve(reply);
   };
   // After the environment of the build is applied, like the fetch above.
@@ -161,7 +148,7 @@ function boot(cfg, opts = {}) {
       win.URL.createObjectURL = (b) => 'blob:https://www.youtube.com/COPY#' + encodeURIComponent(b.src);
       win.URL.revokeObjectURL = () => { };
     } else {
-      // No toBlob, as on webOS 3 and 4: the data URL path.
+      // No toBlob, as on webOS 3: the data URL path.
       win.HTMLCanvasElement.prototype.toBlob = undefined;
       win.HTMLCanvasElement.prototype.toDataURL = function () {
         return 'data:image/jpeg;base64,COPY' + encodeURIComponent(this._src);
@@ -184,12 +171,9 @@ function boot(cfg, opts = {}) {
     // Animation frames run when the test pumps them.
     raf: 'manual',
     setup: writeConfig,
-    // The legacy environment has no Element#remove here.
-    restoreRemove: false,
     fetch: fakeFetch,
     beforeEval: stubs,
-    // Page script errors only, and their messages as they are (without the
-    // harness's 'jsdomError: ' in front).
+    // Page script errors only, without the harness's 'jsdomError: ' in front.
     consoleErrors: false,
     onError: (text) => errors.push(text.replace(/^jsdomError: /, ''))
   });
@@ -261,7 +245,7 @@ function render(win, item, { onScreen = false } = {}) {
   el.setAttribute('data-id', tr.contentId);
   el.innerHTML = '<ytlr-thumbnail-details></ytlr-thumbnail-details>' +
     '<ytlr-tile-metadata-renderer><div><yt-formatted-string></yt-formatted-string></div>' +
-    // The channel line and the views line, as on a webOS 25 TV.
+    // The channel line and the views line.
     '<ytlr-line>Channel</ytlr-line><ytlr-line>1 M views</ytlr-line></ytlr-tile-metadata-renderer>';
   el.querySelector('ytlr-thumbnail-details').style.backgroundImage = `url("${tileThumb(item)}")`;
   el.querySelector('yt-formatted-string').textContent = tileTitle(item);
@@ -270,10 +254,9 @@ function render(win, item, { onScreen = false } = {}) {
   return el;
 }
 /**
- * Draws a search result the way a webOS 25 TV does (2026-11): a lockup whose
- * thumbnail is an <image> element (made by the app, not parsed) with the
- * background, and whose title is a yt-core-attributed-string; its channel
- * line is one too.
+ * Draws a search result as YouTube does: a lockup whose thumbnail is an <image>
+ * element (made by the app, not parsed) with the background, and whose title is
+ * a yt-core-attributed-string, as its channel line is.
  */
 function renderLockup(win, item, { onScreen = false } = {}) {
   const lv = item.lockupViewModel;
@@ -366,7 +349,7 @@ run(async () => {
     t('search result (lockup) on screen: DeArrow\'s title', lockupTitle(el) === 'the iPhone review', lockupTitle(el));
     t('...and its thumbnail', lockupThumb(el).indexOf('COPY') !== -1, lockupThumb(el));
     t('...its channel line untouched', el.querySelector('yt-metadata-row').textContent === 'Channel');
-    // A mix shows the thumbnail of its first video (webOS 26, 2026-12-18): its own name stays.
+    // A mix shows the thumbnail of its first video: its own name stays.
     const mix = renderLockup(win, lockup('custom00001', 'Mix'), { onScreen: true });
     mix.__instance = { props: { data: { contentType: 'LOCKUP_CONTENT_TYPE_PLAYLIST', contentId: 'RDcustom00001' } } };
     const again = renderLockup(win, lockup('custom00001', 'Clickbait'), { onScreen: true });
@@ -400,8 +383,7 @@ run(async () => {
     const el = render(win, item);
     const r = parse(browse([item]));
     await waitFor(() => shownTitle(el) === 'the iPhone review', 2000);
-    // A thumbnail copy first (a blob on webOS 22, a data URL on
-    // webOS 3): turned off, the blobs are freed.
+    // A thumbnail copy first: a blob on webOS 22, a data URL on webOS 3.
     await waitFor(() => tileThumb(itemsOf(r)[0]).indexOf('COPY') !== -1, 2000);
     t('a thumbnail copy before turning it off', tileThumb(itemsOf(r)[0]).indexOf('COPY') !== -1, tileThumb(itemsOf(r)[0]));
     const revoked = [];
@@ -422,8 +404,8 @@ run(async () => {
       t('turned off: the thumbnail copies are freed', revoked.length > 0 && revoked.every((u) => u.indexOf('blob:') === 0), JSON.stringify(revoked));
     }
     // Back on in the same session: the tile on screen gets DeArrow's title
-    // again without a new response, and a new thumbnail copy is made (the
-    // freed blob is not used again).
+    // again without a new response, and a new thumbnail copy, as the old blob
+    // is freed.
     const blobsBefore = blobsMade;
     sw.set(true);
     await waitFor(() => shownTitle(el) === 'the iPhone review', 2000);
@@ -586,11 +568,9 @@ run(async () => {
   }
 
   // ---- Off, with Max Thumbnail Quality drawing sizes it has not checked yet ----
-  // Fast draws maxresdefault at once and corrects the response when the video
-  // turns out to have none. YouTube's thumbnail put back on a tile is the one
-  // the video has, also where the correction did not reach: it keeps eight
-  // entries per video, and the tile drawn here is of a later response.
-  // A response that ships hq720 proves it: that is what comes back then, not hqdefault.
+  // Fast draws maxresdefault at once and corrects the response when the video has none.
+  // The thumbnail put back on a tile is the one the video has, also past the eight
+  // entries per video that the correction keeps.
   for (const shipped of ['hqdefault', 'hq720']) {
     const { win, parse } = boot({ thumbnailQuality: 'eager' }, { head: { delay: 150, length: 1000 } });
     const shippedTile = () => {
@@ -613,8 +593,7 @@ run(async () => {
   }
 
   // ---- Off: the thumbnail of the newest response, not the first one's ----
-  // Without Max Thumbnail Quality, so nothing rewrites the address: the tile
-  // gets back what YouTube sent last, when it sent another one since.
+  // Without Max Thumbnail Quality, so nothing else rewrites the address.
   {
     const { win, parse } = boot({});
     const at = (v) => {
@@ -757,7 +736,7 @@ run(async () => {
     }
     const extra = {};
     for (const id of ids) extra[id] = { titles: [{ title: 'Calm ' + id, original: false, votes: 1, locked: false }], thumbnails: [] };
-    // YouTube's frames take 1.5 s to come, as images did while a TV started the app.
+    // YouTube's frames take 1.5 s to come.
     const { win, parse } = boot({ dearrowThumbnailFallback: 'start' }, { extra, imageDelay: 1500 });
     const items = ids.map((id) => tile(id, 'Loud ' + id));
     for (const item of items) render(win, item, { onScreen: true });
@@ -883,7 +862,7 @@ run(async () => {
     }
 
     // The same tiles shown again after the change ask for their thumbnails again: the draws still waiting
-    // belong to the new generation then, and are downloaded when a slot opens rather than dropped.
+    // are downloaded when a slot opens, not dropped.
     {
       const ids = crowdIds('ask');
       const { win, parse, images, pendingImages, fetched } = boot({}, { extra: crowdExtra(ids), holdImages: true });
@@ -907,13 +886,13 @@ run(async () => {
       win.close();
     }
 
-    // Random frames waiting for a slot when DeArrow is switched off: the draws
-    // dropped then do not fetch the start frame in their place.
+    // Random frames waiting for a slot when DeArrow is switched off: dropped,
+    // they do not fetch the start frame in their place.
     {
       const ids = crowdIds('rnd');
       const extra = {};
       // A crowdsourced title and no crowdsourced thumbnail: the title on the
-      // tile shows the video is past its title decision, as in the checks above.
+      // tile shows the video is past its title decision.
       ids.forEach((id) => {
         extra[id] = {
           titles: [{ title: 'Calm ' + id, original: false, votes: 1 }], thumbnails: [],
@@ -991,8 +970,8 @@ run(async () => {
   }
 
   // ---- The sweep reads where every tile is before it writes any ----
-  // A tile's box (getBoundingClientRect) read after a write to another tile
-  // makes the browser lay the page out again, once per tile.
+  // A tile's box read after a write to another tile makes the browser lay the
+  // page out again.
   {
     const ids = ['custom00001', 'swpcrowd001', 'swpcrowd002', 'swpcrowd003'];
     const extra = {};
@@ -1029,9 +1008,8 @@ run(async () => {
   }
 
   // ---- A failure while a thumbnail is decided stays inside DeArrow ----
-  // The thumbnail is decided after the title, without the lookup waiting for
-  // it: a throw there (writing the stored response, loading an image) must
-  // not reach the page as an unhandled promise rejection.
+  // The lookup does not wait for the thumbnail: a throw there must not reach
+  // the page as an unhandled promise rejection.
   {
     const unhandled = [];
     const onUnhandled = (reason) => { unhandled.push(String(reason && reason.message || reason)); };

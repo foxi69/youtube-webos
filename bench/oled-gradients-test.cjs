@@ -13,7 +13,6 @@ function boot(config) {
     raf: 'timer',
     config: Object.assign({ enableSponsorBlock: false, enableAutoLogin: false }, config),
     consoleErrors: false,
-    restoreRemove: false,
     fetch: () => Promise.reject(new Error('offline'))
   });
 }
@@ -27,7 +26,7 @@ run(async () => {
   const header = '/* OLED-Care gradients and fills from YouTube TV */';
   const sheets = () => [...document.querySelectorAll('style')];
   const oledSheets = () => sheets().filter((el) => /oled-theme-active (?:#container|\.Vdm04)/.test(el.textContent));
-  // Off, as it is by default, its rules are not in the page: reading them was the dearest step of the start.
+  // Off, as it is by default, its rules are not in the page.
   const shared = sheets().find((el) => el.textContent.includes('html.foxtended-remove-borders '));
   t('with OLED-Care off none of its rules are in the page', !!shared && oledSheets().length === 0, oledSheets().length);
 

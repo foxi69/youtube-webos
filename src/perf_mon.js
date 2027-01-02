@@ -1,43 +1,23 @@
 /**
- * perf_mon.js — Foxtended Engine Diagnostics
- * =====================================================================
- * Dev-only instrumentation for the webOS YouTube mod.
+ * perf_mon.js: Foxtended Engine Diagnostics, the developers' performance
+ * monitor (npm run build:perf).
  *
- * WHAT IT DOES
- *   1. Hooks every runtime boundary this mod actually crosses (JSON.parse,
- *      JSON.stringify, fetch, XHR, MutationObserver, IntersectionObserver,
- *      timers, rAF, DOM queries, layout reads, event listeners) and charges
- *      the cost back to the module + function responsible.
- *   2. Carries a registry of every function in the codebase and its role, so
- *      the cluster reports "this is firing / this is silent / this should not
- *      be running here" instead of anonymous numbers.
- *   3. Runs a feature-expectation sweep on every page transition: for each
- *      enabled option it knows what should happen on this page, and verifies
- *      it against live DOM and runtime evidence.
- *   4. Renders an automotive instrument cluster sized for a TV across a room.
- *   5. Emits machine-readable bottleneck reports for an AI agent to review.
+ * It hooks what the mod crosses at run time (JSON, fetch, XHR, observers,
+ * timers, rAF, DOM queries, layout reads, listeners), charges the time to the
+ * module and function behind it, and checks on each page whether every enabled
+ * option does its work. It shows this on an instrument cluster and in reports
+ * for an AI agent.
  *
- * LOAD ORDER MATTERS. Import this FIRST in userScript.js. It installs "inner"
- * probes immediately, so it sits underneath adblock's JSON.parse hook and can
- * time the native parse; then it arms "outer" probes in a deferred task once
- * the bundle has finished evaluating, so it also sits above every mod hook and
- * can time the total. Mod overhead = outer - inner.
+ * Import it FIRST in userScript.js: its inner probes then lie below adblock's
+ * JSON.parse hook and the outer ones, set after the bundle has run, above every
+ * hook. The difference is what the mod costs.
  *
- * REMOTE   Press 0 three times within 1.5s to toggle the cluster.
- *          LEFT/RIGHT tab. UP/DOWN scroll. OK emits a report. BACK closes.
- *          (YELLOW is NOT used: YouTube's own leanback UI claims it, and
- *          screensaver-fix.js synthesises a YELLOW press every 30s on Shorts.)
- * CONSOLE  __PERF.help(), __PERF.toggle()
+ * Remote: 0 three times within 1.5 s shows or hides the cluster, LEFT/RIGHT
+ * tab, UP/DOWN scroll, OK writes a report, BACK closes.
+ * Console: __PERF.help(), __PERF.toggle()
  *
- * NOTE FOR MAINTAINERS
- *   The `export {}` below is load-bearing. package.json sets "type": "module",
- *   so webpack treats every .js here as an ES module - but Babel's
- *   sourceType:'unambiguous' classifies a file with no import/export as a
- *   *script*, and @babel/plugin-transform-runtime then injects its helper as
- *   `require("@babel/runtime/helpers/typeof")`. `require` does not exist in an
- *   ESM module, so the bundle died at load with
- *   "ReferenceError: require is not defined". The empty export makes the file
- *   unambiguously a module so the helper is injected as an ESM import instead.
+ * The `export {}` below must stay: it makes this file a module for Babel, which
+ * would otherwise load its helpers with `require`, and the bundle has none.
  */
 export { };
 
@@ -67,17 +47,14 @@ export { };
     autoReport: true,
     autoReportCooldownMs: 20000,
     sweepDelayMs: 1200,
-    // Several features bind late: the player reports PLAYING, the description
-    // panel mounts, segments arrive. A single sweep at 1.2s calls them stalled
-    // before they have had a chance to run.
+    // A second sweep for what binds late (PLAYING, the description panel, the
+    // segments), which the first one would call stalled.
     lateSweepMs: 6000,
     ignitionSweep: true,
     startVisible: false,
     /**
-     * Require evt.isTrusted on the toggle hotkey. Leave true on a real TV.
-     * Test harnesses cannot forge a trusted event, so bench/perfmon-test.cjs
-     * turns this off to drive the sequence; the SYNTHETIC_KEY_FLAG check that
-     * actually guards against this mod's own keys stays on either way.
+     * Whether only a real key press (evt.isTrusted) toggles the cluster. The
+     * mod's own keys never do (SYNTHETIC_KEY_FLAG).
      */
     requireTrustedKeys: true
   };
@@ -100,9 +77,8 @@ export { };
   };
 
   // ===================================================================
-  // 1. DESIGN TOKENS — night-drive instrument cluster.
-  //    Warm tungsten backlight in a deep instrument well. Amber is the
-  //    lamp, red is the needle and the redline, green is signal only.
+  // 1. DESIGN TOKENS
+  //    Amber is the lamp, red the needle and the redline, green is signal only.
   // ===================================================================
 
   var C = {
@@ -163,15 +139,8 @@ export { };
   }
 
   /**
-   * Windowed meter: cumulative totals plus a ring of recent samples, so we can
-   * answer "how many ms of blocking work in the last second" — the only figure
-   * that correlates with dropped frames.
-   */
-  /**
-   * Count and sum per 100ms slot, over the last 6.4s (the longest window
-   * asked for is 5s). A ring of the last samples capped what a window could
-   * hold instead: 128 hits read 64/s at most over 2s. A longer window is
-   * cut to 6.4s, as older slots are gone.
+   * What a meter keeps of the recent time: count and sum per 100 ms slot, over
+   * the last 6.4 s. A longer window is cut to that.
    */
   var SLOT_MS = 100;
   var SLOTS = 64;
@@ -258,14 +227,10 @@ export { };
   }
 
   // ===================================================================
-  // 3. ATTRIBUTION — which module and function caused this work?
-  //
-  // Two independent signals, because the build may be minified:
-  //   a) stack frame URL -> module file (dev / source-mapped builds)
-  //   b) function .name  -> FUNCTION_REGISTRY (survives most builds, and
-  //      yields the function's ROLE, not just an identifier)
-  // Resolved once per unique function object and memoised in a WeakMap, so the
-  // stack capture never repeats on a hot path.
+  // 3. ATTRIBUTION: which module and function caused this work?
+  //    From the stack frame's URL (dev builds) or the function's name
+  //    (FUNCTION_REGISTRY), as the build may be minified. Worked out once per
+  //    function and kept in a WeakMap.
   // ===================================================================
 
   var OWN_URL = (function () {
@@ -279,27 +244,24 @@ export { };
 
   var BUNDLE_RE = /foxtended|userScript|webpack-internal|perf_mon/i;
 
-  // When the bundle is injected with eval() or an inline <script>, frames carry
-  // no file URL at all — Chrome labels them VM<n>. Capture our own tag at boot
-  // so we can still recognise our own code. Without this every stack test
-  // fails, no listener gets wrapped, and every feature looks dead.
+  // Injected with eval() or an inline <script>, the bundle has no file URL in
+  // its frames: Chrome names them VM<n>. That tag is taken at boot, to know our
+  // own code by.
   var OWN_TAG = (function () {
     try {
       throw new Error('probe');
     } catch (e) {
-      // With the ":" a location, not a built-in frame such as YouTube's
-      // "Array.forEach (<anonymous>)", and VM12 not a prefix of VM123.
+      // The ":" keeps out a built-in frame such as "Array.forEach
+      // (<anonymous>)", and VM123 when ours is VM12.
       var m = /(VM\d+:|<anonymous>:|eval)/.exec(e.stack || '');
       return m ? m[1] : '';
     }
   })();
   var EVAL_HOSTED = !OWN_URL && !!OWN_TAG;
 
-  // Last-resort attribution for anonymous callbacks. Nearly every observer,
-  // timer and listener in this codebase is an arrow function passed inline, so
-  // it has no .name, and an eval-hosted bundle gives no URL either. Matching a
-  // distinctive token from the function's own source text is the only signal
-  // left. Cost is one toString() per unique function, memoised in originCache.
+  // The last resort for an anonymous callback, which has no .name (nor a URL in
+  // an eval-hosted bundle): a telling word in the function's own source text.
+  // One toString() per function, kept in originCache.
   var SOURCE_SIGNATURES = [
     [/generationId|qualityCache|testAndLoadImage|urlCache/, 'thumbnail-quality.js'],
     [/shortsKeepAliveTimer|shortsBufferTimer|isPlayerHidden|playerCtrlObs/, 'screensaver-fix.js'],
@@ -328,9 +290,8 @@ export { };
     return null;
   }
 
-  // performance.now() is coarsened on this platform. Measure the real grain so
-  // the report can say whether a 0.00ms reading means "free" or "below the
-  // clock's resolution" — those are very different answers.
+  // How coarse performance.now() is here, so the report can tell a 0.00 ms that
+  // is free from one below the clock's resolution.
   var CLOCK_RES_MS = (function () {
     try {
       var t0 = performance.now();
@@ -365,19 +326,19 @@ export { };
     'config.js',
     'webos-utils.js',
     'polyfills.js',
-    // Not userScript.js: it is the bundle's own file name, so every frame of
-    // the mod has it, and the name and source fallbacks would never run.
+    // Not userScript.js: that is the bundle's own file name, so every frame of
+    // the mod would match it.
     'fetch.ts',
     'json-stringify.ts',
     'perf_mon.js'
   ];
 
   /**
-   * Every function in the mod with the role it plays. This is what lets the
-   * cluster explain what is running rather than merely that something is.
+   * The mod's functions with the role each plays, for the cluster to explain
+   * what is running.
    * Shape: name -> [module, role, costClass]
-   * costClass: free | light | medium | heavy | hot
-   *   hot = runs per frame or per network response.
+   * costClass: free | light | medium | heavy | hot (per frame or per network
+   * response)
    */
   var FUNCTION_REGISTRY = {
     // ---- adblock.js : JSON.parse interception + response filtering -------
@@ -470,7 +431,6 @@ export { };
     setFocusByIndex: ['return-dislike.js', 'Moves focus to an index', 'light'],
     clearAllHighlights: ['return-dislike.js', 'Removes all focus highlights', 'light'],
     triggerEnter: ['return-dislike.js', 'Synthesises Enter on an element', 'light'],
-    injectPersistentStyles: ['return-dislike.js', 'One-time style injection', 'free'],
     formatNumber: ['return-dislike.js', 'Compact number formatting', 'free'],
     stopBodyPoll: ['return-dislike.js', 'Stops the panel discovery poll', 'free'],
     resetPanelState: ['return-dislike.js', 'Clears cached panel references', 'free'],
@@ -563,10 +523,10 @@ export { };
   })();
 
   /**
-   * The stack below `api` (the patched API the caller called), without the
-   * monitor's own frames: those are always in our bundle, so with them in,
-   * every callback (YouTube's too) read as ours. Error.captureStackTrace leaves
-   * them out however the minifier inlined them. First line: the header.
+   * The stack below `api` (the patched API that was called), without the
+   * monitor's own frames: those are in our bundle too, so every callback would
+   * read as ours. Error.captureStackTrace leaves them out in a minified build
+   * as well. The first line is the header.
    */
   function captureStack(api) {
     var prev = Error.stackTraceLimit;
@@ -624,14 +584,13 @@ export { };
 
     var name = fn.name || '';
     var frames = captureStack(api).split('\n').slice(1);
-    // Past the wrappers that only hand the call on (screensaver-fix.js's
-    // window.setTimeout is one, and every YouTube timer goes through it) and
-    // past built-in frames: the code that made the call decides whose it is.
+    // Past built-in frames and wrappers that only hand the call on (such as
+    // screensaver-fix.js's window.setTimeout): the code that made the call
+    // decides whose it is.
     while (frames.length > 1 && PASS_THROUGH_FRAME_RE.test(frames[0])) frames.shift();
     var stack = frames.join('\n');
 
-    // Registrations made by the monitor itself must never be charged to the
-    // mod, or we would be measuring our own reflection.
+    // What the monitor itself registers is never charged to the mod.
     var callerFrame = frames[0] || '';
     if (callerFrame.indexOf('perf_mon') !== -1) {
       var self = {
@@ -646,13 +605,13 @@ export { };
       return self;
     }
 
-    // Only the caller: YouTube code run from inside one of our hooks has our
-    // frames further down, and is still YouTube's. The name and source
-    // fallbacks only say which module, once the caller is ours: YouTube has
-    // functions called init or start too.
+    // Only the caller counts: YouTube's code run from inside one of our hooks
+    // has our frames further down. The name and the source only tell the module
+    // of a caller that is ours, as YouTube has functions called init or start
+    // too.
     var ours = isOurCode(callerFrame) || !!moduleFromStack(callerFrame);
-    // The caller is a script of somebody else's, by its address: never taken
-    // for ours through the context it was called in (inheritContext).
+    // The caller is somebody else's script, by its address: never taken for
+    // ours through its context (inheritContext).
     var foreign = !ours && /https?:\/\//.test(callerFrame) && callerFrame.indexOf('eval') === -1;
     var reg = ours && name && registryIndex[name] ? registryIndex[name] : null;
     var mod = null;
@@ -687,17 +646,15 @@ export { };
 
   // ===================================================================
   // 4. CALL LEDGER + ASYNC ATTRIBUTION CONTEXT
-  //    Work started inside a wrapped callback inherits that callback's
-  //    attribution, so a timer scheduled by resolveQuality is still charged
-  //    to thumbnail-quality.js when it eventually fires.
+  //    What a wrapped callback starts, such as a timer, is charged to that
+  //    callback's module.
   // ===================================================================
 
   /**
-   * The origin of a timer or frame callback whose caller could not be told as
-   * ours: the context it was set in, when that is ours. Not for a caller known
-   * as YouTube's (origin.foreign): YouTube's handler run inside one of our
-   * callbacks (a key we send, a player call) sets its own timers and frame
-   * loops there, and they would be charged to our module for good.
+   * The origin of a timer or frame callback whose caller is not known: the
+   * context it was set in, when that is ours. Not for a caller known as
+   * YouTube's (origin.foreign): its handlers can run inside one of our
+   * callbacks and set timers of their own there.
    */
   function inheritContext(origin) {
     if (origin.ours || origin.foreign) return origin;
@@ -732,8 +689,8 @@ export { };
   var modLoadMeter = new Meter('mod load');
 
   /**
-   * Adds to a module's time, once its call is off the context stack. A call made
-   * from inside the same module is in that one's time already, and one from
+   * Adds a call's time to its module, once the call is off the context stack. A
+   * call from inside the same module is in that one's time already, and one from
    * another module of ours is in the mod's.
    */
   function chargeModule(origin, d) {
@@ -879,9 +836,8 @@ export { };
 
   // ===================================================================
   // 6. PAGE STATE
-  //    utils.js already computes this and fires foxtended-page-update, but we
-  //    must not depend on the mod's own eventing to observe the mod — so
-  //    we derive it independently and use the event only as a trigger.
+  //    Worked out here, not taken from utils.js: the monitor must not depend on
+  //    what it watches. The foxtended-page-update event is only a trigger.
   // ===================================================================
 
   function detectPage() {
@@ -922,21 +878,16 @@ export { };
   }
 
   // ===================================================================
-  // 7. PROBE: JSON — the sandwich
-  //
-  //   native  <- inner probe (installed first, at import time)
-  //             adblock.hookedParse
-  //             ...any other hook...
-  //           <- outer probe (installed after the bundle evaluates)
-  //
-  //   hook cost = outer total - inner native time
+  // 7. PROBE: JSON
+  //    The inner probe (set at import time) lies below adblock's hookedParse
+  //    and any other hook, the outer one (set after the bundle has run) above
+  //    them: hook cost = outer total - inner native time.
   // ===================================================================
 
   var jsonInnerAccum = 0;
   var jsonOuterDepth = 0;
   var nativeParse = JSON.parse;
-  // A rolling sample of real response bodies, kept so calibrate() can benchmark
-  // against payloads this TV actually receives rather than a synthetic string.
+  // The last few response bodies, for calibrate() to run its benchmark on.
   var lastPayloads = [];
   function keepSample(text) {
     if (typeof text !== 'string' || text.length < 2000) return;
@@ -951,10 +902,8 @@ export { };
   var outerParseRef = null;
   var outerStringifyOn = false;
   var parseChainHooked = false;
-  // Synthetic origins for the mod's own JSON hooks. The outer-minus-inner
-  // delta IS the hook's self time, so charging it here puts adblock's real
-  // cost into the module ledger and onto the load gauge — otherwise the
-  // single most expensive thing the mod does would never move the needle.
+  // The origins the JSON hooks' own time (outer minus inner) is charged to, so
+  // that it counts in the module ledger and on the load gauge.
   var parseHookOrigin = null;
   var stringifyHookOrigin = null;
 
@@ -1040,8 +989,8 @@ export { };
     var midParse = JSON.parse;
     var midStringify = JSON.stringify;
 
-    // If nothing hooked in between, the sandwich has no filling: the mod is
-    // not intercepting responses at all, which is itself worth knowing.
+    // Whether anything hooked in between: if not, the mod filters no response
+    // at all.
     parseChainHooked = midParse !== innerParseRef;
     parseHookOrigin = parseChainHooked
       ? synthOrigin(
@@ -1074,9 +1023,9 @@ export { };
             STATS.json.totalMeter.add(total);
             STATS.json.hookMeter.add(hookMs);
             chargeHook(parseHookOrigin, hookMs);
-            // Only classify responses big enough for the mod to care about,
-            // and only when the hook actually did measurable work — string
-            // scanning every tiny parse would cost more than it reveals.
+            // Only a response that is big enough, and only when the hook did
+            // some work: scanning every tiny parse would cost more than it
+            // tells.
             if (len > 500 && (hookMs > 0.12 || total > 3)) {
               var t = classifyResponse(text);
               var b = typeBucket(t);
@@ -1168,9 +1117,7 @@ export { };
   }
 
   function installNetworkProbes() {
-    // navigator.sendBeacon carries the bulk of YouTube's log_event traffic on
-    // TV. Without this probe the telemetry counters read zero and the feature
-    // looks inert when it is in fact working hard.
+    // navigator.sendBeacon carries most of YouTube's log_event traffic on TV.
     safe(function () {
       if (!navigator || typeof navigator.sendBeacon !== 'function') return;
       var nativeBeacon = navigator.sendBeacon;
@@ -1291,10 +1238,8 @@ export { };
 
   // ===================================================================
   // 9. PROBE: OBSERVERS
-  //    Observers are the single biggest cost centre in this mod: five
-  //    modules run subtree observers over the whole app. We record who
-  //    created each one, what it watches, how many records it receives,
-  //    and how long its callback blocks.
+  //    Who made each observer, what it watches, how many records it gets, and
+  //    how long its callback blocks.
   // ===================================================================
 
   var observerSeq = 0;
@@ -1386,8 +1331,8 @@ export { };
           }
         };
 
-        // Returning a real native instance keeps instanceof, subclassing and
-        // every native invariant intact — safer than proxying the class.
+        // A real native instance is returned, so that instanceof and
+        // subclassing still work.
         var inst = new NativeMO(wrapped);
         var nObserve = inst.observe;
         var nDisconnect = inst.disconnect;
@@ -1580,9 +1525,8 @@ export { };
 
   // ===================================================================
   // 11. PROBE: DOM QUERIES + LAYOUT READS
-  //     Layout reads interleaved with writes are the classic webOS 3
-  //     stall. We count them rather than timing them: the count is what
-  //     tells you a polling fallback has kicked in.
+  //     Layout reads are counted, not timed: a high count shows that a polling
+  //     fallback runs.
   // ===================================================================
 
   function installDomProbes() {
@@ -1628,9 +1572,8 @@ export { };
 
   // ===================================================================
   // 12. PROBE: EVENT LISTENERS
-  //     Only listeners registered by our bundle get wrapped; YouTube's own
-  //     handlers pass through untouched so we add no cost to their paths.
-  //     removeEventListener is patched in step to keep identity working.
+  //     Only our own listeners are wrapped, YouTube's pass through untouched.
+  //     removeEventListener is patched too, so that it finds the wrapped one.
   // ===================================================================
 
   var listenerWrappers = new WeakMap();
@@ -1691,18 +1634,14 @@ export { };
 
   // ===================================================================
   // 13. PROBE: CLASS PROTOTYPES
-  //     SponsorBlockHandler and ReturnYouTubeDislike are the two big
-  //     stateful classes, and both publish their instance on window. When
-  //     one appears we wrap its prototype once, which gives real per-method
-  //     timings for ~60 methods that no global hook could see.
-  //     Caveat: methods already .bind()-ed in the constructor keep pointing
-  //     at the unwrapped original, so a handful of handlers stay invisible.
+  //     SponsorBlockHandler and ReturnYouTubeDislike publish their instance on
+  //     window: its prototype is wrapped once, which times each method. A
+  //     method the constructor has already bound stays unseen.
   // ===================================================================
 
   var wrappedProtos = new WeakSet();
-  // Names we can see directly, as opposed to functions we can only infer from
-  // aggregate cost at a hooked boundary. The sweep must not report an
-  // unobservable function as "silent" — that would be a false alarm.
+  // The functions that are seen directly: the sweep must not call any other one
+  // silent.
   var instrumentedMethods = {};
   /** module:name -> true for handlers bound before we could wrap them. */
   var boundCopies = {};
@@ -1729,19 +1668,18 @@ export { };
       var desc = Object.getOwnPropertyDescriptor(proto, name);
       if (!desc || !desc.value || typeof desc.value !== 'function') continue;
       if (!desc.writable || !desc.configurable) continue;
-      // The instance made before this (the constructor ran) may hold its own
-      // bound copy of the method, as handleTimeUpdate: that one calls the
-      // function itself, past the wrapper below, and is never counted.
+      // The instance may hold its own bound copy of the method, as
+      // handleTimeUpdate: that one calls past the wrapper below and is never
+      // counted.
       for (var own in obj) {
         if (!Object.prototype.hasOwnProperty.call(obj, own) || typeof obj[own] !== 'function') continue;
         if (own === name || obj[own].name === 'bound ' + name) boundCopies[moduleName + ':' + name] = true;
       }
 
       (function (name, fn) {
-        // The prototype we are walking is the authority on which module this
-        // method belongs to. Several names (init, log, destroy, handleNavigation)
-        // exist on more than one class, so a bare registry lookup would
-        // mislabel them — only accept the registry's role when it agrees.
+        // The registry's role counts only when it names this module: several
+        // names (init, log, destroy, handleNavigation) exist on more than one
+        // class.
         var reg = registryIndex[name];
         var role = reg && reg.module === moduleName ? reg.role : null;
         var origin = {
@@ -1791,8 +1729,8 @@ export { };
 
   // ===================================================================
   // 14. NATIVE DOM HELPERS
-  //     Captured before the DOM probes are installed so the monitor's own
-  //     queries never show up in the monitor's own counters.
+  //     Taken before the DOM probes go in, so that the monitor does not count
+  //     its own queries.
   // ===================================================================
 
   var nQS = Document.prototype.querySelector;
@@ -1826,11 +1764,9 @@ export { };
 
   // ===================================================================
   // 15. CONFIG MIRROR
-  //     Read straight from localStorage rather than importing config.js.
-  //     A diagnostic tool should not depend on the subsystem it is
-  //     diagnosing: if config.js throws, the monitor
-  //     must still boot and still be able to say so.
-  //     Defaults mirror config.js — keep in sync when adding options.
+  //     Read from localStorage, not from config.js: the monitor must start even
+  //     when config.js throws. The defaults mirror config.js: keep them in
+  //     sync.
   // ===================================================================
 
   var CONFIG_KEY = 'foxtended-configuration';
@@ -1863,9 +1799,9 @@ export { };
   var configCache = null;
   var configReadAt = 0;
 
-  // With Separate Settings for Each Account on, the account's own settings
-  // are in CONFIG_KEY::<profile>, laid over the shared ones. The profile is
-  // worked out as config.js readAccountProfile() does it: keep in sync.
+  // With Separate Settings for Each Account on, the account's own settings are
+  // in CONFIG_KEY::<profile>, laid over the shared ones. The profile comes out
+  // as in config.js readAccountProfile(): keep in sync.
   var IDENTITY_KEY = 'yt.leanback.default::last-identity-used';
   var ID_FIELD_RE = /id$/i;
   var FALLBACK_FIELD_RE = /(?:user|email|name)$/i;
@@ -1946,18 +1882,14 @@ export { };
 
   // ===================================================================
   // 16. FEATURE MANIFEST
-  //
-  //   Every user-facing option, the module that implements it, the pages
-  //   where it should be doing work, the functions it should be running,
-  //   and a live probe that verifies it.
-  //
-  //   state:
-  //     off      - the option is disabled; nothing should run
-  //     idle     - enabled, but this page is out of scope. Correct silence.
-  //     armed    - enabled and in scope, hooked, waiting for input
-  //     firing   - enabled, in scope, observed doing work
-  //     stalled  - enabled and in scope, but the expected work is missing
-  //     degraded - working, but paying more than it should
+  //     Every option with its module, the pages it should be busy on, the
+  //     functions it should run, and a live probe that checks it. The states:
+  //       off      - disabled; nothing should run
+  //       idle     - enabled, but not for this page
+  //       armed    - enabled and hooked, waiting for input
+  //       firing   - seen doing its work
+  //       stalled  - enabled here, but the expected work is missing
+  //       degraded - working, but at more cost than it should
   // ===================================================================
 
   var ALL_PAGES = ['home', 'watch', 'shorts', 'search', 'account'];
@@ -1980,15 +1912,13 @@ export { };
       lastSeen: e.lastSeen
     };
   }
-  // thumbnail-quality.js's DOM_SELECTOR: if the module changes what it reads,
-  // change this line with it.
+  // The same as DOM_SELECTOR in thumbnail-quality.js: keep in sync.
   var THUMB_SELECTOR = 'ytlr-thumbnail-details, ytlr-surface-page, thumbnail image';
 
   /**
-   * The size of the image each thumbnail tile on screen shows. The module
-   * rewrites the URLs in YouTube's responses, so an upgraded tile is a plain
-   * url() of a larger size (a later correction is put in front as a second
-   * layer, which the first match reads). Above hqdefault is upgraded.
+   * The size of the image each thumbnail tile on screen shows; above hqdefault
+   * is upgraded. The first url() is read: a later correction is put in front of
+   * the others.
    */
   var THUMB_NAME_RE = /i\.ytimg\.com\/vi(?:_webp)?\/[\w-]+\/([a-z\d]+)[._]/;
   var THUMB_RANK = { default: 0, mqdefault: 1, hqdefault: 2, sddefault: 3, hq720: 4, maxresdefault: 5 };
@@ -2012,11 +1942,9 @@ export { };
     return q('video');
   }
 
-  // We cannot see sponsorblock's timeupdate handler: it is bound in the
-  // constructor before we can wrap the prototype. Attach our own passive
-  // listener to the same element and count ticks, which answers the real
-  // question — is the skip loop receiving time updates — without needing to
-  // observe the mod's function at all.
+  // Counts the video's timeupdate events with a listener of our own:
+  // SponsorBlock's handler cannot be seen, as its constructor binds it before
+  // the prototype is wrapped.
   var videoTicks = new Counter();
   var tickTarget = null;
   function ensureVideoTickProbe() {
@@ -2035,11 +1963,9 @@ export { };
   }
 
   /**
-   * getElementsByTagName('*') stops at a shadow boundary, and YouTube's ytlr-*
-   * elements are custom elements that may hold their subtree in a shadow root.
-   * A count of a few hundred on a full watch page is the signature of exactly
-   * that, so walk any open roots too and report both figures — the light-DOM
-   * number alone would make the DOM gauge meaningless.
+   * Counts the page's elements, those in open shadow roots apart:
+   * getElementsByTagName('*') stops at a shadow root, and YouTube's ytlr-*
+   * elements may have one.
    */
   function countDom() {
     var light = 0;
@@ -2052,8 +1978,7 @@ export { };
       for (var i = 0; i < cap; i++) {
         if (all[i].shadowRoot) roots.push(all[i].shadowRoot);
       }
-      // One level deep is enough to tell a lean app from a hidden subtree, and
-      // it keeps this off the hot path.
+      // One level deep is enough, and keeps this cheap.
       for (var j = 0; j < roots.length && j < 400; j++) {
         try {
           shadow += roots[j].querySelectorAll('*').length;
@@ -2275,10 +2200,8 @@ export { };
         }
         var segs = (sb.segments && sb.segments.length) || 0;
         var overlay = byId('previewbar');
-        // handleTimeUpdate and highFreqLoop are bound in the constructor, so
-        // the listener holds a copy taken before we could wrap the prototype.
-        // Counting our own timeupdate listener on the same <video> answers the
-        // question the call counter cannot.
+        // handleTimeUpdate and highFreqLoop are bound in the constructor and
+        // never counted: the video's timeupdate events are counted instead.
         ensureVideoTickProbe();
         var ticks = videoTicks.rate(5000);
         if (segs === 0) {
@@ -2369,8 +2292,8 @@ export { };
       probe: function () {
         var player = byId('ytlr-player__player-container-player');
         if (!player) return { state: 'armed', detail: 'Player element not mounted yet.' };
-        // setQualityOnPlayer is called directly, never through a hooked API,
-        // so it is not in the ledger: its note of the range it set is read.
+        // setQualityOnPlayer is called directly, so it is not in the ledger:
+        // its note of the range it set is read.
         var applied = null;
         try {
           var note = nativeParse(window.localStorage.getItem('foxtended-force-record') || 'null');
@@ -2442,7 +2365,7 @@ export { };
         'HOME_BROWSE, SEARCH and CONTINUATION responses before render.',
       fns: ['processSectionListOptimized', 'filterItemsOptimized'],
       probe: function () {
-        // The honest test is whether a Shorts shelf survived to the DOM.
+        // What counts is whether a Shorts shelf is still in the page.
         var leaked = 0;
         var titles = qa('ytlr-shelf-header-layout, .shelf-title, h2');
         for (var i = 0; i < titles.length && i < 60; i++) {
@@ -2532,9 +2455,9 @@ export { };
         'with CSS hiding the flash while it happens.',
       fns: ['attemptActiveBypass', 'disableWhosWatching', 'finalizeBypass'],
       probe: function () {
-        // The module's functions are called directly and are not in the
-        // ledger: what disableWhosWatching leaves is read, a selector record
-        // dated days ahead.
+        // The module's functions are not in the ledger: what
+        // disableWhosWatching leaves is read, a selector record dated days
+        // ahead.
         var ran = false;
         try {
           var actions = nativeParse(window.localStorage.getItem('yt.leanback.default::recurring_actions') || 'null');
@@ -2594,7 +2517,7 @@ export { };
     },
 
     {
-      // YouTube Logo set to Hidden (the old hideLogo switch became logoStyle).
+      // YouTube Logo set to Hidden.
       key: 'logoStyle',
       enabledWhen: function (v) {
         return v === 'hidden';
@@ -2663,8 +2586,8 @@ export { };
       expect: 'The inline playback preference is written so shelf tiles autoplay (or do not).',
       fns: ['setInlinePlayback', 'initPreviews'],
       probe: function () {
-        // Called directly, so not in the ledger: the note setInlinePlayback
-        // keeps of YouTube's own value while it holds the preference is read.
+        // Not in the ledger: the note that setInlinePlayback keeps of YouTube's
+        // own value is read.
         var ran = false;
         try {
           ran = window.localStorage.getItem('foxtended-inline-playback-saved') !== null;
@@ -2696,11 +2619,8 @@ export { };
       probe: function () {
         var obs = observersFrom('screensaver-fix.js');
         var page = STATS.page;
-        // The keep-alive is an anonymous arrow inside window.setInterval, so it
-        // carries no name and (in an eval-hosted bundle) no file URL either.
-        // A 30s interval is unique to this module in this codebase (auto-login.js
-        // has one of 60s), so match on the delay and treat module attribution
-        // as a bonus, not a requirement.
+        // The keep-alive is an anonymous function, so it is known by its delay:
+        // no other module has a 30 s interval.
         var keepAlive = false;
         var keepAliveOwned = false;
         for (var id in STATS.timers.active) {
@@ -2710,8 +2630,8 @@ export { };
             if (t.origin && t.origin.module === 'screensaver-fix.js') keepAliveOwned = true;
           }
         }
-        // Second, independent signal: we filter synthetic YELLOW presses out of
-        // our own remote handler, so we can simply count them.
+        // A second sign: the YELLOW presses of the keep-alive, which our own
+        // key handler counts.
         var synthetic = STATS.syntheticYellow || 0;
         if (page === 'shorts') {
           if (keepAlive || synthetic > 0) {
@@ -2776,8 +2696,8 @@ export { };
       expect: 'A capture-phase keydown listener maps colour and number keys to actions.',
       fns: ['eventHandler', 'handleShortcutAction'],
       probe: function () {
-        // Counted by the monitor's own keydown listener: the perf build's
-        // minifier renames eventHandler, so the ledger has no such entry.
+        // Counted by the monitor's own keydown listener: the minifier renames
+        // eventHandler, so it is not in the ledger.
         return {
           state: STATS.keysSeen ? 'firing' : 'armed',
           detail: STATS.keysSeen ? STATS.keysSeen + ' key events seen.' : 'No key events yet this session.'
@@ -2797,10 +2717,7 @@ export { };
     return !!v;
   }
 
-  /**
-   * Evaluate one feature against the current page. This is the function that
-   * answers "what should be happening right now, and is it?".
-   */
+  /** What one feature should be doing on this page, and whether it is. */
   function evaluateFeature(f, page) {
     var enabled = featureEnabled(f);
     if (!enabled) {
@@ -2860,9 +2777,8 @@ export { };
     return out;
   }
 
-  // Probes touch the DOM, so the 2Hz render loop reuses a recent result rather
-  // than re-querying for every gauge tick. The monitor is allowed to cost
-  // something; it is not allowed to cost enough to change what it measures.
+  // The probes read the DOM, so the redraw of the cluster takes a recent
+  // result.
   var evalCache = null;
   var evalCacheAt = 0;
   var evalCachePage = '';
@@ -2877,9 +2793,8 @@ export { };
   }
 
   /**
-   * Page-entry sweep. On every navigation, wait for the page to settle, then
-   * walk the manifest and log exactly what should be running here, which of
-   * the expected functions actually fired, and what is silent.
+   * The sweep of a page: what should be running on it, which of the expected
+   * functions were called, and which are silent.
    */
   var lastSweep = null;
 
@@ -2916,15 +2831,11 @@ export { };
           calls: s ? s.calls : 0,
           totalMs: s ? Math.round(s.totalMs * 100) / 100 : 0,
           maxMs: s ? Math.round(s.maxMs * 100) / 100 : 0,
-          // A function is directly observable only if it crosses a hooked
-          // boundary or lives on an instrumented prototype. Everything else
-          // is inferred from its module's aggregate cost, and calling it
-          // "silent" would be a false alarm.
+          // Seen directly only when a hooked API calls it or its prototype is
+          // wrapped: any other function must not be called silent.
           observable: !!instrumentedMethods[key] || !!s,
-          // Handlers bound in a constructor hold a copy taken before we wrapped
-          // the prototype, so a zero call count says nothing about whether they
-          // run. Same for methods that had already finished by the time the
-          // instance appeared on window.
+          // Bound in the constructor, or done before the prototype was wrapped:
+          // a call count of 0 says nothing then.
           boundBefore: !!boundCopies[key],
           preInstrumentation:
             !!protoWrappedAt[r.module] && !!s === false && !!instrumentedMethods[key]
@@ -2954,9 +2865,8 @@ export { };
     error: '\u2716'
   };
 
-  // The 1.2s sweep exists to show the transition, not to judge it. Let the
-  // settled sweep be the one that can raise an alarm, or the early pass will
-  // report every late-binding feature as broken on every navigation.
+  // The first sweep after a navigation raises no alarm, as what binds late
+  // would look broken in it: that is for the settled one.
   function isProvisional(sweep) {
     return !!sweep.reason && sweep.reason.indexOf('navigation from') === 0;
   }
@@ -3025,9 +2935,8 @@ export { };
 
   // ===================================================================
   // 17. BOTTLENECK RULES
-  //     Each rule reads the live stats and returns a finding or null.
-  //     Findings carry a suggestion because the report is meant to be
-  //     handed to an agent that will act on it.
+  //     Each rule reads the live stats and returns null or a finding, with a
+  //     suggestion for the agent that reads the report.
   // ===================================================================
 
   var RULES = [
@@ -3239,9 +3148,8 @@ export { };
     },
 
     function fpsFloor() {
-      // Above ~70fps the platform is running rAF off a timer, not vsync, so the
-      // reading is not a frame rate at all and the rule would be meaningless.
-      // Main-thread lag is the honest metric on those devices.
+      // Above about 70 fps rAF runs off a timer, not vsync: the reading is no
+      // frame rate then, and the main-thread lag is the one to go by.
       if (STATS.fps > 70) return null;
       if (STATS.fps === 0 || STATS.fps >= THRESHOLDS.fpsFloor) return null;
       var top = topFunctions(1, 2000)[0];
@@ -3323,7 +3231,7 @@ export { };
       if (r) out.push(r);
     }
     out.sort(function (a, b) {
-      // Not `rank[x] || 3`: that made critical (0) rank last.
+      // Not `rank[x] || 3`: critical (0) would rank last.
       var rank = { critical: 0, warn: 1, info: 2 };
       var ra = a.severity in rank ? rank[a.severity] : 3;
       var rb = b.severity in rank ? rank[b.severity] : 3;
@@ -3432,17 +3340,14 @@ export { };
         evalHosted: EVAL_HOSTED,
         ownTag: OWN_TAG || null
       },
-      // How far to trust the numbers above. An eval-hosted bundle kills
-      // URL-based attribution; a coarse clock floors small per-call timings to
-      // zero. Both change how a reading should be interpreted, so they travel
-      // with the data rather than living in a README.
+      // How far the numbers above can be trusted: an eval-hosted bundle has no
+      // URLs to go by, and a coarse clock makes short calls read 0.
       instrumentation: {
         clockResolutionMs: Math.round(CLOCK_RES_MS * 1000) / 1000,
         subResolutionTiming: CLOCK_RES_MS >= 0.05,
         urlAttribution: !!OWN_URL,
-        // If nothing hooked between our inner and outer probes, a 0.00ms
-        // filtering cost means the mod is not intercepting at all — a very
-        // different story from "the filter is cheap".
+        // False when nothing hooked in between our probes: a filtering cost of
+        // 0 then means that the mod filters nothing.
         jsonSandwichIntact: parseChainHooked,
         sourceSignatureFallback: EVAL_HOSTED,
         rafIsVsyncLocked: STATS.fps > 0 && STATS.fps < 70,
@@ -3630,9 +3535,8 @@ export { };
     nativeRaf(loop);
 
     // ---- main-thread lag
-    // On this webOS build rAF is not vsync-locked (it reports 250fps+, i.e. a
-    // ~4ms timer), so frame rate says nothing about smoothness. Scheduler drift
-    // does: schedule a 100ms timer and measure how late it actually lands.
+    // How late a 100 ms timer fires. This tells how smooth the TV runs where
+    // rAF runs off a timer, not vsync.
     (function lagProbe() {
       var due = now() + 100;
       nativeSetTimeout(function () {
@@ -3704,13 +3608,9 @@ export { };
 
   // ===================================================================
   // 20. INSTRUMENT CLUSTER
-  //
-  //   Design brief: a night-drive cluster. Warm tungsten backlight in a
-  //   deep well, a red needle, and a redline that means something literal —
-  //   past it, the mod is eating more than a frame's worth of budget per
-  //   second. Signature: the ignition sweep. A real cluster slams every
-  //   needle to full and back when you turn the key; so does this one, and
-  //   it doubles as a self-test that the render path works.
+  //     Styled as a car's at night; past the redline the mod takes too much
+  //     time. On opening, every needle swings to full and back: a self-test of
+  //     the drawing.
   // ===================================================================
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -3730,10 +3630,9 @@ export { };
   var TABS = ['ENGINE', 'FEATURES', 'FUNCTIONS', 'SYSTEMS'];
 
   /**
-   * All elements are created here so they can all carry the
-   * `twemoji-injected` marker: emoji-font.js treats that class as "already
-   * processed" and skips the subtree, which keeps the monitor out of the
-   * observer it is measuring.
+   * Makes every element of the monitor, with the `twemoji-injected` class:
+   * emoji-font.js skips those, so the monitor stays out of the observer it
+   * measures.
    */
   function el(tag, styles, text) {
     var e = document.createElement(tag);
@@ -4268,9 +4167,8 @@ export { };
 
       // --- gauges
       var modLoad = modLoadMeter.window(2000).ms / 2;
-      // Ignition self-test: slam every needle to full and let it fall back to
-      // the real reading, the way a cluster does when you turn the key. It
-      // also proves the render path works before you trust a number on it.
+      // The self-test on opening: every needle goes to full, then falls back to
+      // the real reading.
       if (ui.ignition > 0) {
         var phase = clamp(ui.ignition, 0, 1);
         ui.gauges.load.set(500 * phase, '\u2014');
@@ -4355,34 +4253,16 @@ export { };
 
   // ===================================================================
   // 21. REMOTE
-  //     YELLOW is unbound in config.js (only red/green/blue are mapped), so
-  //     it is safe to claim. screensaver-fix.js synthesises YELLOW every 30s
-  //     on Shorts, so we require a trusted event.
   // ===================================================================
 
-  // YELLOW is still watched, but ONLY as a telemetry signal - never as a
-  // toggle. Two independent reasons it cannot be the hotkey:
-  //   1. YouTube's own leanback UI claims YELLOW, so the press never arrives
-  //      here reliably (and stealing it breaks YouTube).
-  //   2. screensaver-fix.js synthesises a YELLOW press every 30s during
-  //      Shorts playback, which would flap the cluster open and closed.
-  // Counting the synthetic ones is still valuable: it is direct proof the
-  // keep-alive is running, which no attribution signal can give us.
+  // YELLOW is only counted: the presses screensaver-fix.js sends on Shorts show
+  // that its keep-alive runs. It cannot toggle the cluster, as YouTube uses the
+  // key itself.
   var YELLOW_CODES = { 405: 1, 170: 1 };
 
-  // Toggle hotkey: press 0 three times inside TOGGLE_WINDOW_MS.
-  //
-  // Why a sequence rather than a single key: every single key on a webOS
-  // remote is already spoken for. RED/GREEN/BLUE are bound in config.js,
-  // YELLOW belongs to YouTube, and 0-9 are user-assignable shortcut slots in
-  // this mod (shortcut_key_0 .. shortcut_key_9). A repeat sequence claims
-  // nothing permanently - the first two presses are passed straight through
-  // to ui.js's handler untouched, so whatever the user has bound to 0 still
-  // works, and only the third press in the window is consumed.
-  //
-  // 0 is the default because shortcut_key_0 ships as 'none' and because most
-  // number-key actions in this mod are VIDEO-scoped, so 0 is inert on the
-  // home/browse screen where you normally want to open diagnostics.
+  // The toggle: 0 pressed three times within TOGGLE_WINDOW_MS. A sequence, as
+  // every single key of the remote is taken: the first two presses go on to
+  // whatever is bound to 0.
   var TOGGLE_KEYCODE = 48; // '0'
   var TOGGLE_PRESSES = 3;
   var TOGGLE_WINDOW_MS = 1500;
@@ -4390,17 +4270,8 @@ export { };
   var togglePresses = 0;
   var toggleFirstPressAt = 0;
 
-  // "Did a human press this?"
-  //
-  // Two independent signals, because neither is sufficient alone:
-  //   - utils.js stamps SYNTHETIC_KEY_FLAG on every key it dispatches. This is
-  //     the reliable one, and it is what catches screensaver-fix.js firing a
-  //     YELLOW burst every 30s during Shorts.
-  //   - evt.isTrusted is the standard signal, but on Chromium 38 an event made
-  //     with document.createEvent('KeyboardEvent') can report it as undefined,
-  //     so `=== false` fails open there. Kept as a secondary check, and
-  //     switchable via OPTIONS so tests can drive the sequence directly
-  //     (no test harness can forge a trusted event).
+  // utils.js puts this flag on every key the mod sends. evt.isTrusted alone is
+  // not enough: Chromium 38 can leave it undefined on such a key.
   var SYNTHETIC_KEY_FLAG = '__foxtendedSynthetic';
 
   function isSyntheticKey(evt) {
@@ -4427,14 +4298,9 @@ export { };
     return true;
   }
 
-  // ui.js binds its shortcut router with document.addEventListener('keydown',
-  // handler, true) - the same node and the same phase as us. stopPropagation()
-  // does NOT stop other listeners registered on that same node, so it never
-  // blocked ui.js (or YouTube's own document-level handlers). Only
-  // stopImmediatePropagation() does, and it works in our favour because
-  // perf_mon is imported first in userScript.js and therefore registered
-  // first. Without this, arrow keys pressed while the cluster is open also
-  // moved focus around the YouTube UI hidden behind it.
+  // Keeps a key from ui.js and from YouTube. stopImmediatePropagation(), as
+  // their listeners are on the same node; it works because perf_mon is imported
+  // first, so its listener comes first.
   function consume(evt) {
     evt.preventDefault();
     if (evt.stopImmediatePropagation) evt.stopImmediatePropagation();
@@ -4460,8 +4326,8 @@ export { };
           return false;
         }
 
-        // Presses 1 and 2 of the sequence fall through here deliberately, so
-        // any shortcut the user has bound to 0 keeps working.
+        // The first two presses of the sequence go on, so that a shortcut bound
+        // to 0 keeps working.
         if (!ui.visible) return;
 
         if (code === 37 || code === 39) {
@@ -4476,8 +4342,8 @@ export { };
         } else if (code === 461 || code === 27) {
           hide();
         } else {
-          // Swallow every other key while the cluster is open, so the YouTube
-          // UI behind the overlay does not react to presses aimed at us.
+          // While the cluster is open, YouTube behind it gets no other key
+          // either.
           consume(evt);
           return false;
         }
@@ -4495,8 +4361,8 @@ export { };
   // 22. BOOT
   // ===================================================================
 
-  // Inner probes must be installed synchronously, before any other module
-  // in the bundle has a chance to capture a reference to JSON.parse.
+  // At once, before another module of the bundle can take a reference to
+  // JSON.parse.
   installInnerJsonProbe();
   installObserverProbes();
   installTimerProbes();
@@ -4507,9 +4373,8 @@ export { };
   var domTick = 0;
 
   /**
-   * safe(), its time added to the monitor's own load: the tick's rules and
-   * DOM count and the sweeps run with the cluster closed too, when the
-   * overlay's redraw (updateUI) adds nothing.
+   * safe(), with its time added to the monitor's own load: the tick and the
+   * sweeps run with the cluster closed too.
    */
   function selfTimed(fn, label) {
     var t0 = now();
@@ -4528,10 +4393,9 @@ export { };
         if (domTick % OPTIONS.domCountEveryNTicks === 0) {
           countDom();
         }
-        // A JSON.parse hook installed after ours (force-codec.js,
-        // subtitle-translate.js) captures whatever JSON.parse currently is
-        // and installs itself on top — putting the mod outside our
-        // measurement. Re-arm when we notice we have been displaced.
+        // A JSON.parse hook set after ours (force-codec.js,
+        // subtitle-translate.js) lies above the outer probe: it is put on top
+        // again then.
         if (outerParseRef && JSON.parse !== outerParseRef) {
           console.info('[PERF] JSON.parse was re-hooked downstream; re-arming the outer probe.');
           installOuterJsonProbe();
@@ -4547,12 +4411,8 @@ export { };
           runSweep(page, 'navigation from ' + prev);
         }, 'sweep');
       }, OPTIONS.sweepDelayMs);
-      // Force Max Quality waits for PLAYING, the dislike panel mounts with the
-      // description, SponsorBlock needs segments back from the network. At
-      // 1.2s all three look stalled; at 6s the verdict is real. Only the later
-      // sweep is allowed to raise an alarm.
-      // Not after a later navigation, even one to a page of the same kind:
-      // that one has its own settled sweep coming.
+      // The settled sweep, once what binds late is there: only this one may
+      // raise an alarm. Not after a later navigation, which gets its own.
       var nav = STATS.navCount;
       nativeSetTimeout(function () {
         selfTimed(function () {
@@ -4577,8 +4437,7 @@ export { };
     );
   }
 
-  // Outer probes go on last, once every other module in the bundle has
-  // installed its own hooks — that is what makes the parse sandwich work.
+  // The outer probes go in last, above the hooks of every other module.
   var armOuter = function () {
     safe(function () {
       installOuterJsonProbe();
@@ -4649,13 +4508,8 @@ export { };
     stats: STATS,
     ledger: ledger,
     /**
-     * Definitive measurement of what the mod's JSON filtering actually costs.
-     *
-     * Per-call timings read 0.00ms on this platform because performance.now()
-     * is coarsened to ~100us and a single parse finishes well inside that. A
-     * loop of N parses takes milliseconds, which is far above the grain, so
-     * benchmarking the hooked global against the captured native gives a real
-     * per-call figure that the live counters cannot.
+     * What the mod's JSON filtering costs per call: many parses in a loop, with
+     * the hooks and without. A single one is too short for this coarse clock.
      */
     calibrate: function (samples, iterations) {
       var n = iterations || 200;

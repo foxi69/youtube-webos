@@ -1,26 +1,18 @@
 /**
  * src/hooks/fetch.ts in the bundle: FetchRegistry, which takes the place of
- * window.fetch so that listeners see each request and response and may
- * cancel it. Its users are the Tracking Block (adblock.js: telemetry
- * requests cancelled) and, on webOS 25, the cast block. Until this test only
- * the cast block's one URL was checked (webos-version-test); the response
- * listeners, what a request listener is given, the way back to a plain
- * fetch once the listeners are gone, and the debug dumps were not.
+ * window.fetch so that listeners see each request and response and may cancel
+ * it, as the Tracking Block (adblock.js) and, on webOS 25, the cast block do.
  *
  *   node bench/fetch-hook-test.cjs <bundle> [legacy|modern]
  *
- * The registry is no global. The bundle creates it when the Tracking Block
- * is on at start; with the TV's own EventTarget (Chrome 64 and newer) it
- * registers that listener through EventTarget.prototype.addEventListener,
- * where the test picks it up to add listeners of its own.
+ * The registry is no global: the test picks it up as it registers the Tracking
+ * Block's listener through EventTarget.prototype.addEventListener (Chrome 64
+ * and newer), and adds listeners of its own.
  *
- * Two TVs: one with a fetch of its own (Chrome 42 and newer, every modern
- * TV), faked here with Node's Request and Response (jsdom has neither) over
- * a fetch that records what reaches it; and, legacy only, webOS 3 as it is:
- * no fetch, so the bundle's polyfill (whatwg-fetch, over XMLHttpRequest)
- * stands in, and no constructible EventTarget, so the registry runs on its
- * stand-in (custom-event-target.ts) and is out of the test's reach; it is
- * checked through the Tracking Block alone.
+ * Two TVs: one with a fetch of its own, faked with Node's Request and Response;
+ * and, legacy only, webOS 3 with the bundle's polyfill (whatwg-fetch). There
+ * the registry is out of reach, so it is checked through the Tracking Block
+ * alone.
  */
 const { createReporter, flavorFromArgs, readBundle, bootPage, wait, setting } = require('./harness.cjs');
 
@@ -50,8 +42,10 @@ function nodeBlobFileReader(win) {
  * The bundle on the home screen with Ad Blocking and the Tracking Block on.
  * `polyfill`: webOS 3 as it is (no fetch, EventTarget not constructible);
  * otherwise a TV with its own fetch, whose calls land in `fetched`.
+ * `answers`: { path: [content type or null, bytes] }, with an XMLHttpRequest
+ * that has a responseType; `decoder: false` leaves TextDecoder out.
  */
-function boot({ polyfill }) {
+function boot({ polyfill, answers = null, decoder = true }) {
   const debug = [];
   const info = [];
   // jsdom's Reflect and EventTarget, before the environment takes them away.
@@ -100,6 +94,31 @@ function boot({ polyfill }) {
     }
   };
 
+  const readers = { made: 0 };
+  if (answers) {
+    // As Chromium 38 answers: a Blob has the type of the header without its
+    // blanks and what follows it, text/xml for want of one, and none when it is
+    // empty.
+    const Plain = win.XMLHttpRequest;
+    win.XMLHttpRequest = class extends Plain {
+      constructor() { super(); this.responseType = ''; this.response = null; }
+      answer() { return answers[this.url.replace(ORIGIN, '')] || ['text/plain', []]; }
+      getResponseHeader(name) { return /^content-type$/i.test(name) ? this.answer()[0] : null; }
+      getAllResponseHeaders() { const [type] = this.answer(); return type ? `content-type: ${type}\r\n` : ''; }
+      send(body) {
+        const [type, bytes] = this.answer();
+        const buffer = new win.ArrayBuffer(bytes.length);
+        new win.Uint8Array(buffer).set(bytes);
+        this.response = this.responseType === 'arraybuffer' ? buffer
+          : new win.Blob([buffer], { type: bytes.length ? (type || 'text/xml').split(/[;,]/)[0].replace(/[\t\n\v\f\r ]/g, '') : '' });
+        super.send(body);
+      }
+    };
+    win.TextDecoder = decoder ? TextDecoder : undefined;
+    const Reader = win.FileReader;
+    win.FileReader = class extends Reader { constructor() { super(); readers.made++; } };
+  }
+
   const fetched = [];
   let registry = null;
   if (polyfill) {
@@ -142,7 +161,7 @@ function boot({ polyfill }) {
   win.Blob = function (parts, options) { blobs.made++; return new Blob(parts || [], options || {}); };
   win.Blob.prototype = Blob.prototype;
   page.evaluate();
-  return { win, errors, debug, info, xhrs, fetched, blobs, blobsAtStart: blobs.made, registry: () => registry, threw: page.threw };
+  return { win, errors, debug, info, xhrs, readers, fetched, blobs, blobsAtStart: blobs.made, registry: () => registry, threw: page.threw };
 }
 
 // What a call to window.fetch came to: { res, body } or { error }.
@@ -463,7 +482,93 @@ async function webos3() {
   win.close();
 }
 
+// How the polyfill takes and reads an answer. Every value is what the same call
+// gives in Chromium 38 with the answers taken as Blobs.
+async function webos3Answers() {
+  const utf8 = (text) => [...Buffer.from(text)];
+  const answers = {
+    '/json': ['application/json; charset=UTF-8', utf8('{"a":"caf\u00e9 \ud83d\ude00"}')],
+    '/bom': ['application/json', [0xef, 0xbb, 0xbf, 0x7b, 0x7d]],
+    '/utf16le': ['application/json', [0xff, 0xfe, 0x7b, 0, 0x7d, 0]],
+    '/utf16be': ['application/json', [0xfe, 0xff, 0, 0x7b, 0, 0x7d]],
+    '/latin1': ['text/html; charset=ISO-8859-1', [0x61, 0xe9, 0x62]],
+    '/untyped': [null, utf8('caf\u00e9')],
+    '/two': ['text/html, text/plain', utf8('x')],
+    // A charset the type runs into gets through, as in no other answer.
+    '/nosemi': ['text/html charset=iso-8859-1', [0x61, 0xe9, 0x62]],
+    // jsdom gives a Blob with this letter in its type none; Chromium 38 keeps it.
+    '/nbsp': ['text/html\u00a0', utf8('x')],
+    '/empty': [null, []],
+    // Read as {} there; jsdom knows no UTF-32.
+    '/utf32be': ['application/json', [0, 0, 0xfe, 0xff, 0, 0, 0, 0x7b, 0, 0, 0, 0x7d]]
+  };
+  for (const decoder of [true, false]) {
+    const n = (s) => `legacy, webOS 3 ${decoder ? '' : 'without a TextDecoder '}(polyfill): ${s}`;
+    const env = boot({ polyfill: true, answers, decoder });
+    const { win, xhrs, readers } = env;
+    const ask = (path) => win.fetch(ORIGIN + path);
+    await wait(300);
+    const before = readers.made;
+    const json = await (await ask('/json')).json();
+    const asked = xhrs.find((x) => x.url.endsWith('/json'));
+    t(n('an answer is taken as ' + (decoder ? 'a buffer' : 'a Blob')), asked.responseType === (decoder ? 'arraybuffer' : 'blob'), asked.responseType);
+    t(n('...its JSON is right'), json.a === 'caf\u00e9 \ud83d\ude00', JSON.stringify(json));
+    t(n('...read ' + (decoder ? 'without a FileReader' : 'with a FileReader')), readers.made - before === (decoder ? 0 : 1), readers.made - before);
+
+    const got = {};
+    for (const path in answers) {
+      const res = await ask(path);
+      const copy = res.clone();
+      const blob = await copy.clone().blob();
+      const length = (await copy.arrayBuffer()).byteLength;
+      got[path] = [await res.text(), res.headers.get('content-type'), blob.type, blob.size, length].join('|');
+    }
+    const want = {
+      '/json': '{"a":"caf\u00e9 \ud83d\ude00"}|application/json; charset=UTF-8|application/json|18|18',
+      '/bom': '{}|application/json|application/json|5|5',
+      '/utf16le': '{}|application/json|application/json|6|6',
+      '/utf16be': '{}|application/json|application/json|6|6',
+      '/latin1': 'a\ufffdb|text/html; charset=ISO-8859-1|text/html|3|3',
+      '/untyped': 'caf\u00e9|text/xml|text/xml|5|5',
+      '/two': 'x|text/html, text/plain|text/html|1|1',
+      '/nosemi': 'a\u00e9b|text/html charset=iso-8859-1|text/htmlcharset=iso-8859-1|3|3',
+      '/nbsp': 'x|text/html||1|1',
+      '/empty': '|||0|0'
+    };
+    for (const path in want) t(n(`${path}: text, content type, type and size`), got[path] === want[path], got[path]);
+
+    // What may begin with a byte order mark other than UTF-8's, or has a charset
+    // in its type, is read with a FileReader.
+    for (const path of ['/utf16le', '/utf16be', '/utf32be', '/nosemi']) {
+      const count = readers.made;
+      await (await ask(path)).text();
+      t(n(`${path}: read with a FileReader`), readers.made - count === 1, readers.made - count);
+    }
+
+    // Its type is in no header.
+    await win.fetch('blob:' + ORIGIN + '/1');
+    const local = xhrs[xhrs.length - 1];
+    t(n('a blob: address is asked for a Blob'), local.url === 'blob:' + ORIGIN + '/1' && local.responseType === 'blob', `${local.url} ${local.responseType}`);
+
+    const once = await ask('/json');
+    await once.text();
+    const again = await once.text().then(() => 'read', (e) => `${e.name}: ${e.message}`);
+    t(n('an answer is read once'), again === 'TypeError: Already read' && once.bodyUsed === true, again);
+    // One made by hand of a buffer: its bytes one by one, and no type.
+    const bytes = new win.Uint8Array([0x61, 0xc3, 0xa9]);
+    const own = new win.Response(bytes.buffer);
+    const ownType = (await own.clone().blob()).type;
+    const ownText = await own.text();
+    t(n('a Response made of a buffer stays as it was'), ownText === 'a\u00c3\u00a9' && ownType === '', `${ownText}|${ownType}`);
+    t(n('no console.error / jsdomError'), env.errors.length === 0, env.errors.slice(0, 3).join(' || '));
+    win.close();
+  }
+}
+
 run(async () => {
   await nativeFetchTv();
-  if (!modern) await webos3();
+  if (!modern) {
+    await webos3();
+    await webos3Answers();
+  }
 });
