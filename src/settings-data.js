@@ -66,7 +66,7 @@ const written = () => [
       ['fitPageBesideGuide', 'Shrinks the page when the left menu is open, instead of pushing it off the screen.'],
       ['extendLongPressMenu', "Adds Add to queue, Not interested, Don't recommend channel, Block channel and, on Home, Hide row."],
       'Thumbnails and titles',
-      ['thumbnailQuality', 'Original is the safest, Fast is the sharpest, Smooth is the lightest. If the menus stutter on an older TV, pick Off.'],
+      ['thumbnailQuality', 'Original is the safest, Fast is the sharpest, Smooth is the lightest. If the menus lag on an older TV, pick Off.'],
       ['thumbnailSize', 'Smaller ones, so more fit in a row.'],
       ['thumbnailTextSize', 'Full size keeps the titles as big as at 100%.'],
       ['keepFocusedRowSize', 'YouTube draws the chosen row bigger on Home. This keeps it like the others.'],

@@ -355,7 +355,7 @@ library, playlists and search alone.
 | **Left menu** | Pick what the left menu shows. Home always stays. Applies from the next start. | All shown |
 | **More in the long-press menu** | Adds Add to queue, Not interested, Don't recommend channel, Block channel and, on Home, Hide row. | Off |
 | **Fit the page beside the menu** | Shrinks the page when the left menu is open, instead of pushing it off the screen. webOS 5 and newer | Off |
-| **Sharper thumbnails** | Original is the safest, Fast is the sharpest, Smooth is the lightest. If the menus stutter on an older TV, pick Off. *Off, Original, Fast, Smooth* | Off |
+| **Sharper thumbnails** | Original is the safest, Fast is the sharpest, Smooth is the lightest. If the menus lag on an older TV, pick Off. *Off, Original, Fast, Smooth* | Off |
 | **Thumbnail size** | Smaller ones, so more fit in a row. *100% to 60%* webOS 6 and newer | 100% |
 | **Text under them** | Full size keeps the titles as big as at 100%. Needs a smaller Thumbnail size. *With the thumbnail, Full size* webOS 6 and newer | With the thumbnail |
 | **Keep the chosen row's size** | YouTube draws the chosen row bigger on Home. This keeps it like the others. | Off |
