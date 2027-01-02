@@ -407,6 +407,24 @@ reporter.run(async () => {
       stored === JSON.stringify([{ id: 'FEtopics_music', title: 'Music' }]), JSON.stringify(sideTitles(out)) + ' ' + stored);
     win.close();
   }
+  for (const hidden of [[], ['FEshorts']]) {
+    // The Shorts entry opens a player, not a page.
+    const { win, NS } = boot({ enableAdBlock: false, hiddenSidebarEntries: hidden });
+    await wait(300);
+    const out = win.JSON.parse(NS({
+      responseContext: { _pad: pad }, items: [{
+        guideSectionRenderer: {
+          items: [
+            navEntry('Home', browseTo('FEtopics')), navEntry('Shorts', { reelWatchEndpoint: {} }), navEntry('Music', browseTo('FEtopics_music'))]
+        }
+      }]
+    }));
+    const stored = win.localStorage.getItem('foxtended-sidebar-entries');
+    t(`[sidebar] Shorts are listed, and ${hidden.length ? 'taken out when hidden' : 'shown by default'}`,
+      JSON.stringify(sideTitles(out)) === (hidden.length ? '[["Home","Music"]]' : '[["Home","Shorts","Music"]]') &&
+      stored === JSON.stringify([{ id: 'FEshorts', title: 'Shorts' }, { id: 'FEtopics_music', title: 'Music' }]), JSON.stringify(sideTitles(out)) + ' ' + stored);
+    win.close();
+  }
   {
     const { win, NS } = boot({
       enableAdBlock: false,
