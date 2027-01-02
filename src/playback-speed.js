@@ -728,8 +728,8 @@ function createSpeedController({
   }
 
   /** A jump of the viewer's while the video loads again: where it goes on from now. Null when none does. */
-  function moveReload(seconds, lastPlace) {
-    const to = stopPositionWatch ? stopPositionWatch.moveBy(seconds, lastPlace) : null;
+  function moveReload(seconds, lastPlace, newRun) {
+    const to = stopPositionWatch ? stopPositionWatch.moveBy(seconds, lastPlace, newRun) : null;
     if (to !== null) moveReloadPlace(to);
     return to;
   }
@@ -1044,8 +1044,8 @@ export function reloadForQuality(quality) {
 }
 
 /** Fast forward and Rewind while the video loads again for a speed: where it goes on from now, null when none does. */
-export function moveReload(seconds, lastPlace) {
-  return speedInstance ? speedInstance.controller.moveReload(seconds, lastPlace) : null;
+export function moveReload(seconds, lastPlace, newRun) {
+  return speedInstance ? speedInstance.controller.moveReload(seconds, lastPlace, newRun) : null;
 }
 
 /** Switching Force Max Quality on releases the viewer's pick kept so far. */

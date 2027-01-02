@@ -793,16 +793,20 @@ run(async () => {
     p.getPlayerState = () => 3;
     await wait(600);
     const places = [];
-    for (const key of [49, 56, 56, 56]) {
+    const presses = async (key) => {
       trustedKey(win, key);
       trustedKey(win, key, win.document.body, 'keyup');
       frames.pump(); frames.pump();
       await wait(300);
       if (key === 56) places.push((toasts().filter((text) => /^Skipped/.test(text)).pop() || '').replace(/^Skipped (\S+) · (\d+):(\d+)$/, (all, by, min, s) => by + ' ' + (min * 60 + +s)));
       else p.live = live;
-    }
+    };
+    for (const key of [49, 56, 56, 56]) await presses(key);
     t(`Fast forward three times while the video loads again for a speed, ${name}: ${to === 595 ? 'to 5 s before the end' : 'with no limit'}`,
       log.loads.join() === 'abcdefghijk@' + start && places.join() === said && seeks[seeks.length - 1] === to, `${log.loads.join()} | ${places.join()} | ${seeks.join()}`);
+    await wait(1300);
+    await presses(56);
+    t('...a press after a while goes on from there, also past that place', places[3] === `+5s ${to + 5}` && seeks[seeks.length - 1] === to + 5, `${places.join()} | ${seeks.join()}`);
     win.close();
   }
   {

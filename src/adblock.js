@@ -1305,7 +1305,8 @@ function placeOfPart(list, page) {
   const token = list.continuations?.[0]?.nextContinuationData?.continuation;
   const last = starts[starts.length - 1];
   const end = token ? placeInToken(token) : count;
-  if (token) starts.push(end);
+  // Once: a part that comes again does not move the last place.
+  if (token && starts.indexOf(end) === -1) starts.push(end);
   if (!(end >= 0)) return page || !token ? last : NaN;
   const begins = end - list.contents.length;
   return starts.indexOf(begins) === -1 ? NaN : begins;

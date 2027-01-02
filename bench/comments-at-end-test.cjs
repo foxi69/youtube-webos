@@ -192,6 +192,17 @@ run(async () => {
     await wait(20000);
     t(n(`closed, and ${name} within the 5 s: ${after ? 'the next video starts' : 'it does not start by itself'}`), env.next() === after, env.next());
   }
+  {
+    // Back and Green so close to each other that the panel is looked at after both.
+    const env = await opened({ autoplay: true });
+    await wait(3000);
+    trustedKey(env.win, BACK);
+    env.panel(false);
+    trustedKey(env.win, GREEN);
+    await wait(20000);
+    const box = env.doc.querySelector('.foxtended-ui-container');
+    t(n('closed, and the settings opened right after: no next video behind them'), !!box && box.style.display !== 'none' && env.next() === '', env.next());
+  }
   for (const [name, hidden, after] of [['the app left', true, ''], ['the app left and back', false, 'PLAYER_PLAY_NEXT']]) {
     const env = await opened({ autoplay: true });
     trustedKey(env.win, DOWN);

@@ -1103,18 +1103,19 @@ class SponsorBlockHandler {
   placeBeforeEnd(seconds, duration) {
     const once = configRead('skipSegmentsOnce');
     const isSkipped = (seg) => seg.mode === 'auto_skip' && seg.originalIndex !== this.tempWhitelistIndex &&
-      !(once && this.skippedSegmentIndices.has(seg.originalIndex)) && !this.isUndone(seg);
-    let end = duration;
-    for (;;) {
-      // Of the parts in those seconds the one that ends last: others can lie inside it.
-      let last = null;
-      for (const seg of this.skipSegments) {
-        if (seg.start < end && seg.end > end - seconds && (!last || seg.end > last.end) && isSkipped(seg)) last = seg;
-      }
-      if (!last) return end - seconds;
-      seconds -= Math.max(0, end - last.end);
-      end = last.start;
+      !(once && this.skippedSegmentIndices.has(seg.originalIndex));
+    // Back from the end, from one start or end of a segment to the next: a skip stops at one that is not skipped.
+    const edges = [0, duration];
+    for (const seg of this.skipSegments) edges.push(seg.start, seg.end);
+    const places = edges.filter((place) => place <= duration).sort((a, b) => b - a);
+    for (let i = 1; i < places.length; i++) {
+      const over = this.skipSegments.filter((seg) => seg.start <= places[i] && seg.end > places[i]);
+      if (over.some(isSkipped) && !over.some((seg) => seg.mode !== 'auto_skip' || this.isUndone(seg))) continue;
+      const length = places[i - 1] - places[i];
+      if (length >= seconds) return places[i - 1] - seconds;
+      seconds -= length;
     }
+    return 0;
   }
 
   /**

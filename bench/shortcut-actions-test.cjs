@@ -2419,6 +2419,13 @@ run(async () => {
     trustedKey(env.win, D(1), env.doc.body, 'keyup');
     said = await jump(39, 550);
     t(n('...kept to 5 s before the end of the video'), said === 'Skipped +45s · 9:55' && env.vs.jumps.slice(-1)[0] === 595, `${said} ${env.vs.jumps.join()}`);
+    await jump(D(1), 588);
+    env.vs.time = 594;
+    trustedKey(env.win, D(1), env.doc.body);
+    trustedKey(env.win, D(1), env.doc.body, 'keyup');
+    env.vs.time = 595.2; // played on before the jump is made
+    await wait(210);
+    t(n('...a jump that comes late does not lead back'), env.vs.jumps.slice(-2).join() === '593,595.2', env.vs.jumps.slice(-3).join());
     said = await jump(D(2), 3);
     t(n('...and to its start'), said === 'Skipped -5s · 0:00', said);
     env.vs.duration = 7200.4;

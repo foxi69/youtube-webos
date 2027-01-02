@@ -638,6 +638,8 @@ run(async () => {
     await jumpNearEnd('a part inside another, near its end', {}, [seg('outro', 280, 300), seg('sponsor', 285, 298)], 275 + rest);
     await jumpNearEnd('two parts, the first one\'s end in the second', {}, [seg('outro', 280, 299), seg('sponsor', 285, 300)], 275 + rest);
     await jumpNearEnd('two parts, 2 s between them', {}, [seg('sponsor', 270, 293), seg('outro', 295, 300)], 267 + rest);
+    await jumpNearEnd('a part with a Skip button inside one that is skipped', { sbMode_selfpromo: 'manual_skip' }, [seg('outro', 280, 300), seg('selfpromo', 285, 295)], 290 + rest);
+    await jumpNearEnd('a part with a Skip button, listed past the end', { sbMode_outro: 'manual_skip' }, [seg('outro', 290, 310)], 295);
     await jumpNearEnd('a channel never skipped on', { sbWhitelistChannels: ['some channel'] }, auto, 295);
     await jumpNearEnd('from within the 5 s before the part', {}, auto, 337, { at: 277 });
     // A part that will play does not count.

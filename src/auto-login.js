@@ -381,6 +381,10 @@ function askAfterBackground() {
 export function askOnNextPage(restarts) {
   if (!wasHidden && !restarts) return;
   wasHidden = false;
+  if (restarts) {
+    // The start page is asked for, not the video held back.
+    try { sessionStorage.removeItem(PENDING_VIDEO_KEY); } catch { /* no storage */ }
+  }
   if (configRead('autoSelectAccount')) return;
   try {
     sessionStorage.removeItem(SESSION_KEY);

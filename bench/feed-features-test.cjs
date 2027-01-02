@@ -1651,6 +1651,8 @@ run(async () => {
 
     let got = [page(three('a'), 3), part(three('b'), 6), part(three('b'), 6), part(three('c').slice(1))].map(seen).join(' | ');
     t('Numbers in playlists: a playlist\'s first part starts at 1, a later one where its own token says, whenever it comes; the last one where the part before it said', got === '1 2 3 | 4 5 6 | 4 5 6 | 7 8', got);
+    got = [page(three('f'), 3), part(three('g'), 6), part(three('h'), 9), part(three('g'), 6), part(three('i').slice(1))].map(seen).join(' | ');
+    t('...also when an earlier part came once more before it', got === '1 2 3 | 4 5 6 | 7 8 9 | 4 5 6 | 10 11', got);
     const long = Array.from({ length: 1500 }, (_, i) => tile('long' + i));
     got = [page(long, 1500), part(three('d'), 1503), part(three('e'), undefined, 'PLother'), part(three('e'))].map(seen).map((x) => x.split(' ').slice(-3).join(' ')).join(' | ');
     t('...far down a long list too; the last part of another playlist, whose place nothing says, gets none', got === '1498 1499 1500 | 1501 1502 1503 | - - - | 1504 1505 1506', got);

@@ -365,12 +365,15 @@ run(async () => {
   // ---- Restart the app, in the settings ----
   const reloads = (e) => e.errors.filter((x) => /Not implemented: navigation/.test(x)).length;
   const CHOSEN = 'foxtended-account-chosen';
+  // The video that waits for an account.
+  const HELD = 'foxtended-pending-video';
   for (const signsIn of [true, false]) {
     const started = 'https://www.youtube.com/tv?env_enableVoice=1&v=abcdefghijk&list=PL1&t=30&launch=voice&vq=cats#/watch?v=abcdefghijk&t=30';
     const e = boot(JSON.stringify({ contentTarget: 'v=abcdefghijk' }), { enableAutoLogin: true, autoSelectAccount: signsIn }, { url: started });
     await sleep(200);
     e.win.history.replaceState(null, '', started);
     e.win.sessionStorage.setItem(CHOSEN, '1');
+    e.win.sessionStorage.setItem(HELD, started);
     const row = setting(e.win, '@restart');
     const before = reloads(e);
     row.click();
@@ -381,6 +384,7 @@ run(async () => {
       e.win.location.href === `https://www.youtube.com/tv?${envFlags().join('&')}#/` && reloads(e) === before + 1, `${e.win.location.href} ${reloads(e) - before}`);
     t(n(`...with Sign in by itself ${signsIn ? 'on: the account chosen stays' : 'off: the next page asks who is watching'}`),
       e.win.sessionStorage.getItem(CHOSEN) === (signsIn ? '1' : null), String(e.win.sessionStorage.getItem(CHOSEN)));
+    t(n('...and a video held back is not opened there'), e.win.sessionStorage.getItem(HELD) === null, String(e.win.sessionStorage.getItem(HELD)));
   }
   {
     const rows = settingRows(env.win);

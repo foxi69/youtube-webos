@@ -193,7 +193,16 @@ runTest(() => import(MODULE).then(({ watchPosition }) => {
     const told = s.player.seeks.join();
     const back = answer ? +watch.moveBy(-5, lastPlace).toFixed(3) : 15;
     t(`moved past the last place, waiting for ${name}: it goes on from the last place`, places === (now ? '16.2,20,20' : '16.2,21.2,26.2') &&
-      told === (now ? '16.2,20,20' : '20') && back === 15 && from.every((place) => place === AT), `${places} | ${told} | ${back} | ${from.join()}`);
+      told === (now ? '16.2,20,20' : '20') && back === 15 && [...new Set(from)].join() === (answer ? `${AT},15` : String(AT)), `${places} | ${told} | ${back} | ${from.join()}`);
+  }
+  {
+    // Of 600 s with the last place at 595: a new run of presses there goes past it, and a jump back counts anew.
+    const s = setup({ state: 3, t: 588, vt: 0 });
+    const watch = watchPosition(s.win, s.player, 588, () => { });
+    const lastPlace = (place) => (place + 1 > 595 ? Infinity : 595);
+    s.run(500);
+    const places = [[10, true], [10, false], [10, true], [-30, false], [60, false]].map(([by, newRun]) => watch.moveBy(by, lastPlace, newRun)).join();
+    t('moved to the last place, by a new press past it, then back and on again: to the last place', places === '595,595,605,575,595', places);
   }
   {
     // Left for Home before the answer: the player has the video cued, and a seek would play it there.
