@@ -328,6 +328,8 @@ class SponsorBlockHandler {
         parent.style.setProperty('display', 'block', 'important');
       }
       result = { container: ytPB, asSibling: true };
+      // Hidden by its opacity, it does not take the marks beside it along.
+      if (this._attrObserver && ytPB !== this.progressBar) this._attrObserver.observe(ytPB, { attributes: true, attributeFilter: ['style'] });
     }
 
     this._anchorCache = result;

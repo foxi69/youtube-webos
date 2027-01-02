@@ -41,9 +41,9 @@ export function uRegExp(source, flags) {
   return re;
 }
 
-// [foxtended] A pattern with \p{L} or \p{Lu} costs V8 milliseconds the first
-// times it runs, once for every pattern, and DeArrow has a dozen: tens of
-// milliseconds for the first titles. A word is asked in plain letters instead:
+// [foxtended] A pattern with \p{L} or \p{Lu} is slow in V8 the first times it
+// runs, once for every pattern, and DeArrow has a dozen: the first titles wait
+// for them all. A word is asked in plain letters instead:
 // outside ASCII every capital letter is an "A" to the pattern and every other
 // letter an "a", so [A-Z] and [A-Za-z] find in it what \p{Lu} and \p{L} would.
 // The two are asked of a letter outside ASCII alone, and all else stays as written:
