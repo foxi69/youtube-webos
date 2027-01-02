@@ -3,9 +3,10 @@ name: LG CLI watch
 # Once a week, compares the newest @webos-tools/cli on npm with the version in
 # package-lock.json and opens an issue (label "cli-watch") when a newer one is
 # out. The CLI packs the .ipk, and it pins its own dependencies with an
-# npm-shrinkwrap.json, so the vulnerabilities reported in those can only be
-# fixed by a new CLI release. Nothing is changed in the repository: the update
-# is done by hand and checked by installing the package on a TV.
+# npm-shrinkwrap.json: a vulnerability in one of them waits for a new CLI
+# release, or gets an override in package.json, as tar has. Nothing is changed
+# in the repository: the update is done by hand and checked by installing the
+# package on a TV.
 #
 # Not a Dependabot version update on purpose: an npm entry in dependabot.yml
 # with an allow list for this one package may narrow Dependabot's security
