@@ -642,7 +642,7 @@ run(async () => {
       await wait(250);
       const text = drawing();
       const words = [...panel().querySelectorAll('.side .foxtended-clock-own')].map((el) => el.getAttribute('class').replace(/.*foxtended-clock-/, ''));
-      for (const m of text.match(/20:15[^<]*|>ends [^<]*/g) || []) words.push(m.replace('>', ''));
+      for (const m of text.match(/20:15[^<]*|>ends [^<]*/g) || []) words.push(m.replace(/^>/, ''));
       const place = /position: ?absolute; ?((?:left|right): ?22px); ?((?:top|bottom): ?18px)/.exec(text);
       return `${words.join('+')} ${place ? `${place[1]} ${place[2]}`.replace(/: ?/g, ' ') : ''}${/flex-direction: ?row-reverse/.test(text) ? ' reversed' : ''}${/class="bar"/.test(text) ? ' bar' : ''}`;
     };
