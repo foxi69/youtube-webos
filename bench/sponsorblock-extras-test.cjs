@@ -214,15 +214,18 @@ run(async () => {
     // 1.0.1 listed a joint video on webOS 25 by all its channels' names; now it is its uploader's.
     const JOINT = 'DESH and Young Fly';
     const bootJoint = async (author) => {
-      const env = await boot({ shortcut_key_8: 'sb_whitelist_channel', sbWhitelistChannels: [JOINT, 'Other Channel'] }, [seg('sponsor', 30, 60)], { author });
-      env.win.document.body.insertAdjacentHTML('beforeend', '<ytlr-watch-page></ytlr-watch-page><ytlr-video-title-tray><ytlr-video-metadata-line>' +
-        `<yt-formatted-string>${JOINT}</yt-formatted-string></ytlr-video-metadata-line></ytlr-video-title-tray>`);
-      const owner = { videoOwnerRenderer: { title: { runs: [{ text: 'DESH' }, { text: ' and ' }, { text: 'Young Fly' }] } } };
-      env.win.document.querySelector('ytlr-watch-page').__instance = { props: { data: { contents: { singleColumnWatchNextResults: { results: { results: {
-        contents: [{ itemSectionRenderer: { contents: [{ videoMetadataRenderer: { owner } }] } }] } } } } } } };
+      const env = await boot({ shortcut_key_8: 'sb_whitelist_channel', sbWhitelistChannels: [JOINT, 'Other Channel'] }, [seg('sponsor', 30, 60)], { author, beforeEval: page });
       await wait(3000);
       await env.playTo(30.2);
       return env;
+    };
+    // There before the app looks for the channel, as the title of the video before is.
+    const page = ({ document }) => {
+      document.body.insertAdjacentHTML('beforeend', '<ytlr-watch-page></ytlr-watch-page><ytlr-video-title-tray><ytlr-video-metadata-line>' +
+        `<yt-formatted-string>${JOINT}</yt-formatted-string></ytlr-video-metadata-line></ytlr-video-title-tray>`);
+      const owner = { videoOwnerRenderer: { title: { runs: [{ text: 'DESH' }, { text: ' and ' }, { text: 'Young Fly' }] } } };
+      document.querySelector('ytlr-watch-page').__instance = { props: { data: { contents: { singleColumnWatchNextResults: { results: { results: {
+        contents: [{ itemSectionRenderer: { contents: [{ videoMetadataRenderer: { owner } }] } }] } } } } } } };
     };
     const env = await bootJoint('');
     t(n('a joint video on the list by all its channels: nothing is skipped'), env.state.time === 30.2, env.state.time);
